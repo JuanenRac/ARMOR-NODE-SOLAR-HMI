@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Version | `0.0.3` |
+| Version | `0.0.4` |
 | Maturity | Scaffolding |
 | Role | Solar touch screen of A.R.M.O.R. (family: Clients, parent: ARMOR-SERVER) |
 | Stack | C++17 core and simulator, CMake; Python checks |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Known limits today**
 
-* **What it does**: Reads the server's solar answer, judges it, guards the PIN, draws the screens on a computer and compiles a firmware for the board that can sign in, keep its settings, join Wi-Fi and take a signed update, all off by default and set up from the serial console.
-* **What it does not do**: Send an order to a battery, set itself up from the screen, or run on the board (never tried).
+* **What it does**: Reads the server's solar answer, judges it, guards the PIN, draws the screens on a computer and compiles a firmware for the board that can sign in, keep its settings, join Wi-Fi and take a signed update, all off by default and set up from the serial console or with a keyboard on the screen.
+* **What it does not do**: Send an order to a battery or run on the board (never tried).
 
 **Next**
 
 * The first power-up on the board with the board check screen.
 * Try the sign-in, the reading link, Wi-Fi and an update on the board.
-* Setting up from the screen instead of the serial console.
+* Try the setup with the keyboard on the screen on the board.
 * The board layer shared with ARMOR-NODE-HMI.
 
 ## 🌍 Languages

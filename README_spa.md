@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Pruebas">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Madurez">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Versión | `0.0.3` |
+| Versión | `0.0.4` |
 | Madurez | Andamiaje |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Límites conocidos hoy**
 
-* **Qué hace**: Lee la respuesta solar del servidor, la juzga, protege el PIN, dibuja las pantallas en el ordenador y compila un firmware para la placa que puede iniciar sesión, guardar sus ajustes, usar Wi-Fi y aceptar una actualización firmada, todo apagado por defecto y configurado por la consola serie.
-* **Qué no hace**: Enviar órdenes a una batería, configurarse desde la pantalla ni correr en la placa (nunca probado).
+* **Qué hace**: Lee la respuesta solar del servidor, la juzga, protege el PIN, dibuja las pantallas en el ordenador y compila un firmware para la placa que puede iniciar sesión, guardar sus ajustes, usar Wi-Fi y aceptar una actualización firmada, todo apagado por defecto y configurado por la consola serie o con un teclado en la pantalla.
+* **Qué no hace**: Enviar órdenes a una batería ni correr en la placa (nunca probado).
 
 **Lo siguiente**
 
 * El primer encendido en la placa con la pantalla de comprobación.
 * Probar en la placa el inicio de sesión, el enlace de lectura, la Wi-Fi y una actualización.
-* Configurar desde la pantalla en lugar de la consola serie.
+* Probar en la placa la configuración con el teclado en pantalla.
 * La capa de placa compartida con ARMOR-NODE-HMI.
 
 ## 🌍 Idiomas

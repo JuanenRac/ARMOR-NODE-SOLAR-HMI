@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| バージョン | `0.0.3` |
+| バージョン | `0.0.4` |
 | 成熟度 | 足場段階 |
 | 役割 | A.R.M.O.R. の太陽光タッチ画面（ファミリー：Clients、親：ARMOR-SERVER） |
 | 技術 | C++17 のコアとシミュレータ、CMake、Python の検査 |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **現時点の既知の制限**
 
-* **できること**: サーバーの太陽光応答の読み取りと判定、PIN の保護、コンピュータ上での画面描画、そしてサインイン、設定保存、Wi-Fi 接続、署名付き更新に対応するファームウェアのビルド（すべて既定で無効、シリアルコンソールで設定）。
-* **できないこと**: バッテリーへの命令送信、画面上での初期設定、基板上での動作（未実施）。
+* **できること**: サーバーの太陽光応答の読み取りと判定、PIN の保護、コンピュータ上での画面描画、そしてサインイン、設定保存、Wi-Fi 接続、署名付き更新に対応するファームウェアのビルド（すべて既定で無効、シリアルコンソールまたは画面のキーボードで設定）。
+* **できないこと**: バッテリーへの命令送信、基板上での動作（未実施）。
 
 **今後**
 
 * 基板確認画面を使った基板での初回起動。
 * 基板上でサインイン、読み取り接続、Wi-Fi、更新を試す。
-* シリアルコンソールの代わりに画面で設定する。
+* 基板上で画面キーボードによる設定を試す。
 * ARMOR-NODE-HMI と共有する基板レイヤー。
 
 ## 🌍 言語
