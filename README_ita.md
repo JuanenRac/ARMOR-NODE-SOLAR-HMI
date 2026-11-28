@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Test">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Versione">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturità">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Versione | `0.0.3` |
+| Versione | `0.0.4` |
 | Maturità | Impalcatura |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Limiti noti oggi**
 
-* **Cosa fa**: Legge la risposta solare del server, la valuta, protegge il PIN, disegna le schermate al computer e compila un firmware che può accedere, conservare le impostazioni, usare il Wi-Fi e accettare un aggiornamento firmato, tutto spento per difetto e impostato dalla console seriale.
-* **Cosa non fa**: Inviare ordini a una batteria, configurarsi dallo schermo o girare sulla scheda (mai provato).
+* **Cosa fa**: Legge la risposta solare del server, la valuta, protegge il PIN, disegna le schermate al computer e compila un firmware che può accedere, conservare le impostazioni, usare il Wi-Fi e accettare un aggiornamento firmato, tutto spento per difetto e impostato dalla console seriale o con una tastiera sullo schermo.
+* **Cosa non fa**: Inviare ordini a una batteria o girare sulla scheda (mai provato).
 
 **Prossimi passi**
 
 * La prima accensione sulla scheda con la schermata di controllo.
 * Provare sulla scheda l'accesso, il collegamento di lettura, il Wi-Fi e un aggiornamento.
-* La configurazione dallo schermo invece che dalla console seriale.
+* Provare sulla scheda la configurazione con la tastiera sullo schermo.
 * Lo strato di scheda condiviso con ARMOR-NODE-HMI.
 
 ## 🌍 Lingue

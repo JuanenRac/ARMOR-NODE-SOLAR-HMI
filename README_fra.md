@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturité">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Version | `0.0.3` |
+| Version | `0.0.4` |
 | Maturité | Ébauche |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Limites connues aujourd'hui**
 
-* **Ce qu'il fait**: Lit la réponse solaire du serveur, la juge, protège le PIN, dessine les écrans sur ordinateur et compile un firmware qui peut se connecter, garder ses réglages, rejoindre le Wi-Fi et accepter une mise à jour signée, tout désactivé par défaut et réglé par la console série.
-* **Ce qu'il ne fait pas**: Envoyer un ordre à une batterie, se configurer depuis l'écran ou tourner sur la carte (jamais essayé).
+* **Ce qu'il fait**: Lit la réponse solaire du serveur, la juge, protège le PIN, dessine les écrans sur ordinateur et compile un firmware qui peut se connecter, garder ses réglages, rejoindre le Wi-Fi et accepter une mise à jour signée, tout désactivé par défaut et réglé par la console série ou avec un clavier à l'écran.
+* **Ce qu'il ne fait pas**: Envoyer un ordre à une batterie ou tourner sur la carte (jamais essayé).
 
 **Prochainement**
 
 * La première mise sous tension avec l'écran de contrôle.
 * Essayer sur la carte la connexion, le lien de lecture, le Wi-Fi et une mise à jour.
-* La configuration depuis l'écran au lieu de la console série.
+* Essayer sur la carte la configuration avec le clavier à l'écran.
 * La couche carte partagée avec ARMOR-NODE-HMI.
 
 ## 🌍 Langues

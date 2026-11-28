@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| 版本 | `0.0.3` |
+| 版本 | `0.0.4` |
 | 成熟度 | 雏形 |
 | 角色 | A.R.M.O.R. 的太阳能触摸屏（家族：Clients，上级：ARMOR-SERVER） |
 | 技术栈 | C++17 核心与模拟器、CMake；Python 检查 |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **当前已知限制**
 
-* **它做什么**: 读取并判断服务器的太阳能应答、保护 PIN、在电脑上绘制界面，并编译可登录、保存设置、连接 Wi-Fi 和接受签名更新的固件（全部默认关闭，通过串口控制台设置）。
-* **它不做什么**: 向电池发送指令、在屏幕上完成设置，或在电路板上运行（从未尝试）。
+* **它做什么**: 读取并判断服务器的太阳能应答、保护 PIN、在电脑上绘制界面，并编译可登录、保存设置、连接 Wi-Fi 和接受签名更新的固件（全部默认关闭，通过串口控制台或屏幕键盘设置）。
+* **它不做什么**: 向电池发送指令，或在电路板上运行（从未尝试）。
 
 **下一步**
 
 * 借助电路板检查界面在板上首次上电。
 * 在板上试验登录、读取连接、Wi-Fi 和更新。
-* 用屏幕代替串口控制台进行设置。
+* 在板上试验用屏幕键盘进行设置。
 * 与 ARMOR-NODE-HMI 共享的板级层。
 
 ## 🌍 语言

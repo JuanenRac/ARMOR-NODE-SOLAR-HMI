@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Versão | `0.0.3` |
+| Versão | `0.0.4` |
 | Maturidade | Estrutura inicial |
 | Função | Ecrã tátil solar do A.R.M.O.R. (família: Clients, principal: ARMOR-SERVER) |
 | Tecnologia | Núcleo e simulador em C++17, CMake; verificações em Python |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Limites conhecidos hoje**
 
-* **O que faz**: Lê a resposta solar do servidor, avalia-a, protege o PIN, desenha os ecrãs no computador e compila um firmware que pode iniciar sessão, guardar as definições, usar Wi-Fi e aceitar uma atualização assinada, tudo desligado por omissão e configurado pela consola série.
-* **O que não faz**: Enviar ordens a uma bateria, configurar-se a partir do ecrã ou correr na placa (nunca tentado).
+* **O que faz**: Lê a resposta solar do servidor, avalia-a, protege o PIN, desenha os ecrãs no computador e compila um firmware que pode iniciar sessão, guardar as definições, usar Wi-Fi e aceitar uma atualização assinada, tudo desligado por omissão e configurado pela consola série ou com um teclado no ecrã.
+* **O que não faz**: Enviar ordens a uma bateria ou correr na placa (nunca tentado).
 
 **A seguir**
 
 * O primeiro arranque na placa com o ecrã de verificação.
 * Experimentar na placa o início de sessão, a ligação de leitura, o Wi-Fi e uma atualização.
-* Configurar a partir do ecrã em vez da consola série.
+* Experimentar na placa a configuração com o teclado no ecrã.
 * A camada de placa partilhada com o ARMOR-NODE-HMI.
 
 ## 🌍 Idiomas

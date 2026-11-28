@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.0.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Reifegrad">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Version | `0.0.3` |
+| Version | `0.0.4` |
 | Reifegrad | Gerüst |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
@@ -199,14 +199,14 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Bekannte Grenzen heute**
 
-* **Was es tut**: Liest die Solar-Antwort des Servers, bewertet sie, schützt die PIN, zeichnet die Bildschirme am Computer und übersetzt eine Firmware, die sich anmelden, Einstellungen speichern, WLAN nutzen und ein signiertes Update annehmen kann, alles standardmäßig aus und über die serielle Konsole eingerichtet.
-* **Was es nicht tut**: Befehle an eine Batterie senden, sich am Bildschirm einrichten lassen oder auf der Platine laufen (nie versucht).
+* **Was es tut**: Liest die Solar-Antwort des Servers, bewertet sie, schützt die PIN, zeichnet die Bildschirme am Computer und übersetzt eine Firmware, die sich anmelden, Einstellungen speichern, WLAN nutzen und ein signiertes Update annehmen kann, alles standardmäßig aus und über die serielle Konsole oder eine Bildschirmtastatur eingerichtet.
+* **Was es nicht tut**: Befehle an eine Batterie senden oder auf der Platine laufen (nie versucht).
 
 **Als Nächstes**
 
 * Das erste Einschalten auf der Platine mit dem Platinentest.
 * Anmeldung, Leseanbindung, WLAN und ein Update auf der Platine erproben.
-* Einrichtung am Bildschirm statt über die serielle Konsole.
+* Die Einrichtung mit der Bildschirmtastatur auf der Platine erproben.
 * Die mit ARMOR-NODE-HMI gemeinsame Platinenschicht.
 
 ## 🌍 Sprachen

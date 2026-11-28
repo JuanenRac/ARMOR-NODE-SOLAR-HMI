@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.0.4] - Keyboard setup and Wi-Fi update images, not tested on a board
+
 - **Setup with a keyboard on the screen:** server, account, certificate fingerprint, Wi-Fi, language and the reading switches, from the settings page. Open while the screen is new (no PIN, no server set up when it started) and, after that, only with the PIN; secrets are never shown. Everything stays off until switched on. Drawn by the simulator; not tried on a board.
 - **An image with Wi-Fi is a board of its own for updates** (`...-wifi`), so a screen on Wi-Fi never takes an image without it.
 - **The files of a release are prepared by `tools/release_screen.py`** (application image, `.sha256`, `.sig2`, complete image, notices), signed only on the release computer. Nothing signed has been published yet.
