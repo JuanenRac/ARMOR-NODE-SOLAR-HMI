@@ -53,3 +53,5 @@ add_test(NAME screen_fonts_hold_every_character COMMAND ${Python3_EXECUTABLE} "$
 # the answers of the simulator against the message schemas of ARMOR-COMMON, and the files copied from its firmware base against their source
 add_test(NAME simulator_follows_the_contract COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_simulator.py" $<TARGET_FILE:solar_sim>)
 add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_base_copies.py")
+# the files of a release, from made-up images and a stand-in signer
+add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")

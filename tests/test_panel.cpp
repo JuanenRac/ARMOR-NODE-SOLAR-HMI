@@ -117,6 +117,15 @@ void test_session() {
 
 void test_update() {
   CHECK(board_name(false, false) == "jc1060-rev1-newpanel" && board_name(true, true) == "jc1060-rev3-oldpanel");
+  CHECK(board_name(false, false, true) == "jc1060-rev1-newpanel-wifi");
+  {
+    PanelConfig c;
+    CHECK(setup_allowed(false, false, false) && !setup_allowed(true, false, false) && !setup_allowed(false, false, true) && setup_allowed(true, true, true));
+    CHECK(screen_set(c, "server.host", "armor.lan") && screen_value(c, "server.host") == "armor.lan" && !screen_set(c, "server.host", "a b"));
+    CHECK(screen_set(c, "server.password", "secret") && screen_value(c, "server.password") == "*");
+    CHECK(screen_set(c, "server.password", "") && screen_value(c, "server.password").empty() && !screen_set(c, "update", "on") && !screen_set(c, "server.port", ""));
+    CHECK(screen_set(c, "link", "on") && screen_value(c, "link") == "on");
+  }
   const std::string hash(64, 'a');
   CHECK(published_hash(std::string(64, 'A') + "  app.bin\n") == hash);
   CHECK(published_hash(hash) == hash);

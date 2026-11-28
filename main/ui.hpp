@@ -27,6 +27,7 @@ struct State {
   bool pin_set = false;
   bool pin_session = false;
   int pin_locked_s = 0;
+  bool configured = false;         // a server was set up when the screen started
 };
 
 struct Actions {
@@ -36,9 +37,13 @@ struct Actions {
   std::function<void()> touched;                          // any touch, so that an idle session ends
   // A confirmed operation on one battery of a stack. Sending an order is not written yet.
   std::function<void(Operation, const std::string& node, const std::string& device, int module)> confirmed;
+  // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the settings page offers no setup.
+  std::function<std::string(const std::string& key)> value;
+  std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused
+  std::function<void()> restart;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup };
 
 // Builds the screen on the active display and starts refreshing it twice a second from `state`.
 bool start(std::function<State()> state, Actions actions);
@@ -48,6 +53,7 @@ void open_pin();
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();
+void edit(const std::string& key);           // the keyboard, for one field of the setup page
 void refresh();
 
 }  // namespace armor::solarhmi::ui

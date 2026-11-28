@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI - the lines of the serial console, the only place where the screen is set up for now (it has no keyboard for addresses and passwords). Whoever reaches the console
+// ARMOR-NODE-SOLAR-HMI - the lines of the serial console, and the same settings as the keyboard of the screen writes them. Whoever reaches the console
 // holds the board and could write any firmware on it, so it asks for nothing; what it must never do is write a password or a PIN back. This file reads a line and changes the settings;
 // what it asks of the board (save, restart, a PIN, an update) is answered as an action.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
@@ -119,6 +119,34 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
+}
+
+// ---- the keyboard of the screen ----
+// Who may change settings by touch: somebody with the PIN session open, or anybody while the screen is new (no PIN, and no server set up when it started).
+inline bool setup_allowed(bool pin_set, bool pin_session, bool configured) { return pin_session || (!pin_set && !configured); }
+
+// What a field of the setup page shows. A secret is never given back: "*" when it is set.
+inline std::string screen_value(const PanelConfig& config, std::string_view key) {
+  const auto on = [](bool value) { return std::string(value ? "on" : "off"); };
+  if (key == "server.host") return config.host;
+  if (key == "server.port") return std::to_string(config.port);
+  if (key == "server.tls") return on(config.tls);
+  if (key == "server.fingerprint") return config.fingerprint;
+  if (key == "server.user") return config.user;
+  if (key == "server.password") return config.password.empty() ? "" : "*";
+  if (key == "wifi.ssid") return config.ssid;
+  if (key == "wifi.password") return config.wifi_password.empty() ? "" : "*";
+  if (key == "language") return config.language;
+  if (key == "link") return on(config.link_on);
+  if (key == "wifi") return on(config.wifi_on);
+  return "";
+}
+
+// A value typed or touched on the screen, checked like a line of the console. An empty text clears a text field. The switch of the updates stays on the console, where the
+// address of an update is typed.
+inline bool screen_set(PanelConfig& config, std::string_view key, std::string_view value) {
+  if (key == "update" || value.size() > kMaxLine) return false;
+  return detail::set_value(config, key, value.empty() ? std::string_view("-") : value);
 }
 
 // One line. A line that is not understood changes nothing.

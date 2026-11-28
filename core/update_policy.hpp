@@ -13,8 +13,9 @@
 namespace armor::solarhmi {
 
 // The name of the build a screen runs: the images of the two chip revisions and the two panels are not interchangeable.
-inline std::string board_name(bool revision3, bool old_panel) {
-  return std::string("jc1060-") + (revision3 ? "rev3" : "rev1") + (old_panel ? "-oldpanel" : "-newpanel");
+inline std::string board_name(bool revision3, bool old_panel, bool wifi = false) {
+  // an image with Wi-Fi is another board: a screen on Wi-Fi must not take an update that has none
+  return std::string("jc1060-") + (revision3 ? "rev3" : "rev1") + (old_panel ? "-oldpanel" : "-newpanel") + (wifi ? "-wifi" : "");
 }
 
 // The 64 hexadecimal digits at the start of a `.sha256` file, in lower case; "" when it does not start with them.

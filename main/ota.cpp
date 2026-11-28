@@ -31,6 +31,11 @@ constexpr bool kOldPanel = true;
 #else
 constexpr bool kOldPanel = false;
 #endif
+#if CONFIG_SOLAR_WIFI
+constexpr bool kWifi = true;
+#else
+constexpr bool kWifi = false;
+#endif
 
 esp_http_client_handle_t open(const std::string& url, std::int64_t& length) {
   esp_http_client_config_t config{};
@@ -127,7 +132,7 @@ std::string install(const std::string& url) {
   facts.running_project = running->project_name;
   facts.version = description.version;
   facts.running_version = running->version;
-  facts.board = board_name(kRevision3, kOldPanel);
+  facts.board = board_name(kRevision3, kOldPanel, kWifi);
   const std::string reason = refusal(facts);
   if (!reason.empty()) return reason;   // the slot was written but is never set to start
   if (esp_ota_set_boot_partition(target) != ESP_OK) return "ota_boot";

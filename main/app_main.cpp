@@ -39,7 +39,8 @@ constexpr const char* TAG = "solar-hmi";
 std::string g_chip, g_i2c = "-", g_touch = "not started", g_screen = "not started", g_ethernet_error, g_wifi = "not in this build";
 bool g_screen_up = false;
 armor::solarhmi::PanelConfig g_config;   // the settings of this start; the console changes the stored ones, used at the next start
-armor::solarhmi::PanelConfig g_edited;   // only the console's task touches it
+armor::solarhmi::PanelConfig g_edited;   // the settings being edited, by the console's task and by the keyboard of the screen
+std::mutex g_config_lock;
 std::mutex g_pin_lock;
 armor::solarhmi::PinGate g_pin;          // under g_pin_lock: the screen and the console both use it
 
@@ -115,7 +116,11 @@ armor::solarhmi::ui::State screen_state() {
   static std::uint32_t last_answer = 0;
   armor::solarhmi::ui::State state;
   state.version = esp_app_get_description()->version;
-  state.language = g_config.language;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    state.language = g_edited.language;
+  }
+  state.configured = g_config.server_ready();
   char address[20];
   board_ethernet_address(address, sizeof address);
   state.address = address;
@@ -150,6 +155,7 @@ armor::solarhmi::PinResult unlock(const std::string& digits) {
 void on_console(const std::string& line) {
   using armor::solarhmi::ConsoleAction;
   namespace store = armor::solarhmi::store;
+  std::unique_lock<std::mutex> config_guard(g_config_lock);   // the screen writes the same settings
   const armor::solarhmi::ConsoleResult result = armor::solarhmi::console_line(g_edited, line);
   if (!result.answer.empty()) std::printf("%s\n", result.answer.c_str());
   switch (result.action) {
@@ -190,6 +196,7 @@ void on_console(const std::string& line) {
       break;
     }
     case ConsoleAction::kUpdate: {
+      config_guard.unlock();   // a download takes long
       const std::string error = armor::solarhmi::ota::install(result.argument);
       if (error.empty()) std::printf("installed: type restart to run it\n");
       else std::printf("not installed: %s\n", error.c_str());
@@ -247,6 +254,15 @@ void start_screen() {
     std::lock_guard<std::mutex> guard(g_pin_lock);
     g_pin.touch(now_ms());
   };
+  actions.value = [](const std::string& key) {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    return armor::solarhmi::screen_value(g_edited, key);
+  };
+  actions.apply = [](const std::string& key, const std::string& value) {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    return armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
+  };
+  actions.restart = [] { esp_restart(); };
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
   show_check();
   lvgl_port_unlock();
