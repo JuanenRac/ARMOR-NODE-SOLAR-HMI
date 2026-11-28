@@ -118,6 +118,11 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "inverters");
   ui::show(ui::Page::kSettings);
   save(directory, language, "settings");
+  ui::show(ui::Page::kSetup);
+  save(directory, language, "setup");
+  ui::edit("server.host");
+  save(directory, language, "setup_keyboard");
+  ui::close_overlay();
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
@@ -160,6 +165,14 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverter_fault");
 }
+// The setup page with made-up values; nothing is kept.
+ui::Actions setup_actions() {
+  ui::Actions actions;
+  actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
+  actions.apply = [](const std::string&, const std::string&) { return true; };
+  actions.restart = [] {};
+  return actions;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -180,7 +193,7 @@ int main(int argc, char** argv) {
   lv_display_set_buffers(display, g_buffer, nullptr, sizeof g_buffer, LV_DISPLAY_RENDER_MODE_FULL);
   lv_display_set_flush_cb(display, flush_cb);
 
-  if (!ui::start([] { return g_state; }, ui::Actions{})) {
+  if (!ui::start([] { return g_state; }, setup_actions())) {
     std::fprintf(stderr, "the screen could not be built\n");
     return 1;
   }

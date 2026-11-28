@@ -9,6 +9,7 @@
 
 #include "lvgl.h"
 #include "screen_model.hpp"
+#include "panel_console.hpp"
 #include "screen_text.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
@@ -31,9 +32,26 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit };
 
 std::function<State()> g_source;
+
+// The fields of the setup page: the key of the console, the word and whether it is a switch or a secret.
+struct SetupField {
+  const char* key;
+  const char* name;
+  bool toggle, secret;
+};
+constexpr SetupField kSetupFields[] = {
+    {"server.host", "host", false, false},           {"server.port", "port", false, false},          {"server.tls", "tls", true, false},
+    {"server.fingerprint", "fingerprint", false, false}, {"server.user", "user", false, false},      {"server.password", "password", false, true},
+    {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
+    {"link", "link_switch", true, false},
+};
+constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
+int g_field = 0;
+lv_obj_t* g_typed = nullptr;
+bool g_refused = false;
 Actions g_actions;
 State g_state;
 Page g_page = Page::kSummary;
@@ -241,6 +259,102 @@ void on_back(lv_event_t*) {
   later();
 }
 
+// ---- the setup by touch ----
+bool may_set_up() { return g_actions.value && g_actions.apply && setup_allowed(g_state.pin_set, g_state.pin_session, g_state.configured); }
+
+void on_setup(lv_event_t*) {
+  touched();
+  if (may_set_up()) {
+    g_page = Page::kSetup;
+  } else if (g_state.pin_set) {
+    g_digits.clear();
+    g_notice = "";
+    g_overlay = Overlay::kPin;
+  }
+  later();
+}
+
+void on_field(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || index < 0 || index > kSetupFieldCount) return;
+  if (index == kSetupFieldCount) {   // the language: the next of the eight
+    const std::string_view now = text::effective_language(g_state.language);
+    std::size_t at = 0;
+    for (std::size_t i = 0; i < text::kLanguages.size(); ++i)
+      if (text::kLanguages[i] == now) at = i;
+    const std::string next(text::kLanguages[(at + 1) % text::kLanguages.size()]);
+    if (g_actions.apply("language", next)) g_state.language = next;
+  } else if (kSetupFields[index].toggle) {
+    g_actions.apply(kSetupFields[index].key, g_actions.value(kSetupFields[index].key) == "on" ? "off" : "on");
+  } else {
+    g_field = index;
+    g_refused = false;
+    g_overlay = Overlay::kEdit;
+  }
+  later();
+}
+
+void on_typed(lv_event_t* event) {
+  touched();
+  if (lv_event_get_code(event) == LV_EVENT_READY && g_typed != nullptr) {
+    const std::string value = lv_textarea_get_text(g_typed);
+    // an untouched secret is left as it was
+    if (!(kSetupFields[g_field].secret && value.empty()) && !g_actions.apply(kSetupFields[g_field].key, value)) {
+      g_refused = true;
+      later();
+      return;
+    }
+  }
+  g_overlay = Overlay::kNone;
+  later();
+}
+
+void on_restart(lv_event_t*) {
+  if (may_set_up() && g_actions.restart) g_actions.restart();
+}
+
+void page_setup() {
+  if (!may_set_up()) {   // the PIN session ended
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  for (int i = 0; i <= kSetupFieldCount; ++i) {
+    const int x = 12 + (i % 2) * 504, y = 4 + (i / 2) * 62;
+    lv_obj_t* row = button(g_content, x, y, 496, 56, "", kPanel, on_field, i);
+    const bool language = i == kSetupFieldCount;
+    std::string shown = language ? std::string(text::effective_language(g_state.language)) : g_actions.value(kSetupFields[i].key);
+    if (!language && kSetupFields[i].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+    else if (!language && kSetupFields[i].secret && !shown.empty()) shown = word("value_set");
+    label(row, 12, 16, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
+    label(row, 240, 16, 244, shown.empty() ? "-" : shown, Size::kSmall);
+  }
+  label(g_content, 12, 390, 640, word("restart_hint"), Size::kSmall, kSoft);
+  if (g_actions.restart) button(g_content, 672, 376, 340, 56, word("restart"), kPanelHigh, on_restart, 0);
+}
+
+// The keyboard over everything: one field at a time. The symbols of the keys come from the built-in font.
+void draw_edit() {
+  const SetupField& field = kSetupFields[g_field];
+  label(g_layer, 20, 20, 984, word(g_refused ? "value_refused" : field.name), Size::kNormal, g_refused ? kWarn : kInk);
+  g_typed = lv_textarea_create(g_layer);
+  lv_obj_set_pos(g_typed, 20, 70);
+  lv_obj_set_size(g_typed, 984, 60);
+  lv_obj_set_style_text_font(g_typed, &lv_font_montserrat_24, 0);
+  lv_textarea_set_one_line(g_typed, true);
+  lv_textarea_set_password_mode(g_typed, field.secret);
+  lv_textarea_set_max_length(g_typed, 128);
+  if (!field.secret) lv_textarea_set_text(g_typed, g_actions.value(field.key).c_str());
+  lv_obj_t* keyboard = lv_keyboard_create(g_layer);
+  lv_obj_set_size(keyboard, kWidth, 360);
+  lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_24, 0);
+  lv_keyboard_set_textarea(keyboard, g_typed);
+  lv_obj_add_event_cb(keyboard, [](lv_event_t*) { touched(); }, LV_EVENT_VALUE_CHANGED, nullptr);   // typing keeps the PIN session open
+  lv_obj_add_event_cb(keyboard, on_typed, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(keyboard, on_typed, LV_EVENT_CANCEL, nullptr);
+}
+
 // ---- the pages ----
 void tile(lv_obj_t* parent, int x, int y, int w, int h, const std::string& title, const std::string& value, std::uint32_t colour, const std::string& note = "") {
   lv_obj_t* card = box(parent, x, y, w, h, kPanel);
@@ -422,15 +536,25 @@ void page_settings() {
   label(card, 330, 120, 640, g_state.version, Size::kNormal);
   label(card, 20, 180, 960, g_state.pin_set ? (g_state.pin_session ? "PIN: " + word("level_ok") : "PIN: " + word("block_no_pin")) : word("pin_none"), Size::kSmall, kSoft);
   if (g_actions.diagnostics) button(g_content, 12, 262, 340, 72, word("diag_button"), kPanelHigh, on_diagnostics, 0);
+  if (g_actions.value && g_actions.apply) {
+    button(g_content, 364, 262, 340, 72, word("setup_button"), kPanelHigh, on_setup, 0);
+    if (!may_set_up() && !g_state.pin_set) label(g_content, 12, 344, 1000, word("setup_locked"), Size::kSmall, kSoft);
+  }
 }
 
 void draw_overlay() {
+  g_typed = nullptr;
   lv_obj_clean(g_layer);
   if (g_overlay == Overlay::kNone) {
     lv_obj_add_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit ? LV_OPA_COVER : LV_OPA_80, 0);
+  if (g_overlay == Overlay::kEdit) {
+    draw_edit();
+    return;
+  }
   if (g_overlay == Overlay::kPin) {
     lv_obj_t* card = box(g_layer, 262, 20, 500, 560, kPanel);
     label(card, 20, 14, 460, word("pin_title"), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
@@ -477,7 +601,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries);
+    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || (g_page == Page::kSetup && pages[i] == Page::kSettings);
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 8, 196, 60, word(keys[i]), here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     if (pages[i] == Page::kAlarms && !alarms.empty()) mark(tab, 6, 4, 30, alarms.front().level, false);
   }
@@ -498,6 +622,7 @@ void rebuild() {
     case Page::kInverters: page_inverters(); break;
     case Page::kAlarms: page_alarms(); break;
     case Page::kSettings: page_settings(); break;
+    case Page::kSetup: page_setup(); break;
   }
   draw_nav();
   draw_overlay();
@@ -505,7 +630,7 @@ void rebuild() {
 
 std::string signature(const State& state) {
   return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) +
-         std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0);
+         std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured);
 }
 
 void tick(lv_timer_t*) {
@@ -513,7 +638,9 @@ void tick(lv_timer_t*) {
   g_state = g_source();
   const std::string now = signature(g_state);
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
+  if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation) {
+    if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
     if (!g_state.pin_session && g_overlay == Overlay::kAsk) g_overlay = Overlay::kNone;   // the session ended while the question was open
     g_drawn_signature = now;
     g_drawn_generation = g_state.generation;
@@ -586,6 +713,16 @@ void ask(Operation operation) {
 
 void close_overlay() {
   g_overlay = Overlay::kNone;
+  refresh();
+}
+
+void edit(const std::string& key) {
+  for (int i = 0; i < kSetupFieldCount; ++i)
+    if (key == kSetupFields[i].key && !kSetupFields[i].toggle) {
+      g_field = i;
+      g_refused = false;
+      g_overlay = Overlay::kEdit;
+    }
   refresh();
 }
 
