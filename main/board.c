@@ -1,5 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the board code of the Guition JC1060P470C. NOT VERIFIED ON A BOARD: it follows the maker's documents and the interfaces of the components of Espressif.
-// The start-up commands of the panel are the default ones of the component esp_lcd_jd9165; the maker's own table is not copied here.
+// The start-up commands of the NEW panel (V2) are the table of main/panel_init_new.h (register values of the maker's example for that panel);
+// the OLD panel uses the default table of the component esp_lcd_jd9165.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "board.h"
 
@@ -26,6 +27,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+
+#if !CONFIG_SOLAR_LCD_PANEL_OLD
+#include "panel_init_new.h"
+#endif
 
 static const char* TAG = "board";
 
@@ -96,8 +101,13 @@ esp_err_t board_display_start(void) {
       .flags.use_dma2d = true,
   };
   static jd9165_vendor_config_t vendor;
-  vendor.init_cmds = NULL;   // the default table of the component
+#if CONFIG_SOLAR_LCD_PANEL_OLD
+  vendor.init_cmds = NULL;   // the default table of the component is the one of the old panel
   vendor.init_cmds_size = 0;
+#else
+  vendor.init_cmds = kNewPanelInit;
+  vendor.init_cmds_size = (uint16_t)(sizeof(kNewPanelInit) / sizeof(kNewPanelInit[0]));
+#endif
   vendor.mipi_config.dsi_bus = bus;
   vendor.mipi_config.dpi_config = &dpi;
   const esp_lcd_panel_dev_config_t panel_config = {
