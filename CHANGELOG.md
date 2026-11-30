@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Search for Wi-Fi networks on the screen:** the setup page has a button that looks for the networks around (2.4 GHz, the only band of the ESP32-C6), lists them with their strength and whether they ask for a password, and a touch chooses one and opens the keyboard for its password. The radio is started only for the search and does not fight with a connection in progress.
+- **A start-up picture:** three turning rings round the initial of the family, the name A.R.M.O.R. and the type of node, with the version; it fades by itself after three seconds or at a touch. In the eight languages.
+- **The picture goes dark after a time without a touch:** five minutes by default, set in seconds in the setup page (`screen.off`, 0 never, a day at most). The first touch only wakes the screen; nothing underneath is pressed by mistake.
+- **An About page** (Settings): the family, who made it, the licences of the third-party software and the facts that tell what image this is: version, build date, ESP-IDF, hash of the program, the fingerprint of the key its updates must be signed with, board, chip, memory, MAC address and time running. In the eight languages.
+
 - **An image with Wi-Fi for the chip revision 3.x (`rev3-newpanel-wifi`):** the Wi-Fi image existed only for the revision 1.x, so a screen with a revision 3.x chip could not join Wi-Fi. The build matrix, the release tool and the board name of the updates now cover it. Off by default; the radio is still to be tried on a board.
 
 - **The new panel (V2) gets its own start-up table:** the screen stayed dark with the new panel because the controller was started with the default table of the component, which is the one of the old panel. The table of the new panel (register values of the maker's example, Apache License 2.0, derived from the driver of Espressif; see `main/panel_init_new.h`) is now sent when the old-panel option is off. Waiting for the first check on a board.
