@@ -47,7 +47,7 @@ void board_backlight(int percent) {
   static bool ready = false;
   if (!ready) {
     const ledc_timer_config_t timer = {
-        .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT, .timer_num = LEDC_TIMER_0, .freq_hz = 5000, .clk_cfg = LEDC_AUTO_CLK};
+        .speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_10_BIT, .timer_num = LEDC_TIMER_0, .freq_hz = 20000, .clk_cfg = LEDC_AUTO_CLK};   // 20 kHz like the maker's program: 5 kHz can beat with the picture
     const ledc_channel_config_t channel = {
         .gpio_num = CONFIG_SOLAR_LCD_BACKLIGHT_GPIO, .speed_mode = LEDC_LOW_SPEED_MODE, .channel = LEDC_CHANNEL_0, .timer_sel = LEDC_TIMER_0, .duty = 0, .hpoint = 0};
     if (ledc_timer_config(&timer) != ESP_OK || ledc_channel_config(&channel) != ESP_OK) {
@@ -75,7 +75,13 @@ esp_err_t board_display_start(void) {
   ESP_RETURN_ON_ERROR(esp_ldo_acquire_channel(&ldo, &power), TAG, "the regulator of the display interface");
 
   esp_lcd_dsi_bus_handle_t bus = NULL;
-  const esp_lcd_dsi_bus_config_t bus_config = {.bus_id = 0, .num_data_lanes = 2, .phy_clk_src = 0, .lane_bit_rate_mbps = CONFIG_SOLAR_LCD_LANE_MBPS};
+  // The reference clock of the PHY of the bus is named, as the maker's own program for the chip revision 3 does: a bare 0 leaves it to the driver, which chose another one than the maker.
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+  const mipi_dsi_phy_clock_source_t phy_clock = MIPI_DSI_PHY_PLLREF_CLK_SRC_DEFAULT_LEGACY;
+#else
+  const mipi_dsi_phy_clock_source_t phy_clock = MIPI_DSI_PHY_PLLREF_CLK_SRC_DEFAULT;
+#endif
+  const esp_lcd_dsi_bus_config_t bus_config = {.bus_id = 0, .num_data_lanes = 2, .phy_clk_src = phy_clock, .lane_bit_rate_mbps = CONFIG_SOLAR_LCD_LANE_MBPS};
   ESP_RETURN_ON_ERROR(esp_lcd_new_dsi_bus(&bus_config, &bus), TAG, "the MIPI-DSI bus");
 
   const esp_lcd_dbi_io_config_t io_config = {.virtual_channel = 0, .lcd_cmd_bits = 8, .lcd_param_bits = 8};
