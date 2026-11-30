@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The new panel (V2) gets its own start-up table:** the screen stayed dark with the new panel because the controller was started with the default table of the component, which is the one of the old panel. The table of the new panel (register values of the maker's example, Apache License 2.0, derived from the driver of Espressif; see `main/panel_init_new.h`) is now sent when the old-panel option is off. Waiting for the first check on a board.
+
 ## [0.0.4] - Keyboard setup and Wi-Fi update images, not tested on a board
 
 - **Setup with a keyboard on the screen:** server, account, certificate fingerprint, Wi-Fi, language and the reading switches, from the settings page. Open while the screen is new (no PIN, no server set up when it started) and, after that, only with the PIN; secrets are never shown. Everything stays off until switched on. Drawn by the simulator; not tried on a board.

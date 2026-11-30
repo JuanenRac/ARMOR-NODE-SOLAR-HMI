@@ -4,7 +4,7 @@ menu "Solar screen: board (not verified on a board)"
         bool "Old panel (no V2 on the label of the case)"
         default n
         help
-            The two panels differ in the horizontal back porch (new 136, old 160) and, in the maker's examples, in the start-up commands of the controller.
+            The two panels differ in the horizontal back porch (new 136, old 160) and in the start-up commands of the controller: the new panel uses the table of main/panel_init_new.h, the old one the default table of the component.
 
     config SOLAR_LCD_RST_GPIO
         int "Reset pin of the screen (-1: not driven)"
