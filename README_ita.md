@@ -15,20 +15,20 @@
   <a href="README_por.md">🇵🇹 Português</a>
 </p>
 
-### Lo schermo dell'energia di casa: uno schermo touch da 7 pollici che mostrerà le batterie, le loro celle e gli inverter come li conosce ARMOR-SERVER
+### Lo schermo dell'energia di casa: uno schermo touch da 7 pollici che mostra le batterie, le loro celle e gli inverter come li conosce ARMOR-SERVER
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
-  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
+  <img src="https://img.shields.io/badge/Tests-10%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.0.5-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** La logica dello schermo, un simulatore di impianto e le schermate sono scritti e provati su un computer (9 programmi host), e un firmware per la scheda si compila, con accesso, lettura del server, impostazioni in flash, Wi-Fi e aggiornamenti firmati, tutto spento finché qualcuno non lo accende. **Non è mai girato su una scheda e nulla qui invia ordini a una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (10 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e nulla qui invia ordini a una batteria.**
 
 ---
 
@@ -40,10 +40,10 @@
 | Maturità | Impalcatura |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 9 programmi host |
-| Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); codice che si compila, mai eseguito su di essa |
+| Test | 10 programmi host |
+| Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
-| Su hardware reale | Nulla è girato sulla scheda |
+| Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
 | Licenza | GPL-3.0-or-later |
 
 **Vai a:** [Panoramica](#-panoramica) · [Architettura](#-architettura) · [Funzionalità](#-funzionalità) · [Sicurezza](#-sicurezza-e-protezione) · [Avvio rapido](#-avvio-rapido) · [Test](#-test) · [Struttura](#-struttura-del-repository) · [Correlati](#-progetti-correlati)
@@ -56,13 +56,13 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 
 | Area | Stato | Cosa significa qui |
 |---|---|---|
-| Software | 🟠 | Nucleo, schermate e un firmware con collegamento di lettura scritti; nulla è girato su una scheda. |
-| Test | 🟡 | Programmi host e due controlli con ARMOR-COMMON; fase iniziale. |
-| Interfaccia | 🟠 | Le schermate sono disegnate da un simulatore su computer; mai sul pannello. |
-| Hardware | 🔴 | Il firmware si compila; nulla è girato sulla scheda. |
-| Sicurezza | 🟠 | PIN, impostazioni sigillate e aggiornamenti firmati sono solo logica provata e codice compilato; nessuna revisione indipendente. |
-| Aggiornamenti | 🔴 | Gli aggiornamenti firmati sono scritti e spenti; nessuna immagine firmata è pubblicata o installata. |
-| Integrazione | 🔴 | Il firmware ha accesso e collegamento di lettura, spenti per difetto; provati al computer con il simulatore, mai da una scheda verso un server. |
+| Software | 🟡 | Schermate, collegamento al server, impostazioni, orologio, PIN e ricerca di aggiornamenti funzionano sulla scheda; il Wi-Fi ha limiti noti. |
+| Test | 🟡 | Programmi host e due controlli con ARMOR-COMMON; la scheda si prova a mano. |
+| Interfaccia | 🟡 | Le schermate sono disegnate sul pannello e da un simulatore su computer; l'aspetto segue quello dell'app mobile. |
+| Hardware | 🟡 | Funziona sulla Guition JC1060P470C (chip revisione 3.2, pannello nuovo); la radio Wi-Fi è irregolare. |
+| Sicurezza | 🟠 | PIN, impostazioni sigillate e aggiornamenti firmati sono scritti e provati sulla scheda e al computer; nessuna revisione indipendente. |
+| Aggiornamenti | 🟠 | La ricerca quotidiana di una nuova versione e l'installazione con un tocco sono scritte; le immagini firmate sono pubblicate, ma non è ancora stato installato un aggiornamento sulla scheda. |
+| Integrazione | 🟡 | Accede ad ARMOR-SERVER dalla scheda e legge gli apparecchi solari, via cavo o Wi-Fi. |
 | Documentazione | 🟡 | README in otto lingue e la nota di progetto. |
 
 ## 🎯 Panoramica
@@ -133,7 +133,7 @@ python -I tools/armor_ci_validate.py
 
 ## 🏗️ Compilazione e rilascio
 
-La prima release contiene un file per variante (revisione dello schermo e del chip), compilato in GitHub Actions e scritto all'indirizzo 0 con `esptool`. **Non provata su hardware: non è mai girata su una scheda.** Il workflow `Screen pictures (simulator)` disegna le schermate.
+La release contiene un file per variante (revisione dello schermo, pannello e Wi-Fi), compilato in GitHub Actions, con il suo hash e la sua firma, e un'immagine completa scritta all'indirizzo 0 con `esptool`; la sola immagine dell'applicazione si scrive a 0x20000 e conserva le impostazioni. **Provata sulla Guition JC1060P470C con chip revisione 3.2 e pannello nuovo; le altre varianti si compilano ma non sono provate.** Il workflow `Screen pictures (simulator)` disegna le schermate.
 
 ## 📂 Struttura del repository
 
@@ -199,8 +199,8 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Limiti noti oggi**
 
-* **Cosa fa**: Legge la risposta solare del server, la valuta, protegge il PIN, disegna le schermate al computer e compila un firmware che può accedere, conservare le impostazioni, usare il Wi-Fi e accettare un aggiornamento firmato, tutto spento per difetto e impostato dalla console seriale o con una tastiera sullo schermo.
-* **Cosa non fa**: Inviare ordini a una batteria o girare sulla scheda (mai provato).
+* **Cosa fa**: Mostra sulla scheda i totali, le batterie con le loro celle e gli inverter di ARMOR-SERVER, con l'aspetto dell'app mobile; conserva le impostazioni in flash, si collega al Wi-Fi (cerca le reti intorno), accetta un indirizzo fisso, mostra l'ora nel fuso scelto, si spegne dopo un po', chiede un PIN e cerca una volta al giorno un aggiornamento firmato che una persona installa con un tocco.
+* **Cosa non fa**: Inviare ordini a una batteria (nessuno è scritto), risolvere già i problemi della radio Wi-Fi né installare un aggiornamento da solo.
 
 **Prossimi passi**
 

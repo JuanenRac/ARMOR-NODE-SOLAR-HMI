@@ -15,20 +15,20 @@
   <a href="README_por.md">🇵🇹 Português</a>
 </p>
 
-### The energy screen of the house: a 7-inch touch screen that will show the battery stacks, their cells and the inverters as ARMOR-SERVER knows them
+### The energy screen of the house: a 7-inch touch screen that shows the battery stacks, their cells and the inverters as ARMOR-SERVER knows them
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
-  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
+  <img src="https://img.shields.io/badge/Tests-10%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.0.5-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The logic behind the screen, a simulator of an installation and the screens are written and tested on a computer (9 host programs), and a firmware for the board compiles, with the sign-in, the reading of the server, the settings kept in flash, Wi-Fi and signed updates all off until somebody turns them on. **It has never run on a board and nothing here sends an order to a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (10 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and nothing here sends an order to a battery.**
 
 ---
 
@@ -40,10 +40,10 @@
 | Maturity | Scaffolding |
 | Role | Solar touch screen of A.R.M.O.R. (family: Clients, parent: ARMOR-SERVER) |
 | Stack | C++17 core and simulator, CMake; Python checks |
-| Tests | 9 host programs |
-| Board | Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600); code that compiles, never run on it |
+| Tests | 10 host programs |
+| Board | Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600); runs on it, Wi-Fi with known limits |
 | Runs on | A computer with CMake, a C++17 compiler and Python 3.11+ |
-| On real hardware | Nothing has run on the board |
+| On real hardware | It runs: the screens, the server link, the setup and the update check |
 | License | GPL-3.0-or-later |
 
 **Jump to:** [Overview](#-overview) · [Architecture](#-architecture) · [Features](#-features) · [Security](#-security--safety) · [Quick start](#-quick-start) · [Testing](#-testing) · [Structure](#-repository-structure) · [Related](#-related-projects)
@@ -56,13 +56,13 @@ Each line is one part of this repository and the light says how far it is today.
 
 | Area | State | What it means here |
 |---|---|---|
-| Software | 🟠 | Core, screens and a firmware with a reading link are written; none has run on a board. |
-| Tests | 🟡 | Host programs and two checks against ARMOR-COMMON; early stage. |
-| Interface | 🟠 | The screens are drawn by a simulator on a computer; never on the panel. |
-| Hardware | 🔴 | The firmware compiles; nothing has run on the board. |
-| Security | 🟠 | PIN, sealed settings and signed updates are tested logic and compiled code only; no independent review. |
-| Updates | 🔴 | Signed updates are written and off; no signed image is published and none has been installed on a board. |
-| Integration | 🔴 | The firmware has the sign-in and the reading link, off by default; tried on a computer against the simulator, never against a server from a board. |
+| Software | 🟡 | The screens, the server link, the setup, the clock, the PIN and the update check run on the board; Wi-Fi has known limits. |
+| Tests | 🟡 | Host programs and two checks against ARMOR-COMMON; the board is tried by hand. |
+| Interface | 🟡 | The screens are drawn on the panel and by a simulator on a computer; the look follows the phone app. |
+| Hardware | 🟡 | Runs on the Guition JC1060P470C (chip revision 3.2, new panel); the Wi-Fi radio is irregular. |
+| Security | 🟠 | PIN, sealed settings and signed updates are written and tested on the board and on a computer; no independent review. |
+| Updates | 🟠 | The daily look for a newer release and the install by a touch are written; signed images are published, but an update has not been installed on the board yet. |
+| Integration | 🟡 | Signs in to ARMOR-SERVER from the board and reads the solar equipment, over the cable or Wi-Fi. |
 | Documentation | 🟡 | README in eight languages and the design note. |
 
 ## 🎯 Overview
@@ -133,7 +133,7 @@ python -I tools/armor_ci_validate.py
 
 ## 🏗️ Build & Release
 
-The first release carries one file per variant (screen revision and chip), built in GitHub Actions and written at address 0 with `esptool`. **It is not tested on hardware: it has never run on a board.** The workflow `Screen pictures (simulator)` draws the screens.
+The release carries one file per variant (screen revision, panel and Wi-Fi), built in GitHub Actions, with its hash and its signature, and a complete image written at address 0 with `esptool`; the application image alone is written at 0x20000 and keeps the settings (`flash_screen.py` of the project's tools does it). **Tried on the Guition JC1060P470C with chip revision 3.2 and the new panel; the other variants are built but not tried.** The workflow `Screen pictures (simulator)` draws the screens.
 
 ## 📂 Repository Structure
 
@@ -199,8 +199,8 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Known limits today**
 
-* **What it does**: Reads the server's solar answer, judges it, guards the PIN, draws the screens on a computer and compiles a firmware for the board that can sign in, keep its settings, join Wi-Fi and take a signed update, all off by default and set up from the serial console or with a keyboard on the screen.
-* **What it does not do**: Send an order to a battery or run on the board (never tried).
+* **What it does**: Shows the totals, the batteries with their cells and the inverters from ARMOR-SERVER on the board, with the look of the phone app; keeps its settings in flash, joins Wi-Fi (it looks for the networks around), takes a fixed address, shows the time in the chosen zone, goes dark after a time, asks for a PIN, and looks once a day for a signed update that a person installs by a touch.
+* **What it does not do**: Send an order to a battery (none is written), solve the problems of the Wi-Fi radio yet, or install an update by itself.
 
 **Next**
 

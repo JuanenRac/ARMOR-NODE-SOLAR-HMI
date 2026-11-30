@@ -15,20 +15,20 @@
   <a href="README_por.md">🇵🇹 Português</a>
 </p>
 
-### Der Energiebildschirm des Hauses: ein 7-Zoll-Touchscreen, der die Batteriestapel, ihre Zellen und die Wechselrichter so zeigen wird, wie ARMOR-SERVER sie kennt
+### Der Energiebildschirm des Hauses: ein 7-Zoll-Touchscreen, der die Batteriestapel, ihre Zellen und die Wechselrichter so zeigt, wie ARMOR-SERVER sie kennt
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
-  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
+  <img src="https://img.shields.io/badge/Tests-10%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.0.5-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Die Logik, ein Anlagensimulator und die Bildschirme sind geschrieben und auf einem Computer getestet (9 Host-Programme), und eine Firmware für die Platine wird übersetzt, mit Anmeldung, Lesen des Servers, Einstellungen im Flash, WLAN und signierten Updates, alles aus, bis jemand es einschaltet. **Sie lief noch nie auf einer Platine und nichts hier sendet einen Befehl an eine Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (10 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und nichts hier sendet einen Befehl an eine Batterie.**
 
 ---
 
@@ -40,10 +40,10 @@
 | Reifegrad | Gerüst |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 9 Host-Programme |
-| Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); Code wird übersetzt, lief nie darauf |
+| Tests | 10 Host-Programme |
+| Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
-| Auf echter Hardware | Nichts lief auf der Platine |
+| Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
 | Lizenz | GPL-3.0-or-later |
 
 **Springe zu:** [Überblick](#-überblick) · [Architektur](#-architektur) · [Funktionen](#-funktionen) · [Sicherheit](#-sicherheit-und-schutz) · [Schnellstart](#-schnellstart) · [Tests](#-tests) · [Struktur](#-struktur-des-repositorys) · [Verwandte](#-verwandte-projekte)
@@ -56,13 +56,13 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 
 | Bereich | Stand | Was das hier bedeutet |
 |---|---|---|
-| Software | 🟠 | Kern, Bildschirme und eine Firmware mit Leseanbindung sind geschrieben; nichts lief auf einer Platine. |
-| Tests | 🟡 | Host-Programme und zwei Prüfungen gegen ARMOR-COMMON; frühes Stadium. |
-| Oberfläche | 🟠 | Die Bildschirme zeichnet ein Simulator am Computer; nie auf dem Panel. |
-| Hardware | 🔴 | Die Firmware wird übersetzt; nichts lief auf der Platine. |
-| Sicherheit | 🟠 | PIN, versiegelte Einstellungen und signierte Updates sind nur getestete Logik und übersetzter Code; keine unabhängige Prüfung. |
-| Aktualisierungen | 🔴 | Signierte Updates sind geschrieben und aus; es gibt kein veröffentlichtes signiertes Abbild und keines wurde installiert. |
-| Integration | 🔴 | Die Firmware hat Anmeldung und Leseanbindung, standardmäßig aus; am Computer gegen den Simulator erprobt, nie von einer Platine gegen einen Server. |
+| Software | 🟡 | Bildschirme, Serveranbindung, Einstellungen, Uhr, PIN und Update-Suche laufen auf der Platine; das WLAN hat bekannte Grenzen. |
+| Tests | 🟡 | Host-Programme und zwei Prüfungen gegen ARMOR-COMMON; die Platine wird von Hand erprobt. |
+| Oberfläche | 🟡 | Die Bildschirme werden auf dem Panel und von einem Simulator am Computer gezeichnet; das Aussehen folgt der Handy-App. |
+| Hardware | 🟡 | Läuft auf der Guition JC1060P470C (Chip-Revision 3.2, neues Panel); das WLAN-Funkmodul ist unregelmäßig. |
+| Sicherheit | 🟠 | PIN, versiegelte Einstellungen und signierte Updates sind geschrieben und auf der Platine und am Computer getestet; keine unabhängige Prüfung. |
+| Aktualisierungen | 🟠 | Die tägliche Suche nach einer neuen Version und die Installation per Fingertipp sind geschrieben; signierte Abbilder sind veröffentlicht, aber ein Update wurde noch nicht auf der Platine installiert. |
+| Integration | 🟡 | Meldet sich von der Platine bei ARMOR-SERVER an und liest die Solargeräte, über Kabel oder WLAN. |
 | Dokumentation | 🟡 | README in acht Sprachen und die Entwurfsnotiz. |
 
 ## 🎯 Überblick
@@ -133,7 +133,7 @@ python -I tools/armor_ci_validate.py
 
 ## 🏗️ Build und Veröffentlichung
 
-Das erste Release enthält eine Datei je Variante (Bildschirm- und Chiprevision), in GitHub Actions gebaut und mit `esptool` ab Adresse 0 geschrieben. **Nicht auf Hardware getestet: Sie lief noch nie auf einer Platine.** Der Workflow `Screen pictures (simulator)` zeichnet die Bildschirme.
+Das Release enthält eine Datei je Variante (Bildschirmrevision, Panel und WLAN), in GitHub Actions gebaut, mit Hash und Signatur, und ein komplettes Abbild, das mit `esptool` ab Adresse 0 geschrieben wird; das reine Anwendungsabbild wird bei 0x20000 geschrieben und behält die Einstellungen. **Auf der Guition JC1060P470C mit Chip-Revision 3.2 und neuem Panel erprobt; die anderen Varianten werden gebaut, aber nicht erprobt.** Der Workflow `Screen pictures (simulator)` zeichnet die Bildschirme.
 
 ## 📂 Struktur des Repositorys
 
@@ -199,8 +199,8 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Bekannte Grenzen heute**
 
-* **Was es tut**: Liest die Solar-Antwort des Servers, bewertet sie, schützt die PIN, zeichnet die Bildschirme am Computer und übersetzt eine Firmware, die sich anmelden, Einstellungen speichern, WLAN nutzen und ein signiertes Update annehmen kann, alles standardmäßig aus und über die serielle Konsole oder eine Bildschirmtastatur eingerichtet.
-* **Was es nicht tut**: Befehle an eine Batterie senden oder auf der Platine laufen (nie versucht).
+* **Was es tut**: Zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter von ARMOR-SERVER auf der Platine, mit dem Aussehen der Handy-App; speichert seine Einstellungen im Flash, verbindet sich mit dem WLAN (sucht die Netze in der Nähe), nimmt eine feste Adresse, zeigt die Uhrzeit in der gewählten Zone, wird nach einer Zeit dunkel, fragt nach einer PIN und sucht einmal am Tag ein signiertes Update, das eine Person per Fingertipp installiert.
+* **Was es nicht tut**: Befehle an eine Batterie senden (keiner ist geschrieben), die WLAN-Funkprobleme schon lösen oder ein Update von allein installieren.
 
 **Als Nächstes**
 
