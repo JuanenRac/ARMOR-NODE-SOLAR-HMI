@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The README and the manifest say that the screen runs on the board:** the status lights, the glance table and the text no longer say that nothing has run on it; they say what is tried (the screens, the link to the server, the setup, the clock, the PIN, the update check), what has known limits (the Wi-Fi radio) and what has not been done (an update installed on the board, an order to a battery). The manifest is now `functional` with `bench` evidence.
+
 ## [0.0.5] - Phone-app look, network and clock setup, steadier link and updates from GitHub, tried on a board
 
 - **The screen looks for a newer version on GitHub once a day and says so:** a minute and a half after the start, then every 24 hours (ten minutes after a failed look), it reads the tag of the latest release; the System page of the settings shows "Update available: v0.0.5 (0.0.4)" and a button that installs it after a second touch (with the PIN session open). It is never installed by itself. The image is built from the tag and this board's name, downloaded over HTTPS (following GitHub's redirects only to the hosts of its release files, three at most) and written to the other slot only if its published hash and the signature of its manifest are right, it is for this board and newer; the screen restarts by itself and rolls back if the new image does not confirm itself. Off with `set update.check off`. In the eight languages. Not tried on a board or against a published release.

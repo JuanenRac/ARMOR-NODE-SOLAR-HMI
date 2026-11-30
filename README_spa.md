@@ -15,20 +15,20 @@
   <a href="README_por.md">🇵🇹 Português</a>
 </p>
 
-### La pantalla de energía de la casa: una pantalla táctil de 7 pulgadas que mostrará las baterías, sus celdas y los inversores tal como los conoce ARMOR-SERVER
+### La pantalla de energía de la casa: una pantalla táctil de 7 pulgadas que muestra las baterías, sus celdas y los inversores tal como los conoce ARMOR-SERVER
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
-  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
+  <img src="https://img.shields.io/badge/Tests-10%20host%20programs-2ea44f.svg" alt="Pruebas">
   <img src="https://img.shields.io/badge/Version-0.0.5-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La lógica de la pantalla, un simulador de una instalación y las pantallas están escritos y probados en un ordenador (9 programas de host), y hay un firmware para la placa que compila, con el inicio de sesión, la lectura del servidor, los ajustes en flash, la Wi-Fi y las actualizaciones firmadas, todo apagado hasta que alguien lo encienda. **Nunca ha corrido en una placa y nada de aquí envía órdenes a una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (10 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y nada de aquí envía órdenes a una batería.**
 
 ---
 
@@ -40,10 +40,10 @@
 | Madurez | Andamiaje |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 9 programas de host |
-| Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); código que compila, nunca ejecutado en ella |
+| Pruebas | 10 programas de host |
+| Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
-| En hardware real | Nada ha corrido en la placa |
+| En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
 | Licencia | GPL-3.0-or-later |
 
 **Ir a:** [Resumen](#-resumen) · [Arquitectura](#-arquitectura) · [Funciones](#-funciones) · [Seguridad](#-seguridad-y-protección) · [Inicio rápido](#-inicio-rápido) · [Pruebas](#-pruebas) · [Estructura](#-estructura-del-repositorio) · [Relacionados](#-proyectos-relacionados)
@@ -56,13 +56,13 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 
 | Área | Estado | Qué significa aquí |
 |---|---|---|
-| Software | 🟠 | Núcleo, pantallas y un firmware con enlace de lectura escritos; nada ha corrido en una placa. |
-| Pruebas | 🟡 | Programas de host y dos comprobaciones contra ARMOR-COMMON; fase inicial. |
-| Interfaz | 🟠 | Las pantallas las dibuja un simulador en el ordenador; nunca en el panel. |
-| Hardware | 🔴 | El firmware compila; nada ha corrido en la placa. |
-| Seguridad | 🟠 | PIN, ajustes sellados y actualizaciones firmadas son solo lógica probada y código compilado; sin revisión independiente. |
-| Actualizaciones | 🔴 | Las actualizaciones firmadas están escritas y apagadas; no hay imagen firmada publicada ni instalada en una placa. |
-| Integración | 🔴 | El firmware tiene el inicio de sesión y el enlace de lectura, apagados por defecto; probados en el ordenador con el simulador, nunca desde una placa contra un servidor. |
+| Software | 🟡 | Las pantallas, el enlace con el servidor, los ajustes, el reloj, el PIN y la búsqueda de actualizaciones funcionan en la placa; la Wi-Fi tiene límites conocidos. |
+| Pruebas | 🟡 | Programas de host y dos comprobaciones contra ARMOR-COMMON; la placa se prueba a mano. |
+| Interfaz | 🟡 | Las pantallas se dibujan en el panel y con un simulador en el ordenador; el aspecto sigue el de la app del móvil. |
+| Hardware | 🟡 | Funciona en la Guition JC1060P470C (chip revisión 3.2, panel nuevo); la radio Wi-Fi es irregular. |
+| Seguridad | 🟠 | PIN, ajustes sellados y actualizaciones firmadas están escritos y probados en la placa y en el ordenador; sin revisión independiente. |
+| Actualizaciones | 🟠 | La búsqueda diaria de una versión nueva y la instalación con un toque están escritas; hay imágenes firmadas publicadas, pero todavía no se ha instalado una actualización en la placa. |
+| Integración | 🟡 | Inicia sesión en ARMOR-SERVER desde la placa y lee el equipo solar, por el cable o por Wi-Fi. |
 | Documentación | 🟡 | README en ocho idiomas y la nota de diseño. |
 
 ## 🎯 Resumen
@@ -133,7 +133,7 @@ python -I tools/armor_ci_validate.py
 
 ## 🏗️ Compilación y publicación
 
-La primera release lleva un fichero por variante (revisión de pantalla y chip), compilado en GitHub Actions y grabado en la dirección 0 con `esptool`. **No está probado en hardware: nunca ha corrido en una placa.** El flujo `Screen pictures (simulator)` dibuja las pantallas.
+La release lleva un fichero por variante (revisión de pantalla, panel y Wi-Fi), compilado en GitHub Actions, con su hash y su firma, y una imagen completa grabada en la dirección 0 con `esptool`; la imagen de la aplicación sola se graba en 0x20000 y conserva los ajustes. **Probada en la Guition JC1060P470C con chip revisión 3.2 y panel nuevo; las demás variantes se compilan pero no se han probado.** El flujo `Screen pictures (simulator)` dibuja las pantallas.
 
 ## 📂 Estructura del repositorio
 
@@ -199,8 +199,8 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Límites conocidos hoy**
 
-* **Qué hace**: Lee la respuesta solar del servidor, la juzga, protege el PIN, dibuja las pantallas en el ordenador y compila un firmware para la placa que puede iniciar sesión, guardar sus ajustes, usar Wi-Fi y aceptar una actualización firmada, todo apagado por defecto y configurado por la consola serie o con un teclado en la pantalla.
-* **Qué no hace**: Enviar órdenes a una batería ni correr en la placa (nunca probado).
+* **Qué hace**: Muestra los totales, las baterías con sus celdas y los inversores de ARMOR-SERVER en la placa, con el aspecto de la app del móvil; guarda sus ajustes en flash, se une a la Wi-Fi (busca las redes de alrededor), admite una dirección fija, muestra la hora en la zona elegida, se apaga tras un tiempo, pide un PIN y busca una vez al día una actualización firmada que una persona instala con un toque.
+* **Qué no hace**: Enviar órdenes a una batería (no hay ninguna escrita), resolver aún los problemas de la radio Wi-Fi ni instalar una actualización por sí sola.
 
 **Lo siguiente**
 

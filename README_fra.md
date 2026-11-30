@@ -15,20 +15,20 @@
   <a href="README_por.md">🇵🇹 Português</a>
 </p>
 
-### L'écran d'énergie de la maison : un écran tactile de 7 pouces qui montrera les batteries, leurs cellules et les onduleurs tels qu'ARMOR-SERVER les connaît
+### L'écran d'énergie de la maison : un écran tactile de 7 pouces qui montre les batteries, leurs cellules et les onduleurs tels qu'ARMOR-SERVER les connaît
 
 <p align="center">
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
-  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch%20(planned)-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-9%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
+  <img src="https://img.shields.io/badge/Tests-10%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.0.5-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-scaffolding-FFB020.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** La logique de l'écran, un simulateur d'installation et les écrans sont écrits et testés sur un ordinateur (9 programmes hôte), et un firmware pour la carte se compile, avec la connexion, la lecture du serveur, les réglages en flash, le Wi-Fi et les mises à jour signées, tout désactivé tant que personne ne l'active. **Il n'a jamais tourné sur une carte et rien ici n'envoie d'ordre à une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (10 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et rien ici n'envoie d'ordre à une batterie.**
 
 ---
 
@@ -40,10 +40,10 @@
 | Maturité | Ébauche |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 9 programmes hôte |
-| Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; code qui se compile, jamais exécuté dessus |
+| Tests | 10 programmes hôte |
+| Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
-| Sur matériel réel | Rien n'a tourné sur la carte |
+| Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
 | Licence | GPL-3.0-or-later |
 
 **Aller à :** [Présentation](#-présentation) · [Architecture](#-architecture) · [Fonctionnalités](#-fonctionnalités) · [Sécurité](#-sécurité-et-protection) · [Démarrage rapide](#-démarrage-rapide) · [Tests](#-tests) · [Structure](#-structure-du-dépôt) · [Liés](#-projets-liés)
@@ -56,13 +56,13 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 
 | Domaine | État | Ce que cela veut dire ici |
 |---|---|---|
-| Logiciel | 🟠 | Cœur, écrans et un firmware avec lien de lecture écrits ; rien n'a tourné sur une carte. |
-| Tests | 🟡 | Programmes hôte et deux contrôles avec ARMOR-COMMON ; stade précoce. |
-| Interface | 🟠 | Les écrans sont dessinés par un simulateur sur ordinateur ; jamais sur la dalle. |
-| Matériel | 🔴 | Le firmware se compile ; rien n'a tourné sur la carte. |
-| Sécurité | 🟠 | PIN, réglages scellés et mises à jour signées ne sont que de la logique testée et du code compilé ; aucune revue indépendante. |
-| Mises à jour | 🔴 | Les mises à jour signées sont écrites et désactivées ; aucune image signée n'est publiée ni installée. |
-| Intégration | 🔴 | Le firmware a la connexion et le lien de lecture, désactivés par défaut ; essayés sur ordinateur avec le simulateur, jamais depuis une carte vers un serveur. |
+| Logiciel | 🟡 | Les écrans, le lien avec le serveur, les réglages, l'horloge, le PIN et la recherche de mises à jour fonctionnent sur la carte ; le Wi-Fi a des limites connues. |
+| Tests | 🟡 | Programmes hôte et deux contrôles avec ARMOR-COMMON ; la carte est essayée à la main. |
+| Interface | 🟡 | Les écrans sont dessinés sur la dalle et par un simulateur sur ordinateur ; l'aspect suit celui de l'appli mobile. |
+| Matériel | 🟡 | Fonctionne sur la Guition JC1060P470C (puce révision 3.2, nouvelle dalle) ; la radio Wi-Fi est irrégulière. |
+| Sécurité | 🟠 | PIN, réglages scellés et mises à jour signées sont écrits et testés sur la carte et sur ordinateur ; aucune revue indépendante. |
+| Mises à jour | 🟠 | La recherche quotidienne d'une nouvelle version et l'installation d'un toucher sont écrites ; des images signées sont publiées, mais aucune mise à jour n'a encore été installée sur la carte. |
+| Intégration | 🟡 | Se connecte à ARMOR-SERVER depuis la carte et lit les équipements solaires, par le câble ou le Wi-Fi. |
 | Documentation | 🟡 | README en huit langues et la note de conception. |
 
 ## 🎯 Présentation
@@ -133,7 +133,7 @@ python -I tools/armor_ci_validate.py
 
 ## 🏗️ Compilation et publication
 
-La première version publiée contient un fichier par variante (révision de l'écran et de la puce), compilé dans GitHub Actions et écrit à l'adresse 0 avec `esptool`. **Non testée sur matériel : elle n'a jamais tourné sur une carte.** Le workflow `Screen pictures (simulator)` dessine les écrans.
+La version publiée contient un fichier par variante (révision de l'écran, dalle et Wi-Fi), compilé dans GitHub Actions, avec son empreinte et sa signature, et une image complète écrite à l'adresse 0 avec `esptool` ; l'image de l'application seule s'écrit en 0x20000 et garde les réglages. **Essayée sur la Guition JC1060P470C avec puce révision 3.2 et nouvelle dalle ; les autres variantes sont compilées mais pas essayées.** Le workflow `Screen pictures (simulator)` dessine les écrans.
 
 ## 📂 Structure du dépôt
 
@@ -199,8 +199,8 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Limites connues aujourd'hui**
 
-* **Ce qu'il fait**: Lit la réponse solaire du serveur, la juge, protège le PIN, dessine les écrans sur ordinateur et compile un firmware qui peut se connecter, garder ses réglages, rejoindre le Wi-Fi et accepter une mise à jour signée, tout désactivé par défaut et réglé par la console série ou avec un clavier à l'écran.
-* **Ce qu'il ne fait pas**: Envoyer un ordre à une batterie ou tourner sur la carte (jamais essayé).
+* **Ce qu'il fait**: Montre sur la carte les totaux, les batteries avec leurs cellules et les onduleurs d'ARMOR-SERVER, avec l'aspect de l'appli mobile ; garde ses réglages en flash, rejoint le Wi-Fi (cherche les réseaux alentour), accepte une adresse fixe, affiche l'heure dans le fuseau choisi, s'éteint après un temps, demande un PIN et cherche une fois par jour une mise à jour signée qu'une personne installe d'un toucher.
+* **Ce qu'il ne fait pas**: Envoyer un ordre à une batterie (aucun n'est écrit), résoudre déjà les problèmes de la radio Wi-Fi ni installer une mise à jour seul.
 
 **Prochainement**
 
