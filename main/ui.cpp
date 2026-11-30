@@ -828,7 +828,11 @@ void page_cells() {
       const int x = 8 + c * step, full = 206, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
       label(chart, x, 6, step, std::to_string(c + 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
       box(chart, x + 8, 32, step - 16, full, kPanelHigh, 4);
-      if (high > 0) box(chart, x + 8, 32 + full - high, step - 16, high, own >= Level::kAlarm ? kAlarm : own == Level::kWarn ? kWarn : kAccent, 4);
+      // the highest and the lowest cell of the battery are told by the colour of the whole bar (orange and blue); a level of warning or alarm keeps its own colour
+      const bool is_top = !unread && stats->delta_mv > 0 && static_cast<std::size_t>(c) == stats->max_index;
+      const bool is_bottom = !unread && stats->delta_mv > 0 && static_cast<std::size_t>(c) == stats->min_index;
+      const std::uint32_t bar_colour = own >= Level::kAlarm ? kAlarm : own == Level::kWarn ? kWarn : is_top ? 0xF97316 : is_bottom ? 0x60A5FA : kAccent;
+      if (high > 0) box(chart, x + 8, 32 + full - high, step - 16, high, bar_colour, 4);
       if (own == Level::kFault) mark(chart, x + step / 2 - 12, 40, 40, own, false);
       if (own == Level::kAlarm) mark(chart, x + step / 2 - 12, 40, 40, own, false);
       // the highest and the lowest cell are named on their bar (a cell is named once even when all are equal)
@@ -850,6 +854,9 @@ void page_cells() {
   if (battery.balancing) {
     const int balancing = static_cast<int>(*battery.balancing + 0.5);
     label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(balancing) + (balancing > 0 ? "   (" + word("balancing_which") + ")" : std::string()), Size::kSmall, balancing > 0 ? kAccent : kSoft);
+  } else {
+    // many batteries (every Pylontech) do not say it: the line stays, so that its absence is not taken for a fault of the screen
+    label(g_content, 16, 342, 990, word("balancing") + ": " + word("balancing_unknown"), Size::kSmall, kSoft);
   }
   button(g_content, 12, 374, 300, 70, word("check"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kCheck));
   button(g_content, 326, 374, 300, 70, word("reset_counters"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kResetCounters));
