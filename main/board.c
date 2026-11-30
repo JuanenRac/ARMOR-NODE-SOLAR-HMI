@@ -124,7 +124,9 @@ esp_err_t board_display_start(void) {
     board_backlight(80);
     ESP_LOGI(TAG, "colour bars of the interface for %d ms: if the glass stays dark or shows noise here, the panel table or the timing is wrong", CONFIG_SOLAR_LCD_TEST_BARS_MS);
     vTaskDelay(pdMS_TO_TICKS(CONFIG_SOLAR_LCD_TEST_BARS_MS));
-    esp_lcd_dpi_panel_set_pattern(s_panel, MIPI_DSI_PATTERN_NONE);
+    const esp_err_t off = esp_lcd_dpi_panel_set_pattern(s_panel, MIPI_DSI_PATTERN_NONE);
+    if (off != ESP_OK) ESP_LOGW(TAG, "the colour bars could not be switched off: %s", esp_err_to_name(off));
+    vTaskDelay(pdMS_TO_TICKS(100));   // the first picture of the screen is drawn only after the interface is back on the frame buffer
   }
 #endif
   return ESP_OK;

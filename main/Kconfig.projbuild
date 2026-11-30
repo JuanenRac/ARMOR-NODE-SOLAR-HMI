@@ -60,9 +60,9 @@ menu "Solar screen: board (not verified on a board)"
     config SOLAR_LCD_TEST_BARS_MS
         int "Colour bars of the display interface at start (ms, 0: none)"
         range 0 10000
-        default 1500
+        default 0
         help
-            The bars are made by the chip itself, without the frame buffer: they tell a problem of the panel or its timing apart from a problem of the drawing.
+            The bars are made by the chip itself, without the frame buffer: they tell a problem of the panel or its timing apart from a problem of the drawing. They are for the first day of a new board (the board check page of the settings has its own bars) and off by default: on one start they stayed on the glass.
 
     config SOLAR_TOUCH_INT_GPIO
         int "Touch interrupt pin (-1: not connected, the controller is polled)"
