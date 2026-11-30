@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT.parent / "ARMOR-COMMON" / "tools"))
 import release_firmware as shared  # noqa: E402
 
 PROJECT = "armor_solar_hmi"
-BUILDS = ("rev1-newpanel", "rev3-newpanel", "rev1-oldpanel", "rev1-newpanel-wifi")
+BUILDS = ("rev1-newpanel", "rev3-newpanel", "rev1-oldpanel", "rev1-newpanel-wifi", "rev3-newpanel-wifi")
 
 
 def build(downloaded: Path, out: Path, version: str, signer, trusted_key: str) -> list[Path]:
