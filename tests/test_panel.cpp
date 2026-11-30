@@ -118,6 +118,7 @@ void test_session() {
 void test_update() {
   CHECK(board_name(false, false) == "jc1060-rev1-newpanel" && board_name(true, true) == "jc1060-rev3-oldpanel");
   CHECK(board_name(false, false, true) == "jc1060-rev1-newpanel-wifi");
+  CHECK(board_name(true, false, true) == "jc1060-rev3-newpanel-wifi");
   {
     PanelConfig c;
     CHECK(setup_allowed(false, false, false) && !setup_allowed(true, false, false) && !setup_allowed(false, false, true) && setup_allowed(true, true, true));

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An image with Wi-Fi for the chip revision 3.x (`rev3-newpanel-wifi`):** the Wi-Fi image existed only for the revision 1.x, so a screen with a revision 3.x chip could not join Wi-Fi. The build matrix, the release tool and the board name of the updates now cover it. Off by default; the radio is still to be tried on a board.
+
 - **The new panel (V2) gets its own start-up table:** the screen stayed dark with the new panel because the controller was started with the default table of the component, which is the one of the old panel. The table of the new panel (register values of the maker's example, Apache License 2.0, derived from the driver of Espressif; see `main/panel_init_new.h`) is now sent when the old-panel option is off. Waiting for the first check on a board.
 
 ## [0.0.4] - Keyboard setup and Wi-Fi update images, not tested on a board
