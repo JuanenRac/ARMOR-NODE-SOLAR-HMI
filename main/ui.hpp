@@ -56,9 +56,11 @@ struct Actions {
   std::function<void(int percent)> backlight;
   // The facts of the About page as (word of the label, value). Absent: the page shows only the name, the author and the licences.
   std::function<std::vector<std::pair<std::string, std::string>>()> about;
+  // The time for the header as "14:05", or "--:--" while the clock has not been set. Absent: no clock.
+  std::function<std::string()> clock;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem };
 
 // The start-up picture: the name of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

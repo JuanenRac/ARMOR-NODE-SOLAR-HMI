@@ -107,6 +107,29 @@ void test_addresses() {
   CHECK(read_config("{}").ethernet.dhcp);   // an older document: DHCP
 }
 
+void test_time() {
+  const PanelConfig empty;
+  CHECK(empty.time_zone == "Europe/Madrid" && empty.ntp == "pool.ntp.org");
+  PanelConfig c;
+  CHECK(console_line(c, "set time.zone Asia/Tokyo").action == ConsoleAction::kSave && c.time_zone == "Asia/Tokyo");
+  CHECK(console_line(c, "set time.zone Nowhere/City").action == ConsoleAction::kNone && c.time_zone == "Asia/Tokyo");   // only the zones of the list
+  CHECK(console_line(c, "set time.ntp time.example.org").action == ConsoleAction::kSave && c.ntp == "time.example.org");
+  CHECK(console_line(c, "set time.ntp bad/host").action == ConsoleAction::kNone && c.ntp == "time.example.org");
+  CHECK(screen_value(c, "time.zone") == "Asia/Tokyo" && screen_value(c, "time.ntp") == "time.example.org");
+  CHECK(screen_set(c, "time.zone", "Europe/Lisbon") && c.time_zone == "Europe/Lisbon");
+  const PanelConfig back = read_config(config_json(c));
+  CHECK(back.time_zone == "Europe/Lisbon" && back.ntp == "time.example.org");
+  const PanelConfig damaged = read_config("{\"time_zone\":\"Mars/Base\",\"ntp\":\"a/b\"}");
+  CHECK(damaged.time_zone == "Europe/Madrid" && damaged.ntp == "pool.ntp.org");   // what is not a zone or a host is not kept
+  CHECK(read_config("{}").time_zone == "Europe/Madrid");   // an older document
+  CHECK(tz::find("Europe/Madrid").posix == "CET-1CEST,M3.5.0,M10.5.0/3" && tz::find("nope").id == "Europe/Madrid");
+  for (std::size_t i = 0; i < tz::kZones.size(); ++i) {
+    CHECK(!tz::kZones[i].label.empty() && !tz::kZones[i].posix.empty() && tz::known(tz::kZones[i].id));
+    for (std::size_t j = i + 1; j < tz::kZones.size(); ++j) CHECK(tz::kZones[i].id != tz::kZones[j].id);   // every id once
+  }
+  CHECK(tz::known(tz::kDefaultZone));
+}
+
 void test_pin_record() {
   PinGate gate;
   Salt salt{};
@@ -223,6 +246,7 @@ int main() {
   test_config();
   test_screen_off_and_check();
   test_addresses();
+  test_time();
   test_pin_record();
   test_console();
   test_session();

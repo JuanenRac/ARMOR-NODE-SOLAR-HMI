@@ -2,6 +2,7 @@
 // (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and no operation on a battery is sent. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdio>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
 #include "esp_mac.h"
+#include "esp_netif_sntp.h"
 #include "esp_psram.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -87,6 +89,24 @@ std::string memory_text() {
   char text[128];
   std::snprintf(text, sizeof text, "flash %u MB, PSRAM %u MB, free internal %u KB, free PSRAM %u KB", static_cast<unsigned>(flash >> 20), static_cast<unsigned>(psram >> 20),
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10));
+  return text;
+}
+
+// The rule of the time zone, so that the clock shows the local time.
+void apply_time_zone(const std::string& id) {
+  const armor::solarhmi::tz::Zone& zone = armor::solarhmi::tz::find(id);
+  setenv("TZ", std::string(zone.posix).c_str(), 1);
+  tzset();
+}
+
+// The time of the header, "14:05"; before the clock is set it reads 1970, and then there is no time to show.
+std::string clock_text() {
+  const std::time_t now = std::time(nullptr);
+  if (now < 1577836800) return "--:--";   // the first of January 2020
+  std::tm local{};
+  localtime_r(&now, &local);
+  char text[8];
+  std::snprintf(text, sizeof text, "%02d:%02d", local.tm_hour, local.tm_min);
   return text;
 }
 
@@ -230,6 +250,7 @@ void on_console(const std::string& line) {
   switch (result.action) {
     case ConsoleAction::kSave:
       if (!store::save_config(g_edited)) std::printf("could not be saved\n");
+      apply_time_zone(g_edited.time_zone);   // the clock follows a change of the zone at once
       break;
     case ConsoleAction::kShow: {
       std::lock_guard<std::mutex> guard(g_pin_lock);
@@ -334,11 +355,14 @@ void start_screen() {
   actions.apply = [](const std::string& key, const std::string& value) {
     if (key == "pin") return value.empty() || set_pin_from_screen(value);   // empty: left as it was
     std::lock_guard<std::mutex> guard(g_config_lock);
-    return armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
+    const bool saved = armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
+    if (saved && key == "time.zone") apply_time_zone(g_edited.time_zone);   // the clock follows at once
+    return saved;
   };
   actions.restart = [] { esp_restart(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
+  actions.clock = clock_text;
 #if CONFIG_SOLAR_WIFI
   actions.wifi_scan = [] {
     std::vector<armor::solarhmi::ui::WifiNetwork> found;
@@ -383,6 +407,7 @@ extern "C" void app_main(void) {
     g_pin.restore(armor::solarhmi::store::load_pin(), now_ms());   // before any other task exists
   }
   g_edited = g_config;
+  apply_time_zone(g_config.time_zone);
 
   start_screen();
 
@@ -403,6 +428,9 @@ extern "C" void app_main(void) {
     g_wifi = "off";
   }
 #endif
+  // the clock is set from the network, whichever interface has an address
+  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(g_config.ntp.c_str());
+  if (esp_netif_sntp_init(&sntp) != ESP_OK) ESP_LOGW(TAG, "the clock could not be started");
   // the link needs the network layer, which the cable or the radio started
   if (!armor::solarhmi::net::start(g_config)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");

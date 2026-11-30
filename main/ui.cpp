@@ -11,6 +11,7 @@
 #include "screen_model.hpp"
 #include "panel_console.hpp"
 #include "screen_text.hpp"
+#include "time_zones.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
 LV_FONT_DECLARE(solar_font_latin_m)
@@ -32,7 +33,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones };
 
 std::function<State()> g_source;
 
@@ -46,8 +47,10 @@ constexpr SetupField kSetupFields[] = {
     {"server.host", "host", false, false},           {"server.port", "port", false, false},          {"server.tls", "tls", true, false},
     {"server.fingerprint", "fingerprint", false, false}, {"server.user", "user", false, false},      {"server.password", "password", false, true},
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
-    {"link", "link_switch", true, false},            {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},
-    {"pin", "pin_field", false, true},
+    {"link", "link_switch", true, false},            {"pin", "pin_field", false, true},
+    // from here the fields of the system page: the screen, the updates and the clock
+    {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},   {"time.zone", "time_zone", false, false},
+    {"time.ntp", "time_server", false, false},
     // from here the fields of the network page: the address of the cable and of the radio
     {"eth.dhcp", "ip_dhcp", true, false},            {"eth.ip", "ip_address", false, false},          {"eth.mask", "ip_mask", false, false},
     {"eth.gw", "ip_gateway", false, false},          {"eth.dns", "ip_dns", false, false},
@@ -55,7 +58,9 @@ constexpr SetupField kSetupFields[] = {
     {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
-constexpr int kMainCount = 13;   // the fields of the setup page itself: the first ones
+constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
+constexpr int kSystemFirst = 11;   // then the 4 of the system page, then the 10 of the network page
+constexpr int kNetworkFirst = 15;
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -75,6 +80,7 @@ lv_obj_t* g_header = nullptr;
 lv_obj_t* g_content = nullptr;
 lv_obj_t* g_nav = nullptr;
 lv_obj_t* g_layer = nullptr;
+lv_obj_t* g_clock = nullptr;   // the time in the header, drawn again every half second
 
 void rebuild();
 void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise);
@@ -350,7 +356,7 @@ void on_networks_close(lv_event_t*) {
 void on_search_again(lv_event_t*) { start_search(); }
 
 // The cells of the setup page that are not a field: the codes go in the data of the button, above every index of a field.
-constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002;
+constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003;
 
 void on_field(lv_event_t* event) {
   touched();
@@ -362,6 +368,10 @@ void on_field(lv_event_t* event) {
   }
   if (index == kNetworkCell) {   // the page of the addresses
     g_page = Page::kNetwork;
+  } else if (index == kSystemCell) {   // the page of the screen, the updates and the clock
+    g_page = Page::kSystem;
+  } else if (index >= 0 && index < kSetupFieldCount && std::string_view(kSetupFields[index].key) == "time.zone") {   // a list, not a keyboard
+    g_overlay = Overlay::kZones;
   } else if (index == kLanguageCell) {   // the language: the next of the eight
     const std::string_view now = text::effective_language(g_state.language);
     std::size_t at = 0;
@@ -411,13 +421,14 @@ void page_setup() {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
     return;
   }
-  // the fields, then the language, the page of the addresses and, with a radio, the search of networks
-  const int cells = kMainCount + 2 + (g_actions.wifi_scan ? 1 : 0);
+  // the fields, then the language, the pages of the system and of the addresses and, with a radio, the search of networks
+  const int cells = kMainCount + 3 + (g_actions.wifi_scan ? 1 : 0);
   for (int i = 0; i < cells; ++i) {
     const int x = 12 + (i % 2) * 504, y = 2 + (i / 2) * 48;
     if (i >= kMainCount + 1) {
-      const bool network = i == kMainCount + 1;
-      button(g_content, x, y, 496, 44, word(network ? "net_button" : "search_networks"), kPanelHigh, on_field, network ? kNetworkCell : kSearchCell, Size::kSmall, kAccent);
+      const int which = i - kMainCount - 1;   // 0 system, 1 addresses, 2 search
+      button(g_content, x, y, 496, 44, word(which == 0 ? "sys_button" : which == 1 ? "net_button" : "search_networks"), kPanelHigh, on_field, which == 0 ? kSystemCell : which == 1 ? kNetworkCell : kSearchCell,
+             Size::kSmall, kAccent);
       continue;
     }
     const bool language = i == kMainCount;
@@ -443,7 +454,7 @@ void page_network() {
     const int x = 12 + side * 504;
     label(g_content, x + 4, 4, 480, side == 0 ? "Ethernet" : "Wi-Fi", Size::kNormal, kAccent);
     for (int row = 0; row < 5; ++row) {
-      const int index = kMainCount + side * 5 + row;
+      const int index = kNetworkFirst + side * 5 + row;
       const int y = 44 + row * 52;
       lv_obj_t* cell = button(g_content, x, y, 496, 46, "", kPanel, on_field, index);
       std::string shown = g_actions.value(kSetupFields[index].key);
@@ -454,6 +465,47 @@ void page_network() {
   }
   button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   label(g_content, 12, 382, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The screen, the updates and the clock.
+void page_system() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  for (int row = 0; row < 4; ++row) {
+    const int index = kSystemFirst + row;
+    const int y = 8 + row * 56;
+    lv_obj_t* cell = button(g_content, 12, y, 700, 48, "", kPanel, on_field, index);
+    std::string shown = g_actions.value(kSetupFields[index].key);
+    if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+    else if (std::string_view(kSetupFields[index].key) == "time.zone") shown = std::string(tz::find(shown).label);
+    label(cell, 14, 14, 320, word(kSetupFields[index].name), Size::kSmall, kSoft);
+    label(cell, 350, 14, 336, shown.empty() ? "-" : shown, Size::kSmall);
+  }
+  button(g_content, 12, 250, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 318, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The time zones: a grid of four columns, the one in use marked. A touch on one chooses it at once.
+void on_zone(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || index < 0 || index >= static_cast<int>(tz::kZones.size())) return;
+  g_actions.apply("time.zone", std::string(tz::kZones[static_cast<std::size_t>(index)].id));
+  g_overlay = Overlay::kNone;
+  later();
+}
+
+void draw_zones() {
+  label(g_layer, 20, 14, 984, word("tz_title"), Size::kNormal, kInk);
+  const std::string now = g_actions.value("time.zone");
+  for (std::size_t i = 0; i < tz::kZones.size(); ++i) {
+    const int column = static_cast<int>(i % 4), row = static_cast<int>(i / 4);
+    const bool current = tz::kZones[i].id == now;
+    button(g_layer, 20 + column * 250, 66 + row * 58, 240, 50, std::string(tz::kZones[i].label), current ? kAccent : kPanel, on_zone, static_cast<std::intptr_t>(i), Size::kSmall, current ? kBack : kInk);
+  }
+  button(g_layer, 20, 526, 984, 56, word("cancel"), kPanelHigh, on_networks_close, 0, Size::kSmall);
 }
 
 // The networks found: one row each, the strongest first. A touch on a row chooses it.
@@ -747,13 +799,17 @@ void draw_overlay() {
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks ? LV_OPA_COVER : LV_OPA_80, 0);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kZones ? LV_OPA_COVER : LV_OPA_80, 0);
   if (g_overlay == Overlay::kEdit) {
     draw_edit();
     return;
   }
   if (g_overlay == Overlay::kNetworks) {
     draw_networks();
+    return;
+  }
+  if (g_overlay == Overlay::kZones) {
+    draw_zones();
     return;
   }
   if (g_overlay == Overlay::kPin) {
@@ -788,12 +844,13 @@ void draw_header() {
   label(g_header, 16, 14, 300, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
   const bool online = g_state.link == Link::kOnline;
   if (g_state.link == Link::kStale) {
-    lv_obj_t* banner = box(g_header, 330, 10, 420, 36, kWarn, 8);
-    label(banner, 8, 6, 404, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t* banner = box(g_header, 310, 10, 360, 36, kWarn, 8);
+    label(banner, 8, 6, 344, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
   }
   const Level level = online ? Level::kOk : Level::kWarn;
-  mark(g_header, 780, 16, 30, level, false);
-  label(g_header, 816, 17, 196, word(online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  mark(g_header, 690, 16, 30, level, false);
+  label(g_header, 726, 17, 170, word(online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  g_clock = label(g_header, 880, 12, 132, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
 }
 
 void draw_nav() {
@@ -802,7 +859,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem) && pages[i] == Page::kSettings);
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 8, 196, 60, word(keys[i]), here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     if (pages[i] == Page::kAlarms && !alarms.empty()) mark(tab, 6, 4, 30, alarms.front().level, false);
   }
@@ -826,6 +883,7 @@ void rebuild() {
     case Page::kSetup: page_setup(); break;
     case Page::kAbout: page_about(); break;
     case Page::kNetwork: page_network(); break;
+    case Page::kSystem: page_system(); break;
   }
   draw_nav();
   draw_overlay();
@@ -915,6 +973,10 @@ void tick(lv_timer_t*) {
   if (!g_source) return;
   g_state = g_source();
   power_tick();
+  if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing
+    const std::string time = g_actions.clock();
+    if (time != lv_label_get_text(g_clock)) lv_label_set_text(g_clock, time.c_str());
+  }
   const std::string now = signature(g_state);
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over

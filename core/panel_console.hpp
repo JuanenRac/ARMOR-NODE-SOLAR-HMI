@@ -28,6 +28,7 @@ constexpr const char* kConsoleHelp =
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
     "set screen.off SECONDS (0: never) | set update.check on|off\n"
     "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
+    "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
     "pin set DIGITS | pin forget | update URL\n"
     "Settings are saved at once and used after 'restart'.";
 
@@ -119,6 +120,16 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "update") return switch_value(value, config.update_on);
   if (key == "screen.off") return seconds_value(value, config.screen_off_s);
   if (key == "update.check") return switch_value(value, config.update_check);
+  if (key == "time.zone") {
+    if (!tz::known(value)) return false;
+    config.time_zone = std::string(value);
+    return true;
+  }
+  if (key == "time.ntp") {
+    if (!valid_host(value)) return false;
+    config.ntp = std::string(value);
+    return true;
+  }
   // the address of an interface: eth.dhcp, eth.ip, eth.mask, eth.gw, eth.dns and the same with wifi.
   IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." ? &config.wifi_net : nullptr;
   if (side != nullptr) {
@@ -155,6 +166,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
     return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
   };
   out += side("ethernet", config.ethernet) + side("wifi", config.wifi_net);
+  out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -179,6 +191,8 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "wifi") return on(config.wifi_on);
   if (key == "screen.off") return std::to_string(config.screen_off_s);
   if (key == "update.check") return on(config.update_check);
+  if (key == "time.zone") return config.time_zone;
+  if (key == "time.ntp") return config.ntp;
   const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
   if (side != nullptr) {
     const std::string_view part = key.substr(key.find('.') + 1);

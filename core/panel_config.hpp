@@ -12,6 +12,7 @@
 #include "json.hpp"
 #include "pin_gate.hpp"
 #include "server_pin.hpp"
+#include "time_zones.hpp"
 
 namespace armor::solarhmi {
 
@@ -38,6 +39,8 @@ struct PanelConfig {
   bool update_check = true;         // look once a day for a newer signed image on GitHub and say so; installing is always a person's touch
   IpSettings ethernet;              // the cable
   IpSettings wifi_net;              // the radio
+  std::string time_zone = std::string(tz::kDefaultZone);   // an id of core/time_zones.hpp
+  std::string ntp = "pool.ntp.org";                        // the server the clock is set from
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
@@ -134,6 +137,8 @@ inline std::string config_json(const PanelConfig& config) {
       .field("wifi_mask", config.wifi_net.mask)
       .field("wifi_gw", config.wifi_net.gateway)
       .field("wifi_dns", config.wifi_net.dns)
+      .field("time_zone", config.time_zone)
+      .field("ntp", config.ntp)
       .end_object();
   return w.str();
 }
@@ -170,6 +175,10 @@ inline PanelConfig read_config(std::string_view text) {
     return value.size() <= 15 && (mask ? netmask_value(value, ignored) : ipv4_value(value, ignored)) ? value : std::string();   // what is not an address is not kept
   };
   config.ethernet = {document.bool_or("eth_dhcp", true), address_of("eth_ip", false), address_of("eth_mask", true), address_of("eth_gw", false), address_of("eth_dns", false)};
+  config.time_zone = document.string_or("time_zone", std::string(tz::kDefaultZone));
+  if (!tz::known(config.time_zone)) config.time_zone = std::string(tz::kDefaultZone);
+  config.ntp = bounded("ntp", kMaxHost);
+  if (config.ntp.empty() || !valid_host(config.ntp)) config.ntp = "pool.ntp.org";
   config.wifi_net = {document.bool_or("wifi_dhcp", true), address_of("wifi_ip", false), address_of("wifi_mask", true), address_of("wifi_gw", false), address_of("wifi_dns", false)};
   return config;
 }
