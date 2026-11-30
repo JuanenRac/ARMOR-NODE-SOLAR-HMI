@@ -12,6 +12,7 @@
 #include "esp_ota_ops.h"
 #include "mbedtls/sha256.h"
 #include "sdkconfig.h"
+#include "release_check.hpp"
 #include "server_pin.hpp"
 #include "update_policy.hpp"
 
@@ -37,24 +38,36 @@ constexpr bool kWifi = true;
 constexpr bool kWifi = false;
 #endif
 
-esp_http_client_handle_t open(const std::string& url, std::int64_t& length) {
-  esp_http_client_config_t config{};
-  config.url = url.c_str();
-  config.timeout_ms = 15000;
-  config.crt_bundle_attach = esp_crt_bundle_attach;
-  config.disable_auto_redirect = true;
-  esp_http_client_handle_t client = esp_http_client_init(&config);
-  if (client == nullptr) return nullptr;
-  if (esp_http_client_open(client, 0) != ESP_OK) {
+// Opens an address and follows the redirects GitHub makes when a release file is asked for (to objects.githubusercontent.com and the like): at most three, https only, and only to
+// the hosts core/release_check.hpp allows. Anything else is an answer that is not taken.
+esp_http_client_handle_t open(const std::string& first, std::int64_t& length) {
+  std::string url = first;
+  for (int hop = 0; hop < 4; ++hop) {
+    esp_http_client_config_t config{};
+    config.url = url.c_str();
+    config.timeout_ms = 15000;
+    config.crt_bundle_attach = esp_crt_bundle_attach;
+    config.disable_auto_redirect = true;
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client == nullptr) return nullptr;
+    if (esp_http_client_open(client, 0) != ESP_OK) {
+      esp_http_client_cleanup(client);
+      return nullptr;
+    }
+    length = esp_http_client_fetch_headers(client);
+    const int status = esp_http_client_get_status_code(client);
+    if (status == 200) return client;
+    char* location = nullptr;
+    const bool redirect = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    if (redirect && esp_http_client_get_header(client, "Location", &location) == ESP_OK && location != nullptr && release_check::redirect_allowed(location)) {
+      url = location;
+      esp_http_client_cleanup(client);
+      continue;
+    }
     esp_http_client_cleanup(client);
     return nullptr;
   }
-  length = esp_http_client_fetch_headers(client);
-  if (esp_http_client_get_status_code(client) != 200) {
-    esp_http_client_cleanup(client);
-    return nullptr;
-  }
-  return client;
+  return nullptr;
 }
 
 // A small text file next to the image; "" when it cannot be read.
@@ -139,6 +152,8 @@ std::string install(const std::string& url) {
   ESP_LOGI(TAG, "version %s will start at the next restart", description.version);
   return "";
 }
+
+std::string board() { return board_name(kRevision3, kOldPanel, kWifi); }
 
 void confirm_running() {
   esp_ota_img_states_t state;

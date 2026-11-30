@@ -1,0 +1,23 @@
+// ARMOR-NODE-SOLAR-HMI - the look for a newer release on GitHub, once a day, and the installation a person asks for by a touch. The look only says that there is one (the settings page shows
+// it); nothing is installed without the touch, and an image is installed only if core/update_policy.hpp accepts it (signed with the key of the releases, for this board, newer).
+// NOT VERIFIED ON A BOARD.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#pragma once
+#include <string>
+
+namespace armor::solarhmi::update_check {
+
+// Starts the task that looks a minute and a half after the start and then once a day (a look that failed is repeated after ten minutes). Does nothing when `enabled` is false.
+void start(bool enabled);
+
+// The tag of a newer release ("v0.0.5"), or "" when there is none or no look has succeeded yet.
+std::string available();
+
+// "" , "installing", "restarting" or "failed:<reason>".
+std::string state();
+
+// Starts the installation of the release that `available()` names, in a task of its own; the screen restarts by itself when the new image is set to start. False when there is nothing to install or
+// an installation is under way.
+bool install();
+
+}  // namespace armor::solarhmi::update_check

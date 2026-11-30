@@ -30,6 +30,8 @@ struct State {
   bool pin_session = false;
   int pin_locked_s = 0;
   bool configured = false;         // a server was set up when the screen started
+  std::string update_available;    // the tag of a newer release on GitHub ("v0.0.5"), or ""
+  std::string update_state;        // "", "installing", "restarting" or "failed:<reason>"
 };
 
 // One Wi-Fi network found around the screen.
@@ -56,6 +58,8 @@ struct Actions {
   std::function<void(int percent)> backlight;
   // The facts of the About page as (word of the label, value). Absent: the page shows only the name, the author and the licences.
   std::function<std::vector<std::pair<std::string, std::string>>()> about;
+  // Installs the release that State::update_available names (the screen restarts by itself). Absent: the page offers no button.
+  std::function<bool()> update_install;
   // The time for the header as "14:05", or "--:--" while the clock has not been set. Absent: no clock.
   std::function<std::string()> clock;
 };
