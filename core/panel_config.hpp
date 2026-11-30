@@ -12,8 +12,15 @@
 #include "json.hpp"
 #include "pin_gate.hpp"
 #include "server_pin.hpp"
+#include "time_zones.hpp"
 
 namespace armor::solarhmi {
+
+// The address of one interface: DHCP, or a fixed one typed by hand.
+struct IpSettings {
+  bool dhcp = true;
+  std::string ip, mask, gateway, dns;   // only read when dhcp is off; gateway and dns may be empty
+};
 
 struct PanelConfig {
   std::string host;                 // "" until set up
@@ -28,11 +35,66 @@ struct PanelConfig {
   std::string ssid;
   std::string wifi_password;
   bool update_on = false;           // accept the "update" command of the serial console
+  int screen_off_s = 300;           // seconds without a touch before the picture is switched off; 0: never
+  bool update_check = true;         // look once a day for a newer signed image on GitHub and say so; installing is always a person's touch
+  IpSettings ethernet;              // the cable
+  IpSettings wifi_net;              // the radio
+  std::string time_zone = std::string(tz::kDefaultZone);   // an id of core/time_zones.hpp
+  std::string ntp = "pool.ntp.org";                        // the server the clock is set from
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
 
 constexpr std::size_t kMaxHost = 128, kMaxUser = 64, kMaxPassword = 128, kMaxSsid = 32, kMaxWifiPassword = 63;
+constexpr int kMaxScreenOff = 86400;   // a day: more is the same as never
+
+// An IPv4 address as four numbers from 0 to 255 separated by dots, nothing else.
+inline bool ipv4_value(std::string_view text, std::uint32_t& out) {
+  std::uint32_t value = 0;
+  int parts = 0;
+  std::size_t at = 0;
+  while (at <= text.size()) {
+    std::size_t end = text.find('.', at);
+    if (end == std::string_view::npos) end = text.size();
+    const std::string_view part = text.substr(at, end - at);
+    if (part.empty() || part.size() > 3) return false;
+    int number = 0;
+    for (const char c : part) {
+      if (c < '0' || c > '9') return false;
+      number = number * 10 + (c - '0');
+    }
+    if (number > 255) return false;
+    value = (value << 8) | static_cast<std::uint32_t>(number);
+    ++parts;
+    if (end == text.size()) break;
+    at = end + 1;
+  }
+  if (parts != 4) return false;
+  out = value;
+  return true;
+}
+
+// A subnet mask: ones and then zeros, with at least one of each.
+inline bool netmask_value(std::string_view text, std::uint32_t& out) {
+  std::uint32_t mask = 0;
+  if (!ipv4_value(text, mask) || mask == 0 || mask == 0xFFFFFFFFu) return false;
+  const std::uint32_t inverted = ~mask;
+  if ((inverted & (inverted + 1)) != 0) return false;   // the zeros must be the low bits
+  out = mask;
+  return true;
+}
+
+// Whether the fixed address of an interface can be used: the address and the mask are good, the gateway (when there is one) is in the same subnet and the DNS is an address.
+// An interface that cannot use its fixed address falls back to DHCP, never to half of it.
+inline bool fixed_usable(const IpSettings& settings) {
+  if (settings.dhcp) return false;
+  std::uint32_t ip = 0, mask = 0, other = 0;
+  if (!ipv4_value(settings.ip, ip) || !netmask_value(settings.mask, mask)) return false;
+  if (ip == 0 || (ip & ~mask) == 0 || (ip | mask) == 0xFFFFFFFFu) return false;   // not the network address nor the broadcast one
+  if (!settings.gateway.empty() && (!ipv4_value(settings.gateway, other) || (other & mask) != (ip & mask) || other == ip)) return false;
+  if (!settings.dns.empty() && !ipv4_value(settings.dns, other)) return false;
+  return true;
+}
 
 inline bool known_language(std::string_view code) {
   for (const char* known : {"en", "es", "de", "fr", "it", "ja", "zh", "pt"})
@@ -63,6 +125,20 @@ inline std::string config_json(const PanelConfig& config) {
       .field("ssid", config.ssid)
       .field("wifi_password", config.wifi_password)
       .field("update_on", config.update_on)
+      .field("screen_off_s", config.screen_off_s)
+      .field("update_check", config.update_check)
+      .field("eth_dhcp", config.ethernet.dhcp)
+      .field("eth_ip", config.ethernet.ip)
+      .field("eth_mask", config.ethernet.mask)
+      .field("eth_gw", config.ethernet.gateway)
+      .field("eth_dns", config.ethernet.dns)
+      .field("wifi_dhcp", config.wifi_net.dhcp)
+      .field("wifi_ip", config.wifi_net.ip)
+      .field("wifi_mask", config.wifi_net.mask)
+      .field("wifi_gw", config.wifi_net.gateway)
+      .field("wifi_dns", config.wifi_net.dns)
+      .field("time_zone", config.time_zone)
+      .field("ntp", config.ntp)
       .end_object();
   return w.str();
 }
@@ -90,6 +166,20 @@ inline PanelConfig read_config(std::string_view text) {
   config.ssid = bounded("ssid", kMaxSsid);
   config.wifi_password = bounded("wifi_password", kMaxWifiPassword);
   config.update_on = document.bool_or("update_on", false);
+  // a document written by an older image has none of the two: they take their defaults
+  config.screen_off_s = static_cast<int>(document.integer_or("screen_off_s", 300, 0, kMaxScreenOff));
+  config.update_check = document.bool_or("update_check", true);
+  const auto address_of = [&document](std::string_view name, bool mask) {
+    const std::string value = document.string_or(name, "");
+    std::uint32_t ignored = 0;
+    return value.size() <= 15 && (mask ? netmask_value(value, ignored) : ipv4_value(value, ignored)) ? value : std::string();   // what is not an address is not kept
+  };
+  config.ethernet = {document.bool_or("eth_dhcp", true), address_of("eth_ip", false), address_of("eth_mask", true), address_of("eth_gw", false), address_of("eth_dns", false)};
+  config.time_zone = document.string_or("time_zone", std::string(tz::kDefaultZone));
+  if (!tz::known(config.time_zone)) config.time_zone = std::string(tz::kDefaultZone);
+  config.ntp = bounded("ntp", kMaxHost);
+  if (config.ntp.empty() || !valid_host(config.ntp)) config.ntp = "pool.ntp.org";
+  config.wifi_net = {document.bool_or("wifi_dhcp", true), address_of("wifi_ip", false), address_of("wifi_mask", true), address_of("wifi_gw", false), address_of("wifi_dns", false)};
   return config;
 }
 

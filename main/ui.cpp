@@ -11,6 +11,7 @@
 #include "screen_model.hpp"
 #include "panel_console.hpp"
 #include "screen_text.hpp"
+#include "time_zones.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
 LV_FONT_DECLARE(solar_font_latin_m)
@@ -32,7 +33,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones };
 
 std::function<State()> g_source;
 
@@ -46,9 +47,20 @@ constexpr SetupField kSetupFields[] = {
     {"server.host", "host", false, false},           {"server.port", "port", false, false},          {"server.tls", "tls", true, false},
     {"server.fingerprint", "fingerprint", false, false}, {"server.user", "user", false, false},      {"server.password", "password", false, true},
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
-    {"link", "link_switch", true, false},
+    {"link", "link_switch", true, false},            {"pin", "pin_field", false, true},
+    // from here the fields of the system page: the screen, the updates and the clock
+    {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},   {"time.zone", "time_zone", false, false},
+    {"time.ntp", "time_server", false, false},
+    // from here the fields of the network page: the address of the cable and of the radio
+    {"eth.dhcp", "ip_dhcp", true, false},            {"eth.ip", "ip_address", false, false},          {"eth.mask", "ip_mask", false, false},
+    {"eth.gw", "ip_gateway", false, false},          {"eth.dns", "ip_dns", false, false},
+    {"wifi.dhcp", "ip_dhcp", true, false},           {"wifi.ip", "ip_address", false, false},         {"wifi.mask", "ip_mask", false, false},
+    {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
+constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
+constexpr int kSystemFirst = 11;   // then the 4 of the system page, then the 10 of the network page
+constexpr int kNetworkFirst = 15;
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -68,8 +80,10 @@ lv_obj_t* g_header = nullptr;
 lv_obj_t* g_content = nullptr;
 lv_obj_t* g_nav = nullptr;
 lv_obj_t* g_layer = nullptr;
+lv_obj_t* g_clock = nullptr;   // the time in the header, drawn again every half second
 
 void rebuild();
+void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise);
 
 const lv_font_t* font_of(Size size) {
   const std::string_view language = text::effective_language(g_state.language);
@@ -248,6 +262,18 @@ void on_lock(lv_event_t*) {
   later();
 }
 
+void on_about(lv_event_t*) {
+  touched();
+  g_page = Page::kAbout;
+  later();
+}
+
+void on_about_back(lv_event_t*) {
+  touched();
+  g_page = Page::kSettings;
+  later();
+}
+
 void on_diagnostics(lv_event_t*) {
   touched();
   if (g_actions.diagnostics) g_actions.diagnostics();
@@ -274,17 +300,87 @@ void on_setup(lv_event_t*) {
   later();
 }
 
+// ---- the search of Wi-Fi networks ----
+std::vector<WifiNetwork> g_networks;
+bool g_searching = false;
+
+// Looks for the networks once the "searching" message is on the glass (the search blocks for a few seconds).
+void scan_now(lv_timer_t*) {
+  g_networks = g_actions.wifi_scan ? g_actions.wifi_scan() : std::vector<WifiNetwork>{};
+  g_searching = false;
+  if (g_overlay == Overlay::kNetworks) rebuild();
+}
+
+void start_search() {
+  touched();
+  if (!may_set_up() || !g_actions.wifi_scan) return;
+  g_networks.clear();
+  g_searching = true;
+  g_overlay = Overlay::kNetworks;
+  rebuild();
+  lv_timer_t* timer = lv_timer_create(scan_now, 80, nullptr);
+  lv_timer_set_repeat_count(timer, 1);
+}
+
+int field_of(const char* key) {
+  for (int i = 0; i < kSetupFieldCount; ++i)
+    if (std::string_view(kSetupFields[i].key) == key) return i;
+  return 0;
+}
+
+// A network was touched: its name is kept and, when it asks for one, the keyboard of its password opens.
+void on_network(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || index < 0 || index >= static_cast<int>(g_networks.size())) return;
+  const WifiNetwork network = g_networks[static_cast<std::size_t>(index)];
+  if (!g_actions.apply("wifi.ssid", network.ssid)) return;
+  g_actions.apply("wifi", "on");
+  if (network.secure) {
+    g_field = field_of("wifi.password");
+    g_refused = false;
+    g_overlay = Overlay::kEdit;
+  } else {
+    g_actions.apply("wifi.password", "");
+    g_overlay = Overlay::kNone;
+  }
+  later();
+}
+
+void on_networks_close(lv_event_t*) {
+  touched();
+  g_overlay = Overlay::kNone;
+  later();
+}
+
+void on_search_again(lv_event_t*) { start_search(); }
+
+// The cells of the setup page that are not a field: the codes go in the data of the button, above every index of a field.
+constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003;
+
 void on_field(lv_event_t* event) {
   touched();
   const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (!may_set_up() || index < 0 || index > kSetupFieldCount) return;
-  if (index == kSetupFieldCount) {   // the language: the next of the eight
+  if (!may_set_up()) return;
+  if (index == kSearchCell) {   // the search of Wi-Fi networks
+    start_search();
+    return;
+  }
+  if (index == kNetworkCell) {   // the page of the addresses
+    g_page = Page::kNetwork;
+  } else if (index == kSystemCell) {   // the page of the screen, the updates and the clock
+    g_page = Page::kSystem;
+  } else if (index >= 0 && index < kSetupFieldCount && std::string_view(kSetupFields[index].key) == "time.zone") {   // a list, not a keyboard
+    g_overlay = Overlay::kZones;
+  } else if (index == kLanguageCell) {   // the language: the next of the eight
     const std::string_view now = text::effective_language(g_state.language);
     std::size_t at = 0;
     for (std::size_t i = 0; i < text::kLanguages.size(); ++i)
       if (text::kLanguages[i] == now) at = i;
     const std::string next(text::kLanguages[(at + 1) % text::kLanguages.size()]);
     if (g_actions.apply("language", next)) g_state.language = next;
+  } else if (index < 0 || index >= kSetupFieldCount) {
+    return;
   } else if (kSetupFields[index].toggle) {
     g_actions.apply(kSetupFields[index].key, g_actions.value(kSetupFields[index].key) == "on" ? "off" : "on");
   } else {
@@ -292,6 +388,12 @@ void on_field(lv_event_t* event) {
     g_refused = false;
     g_overlay = Overlay::kEdit;
   }
+  later();
+}
+
+void on_network_back(lv_event_t*) {
+  touched();
+  g_page = Page::kSetup;
   later();
 }
 
@@ -319,27 +421,149 @@ void page_setup() {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
     return;
   }
-  for (int i = 0; i <= kSetupFieldCount; ++i) {
-    const int x = 12 + (i % 2) * 504, y = 4 + (i / 2) * 62;
-    lv_obj_t* row = button(g_content, x, y, 496, 56, "", kPanel, on_field, i);
-    const bool language = i == kSetupFieldCount;
+  // the fields, then the language, the pages of the system and of the addresses and, with a radio, the search of networks
+  const int cells = kMainCount + 3 + (g_actions.wifi_scan ? 1 : 0);
+  for (int i = 0; i < cells; ++i) {
+    const int x = 12 + (i % 2) * 504, y = 2 + (i / 2) * 48;
+    if (i >= kMainCount + 1) {
+      const int which = i - kMainCount - 1;   // 0 system, 1 addresses, 2 search
+      button(g_content, x, y, 496, 44, word(which == 0 ? "sys_button" : which == 1 ? "net_button" : "search_networks"), kPanelHigh, on_field, which == 0 ? kSystemCell : which == 1 ? kNetworkCell : kSearchCell,
+             Size::kSmall, kAccent);
+      continue;
+    }
+    const bool language = i == kMainCount;
+    lv_obj_t* row = button(g_content, x, y, 496, 44, "", kPanel, on_field, language ? kLanguageCell : i);
     std::string shown = language ? std::string(text::effective_language(g_state.language)) : g_actions.value(kSetupFields[i].key);
     if (!language && kSetupFields[i].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
     else if (!language && kSetupFields[i].secret && !shown.empty()) shown = word("value_set");
-    label(row, 12, 16, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
-    label(row, 240, 16, 244, shown.empty() ? "-" : shown, Size::kSmall);
+    label(row, 12, 12, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
+    label(row, 240, 12, 244, shown.empty() ? "-" : shown, Size::kSmall);
   }
-  label(g_content, 12, 390, 640, word("restart_hint"), Size::kSmall, kSoft);
-  if (g_actions.restart) button(g_content, 672, 376, 340, 56, word("restart"), kPanelHigh, on_restart, 0);
+  // the restart takes the next free cell; the hint goes under the last row
+  if (g_actions.restart) button(g_content, 12 + (cells % 2) * 504, 2 + (cells / 2) * 48, 496, 44, word("restart"), kPanelHigh, on_restart, 0, Size::kSmall);
+  label(g_content, 12, 2 + (cells / 2 + 1) * 48 + 4, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The addresses: the cable on the left, the radio on the right. DHCP, or the address, mask, gateway and DNS by hand. A fixed address that is not good as a whole is not used: DHCP is.
+void page_network() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  for (int side = 0; side < 2; ++side) {
+    const int x = 12 + side * 504;
+    label(g_content, x + 4, 4, 480, side == 0 ? "Ethernet" : "Wi-Fi", Size::kNormal, kAccent);
+    for (int row = 0; row < 5; ++row) {
+      const int index = kNetworkFirst + side * 5 + row;
+      const int y = 44 + row * 52;
+      lv_obj_t* cell = button(g_content, x, y, 496, 46, "", kPanel, on_field, index);
+      std::string shown = g_actions.value(kSetupFields[index].key);
+      if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+      label(cell, 12, 13, 220, word(kSetupFields[index].name), Size::kSmall, kSoft);
+      label(cell, 240, 13, 244, shown.empty() ? "-" : shown, Size::kSmall);
+    }
+  }
+  button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 382, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The screen, the updates and the clock.
+void page_system() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  for (int row = 0; row < 4; ++row) {
+    const int index = kSystemFirst + row;
+    const int y = 8 + row * 56;
+    lv_obj_t* cell = button(g_content, 12, y, 700, 48, "", kPanel, on_field, index);
+    std::string shown = g_actions.value(kSetupFields[index].key);
+    if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+    else if (std::string_view(kSetupFields[index].key) == "time.zone") shown = std::string(tz::find(shown).label);
+    label(cell, 14, 14, 320, word(kSetupFields[index].name), Size::kSmall, kSoft);
+    label(cell, 350, 14, 336, shown.empty() ? "-" : shown, Size::kSmall);
+  }
+  button(g_content, 12, 250, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 318, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The time zones: a grid of four columns, the one in use marked. A touch on one chooses it at once.
+void on_zone(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || index < 0 || index >= static_cast<int>(tz::kZones.size())) return;
+  g_actions.apply("time.zone", std::string(tz::kZones[static_cast<std::size_t>(index)].id));
+  g_overlay = Overlay::kNone;
+  later();
+}
+
+void draw_zones() {
+  label(g_layer, 20, 14, 984, word("tz_title"), Size::kNormal, kInk);
+  const std::string now = g_actions.value("time.zone");
+  for (std::size_t i = 0; i < tz::kZones.size(); ++i) {
+    const int column = static_cast<int>(i % 4), row = static_cast<int>(i / 4);
+    const bool current = tz::kZones[i].id == now;
+    button(g_layer, 20 + column * 250, 66 + row * 58, 240, 50, std::string(tz::kZones[i].label), current ? kAccent : kPanel, on_zone, static_cast<std::intptr_t>(i), Size::kSmall, current ? kBack : kInk);
+  }
+  button(g_layer, 20, 526, 984, 56, word("cancel"), kPanelHigh, on_networks_close, 0, Size::kSmall);
+}
+
+// The networks found: one row each, the strongest first. A touch on a row chooses it.
+void draw_networks() {
+  label(g_layer, 20, 14, 984, word("networks_title"), Size::kNormal, kInk);
+  if (g_searching) {
+    paragraph(g_layer, 60, 240, 904, word("networks_searching"), Size::kNormal, kSoft);
+  } else if (g_networks.empty()) {
+    paragraph(g_layer, 60, 220, 904, word("networks_none"), Size::kNormal, kWarn);
+  }
+  const int shown = static_cast<int>(g_networks.size() > 8 ? 8 : g_networks.size());
+  for (int i = 0; i < shown; ++i) {
+    const WifiNetwork& network = g_networks[static_cast<std::size_t>(i)];
+    const int y = 62 + i * 56;
+    lv_obj_t* row = button(g_layer, 20, y, 984, 50, "", kPanel, on_network, i);
+    const std::uint32_t strength = network.rssi >= -60 ? kOk : network.rssi >= -75 ? kWarn : kAlarm;
+    lv_obj_t* icon = lv_label_create(row);
+    lv_obj_set_pos(icon, 14, 12);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(strength), 0);
+    lv_label_set_text(icon, LV_SYMBOL_WIFI);
+    label(row, 60, 14, 560, network.ssid, Size::kSmall, kInk);
+    label(row, 640, 14, 200, word(network.secure ? "network_secured" : "network_open"), Size::kSmall, kSoft);
+    label(row, 850, 14, 120, std::to_string(network.rssi) + " dBm", Size::kSmall, strength, LV_TEXT_ALIGN_RIGHT);
+  }
+  button(g_layer, 20, 526, 480, 56, word("search_networks"), kPanelHigh, on_search_again, 0, Size::kSmall, kAccent);
+  button(g_layer, 524, 526, 480, 56, word("cancel"), kPanelHigh, on_networks_close, 0, Size::kSmall);
 }
 
 // The keyboard over everything: one field at a time. The symbols of the keys come from the built-in font.
+// The eye of the keyboard: shows what is being typed in a secret field, or hides it again.
+void on_reveal(lv_event_t* event) {
+  touched();
+  if (g_typed == nullptr) return;
+  const bool hidden = lv_textarea_get_password_mode(g_typed);
+  lv_textarea_set_password_mode(g_typed, !hidden);
+  lv_label_set_text(static_cast<lv_obj_t*>(lv_event_get_user_data(event)), hidden ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_EYE_OPEN);
+}
+
 void draw_edit() {
   const SetupField& field = kSetupFields[g_field];
-  label(g_layer, 20, 20, 984, word(g_refused ? "value_refused" : field.name), Size::kNormal, g_refused ? kWarn : kInk);
+  const std::string_view key = field.key;
+  // the fields of an address say which interface they are for
+  const std::string side = key.substr(0, 4) == "eth." ? "Ethernet: " : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? "Wi-Fi: " : "";
+  label(g_layer, 20, 20, 984, g_refused ? word("value_refused") : side + word(field.name), Size::kNormal, g_refused ? kWarn : kInk);
   g_typed = lv_textarea_create(g_layer);
   lv_obj_set_pos(g_typed, 20, 70);
-  lv_obj_set_size(g_typed, 984, 60);
+  lv_obj_set_size(g_typed, field.secret ? 880 : 984, 60);
+  if (field.secret) {
+    lv_obj_t* eye = box(g_layer, 914, 70, 90, 60, kPanelHigh);
+    lv_obj_add_flag(eye, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t* icon = lv_label_create(eye);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(kInk), 0);
+    lv_label_set_text(icon, LV_SYMBOL_EYE_OPEN);
+    lv_obj_center(icon);
+    lv_obj_add_event_cb(eye, on_reveal, LV_EVENT_CLICKED, icon);
+  }
   lv_obj_set_style_text_font(g_typed, &lv_font_montserrat_24, 0);
   lv_textarea_set_one_line(g_typed, true);
   lv_textarea_set_password_mode(g_typed, field.secret);
@@ -350,6 +574,7 @@ void draw_edit() {
   lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_24, 0);
   lv_keyboard_set_textarea(keyboard, g_typed);
+  if (std::string_view(field.key) == "pin") lv_keyboard_set_mode(keyboard, LV_KEYBOARD_MODE_NUMBER);   // a PIN is digits
   lv_obj_add_event_cb(keyboard, [](lv_event_t*) { touched(); }, LV_EVENT_VALUE_CHANGED, nullptr);   // typing keeps the PIN session open
   lv_obj_add_event_cb(keyboard, on_typed, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(keyboard, on_typed, LV_EVENT_CANCEL, nullptr);
@@ -540,6 +765,30 @@ void page_settings() {
     button(g_content, 364, 262, 340, 72, word("setup_button"), kPanelHigh, on_setup, 0);
     if (!may_set_up() && !g_state.pin_set) label(g_content, 12, 344, 1000, word("setup_locked"), Size::kSmall, kSoft);
   }
+  button(g_content, 716, 262, 296, 72, word("about_button"), kPanelHigh, on_about, 0);
+}
+
+// The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.
+void page_about() {
+  ring(g_content, 170, 170, 280, 10, kAccent, 110, 3600, true);
+  ring(g_content, 170, 170, 216, 8, kSun, 80, 2600, false);
+  ring(g_content, 170, 170, 156, 6, kOk, 60, 1800, true);
+  label(g_content, 110, 146, 120, "A", Size::kLarge, kInk, LV_TEXT_ALIGN_CENTER);
+  button(g_content, 12, 340, 316, 56, word("back"), kPanelHigh, on_about_back, 0, Size::kSmall);
+  label(g_content, 360, 4, 640, "A.R.M.O.R.", Size::kLarge, kAccent);
+  label(g_content, 360, 58, 640, word("splash_type"), Size::kNormal, kSun);
+  label(g_content, 360, 100, 640, word("about_by") + ": JuanenRac (Electro Hobby 3D)", Size::kSmall, kInk);
+  label(g_content, 360, 126, 640, "GPL-3.0-or-later", Size::kSmall, kSoft);
+  label(g_content, 360, 152, 650, word("about_third") + ": LVGL (MIT), Inter / Noto (OFL), ESP-IDF, esp_hosted (Apache-2.0)", Size::kSmall, kSoft);
+  if (!g_actions.about) return;
+  label(g_content, 360, 190, 640, word("about_system"), Size::kSmall, kAccent);
+  int y = 218;
+  for (const auto& fact : g_actions.about()) {
+    if (y + 26 > kContent) break;
+    label(g_content, 360, y, 190, word(fact.first), Size::kSmall, kSoft);
+    label(g_content, 560, y, 450, fact.second, Size::kSmall, kInk);
+    y += 26;
+  }
 }
 
 void draw_overlay() {
@@ -550,9 +799,17 @@ void draw_overlay() {
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit ? LV_OPA_COVER : LV_OPA_80, 0);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kZones ? LV_OPA_COVER : LV_OPA_80, 0);
   if (g_overlay == Overlay::kEdit) {
     draw_edit();
+    return;
+  }
+  if (g_overlay == Overlay::kNetworks) {
+    draw_networks();
+    return;
+  }
+  if (g_overlay == Overlay::kZones) {
+    draw_zones();
     return;
   }
   if (g_overlay == Overlay::kPin) {
@@ -587,12 +844,13 @@ void draw_header() {
   label(g_header, 16, 14, 300, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
   const bool online = g_state.link == Link::kOnline;
   if (g_state.link == Link::kStale) {
-    lv_obj_t* banner = box(g_header, 330, 10, 420, 36, kWarn, 8);
-    label(banner, 8, 6, 404, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t* banner = box(g_header, 310, 10, 360, 36, kWarn, 8);
+    label(banner, 8, 6, 344, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
   }
   const Level level = online ? Level::kOk : Level::kWarn;
-  mark(g_header, 780, 16, 30, level, false);
-  label(g_header, 816, 17, 196, word(online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  mark(g_header, 690, 16, 30, level, false);
+  label(g_header, 726, 17, 170, word(online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  g_clock = label(g_header, 880, 12, 132, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
 }
 
 void draw_nav() {
@@ -601,7 +859,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || (g_page == Page::kSetup && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem) && pages[i] == Page::kSettings);
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 8, 196, 60, word(keys[i]), here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     if (pages[i] == Page::kAlarms && !alarms.empty()) mark(tab, 6, 4, 30, alarms.front().level, false);
   }
@@ -623,6 +881,9 @@ void rebuild() {
     case Page::kAlarms: page_alarms(); break;
     case Page::kSettings: page_settings(); break;
     case Page::kSetup: page_setup(); break;
+    case Page::kAbout: page_about(); break;
+    case Page::kNetwork: page_network(); break;
+    case Page::kSystem: page_system(); break;
   }
   draw_nav();
   draw_overlay();
@@ -633,9 +894,89 @@ std::string signature(const State& state) {
          std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured);
 }
 
+// ---- the start-up picture ----
+lv_obj_t* g_splash = nullptr;
+
+void set_rotation(void* object, int32_t value) { lv_arc_set_rotation(static_cast<lv_obj_t*>(object), value); }
+void set_opacity(void* object, int32_t value) { lv_obj_set_style_opa(static_cast<lv_obj_t*>(object), static_cast<lv_opa_t>(value), 0); }
+void set_width(void* object, int32_t value) { lv_obj_set_width(static_cast<lv_obj_t*>(object), value); }
+void set_x(void* object, int32_t value) { lv_obj_set_x(static_cast<lv_obj_t*>(object), value); }
+
+void animate(void* object, lv_anim_exec_xcb_t exec, int from, int to, int milliseconds, bool forever) {
+  lv_anim_t animation;
+  lv_anim_init(&animation);
+  lv_anim_set_var(&animation, object);
+  lv_anim_set_exec_cb(&animation, exec);
+  lv_anim_set_values(&animation, from, to);
+  lv_anim_set_duration(&animation, static_cast<uint32_t>(milliseconds));
+  if (forever) lv_anim_set_repeat_count(&animation, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_set_path_cb(&animation, forever ? lv_anim_path_linear : lv_anim_path_ease_out);
+  lv_anim_start(&animation);
+}
+
+// One turning ring of the start-up picture: a dark track with a coloured arc that runs round it.
+void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise) {
+  lv_obj_t* arc = lv_arc_create(parent);
+  lv_obj_set_size(arc, diameter, diameter);
+  lv_obj_set_pos(arc, centre_x - diameter / 2, centre_y - diameter / 2);
+  lv_obj_remove_style(arc, nullptr, LV_PART_KNOB);
+  lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
+  lv_arc_set_bg_angles(arc, 0, 360);
+  lv_arc_set_angles(arc, 0, static_cast<uint16_t>(sweep));
+  lv_obj_set_style_arc_width(arc, width, LV_PART_MAIN);
+  lv_obj_set_style_arc_color(arc, lv_color_hex(kPanelHigh), LV_PART_MAIN);
+  lv_obj_set_style_arc_width(arc, width, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(arc, lv_color_hex(colour), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+  animate(arc, set_rotation, clockwise ? 0 : 360, clockwise ? 360 : 0, milliseconds, true);
+}
+
+void close_splash() {
+  if (g_splash == nullptr) return;
+  lv_obj_delete(g_splash);
+  g_splash = nullptr;
+}
+
+// ---- the picture goes dark after a time without a touch ----
+constexpr int kBacklightOn = 80;
+bool g_dark = false;
+lv_obj_t* g_shield = nullptr;
+
+// The first touch only wakes the screen: the shield takes it, so that nothing underneath is pressed by mistake.
+void wake() {
+  if (g_shield != nullptr) {
+    lv_obj_delete(g_shield);
+    g_shield = nullptr;
+  }
+  g_dark = false;
+  if (g_actions.backlight) g_actions.backlight(kBacklightOn);
+}
+
+void power_tick() {
+  if (!g_actions.backlight || !g_actions.value) return;
+  unsigned seconds = 0;
+  for (const char c : g_actions.value("screen.off"))
+    if (c >= '0' && c <= '9') seconds = seconds * 10 + static_cast<unsigned>(c - '0');
+  const std::uint32_t idle = lv_display_get_inactive_time(nullptr);
+  if (!g_dark && seconds > 0 && g_splash == nullptr && idle >= seconds * 1000u) {
+    g_dark = true;
+    g_actions.backlight(0);
+    g_shield = box(lv_layer_top(), 0, 0, kWidth, kHeight, 0x000000, 0);
+    lv_obj_add_flag(g_shield, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(g_shield, [](lv_event_t*) { wake(); }, LV_EVENT_PRESSED, nullptr);
+  } else if (g_dark && seconds == 0) {
+    wake();
+  }
+}
+
 void tick(lv_timer_t*) {
   if (!g_source) return;
   g_state = g_source();
+  power_tick();
+  if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing
+    const std::string time = g_actions.clock();
+    if (time != lv_label_get_text(g_clock)) lv_label_set_text(g_clock, time.c_str());
+  }
   const std::string now = signature(g_state);
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
@@ -654,6 +995,38 @@ void blink(lv_timer_t*) {
 }
 
 }  // namespace
+
+void splash(int milliseconds) {
+  if (g_splash != nullptr || lv_screen_active() == nullptr) return;
+  g_splash = box(lv_layer_top(), 0, 0, kWidth, kHeight, kBack, 0);
+  lv_obj_add_flag(g_splash, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(g_splash, [](lv_event_t*) { close_splash(); }, LV_EVENT_CLICKED, nullptr);   // a touch skips it
+  // three rings that turn at their own pace, like a radar, round the initial of the family
+  ring(g_splash, kWidth / 2, 200, 330, 10, kAccent, 110, 3600, true);
+  ring(g_splash, kWidth / 2, 200, 256, 8, kSun, 80, 2600, false);
+  ring(g_splash, kWidth / 2, 200, 188, 6, kOk, 60, 1800, true);
+  label(g_splash, kWidth / 2 - 60, 176, 120, "A", Size::kLarge, kInk, LV_TEXT_ALIGN_CENTER);
+  label(g_splash, 0, 372, kWidth, "A.R.M.O.R.", Size::kLarge, kAccent, LV_TEXT_ALIGN_CENTER);
+  lv_obj_t* line = box(g_splash, kWidth / 2, 430, 0, 4, kAccent, 2);   // it grows from the middle
+  animate(line, set_width, 0, 240, 1000, false);
+  animate(line, set_x, kWidth / 2, kWidth / 2 - 120, 1000, false);
+  label(g_splash, 0, 446, kWidth, word("splash_type"), Size::kNormal, kSun, LV_TEXT_ALIGN_CENTER);
+  label(g_splash, 0, 546, kWidth, word("splash_starting") + "...   " + g_state.version, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  lv_timer_t* timer = lv_timer_create(
+      [](lv_timer_t*) {
+        if (g_splash == nullptr) return;
+        lv_anim_t fade;
+        lv_anim_init(&fade);
+        lv_anim_set_var(&fade, g_splash);
+        lv_anim_set_exec_cb(&fade, set_opacity);
+        lv_anim_set_values(&fade, 255, 0);
+        lv_anim_set_duration(&fade, 350);
+        lv_anim_set_completed_cb(&fade, [](lv_anim_t*) { close_splash(); });
+        lv_anim_start(&fade);
+      },
+      static_cast<uint32_t>(milliseconds), nullptr);
+  lv_timer_set_repeat_count(timer, 1);
+}
 
 bool start(std::function<State()> state, Actions actions) {
   if (lv_screen_active() == nullptr || !state) return false;

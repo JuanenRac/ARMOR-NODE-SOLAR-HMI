@@ -2,6 +2,7 @@
 // (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and no operation on a battery is sent. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdio>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -14,11 +15,14 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
+#include "esp_mac.h"
+#include "esp_netif_sntp.h"
 #include "esp_psram.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "fw_trust.hpp"
 #include "link.hpp"
 #include "ota.hpp"
 #include "panel_config.hpp"
@@ -28,6 +32,7 @@
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "ui.hpp"
+#include "update_policy.hpp"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
 #endif
@@ -87,6 +92,71 @@ std::string memory_text() {
   return text;
 }
 
+// The rule of the time zone, so that the clock shows the local time.
+void apply_time_zone(const std::string& id) {
+  const armor::solarhmi::tz::Zone& zone = armor::solarhmi::tz::find(id);
+  setenv("TZ", std::string(zone.posix).c_str(), 1);
+  tzset();
+}
+
+// The time of the header, "14:05"; before the clock is set it reads 1970, and then there is no time to show.
+std::string clock_text() {
+  const std::time_t now = std::time(nullptr);
+  if (now < 1577836800) return "--:--";   // the first of January 2020
+  std::tm local{};
+  localtime_r(&now, &local);
+  char text[8];
+  std::snprintf(text, sizeof text, "%02d:%02d", local.tm_hour, local.tm_min);
+  return text;
+}
+
+// The facts of the About page: what image this is and whether it can be trusted (the hash of the program, the key its updates must be signed with).
+std::vector<std::pair<std::string, std::string>> about_facts() {
+  const esp_app_desc_t* app = esp_app_get_description();
+  char hash[17] = {0};
+  esp_app_get_elf_sha256(hash, sizeof hash);
+  char key[17] = {0};
+  for (int i = 0; i < 8; ++i) std::snprintf(key + 2 * i, 3, "%02x", armor::fw_trust::kPublicKey[i]);
+  std::uint8_t mac[6] = {0};
+  esp_read_mac(mac, ESP_MAC_ETH);
+  char mac_text[20];
+  std::snprintf(mac_text, sizeof mac_text, "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  esp_chip_info_t chip;
+  esp_chip_info(&chip);
+  std::uint32_t flash = 0;
+  if (esp_flash_get_size(nullptr, &flash) != ESP_OK) flash = 0;
+  const std::size_t psram = esp_psram_is_initialized() ? esp_psram_get_size() : 0;
+  char chip_text[48], memory[48];
+  std::snprintf(chip_text, sizeof chip_text, "ESP32-P4 v%u.%u, %u cores", chip.revision / 100, chip.revision % 100, chip.cores);
+  std::snprintf(memory, sizeof memory, "%u MB flash, %u MB PSRAM", static_cast<unsigned>(flash >> 20), static_cast<unsigned>(psram >> 20));
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+  constexpr bool kRevision3 = false;
+#else
+  constexpr bool kRevision3 = true;
+#endif
+#if CONFIG_SOLAR_LCD_PANEL_OLD
+  constexpr bool kOldPanel = true;
+#else
+  constexpr bool kOldPanel = false;
+#endif
+#if CONFIG_SOLAR_WIFI
+  constexpr bool kWifi = true;
+#else
+  constexpr bool kWifi = false;
+#endif
+  return {
+      {"about_version", std::string(app->version) + " (" + app->date + ")"},
+      {"about_idf", app->idf_ver},
+      {"about_image", hash},
+      {"about_key", key},
+      {"about_board", armor::solarhmi::board_name(kRevision3, kOldPanel, kWifi)},
+      {"about_chip", chip_text},
+      {"about_memory", memory},
+      {"about_mac", mac_text},
+      {"about_uptime", uptime_text()},
+  };
+}
+
 std::string ethernet_text() {
   if (!g_ethernet_error.empty()) return g_ethernet_error;
   char text[32];
@@ -108,7 +178,15 @@ armor::solarhmi::diag::Info check_info() {
   return info;
 }
 
-void show_check() { armor::solarhmi::diag::show(check_info, {}, "en"); }
+// The board check speaks the language chosen in the setup page (it was always English).
+void show_check() {
+  std::string language;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    language = g_edited.language;
+  }
+  armor::solarhmi::diag::show(check_info, {}, language);
+}
 
 armor::solarhmi::ui::State screen_state() {
   static std::string last_address;
@@ -151,6 +229,17 @@ armor::solarhmi::PinResult unlock(const std::string& digits) {
   return result;
 }
 
+// A PIN typed on the glass (setup page): the first one, or a new one inside an open session. The person who set it stays in the session, so that the setup in progress goes on.
+bool set_pin_from_screen(const std::string& digits) {
+  std::lock_guard<std::mutex> guard(g_pin_lock);
+  armor::solarhmi::Salt salt{};
+  armor::solarhmi::store::random_bytes(salt.data(), salt.size());
+  if (!g_pin.set_pin(digits, salt, now_ms())) return false;   // not 4 to 10 digits
+  if (!armor::solarhmi::store::save_pin(g_pin.record())) ESP_LOGW(TAG, "the PIN is set until the next restart: it could not be saved");
+  g_pin.enter(digits, now_ms());
+  return true;
+}
+
 // One line of the serial console. It runs in the console's task.
 void on_console(const std::string& line) {
   using armor::solarhmi::ConsoleAction;
@@ -161,6 +250,7 @@ void on_console(const std::string& line) {
   switch (result.action) {
     case ConsoleAction::kSave:
       if (!store::save_config(g_edited)) std::printf("could not be saved\n");
+      apply_time_zone(g_edited.time_zone);   // the clock follows a change of the zone at once
       break;
     case ConsoleAction::kShow: {
       std::lock_guard<std::mutex> guard(g_pin_lock);
@@ -255,16 +345,40 @@ void start_screen() {
     g_pin.touch(now_ms());
   };
   actions.value = [](const std::string& key) {
+    if (key == "pin") {   // the PIN is never given back: only whether there is one
+      std::lock_guard<std::mutex> guard(g_pin_lock);
+      return std::string(g_pin.record().set ? "*" : "");
+    }
     std::lock_guard<std::mutex> guard(g_config_lock);
     return armor::solarhmi::screen_value(g_edited, key);
   };
   actions.apply = [](const std::string& key, const std::string& value) {
+    if (key == "pin") return value.empty() || set_pin_from_screen(value);   // empty: left as it was
     std::lock_guard<std::mutex> guard(g_config_lock);
-    return armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
+    const bool saved = armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
+    if (saved && key == "time.zone") apply_time_zone(g_edited.time_zone);   // the clock follows at once
+    return saved;
   };
   actions.restart = [] { esp_restart(); };
+  actions.backlight = [](int percent) { board_backlight(percent); };
+  actions.about = about_facts;
+  actions.clock = clock_text;
+#if CONFIG_SOLAR_WIFI
+  actions.wifi_scan = [] {
+    std::vector<armor::solarhmi::ui::WifiNetwork> found;
+    solar_wifi_network_t list[20];
+    const int count = solar_wifi_scan(list, 20);
+    if (count < 0) {
+      ESP_LOGW(TAG, "the search of Wi-Fi networks failed: %s", esp_err_to_name(static_cast<esp_err_t>(-count)));
+      return found;
+    }
+    for (int i = 0; i < count; ++i) found.push_back({list[i].ssid, list[i].rssi, list[i].secure != 0});
+    ESP_LOGI(TAG, "%d Wi-Fi network(s) found", count);
+    return found;
+  };
+#endif
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
-  show_check();
+  armor::solarhmi::ui::splash();   // after it the screen is the summary; the board check stays in the settings page
   lvgl_port_unlock();
   board_backlight(80);
   g_screen_up = true;
@@ -293,10 +407,13 @@ extern "C" void app_main(void) {
     g_pin.restore(armor::solarhmi::store::load_pin(), now_ms());   // before any other task exists
   }
   g_edited = g_config;
+  apply_time_zone(g_config.time_zone);
 
   start_screen();
 
-  const esp_err_t network = board_ethernet_start();
+  // a fixed address is used only when it is good as a whole (core/panel_config.hpp: fixed_usable); otherwise the interface asks DHCP
+  board_static_ip_t eth_fixed{g_config.ethernet.ip.c_str(), g_config.ethernet.mask.c_str(), g_config.ethernet.gateway.c_str(), g_config.ethernet.dns.c_str()};
+  const esp_err_t network = board_ethernet_start(armor::solarhmi::fixed_usable(g_config.ethernet) ? &eth_fixed : nullptr);
   if (network != ESP_OK) {
     g_ethernet_error = std::string("not started: ") + esp_err_to_name(network);
     ESP_LOGW(TAG, "ethernet %s", g_ethernet_error.c_str());
@@ -304,12 +421,16 @@ extern "C" void app_main(void) {
 
 #if CONFIG_SOLAR_WIFI
   if (g_config.wifi_on) {
-    const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str());
+    solar_wifi_fixed_t wifi_fixed{g_config.wifi_net.ip.c_str(), g_config.wifi_net.mask.c_str(), g_config.wifi_net.gateway.c_str(), g_config.wifi_net.dns.c_str()};
+    const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str(), armor::solarhmi::fixed_usable(g_config.wifi_net) ? &wifi_fixed : nullptr);
     g_wifi = wifi == ESP_OK ? std::string("joining") : std::string("error: ") + esp_err_to_name(wifi);
   } else {
     g_wifi = "off";
   }
 #endif
+  // the clock is set from the network, whichever interface has an address
+  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(g_config.ntp.c_str());
+  if (esp_netif_sntp_init(&sntp) != ESP_OK) ESP_LOGW(TAG, "the clock could not be started");
   // the link needs the network layer, which the cable or the radio started
   if (!armor::solarhmi::net::start(g_config)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");

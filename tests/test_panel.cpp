@@ -1,4 +1,5 @@
 // The settings of the screen, the lines of its serial console and its session in the server.
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -33,6 +34,100 @@ void test_config() {
   CHECK(read_config("not json").host.empty());
   const PanelConfig bad = read_config("{\"host\":\"a/b\",\"port\":99999,\"language\":\"xx\",\"fingerprint\":\"12\"}");
   CHECK(bad.host.empty() && bad.port == 18080 && bad.language == "en" && bad.fingerprint.empty());
+}
+
+void test_screen_off_and_check() {
+  const PanelConfig empty;
+  CHECK(empty.screen_off_s == 300 && empty.update_check);   // the defaults: five minutes, a daily look for a newer image
+  // a document written by an older image has neither field: the defaults apply
+  const PanelConfig old = read_config("{\"host\":\"armor.local\",\"language\":\"es\"}");
+  CHECK(old.screen_off_s == 300 && old.update_check && old.host == "armor.local");
+  PanelConfig config;
+  CHECK(console_line(config, "set screen.off 90").action == ConsoleAction::kSave && config.screen_off_s == 90);
+  CHECK(console_line(config, "set screen.off 0").action == ConsoleAction::kSave && config.screen_off_s == 0);
+  CHECK(console_line(config, "set screen.off 86400").action == ConsoleAction::kSave && config.screen_off_s == 86400);
+  CHECK(console_line(config, "set screen.off 86401").action == ConsoleAction::kNone && config.screen_off_s == 86400);   // more than a day: refused
+  CHECK(console_line(config, "set screen.off -5").action == ConsoleAction::kNone && console_line(config, "set screen.off abc").action == ConsoleAction::kNone);
+  CHECK(console_line(config, "set update.check off").action == ConsoleAction::kSave && !config.update_check);
+  const PanelConfig back = read_config(config_json(config));
+  CHECK(back.screen_off_s == 86400 && !back.update_check);
+  CHECK(screen_value(config, "screen.off") == "86400" && screen_value(config, "update.check") == "off");
+  CHECK(screen_set(config, "screen.off", "120") && config.screen_off_s == 120);
+  CHECK(screen_set(config, "update.check", "on") && config.update_check);
+  CHECK(!screen_set(config, "update", "on"));   // the switch of the console's update command is not to be touched from the glass
+}
+
+void test_addresses() {
+  std::uint32_t v = 0;
+  CHECK(ipv4_value("192.168.0.50", v) && v == 0xC0A80032u);
+  CHECK(!ipv4_value("192.168.0", v) && !ipv4_value("192.168.0.256", v) && !ipv4_value("192.168.0.1.5", v) && !ipv4_value("a.b.c.d", v) && !ipv4_value("", v));
+  CHECK(!ipv4_value("1..2.3", v) && !ipv4_value("1.2.3.4 ", v) && !ipv4_value(".1.2.3", v) && !ipv4_value("1.2.3.", v) && !ipv4_value("1.2.3.-4", v));
+  CHECK(netmask_value("255.255.255.0", v) && netmask_value("255.255.252.0", v) && netmask_value("255.0.0.0", v));
+  CHECK(!netmask_value("255.0.255.0", v) && !netmask_value("0.0.0.0", v) && !netmask_value("255.255.255.255", v) && !netmask_value("0.255.255.255", v));
+  IpSettings s;
+  CHECK(!fixed_usable(s));   // DHCP: nothing fixed
+  s.dhcp = false;
+  s.ip = "192.168.0.50";
+  s.mask = "255.255.255.0";
+  CHECK(fixed_usable(s));
+  s.gateway = "192.168.0.1";
+  s.dns = "8.8.8.8";
+  CHECK(fixed_usable(s));
+  s.gateway = "192.168.1.1";
+  CHECK(!fixed_usable(s));   // the gateway is not in the subnet
+  s.gateway = "192.168.0.50";
+  CHECK(!fixed_usable(s));   // the gateway cannot be the address itself
+  s.gateway = "";
+  s.ip = "192.168.0.0";
+  CHECK(!fixed_usable(s));
+  s.ip = "192.168.0.255";
+  CHECK(!fixed_usable(s));   // the network address and the broadcast one are not for a screen
+  s.ip = "192.168.0.50";
+  s.dns = "nope";
+  CHECK(!fixed_usable(s));
+  PanelConfig c;
+  CHECK(c.ethernet.dhcp && c.wifi_net.dhcp);   // DHCP until said otherwise
+  CHECK(console_line(c, "set eth.dhcp off").action == ConsoleAction::kSave && !c.ethernet.dhcp);
+  CHECK(console_line(c, "set eth.ip 192.168.0.50").action == ConsoleAction::kSave && c.ethernet.ip == "192.168.0.50");
+  CHECK(console_line(c, "set eth.ip 300.1.1.1").action == ConsoleAction::kNone && c.ethernet.ip == "192.168.0.50");
+  CHECK(console_line(c, "set eth.mask 255.255.255.0").action == ConsoleAction::kSave && c.ethernet.mask == "255.255.255.0");
+  CHECK(console_line(c, "set eth.mask 255.0.255.0").action == ConsoleAction::kNone);
+  CHECK(console_line(c, "set eth.dns 1.1.1.1").action == ConsoleAction::kSave && c.ethernet.dns == "1.1.1.1");
+  CHECK(console_line(c, "set eth.color red").action == ConsoleAction::kNone);
+  CHECK(console_line(c, "set wifi.gw 192.168.0.1").action == ConsoleAction::kSave && c.wifi_net.gateway == "192.168.0.1");
+  CHECK(console_line(c, "set wifi.gw -").action == ConsoleAction::kSave && c.wifi_net.gateway.empty());
+  CHECK(console_line(c, "set wifi.ssid home").action == ConsoleAction::kSave && c.ssid == "home");   // the name of the network is not an address
+  CHECK(screen_value(c, "eth.ip") == "192.168.0.50" && screen_value(c, "eth.dhcp") == "off" && screen_value(c, "wifi.dhcp") == "on" && screen_value(c, "wifi.ssid") == "home");
+  CHECK(screen_set(c, "wifi.ip", "") && c.wifi_net.ip.empty());   // an empty text clears it
+  const PanelConfig back = read_config(config_json(c));
+  CHECK(!back.ethernet.dhcp && back.ethernet.ip == "192.168.0.50" && back.ethernet.mask == "255.255.255.0" && back.ethernet.dns == "1.1.1.1" && back.wifi_net.dhcp);
+  const PanelConfig damaged = read_config("{\"eth_dhcp\":false,\"eth_ip\":\"999.1.1.1\",\"eth_mask\":\"255.0.255.0\",\"wifi_dns\":\"x\"}");
+  CHECK(!damaged.ethernet.dhcp && damaged.ethernet.ip.empty() && damaged.ethernet.mask.empty() && damaged.wifi_net.dns.empty());   // what is not an address is not kept
+  CHECK(!fixed_usable(damaged.ethernet));   // so a damaged fixed address falls back to DHCP
+  CHECK(read_config("{}").ethernet.dhcp);   // an older document: DHCP
+}
+
+void test_time() {
+  const PanelConfig empty;
+  CHECK(empty.time_zone == "Europe/Madrid" && empty.ntp == "pool.ntp.org");
+  PanelConfig c;
+  CHECK(console_line(c, "set time.zone Asia/Tokyo").action == ConsoleAction::kSave && c.time_zone == "Asia/Tokyo");
+  CHECK(console_line(c, "set time.zone Nowhere/City").action == ConsoleAction::kNone && c.time_zone == "Asia/Tokyo");   // only the zones of the list
+  CHECK(console_line(c, "set time.ntp time.example.org").action == ConsoleAction::kSave && c.ntp == "time.example.org");
+  CHECK(console_line(c, "set time.ntp bad/host").action == ConsoleAction::kNone && c.ntp == "time.example.org");
+  CHECK(screen_value(c, "time.zone") == "Asia/Tokyo" && screen_value(c, "time.ntp") == "time.example.org");
+  CHECK(screen_set(c, "time.zone", "Europe/Lisbon") && c.time_zone == "Europe/Lisbon");
+  const PanelConfig back = read_config(config_json(c));
+  CHECK(back.time_zone == "Europe/Lisbon" && back.ntp == "time.example.org");
+  const PanelConfig damaged = read_config("{\"time_zone\":\"Mars/Base\",\"ntp\":\"a/b\"}");
+  CHECK(damaged.time_zone == "Europe/Madrid" && damaged.ntp == "pool.ntp.org");   // what is not a zone or a host is not kept
+  CHECK(read_config("{}").time_zone == "Europe/Madrid");   // an older document
+  CHECK(tz::find("Europe/Madrid").posix == "CET-1CEST,M3.5.0,M10.5.0/3" && tz::find("nope").id == "Europe/Madrid");
+  for (std::size_t i = 0; i < tz::kZones.size(); ++i) {
+    CHECK(!tz::kZones[i].label.empty() && !tz::kZones[i].posix.empty() && tz::known(tz::kZones[i].id));
+    for (std::size_t j = i + 1; j < tz::kZones.size(); ++j) CHECK(tz::kZones[i].id != tz::kZones[j].id);   // every id once
+  }
+  CHECK(tz::known(tz::kDefaultZone));
 }
 
 void test_pin_record() {
@@ -149,6 +244,9 @@ void test_update() {
 
 int main() {
   test_config();
+  test_screen_off_and_check();
+  test_addresses();
+  test_time();
   test_pin_record();
   test_console();
   test_session();

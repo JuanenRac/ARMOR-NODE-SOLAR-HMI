@@ -26,6 +26,9 @@ constexpr const char* kConsoleHelp =
     "set server.host NAME | set server.port N | set server.tls on|off | set server.fingerprint HEX|-\n"
     "set server.user NAME | set server.password TEXT | set language en|es|de|fr|it|ja|zh|pt\n"
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
+    "set screen.off SECONDS (0: never) | set update.check on|off\n"
+    "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
+    "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
     "pin set DIGITS | pin forget | update URL\n"
     "Settings are saved at once and used after 'restart'.";
 
@@ -67,6 +70,19 @@ inline bool port_value(std::string_view value, int& out) {
   return true;
 }
 
+// Whole seconds from 0 to a day, digits only.
+inline bool seconds_value(std::string_view value, int& out) {
+  if (value.empty() || value.size() > 5) return false;
+  int number = 0;
+  for (const char c : value) {
+    if (c < '0' || c > '9') return false;
+    number = number * 10 + (c - '0');
+  }
+  if (number > kMaxScreenOff) return false;
+  out = number;
+  return true;
+}
+
 inline bool set_value(PanelConfig& config, std::string_view key, std::string_view value) {
   const auto text = [value](std::string& field, std::size_t most) {
     if (value.size() > most) return false;
@@ -102,6 +118,34 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "wifi.ssid") return text(config.ssid, kMaxSsid);
   if (key == "wifi.password") return text(config.wifi_password, kMaxWifiPassword);
   if (key == "update") return switch_value(value, config.update_on);
+  if (key == "screen.off") return seconds_value(value, config.screen_off_s);
+  if (key == "update.check") return switch_value(value, config.update_check);
+  if (key == "time.zone") {
+    if (!tz::known(value)) return false;
+    config.time_zone = std::string(value);
+    return true;
+  }
+  if (key == "time.ntp") {
+    if (!valid_host(value)) return false;
+    config.ntp = std::string(value);
+    return true;
+  }
+  // the address of an interface: eth.dhcp, eth.ip, eth.mask, eth.gw, eth.dns and the same with wifi.
+  IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." ? &config.wifi_net : nullptr;
+  if (side != nullptr) {
+    const std::string_view part = key.substr(key.find('.') + 1);
+    if (part == "dhcp") return switch_value(value, side->dhcp);
+    std::string* target = part == "ip" ? &side->ip : part == "mask" ? &side->mask : part == "gw" ? &side->gateway : part == "dns" ? &side->dns : nullptr;
+    if (target == nullptr) return false;
+    if (value == "-") {   // clears it
+      target->clear();
+      return true;
+    }
+    std::uint32_t ignored = 0;
+    if (!(part == "mask" ? netmask_value(value, ignored) : ipv4_value(value, ignored))) return false;
+    *target = std::string(value);
+    return true;
+  }
   return false;
 }
 
@@ -117,6 +161,12 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "user " + said(config.user) + " password " + held(config.password) + "\n";
   out += "language " + config.language + " link " + on(config.link_on) + " update " + on(config.update_on) + "\n";
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
+  out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
+  const auto side = [&](const char* name, const IpSettings& s) {
+    return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
+  };
+  out += side("ethernet", config.ethernet) + side("wifi", config.wifi_net);
+  out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -139,6 +189,19 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "language") return config.language;
   if (key == "link") return on(config.link_on);
   if (key == "wifi") return on(config.wifi_on);
+  if (key == "screen.off") return std::to_string(config.screen_off_s);
+  if (key == "update.check") return on(config.update_check);
+  if (key == "time.zone") return config.time_zone;
+  if (key == "time.ntp") return config.ntp;
+  const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
+  if (side != nullptr) {
+    const std::string_view part = key.substr(key.find('.') + 1);
+    if (part == "dhcp") return on(side->dhcp);
+    if (part == "ip") return side->ip;
+    if (part == "mask") return side->mask;
+    if (part == "gw") return side->gateway;
+    if (part == "dns") return side->dns;
+  }
   return "";
 }
 
