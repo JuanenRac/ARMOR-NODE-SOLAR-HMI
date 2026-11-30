@@ -167,6 +167,8 @@ constexpr Row kRows[] = {
     {"ip_mask", {"Subnet mask", "Máscara de subred", "Subnetzmaske", "Masque de sous-réseau", "Maschera di sottorete", "サブネットマスク", "子网掩码", "Máscara de sub-rede"}},
     {"ip_gateway", {"Gateway", "Puerta de enlace", "Gateway", "Passerelle", "Gateway", "ゲートウェイ", "网关", "Gateway"}},
     {"ip_dns", {"DNS server", "Servidor DNS", "DNS-Server", "Serveur DNS", "Server DNS", "DNS サーバー", "DNS 服务器", "Servidor DNS"}},
+    {"balancing", {"Cells balancing", "Celdas balanceando", "Zellen im Balancing", "Cellules en équilibrage", "Celle in bilanciamento", "バランス中のセル", "均衡中的电芯", "Células a equilibrar"}},
+    {"balancing_which", {"the BMS says how many, not which", "el BMS dice cuántas, no cuáles", "das BMS nennt die Anzahl, nicht welche", "le BMS donne le nombre, pas lesquelles", "il BMS dice quante, non quali", "BMS は数のみを通知します", "BMS 只给出数量，不说明是哪几节", "o BMS indica quantas, não quais"}},
     {"capacity", {"Capacity", "Capacidad", "Kapazität", "Capacité", "Capacità", "容量", "容量", "Capacidade"}},
     {"modules", {"Modules", "Módulos", "Module", "Modules", "Moduli", "モジュール", "模块", "Módulos"}},
     {"about_button", {"About", "Acerca de", "Über", "À propos", "Informazioni", "概要", "关于", "Sobre"}},

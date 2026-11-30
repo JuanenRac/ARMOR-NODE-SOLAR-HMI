@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A list stays where the person scrolled it:** with many ports and batteries the page used to jump back to the top at every new reading; it is now drawn again in the same place, and not at all while a finger is on the glass or the list is still sliding.
+- **The cells page names the highest and the lowest cell** on their bars and says how many cells the BMS of the battery is balancing now (the contract gives the count, not which ones).
 - **The batteries page is one card per battery, like the phone app:** the state of charge as a big figure and a bar, then the voltage, current, power, hottest temperature, range of the cells and their spread, the capacity (and the full one), the stored energy, the health the stack says of itself and the number of modules, with the protection or alarm said under them; below, one card per module (a touch opens its cells).
 - **The solar pages look like the phone app:** cards with an outline, round icon badges (the battery symbol follows the charge, a sun for the panels, a house for the consumption), a bar for the state of charge, one card per device on the summary (a touch opens its page) and a bottom bar with an icon on each tab.
 

@@ -831,6 +831,13 @@ void page_cells() {
       if (high > 0) box(chart, x + 8, 32 + full - high, step - 16, high, own >= Level::kAlarm ? kAlarm : own == Level::kWarn ? kWarn : kAccent, 4);
       if (own == Level::kFault) mark(chart, x + step / 2 - 12, 40, 40, own, false);
       if (own == Level::kAlarm) mark(chart, x + step / 2 - 12, 40, 40, own, false);
+      // the highest and the lowest cell are named on their bar (a cell is named once even when all are equal)
+      if (!unread && stats->delta_mv > 0 && (static_cast<std::size_t>(c) == stats->max_index || static_cast<std::size_t>(c) == stats->min_index)) {
+        const bool top = static_cast<std::size_t>(c) == stats->max_index;
+        const std::uint32_t tint = top ? 0xF97316 : 0x60A5FA;
+        lv_obj_t* pill = box(chart, x + 4, 212, step - 8, 24, tint, 6);
+        label(pill, 0, 2, step - 8, word(top ? "max" : "min"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+      }
       // three decimals do not fit under sixteen bars, so the figure is written in millivolts when the bars are narrow
       label(chart, x, 244, step, unread ? std::string("--") : step >= 62 ? format_number(volts, 3) : format_number(volts * 1000.0, 0), Size::kSmall, own >= Level::kAlarm ? kAlarm : kInk, LV_TEXT_ALIGN_CENTER);
     }
@@ -838,6 +845,11 @@ void page_cells() {
           word("min") + " " + format_number(stats->min_v, 3) + " V (" + std::to_string(stats->min_index + 1) + ")     " + word("max") + " " + format_number(stats->max_v, 3) + " V (" +
               std::to_string(stats->max_index + 1) + ")     " + word("spread") + " " + std::to_string(stats->delta_mv) + " mV",
           Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  }
+  // what the BMS of the battery is doing: how many cells it balances (the contract gives the count, not which ones)
+  if (battery.balancing) {
+    const int balancing = static_cast<int>(*battery.balancing + 0.5);
+    label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(balancing) + (balancing > 0 ? "   (" + word("balancing_which") + ")" : std::string()), Size::kSmall, balancing > 0 ? kAccent : kSoft);
   }
   button(g_content, 12, 374, 300, 70, word("check"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kCheck));
   button(g_content, 326, 374, 300, 70, word("reset_counters"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kResetCounters));
@@ -1026,6 +1038,15 @@ void rebuild() {
   if (g_content == nullptr) return;
   g_blinking.clear();
   lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(kBack), 0);
+  // a page drawn again with new readings stays where the person had scrolled it; another page starts at the top
+  static Page last_page = Page::kSummary;
+  static std::size_t last_battery = 0;
+  static int last_module = 0;
+  const bool same_page = g_page == last_page && g_battery == last_battery && g_module == last_module;
+  const int keep_scroll = same_page && g_overlay == Overlay::kNone ? static_cast<int>(lv_obj_get_scroll_y(g_content)) : 0;
+  last_page = g_page;
+  last_battery = g_battery;
+  last_module = g_module;
   draw_header();
   lv_obj_clean(g_content);
   lv_obj_scroll_to_y(g_content, 0, LV_ANIM_OFF);
@@ -1041,6 +1062,10 @@ void rebuild() {
     case Page::kAbout: page_about(); break;
     case Page::kNetwork: page_network(); break;
     case Page::kSystem: page_system(); break;
+  }
+  if (keep_scroll > 0) {   // back where the person had scrolled it
+    lv_obj_update_layout(g_content);
+    lv_obj_scroll_to_y(g_content, keep_scroll, LV_ANIM_OFF);
   }
   draw_nav();
   draw_overlay();
@@ -1126,6 +1151,13 @@ void power_tick() {
   }
 }
 
+// A finger is on the glass or a list is still sliding: drawing the page again now would stop it.
+bool person_is_scrolling() {
+  for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev != nullptr; indev = lv_indev_get_next(indev))
+    if (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED || lv_indev_get_scroll_obj(indev) != nullptr) return true;
+  return false;
+}
+
 void tick(lv_timer_t*) {
   if (!g_source) return;
   g_state = g_source();
@@ -1136,6 +1168,7 @@ void tick(lv_timer_t*) {
   }
   const std::string now = signature(g_state);
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
+  if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation) {
     if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
