@@ -35,6 +35,27 @@ void test_config() {
   CHECK(bad.host.empty() && bad.port == 18080 && bad.language == "en" && bad.fingerprint.empty());
 }
 
+void test_screen_off_and_check() {
+  const PanelConfig empty;
+  CHECK(empty.screen_off_s == 300 && empty.update_check);   // the defaults: five minutes, a daily look for a newer image
+  // a document written by an older image has neither field: the defaults apply
+  const PanelConfig old = read_config("{\"host\":\"armor.local\",\"language\":\"es\"}");
+  CHECK(old.screen_off_s == 300 && old.update_check && old.host == "armor.local");
+  PanelConfig config;
+  CHECK(console_line(config, "set screen.off 90").action == ConsoleAction::kSave && config.screen_off_s == 90);
+  CHECK(console_line(config, "set screen.off 0").action == ConsoleAction::kSave && config.screen_off_s == 0);
+  CHECK(console_line(config, "set screen.off 86400").action == ConsoleAction::kSave && config.screen_off_s == 86400);
+  CHECK(console_line(config, "set screen.off 86401").action == ConsoleAction::kNone && config.screen_off_s == 86400);   // more than a day: refused
+  CHECK(console_line(config, "set screen.off -5").action == ConsoleAction::kNone && console_line(config, "set screen.off abc").action == ConsoleAction::kNone);
+  CHECK(console_line(config, "set update.check off").action == ConsoleAction::kSave && !config.update_check);
+  const PanelConfig back = read_config(config_json(config));
+  CHECK(back.screen_off_s == 86400 && !back.update_check);
+  CHECK(screen_value(config, "screen.off") == "86400" && screen_value(config, "update.check") == "off");
+  CHECK(screen_set(config, "screen.off", "120") && config.screen_off_s == 120);
+  CHECK(screen_set(config, "update.check", "on") && config.update_check);
+  CHECK(!screen_set(config, "update", "on"));   // the switch of the console's update command is not to be touched from the glass
+}
+
 void test_pin_record() {
   PinGate gate;
   Salt salt{};
@@ -149,6 +170,7 @@ void test_update() {
 
 int main() {
   test_config();
+  test_screen_off_and_check();
   test_pin_record();
   test_console();
   test_session();

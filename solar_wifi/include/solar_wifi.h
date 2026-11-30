@@ -1,7 +1,8 @@
-// ARMOR-NODE-SOLAR-HMI - Wi-Fi as a station through the ESP32-C6. The cable network keeps the default route while it has one. NOT VERIFIED ON A BOARD.
+// ARMOR-NODE-SOLAR-HMI - Wi-Fi as a station through the ESP32-C6. The cable network keeps the default route while it has one.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <stddef.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 
@@ -13,6 +14,18 @@ extern "C" {
 esp_err_t solar_wifi_start(const char* ssid, const char* password);
 // The address, or "" while there is none.
 void solar_wifi_address(char* out, size_t size);
+
+// One network found around the screen.
+typedef struct {
+  char ssid[33];
+  int8_t rssi;       // dBm: the nearer to 0, the stronger
+  uint8_t channel;
+  uint8_t secure;    // 0: open, 1: it asks for a password
+} solar_wifi_network_t;
+
+// Searches the networks around (the radio is started if it was not running, without joining any) and blocks for a few seconds.
+// Puts up to `max` networks in `out`, one per name, the strongest first. Returns how many, or a negative esp_err_t.
+int solar_wifi_scan(solar_wifi_network_t* out, int max);
 
 #ifdef __cplusplus
 }

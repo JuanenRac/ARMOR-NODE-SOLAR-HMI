@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "pin_gate.hpp"
 #include "solar_data.hpp"
@@ -30,6 +32,13 @@ struct State {
   bool configured = false;         // a server was set up when the screen started
 };
 
+// One Wi-Fi network found around the screen.
+struct WifiNetwork {
+  std::string ssid;
+  int rssi = -100;       // dBm
+  bool secure = true;    // asks for a password
+};
+
 struct Actions {
   std::function<PinResult(const std::string&)> unlock;   // the digits typed; absent: the PIN pad refuses everything
   std::function<void()> lock;
@@ -41,9 +50,18 @@ struct Actions {
   std::function<std::string(const std::string& key)> value;
   std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused
   std::function<void()> restart;
+  // The networks around, the strongest first; empty when there are none or the radio is not there. It may take a few seconds. Absent: the setup page offers no search.
+  std::function<std::vector<WifiNetwork>()> wifi_scan;
+  // The light of the glass, 0 to 100. Absent (the simulator): the screen never goes dark.
+  std::function<void(int percent)> backlight;
+  // The facts of the About page as (word of the label, value). Absent: the page shows only the name, the author and the licences.
+  std::function<std::vector<std::pair<std::string, std::string>>()> about;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout };
+
+// The start-up picture: the name of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
+void splash(int milliseconds = 3200);
 
 // Builds the screen on the active display and starts refreshing it twice a second from `state`.
 bool start(std::function<State()> state, Actions actions);

@@ -28,11 +28,14 @@ struct PanelConfig {
   std::string ssid;
   std::string wifi_password;
   bool update_on = false;           // accept the "update" command of the serial console
+  int screen_off_s = 300;           // seconds without a touch before the picture is switched off; 0: never
+  bool update_check = true;         // look once a day for a newer signed image on GitHub and say so; installing is always a person's touch
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
 
 constexpr std::size_t kMaxHost = 128, kMaxUser = 64, kMaxPassword = 128, kMaxSsid = 32, kMaxWifiPassword = 63;
+constexpr int kMaxScreenOff = 86400;   // a day: more is the same as never
 
 inline bool known_language(std::string_view code) {
   for (const char* known : {"en", "es", "de", "fr", "it", "ja", "zh", "pt"})
@@ -63,6 +66,8 @@ inline std::string config_json(const PanelConfig& config) {
       .field("ssid", config.ssid)
       .field("wifi_password", config.wifi_password)
       .field("update_on", config.update_on)
+      .field("screen_off_s", config.screen_off_s)
+      .field("update_check", config.update_check)
       .end_object();
   return w.str();
 }
@@ -90,6 +95,9 @@ inline PanelConfig read_config(std::string_view text) {
   config.ssid = bounded("ssid", kMaxSsid);
   config.wifi_password = bounded("wifi_password", kMaxWifiPassword);
   config.update_on = document.bool_or("update_on", false);
+  // a document written by an older image has none of the two: they take their defaults
+  config.screen_off_s = static_cast<int>(document.integer_or("screen_off_s", 300, 0, kMaxScreenOff));
+  config.update_check = document.bool_or("update_check", true);
   return config;
 }
 

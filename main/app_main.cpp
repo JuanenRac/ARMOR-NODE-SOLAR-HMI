@@ -14,11 +14,13 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
+#include "esp_mac.h"
 #include "esp_psram.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "fw_trust.hpp"
 #include "link.hpp"
 #include "ota.hpp"
 #include "panel_config.hpp"
@@ -28,6 +30,7 @@
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "ui.hpp"
+#include "update_policy.hpp"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
 #endif
@@ -85,6 +88,53 @@ std::string memory_text() {
   std::snprintf(text, sizeof text, "flash %u MB, PSRAM %u MB, free internal %u KB, free PSRAM %u KB", static_cast<unsigned>(flash >> 20), static_cast<unsigned>(psram >> 20),
                 static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10));
   return text;
+}
+
+// The facts of the About page: what image this is and whether it can be trusted (the hash of the program, the key its updates must be signed with).
+std::vector<std::pair<std::string, std::string>> about_facts() {
+  const esp_app_desc_t* app = esp_app_get_description();
+  char hash[17] = {0};
+  esp_app_get_elf_sha256(hash, sizeof hash);
+  char key[17] = {0};
+  for (int i = 0; i < 8; ++i) std::snprintf(key + 2 * i, 3, "%02x", armor::fw_trust::kPublicKey[i]);
+  std::uint8_t mac[6] = {0};
+  esp_read_mac(mac, ESP_MAC_ETH);
+  char mac_text[20];
+  std::snprintf(mac_text, sizeof mac_text, "%02X:%02X:%02X:%02X:%02X:%02X", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  esp_chip_info_t chip;
+  esp_chip_info(&chip);
+  std::uint32_t flash = 0;
+  if (esp_flash_get_size(nullptr, &flash) != ESP_OK) flash = 0;
+  const std::size_t psram = esp_psram_is_initialized() ? esp_psram_get_size() : 0;
+  char chip_text[48], memory[48];
+  std::snprintf(chip_text, sizeof chip_text, "ESP32-P4 v%u.%u, %u cores", chip.revision / 100, chip.revision % 100, chip.cores);
+  std::snprintf(memory, sizeof memory, "%u MB flash, %u MB PSRAM", static_cast<unsigned>(flash >> 20), static_cast<unsigned>(psram >> 20));
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+  constexpr bool kRevision3 = false;
+#else
+  constexpr bool kRevision3 = true;
+#endif
+#if CONFIG_SOLAR_LCD_PANEL_OLD
+  constexpr bool kOldPanel = true;
+#else
+  constexpr bool kOldPanel = false;
+#endif
+#if CONFIG_SOLAR_WIFI
+  constexpr bool kWifi = true;
+#else
+  constexpr bool kWifi = false;
+#endif
+  return {
+      {"about_version", std::string(app->version) + " (" + app->date + ")"},
+      {"about_idf", app->idf_ver},
+      {"about_image", hash},
+      {"about_key", key},
+      {"about_board", armor::solarhmi::board_name(kRevision3, kOldPanel, kWifi)},
+      {"about_chip", chip_text},
+      {"about_memory", memory},
+      {"about_mac", mac_text},
+      {"about_uptime", uptime_text()},
+  };
 }
 
 std::string ethernet_text() {
@@ -263,7 +313,24 @@ void start_screen() {
     return armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
   };
   actions.restart = [] { esp_restart(); };
+  actions.backlight = [](int percent) { board_backlight(percent); };
+  actions.about = about_facts;
+#if CONFIG_SOLAR_WIFI
+  actions.wifi_scan = [] {
+    std::vector<armor::solarhmi::ui::WifiNetwork> found;
+    solar_wifi_network_t list[20];
+    const int count = solar_wifi_scan(list, 20);
+    if (count < 0) {
+      ESP_LOGW(TAG, "the search of Wi-Fi networks failed: %s", esp_err_to_name(static_cast<esp_err_t>(-count)));
+      return found;
+    }
+    for (int i = 0; i < count; ++i) found.push_back({list[i].ssid, list[i].rssi, list[i].secure != 0});
+    ESP_LOGI(TAG, "%d Wi-Fi network(s) found", count);
+    return found;
+  };
+#endif
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
+  armor::solarhmi::ui::splash();
   show_check();
   lvgl_port_unlock();
   board_backlight(80);

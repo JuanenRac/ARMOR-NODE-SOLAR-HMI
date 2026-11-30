@@ -26,6 +26,7 @@ constexpr const char* kConsoleHelp =
     "set server.host NAME | set server.port N | set server.tls on|off | set server.fingerprint HEX|-\n"
     "set server.user NAME | set server.password TEXT | set language en|es|de|fr|it|ja|zh|pt\n"
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
+    "set screen.off SECONDS (0: never) | set update.check on|off\n"
     "pin set DIGITS | pin forget | update URL\n"
     "Settings are saved at once and used after 'restart'.";
 
@@ -67,6 +68,19 @@ inline bool port_value(std::string_view value, int& out) {
   return true;
 }
 
+// Whole seconds from 0 to a day, digits only.
+inline bool seconds_value(std::string_view value, int& out) {
+  if (value.empty() || value.size() > 5) return false;
+  int number = 0;
+  for (const char c : value) {
+    if (c < '0' || c > '9') return false;
+    number = number * 10 + (c - '0');
+  }
+  if (number > kMaxScreenOff) return false;
+  out = number;
+  return true;
+}
+
 inline bool set_value(PanelConfig& config, std::string_view key, std::string_view value) {
   const auto text = [value](std::string& field, std::size_t most) {
     if (value.size() > most) return false;
@@ -102,6 +116,8 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "wifi.ssid") return text(config.ssid, kMaxSsid);
   if (key == "wifi.password") return text(config.wifi_password, kMaxWifiPassword);
   if (key == "update") return switch_value(value, config.update_on);
+  if (key == "screen.off") return seconds_value(value, config.screen_off_s);
+  if (key == "update.check") return switch_value(value, config.update_check);
   return false;
 }
 
@@ -117,6 +133,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "user " + said(config.user) + " password " + held(config.password) + "\n";
   out += "language " + config.language + " link " + on(config.link_on) + " update " + on(config.update_on) + "\n";
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
+  out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -139,6 +156,8 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "language") return config.language;
   if (key == "link") return on(config.link_on);
   if (key == "wifi") return on(config.wifi_on);
+  if (key == "screen.off") return std::to_string(config.screen_off_s);
+  if (key == "update.check") return on(config.update_check);
   return "";
 }
 
