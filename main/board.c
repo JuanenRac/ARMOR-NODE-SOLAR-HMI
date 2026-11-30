@@ -119,6 +119,9 @@ esp_err_t board_display_start(void) {
   ESP_LOGI(TAG, "panel started: %d x %d, clock %d MHz, lanes %d Mbps, h %d/%d/%d, v %d/%d/%d, reset GPIO%d", SOLAR_SCREEN_WIDTH, SOLAR_SCREEN_HEIGHT, CONFIG_SOLAR_LCD_DPI_CLOCK_MHZ,
            CONFIG_SOLAR_LCD_LANE_MBPS, CONFIG_SOLAR_LCD_HSYNC, CONFIG_SOLAR_LCD_HBP, CONFIG_SOLAR_LCD_HFP, CONFIG_SOLAR_LCD_VSYNC, CONFIG_SOLAR_LCD_VBP, CONFIG_SOLAR_LCD_VFP,
            CONFIG_SOLAR_LCD_RST_GPIO);
+  // A pattern of the interface survives a restart of the chip: a start that does not ask for the bars must still switch them off, or the ones of an earlier start stay on the glass.
+  const esp_err_t cleared = esp_lcd_dpi_panel_set_pattern(s_panel, MIPI_DSI_PATTERN_NONE);
+  if (cleared != ESP_OK) ESP_LOGW(TAG, "the pattern of the interface could not be cleared: %s", esp_err_to_name(cleared));
 #if CONFIG_SOLAR_LCD_TEST_BARS_MS > 0
   if (esp_lcd_dpi_panel_set_pattern(s_panel, MIPI_DSI_PATTERN_BAR_VERTICAL) == ESP_OK) {
     board_backlight(80);
