@@ -158,7 +158,15 @@ armor::solarhmi::diag::Info check_info() {
   return info;
 }
 
-void show_check() { armor::solarhmi::diag::show(check_info, {}, "en"); }
+// The board check speaks the language chosen in the setup page (it was always English).
+void show_check() {
+  std::string language;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    language = g_edited.language;
+  }
+  armor::solarhmi::diag::show(check_info, {}, language);
+}
 
 armor::solarhmi::ui::State screen_state() {
   static std::string last_address;
@@ -199,6 +207,17 @@ armor::solarhmi::PinResult unlock(const std::string& digits) {
   const armor::solarhmi::PinResult result = g_pin.enter(digits, now_ms());
   armor::solarhmi::store::save_pin(g_pin.record());
   return result;
+}
+
+// A PIN typed on the glass (setup page): the first one, or a new one inside an open session. The person who set it stays in the session, so that the setup in progress goes on.
+bool set_pin_from_screen(const std::string& digits) {
+  std::lock_guard<std::mutex> guard(g_pin_lock);
+  armor::solarhmi::Salt salt{};
+  armor::solarhmi::store::random_bytes(salt.data(), salt.size());
+  if (!g_pin.set_pin(digits, salt, now_ms())) return false;   // not 4 to 10 digits
+  if (!armor::solarhmi::store::save_pin(g_pin.record())) ESP_LOGW(TAG, "the PIN is set until the next restart: it could not be saved");
+  g_pin.enter(digits, now_ms());
+  return true;
 }
 
 // One line of the serial console. It runs in the console's task.
@@ -305,10 +324,15 @@ void start_screen() {
     g_pin.touch(now_ms());
   };
   actions.value = [](const std::string& key) {
+    if (key == "pin") {   // the PIN is never given back: only whether there is one
+      std::lock_guard<std::mutex> guard(g_pin_lock);
+      return std::string(g_pin.record().set ? "*" : "");
+    }
     std::lock_guard<std::mutex> guard(g_config_lock);
     return armor::solarhmi::screen_value(g_edited, key);
   };
   actions.apply = [](const std::string& key, const std::string& value) {
+    if (key == "pin") return value.empty() || set_pin_from_screen(value);   // empty: left as it was
     std::lock_guard<std::mutex> guard(g_config_lock);
     return armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
   };
@@ -330,8 +354,7 @@ void start_screen() {
   };
 #endif
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
-  armor::solarhmi::ui::splash();
-  show_check();
+  armor::solarhmi::ui::splash();   // after it the screen is the summary; the board check stays in the settings page
   lvgl_port_unlock();
   board_backlight(80);
   g_screen_up = true;

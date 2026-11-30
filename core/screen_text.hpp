@@ -156,6 +156,7 @@ constexpr Row kRows[] = {
     {"update_check", {"Look for updates", "Buscar actualizaciones", "Nach Updates suchen", "Chercher les mises à jour", "Cerca aggiornamenti", "更新を確認", "检查更新", "Procurar atualizações"}},
     {"splash_type", {"SOLAR TOUCH SCREEN", "PANTALLA SOLAR", "SOLAR-TOUCHSCREEN", "ÉCRAN SOLAIRE", "SCHERMO SOLARE", "ソーラータッチ画面", "太阳能触摸屏", "ECRÃ SOLAR"}},
     {"splash_starting", {"Starting", "Iniciando", "Startet", "Démarrage", "Avvio", "起動中", "启动中", "A iniciar"}},
+    {"pin_field", {"PIN", "PIN", "PIN", "PIN", "PIN", "PIN", "PIN", "PIN"}},
     {"about_button", {"About", "Acerca de", "Über", "À propos", "Informazioni", "概要", "关于", "Sobre"}},
     {"about_by", {"Made by", "Creado por", "Entwickelt von", "Créé par", "Creato da", "制作", "开发者", "Criado por"}},
     {"about_third", {"Third-party software", "Software de terceros", "Software von Dritten", "Logiciels tiers", "Software di terze parti", "サードパーティ製ソフトウェア", "第三方软件", "Software de terceiros"}},

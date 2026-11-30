@@ -47,6 +47,7 @@ constexpr SetupField kSetupFields[] = {
     {"server.fingerprint", "fingerprint", false, false}, {"server.user", "user", false, false},      {"server.password", "password", false, true},
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
     {"link", "link_switch", true, false},            {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},
+    {"pin", "pin_field", false, true},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
 int g_field = 0;
@@ -407,8 +408,9 @@ void page_setup() {
     label(row, 12, 14, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
     label(row, 240, 14, 244, shown.empty() ? "-" : shown, Size::kSmall);
   }
-  label(g_content, 12, 410, 640, word("restart_hint"), Size::kSmall, kSoft);
-  if (g_actions.restart) button(g_content, 672, 394, 340, 56, word("restart"), kPanelHigh, on_restart, 0);
+  // the restart takes the next free cell; the hint goes under the last row
+  if (g_actions.restart) button(g_content, 12 + (cells % 2) * 504, 2 + (cells / 2) * 54, 496, 50, word("restart"), kPanelHigh, on_restart, 0, Size::kSmall);
+  label(g_content, 12, 2 + (cells / 2 + 1) * 54 + 6, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // The networks found: one row each, the strongest first. A touch on a row chooses it.
@@ -455,6 +457,7 @@ void draw_edit() {
   lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_24, 0);
   lv_keyboard_set_textarea(keyboard, g_typed);
+  if (std::string_view(field.key) == "pin") lv_keyboard_set_mode(keyboard, LV_KEYBOARD_MODE_NUMBER);   // a PIN is digits
   lv_obj_add_event_cb(keyboard, [](lv_event_t*) { touched(); }, LV_EVENT_VALUE_CHANGED, nullptr);   // typing keeps the PIN session open
   lv_obj_add_event_cb(keyboard, on_typed, LV_EVENT_READY, nullptr);
   lv_obj_add_event_cb(keyboard, on_typed, LV_EVENT_CANCEL, nullptr);
