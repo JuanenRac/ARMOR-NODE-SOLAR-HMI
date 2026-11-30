@@ -65,7 +65,8 @@ void look_task(void*) {
       if (!tag.empty()) {
         const std::string newer = release_check::newer_tag(body, esp_app_get_description()->version);
         { std::lock_guard<std::mutex> guard(g_lock); g_available = newer; }
-        ESP_LOGI(TAG, newer.empty() ? "the release %s is not newer than this one" : "a newer release is out: %s", tag.c_str());
+        if (newer.empty()) ESP_LOGI(TAG, "the release %s is not newer than this one", tag.c_str());
+        else ESP_LOGI(TAG, "a newer release is out: %s", tag.c_str());
         wait = kEveryMs;
       }
     }
