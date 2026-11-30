@@ -386,7 +386,9 @@ extern "C" void app_main(void) {
 
   start_screen();
 
-  const esp_err_t network = board_ethernet_start();
+  // a fixed address is used only when it is good as a whole (core/panel_config.hpp: fixed_usable); otherwise the interface asks DHCP
+  board_static_ip_t eth_fixed{g_config.ethernet.ip.c_str(), g_config.ethernet.mask.c_str(), g_config.ethernet.gateway.c_str(), g_config.ethernet.dns.c_str()};
+  const esp_err_t network = board_ethernet_start(armor::solarhmi::fixed_usable(g_config.ethernet) ? &eth_fixed : nullptr);
   if (network != ESP_OK) {
     g_ethernet_error = std::string("not started: ") + esp_err_to_name(network);
     ESP_LOGW(TAG, "ethernet %s", g_ethernet_error.c_str());
@@ -394,7 +396,8 @@ extern "C" void app_main(void) {
 
 #if CONFIG_SOLAR_WIFI
   if (g_config.wifi_on) {
-    const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str());
+    solar_wifi_fixed_t wifi_fixed{g_config.wifi_net.ip.c_str(), g_config.wifi_net.mask.c_str(), g_config.wifi_net.gateway.c_str(), g_config.wifi_net.dns.c_str()};
+    const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str(), armor::solarhmi::fixed_usable(g_config.wifi_net) ? &wifi_fixed : nullptr);
     g_wifi = wifi == ESP_OK ? std::string("joining") : std::string("error: ") + esp_err_to_name(wifi);
   } else {
     g_wifi = "off";

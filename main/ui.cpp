@@ -48,8 +48,14 @@ constexpr SetupField kSetupFields[] = {
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
     {"link", "link_switch", true, false},            {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},
     {"pin", "pin_field", false, true},
+    // from here the fields of the network page: the address of the cable and of the radio
+    {"eth.dhcp", "ip_dhcp", true, false},            {"eth.ip", "ip_address", false, false},          {"eth.mask", "ip_mask", false, false},
+    {"eth.gw", "ip_gateway", false, false},          {"eth.dns", "ip_dns", false, false},
+    {"wifi.dhcp", "ip_dhcp", true, false},           {"wifi.ip", "ip_address", false, false},         {"wifi.mask", "ip_mask", false, false},
+    {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
+constexpr int kMainCount = 13;   // the fields of the setup page itself: the first ones
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -343,21 +349,28 @@ void on_networks_close(lv_event_t*) {
 
 void on_search_again(lv_event_t*) { start_search(); }
 
+// The cells of the setup page that are not a field: the codes go in the data of the button, above every index of a field.
+constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002;
+
 void on_field(lv_event_t* event) {
   touched();
   const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (!may_set_up() || index < 0 || index > kSetupFieldCount + 1) return;
-  if (index == kSetupFieldCount + 1) {   // the search of Wi-Fi networks
+  if (!may_set_up()) return;
+  if (index == kSearchCell) {   // the search of Wi-Fi networks
     start_search();
     return;
   }
-  if (index == kSetupFieldCount) {   // the language: the next of the eight
+  if (index == kNetworkCell) {   // the page of the addresses
+    g_page = Page::kNetwork;
+  } else if (index == kLanguageCell) {   // the language: the next of the eight
     const std::string_view now = text::effective_language(g_state.language);
     std::size_t at = 0;
     for (std::size_t i = 0; i < text::kLanguages.size(); ++i)
       if (text::kLanguages[i] == now) at = i;
     const std::string next(text::kLanguages[(at + 1) % text::kLanguages.size()]);
     if (g_actions.apply("language", next)) g_state.language = next;
+  } else if (index < 0 || index >= kSetupFieldCount) {
+    return;
   } else if (kSetupFields[index].toggle) {
     g_actions.apply(kSetupFields[index].key, g_actions.value(kSetupFields[index].key) == "on" ? "off" : "on");
   } else {
@@ -365,6 +378,12 @@ void on_field(lv_event_t* event) {
     g_refused = false;
     g_overlay = Overlay::kEdit;
   }
+  later();
+}
+
+void on_network_back(lv_event_t*) {
+  touched();
+  g_page = Page::kSetup;
   later();
 }
 
@@ -392,25 +411,49 @@ void page_setup() {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
     return;
   }
-  const int cells = kSetupFieldCount + 1 + (g_actions.wifi_scan ? 1 : 0);   // the fields, the language and, with a radio, the search of networks
+  // the fields, then the language, the page of the addresses and, with a radio, the search of networks
+  const int cells = kMainCount + 2 + (g_actions.wifi_scan ? 1 : 0);
   for (int i = 0; i < cells; ++i) {
-    const int x = 12 + (i % 2) * 504, y = 2 + (i / 2) * 54;
-    if (i == kSetupFieldCount + 1) {
-      lv_obj_t* search = button(g_content, x, y, 496, 50, word("search_networks"), kPanelHigh, on_field, i, Size::kSmall, kAccent);
-      (void)search;
+    const int x = 12 + (i % 2) * 504, y = 2 + (i / 2) * 48;
+    if (i >= kMainCount + 1) {
+      const bool network = i == kMainCount + 1;
+      button(g_content, x, y, 496, 44, word(network ? "net_button" : "search_networks"), kPanelHigh, on_field, network ? kNetworkCell : kSearchCell, Size::kSmall, kAccent);
       continue;
     }
-    lv_obj_t* row = button(g_content, x, y, 496, 50, "", kPanel, on_field, i);
-    const bool language = i == kSetupFieldCount;
+    const bool language = i == kMainCount;
+    lv_obj_t* row = button(g_content, x, y, 496, 44, "", kPanel, on_field, language ? kLanguageCell : i);
     std::string shown = language ? std::string(text::effective_language(g_state.language)) : g_actions.value(kSetupFields[i].key);
     if (!language && kSetupFields[i].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
     else if (!language && kSetupFields[i].secret && !shown.empty()) shown = word("value_set");
-    label(row, 12, 14, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
-    label(row, 240, 14, 244, shown.empty() ? "-" : shown, Size::kSmall);
+    label(row, 12, 12, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
+    label(row, 240, 12, 244, shown.empty() ? "-" : shown, Size::kSmall);
   }
   // the restart takes the next free cell; the hint goes under the last row
-  if (g_actions.restart) button(g_content, 12 + (cells % 2) * 504, 2 + (cells / 2) * 54, 496, 50, word("restart"), kPanelHigh, on_restart, 0, Size::kSmall);
-  label(g_content, 12, 2 + (cells / 2 + 1) * 54 + 6, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  if (g_actions.restart) button(g_content, 12 + (cells % 2) * 504, 2 + (cells / 2) * 48, 496, 44, word("restart"), kPanelHigh, on_restart, 0, Size::kSmall);
+  label(g_content, 12, 2 + (cells / 2 + 1) * 48 + 4, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The addresses: the cable on the left, the radio on the right. DHCP, or the address, mask, gateway and DNS by hand. A fixed address that is not good as a whole is not used: DHCP is.
+void page_network() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  for (int side = 0; side < 2; ++side) {
+    const int x = 12 + side * 504;
+    label(g_content, x + 4, 4, 480, side == 0 ? "Ethernet" : "Wi-Fi", Size::kNormal, kAccent);
+    for (int row = 0; row < 5; ++row) {
+      const int index = kMainCount + side * 5 + row;
+      const int y = 44 + row * 52;
+      lv_obj_t* cell = button(g_content, x, y, 496, 46, "", kPanel, on_field, index);
+      std::string shown = g_actions.value(kSetupFields[index].key);
+      if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+      label(cell, 12, 13, 220, word(kSetupFields[index].name), Size::kSmall, kSoft);
+      label(cell, 240, 13, 244, shown.empty() ? "-" : shown, Size::kSmall);
+    }
+  }
+  button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 382, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // The networks found: one row each, the strongest first. A touch on a row chooses it.
@@ -441,12 +484,34 @@ void draw_networks() {
 }
 
 // The keyboard over everything: one field at a time. The symbols of the keys come from the built-in font.
+// The eye of the keyboard: shows what is being typed in a secret field, or hides it again.
+void on_reveal(lv_event_t* event) {
+  touched();
+  if (g_typed == nullptr) return;
+  const bool hidden = lv_textarea_get_password_mode(g_typed);
+  lv_textarea_set_password_mode(g_typed, !hidden);
+  lv_label_set_text(static_cast<lv_obj_t*>(lv_event_get_user_data(event)), hidden ? LV_SYMBOL_EYE_CLOSE : LV_SYMBOL_EYE_OPEN);
+}
+
 void draw_edit() {
   const SetupField& field = kSetupFields[g_field];
-  label(g_layer, 20, 20, 984, word(g_refused ? "value_refused" : field.name), Size::kNormal, g_refused ? kWarn : kInk);
+  const std::string_view key = field.key;
+  // the fields of an address say which interface they are for
+  const std::string side = key.substr(0, 4) == "eth." ? "Ethernet: " : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? "Wi-Fi: " : "";
+  label(g_layer, 20, 20, 984, g_refused ? word("value_refused") : side + word(field.name), Size::kNormal, g_refused ? kWarn : kInk);
   g_typed = lv_textarea_create(g_layer);
   lv_obj_set_pos(g_typed, 20, 70);
-  lv_obj_set_size(g_typed, 984, 60);
+  lv_obj_set_size(g_typed, field.secret ? 880 : 984, 60);
+  if (field.secret) {
+    lv_obj_t* eye = box(g_layer, 914, 70, 90, 60, kPanelHigh);
+    lv_obj_add_flag(eye, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t* icon = lv_label_create(eye);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(kInk), 0);
+    lv_label_set_text(icon, LV_SYMBOL_EYE_OPEN);
+    lv_obj_center(icon);
+    lv_obj_add_event_cb(eye, on_reveal, LV_EVENT_CLICKED, icon);
+  }
   lv_obj_set_style_text_font(g_typed, &lv_font_montserrat_24, 0);
   lv_textarea_set_one_line(g_typed, true);
   lv_textarea_set_password_mode(g_typed, field.secret);
@@ -737,7 +802,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork) && pages[i] == Page::kSettings);
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 8, 196, 60, word(keys[i]), here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     if (pages[i] == Page::kAlarms && !alarms.empty()) mark(tab, 6, 4, 30, alarms.front().level, false);
   }
@@ -760,6 +825,7 @@ void rebuild() {
     case Page::kSettings: page_settings(); break;
     case Page::kSetup: page_setup(); break;
     case Page::kAbout: page_about(); break;
+    case Page::kNetwork: page_network(); break;
   }
   draw_nav();
   draw_overlay();

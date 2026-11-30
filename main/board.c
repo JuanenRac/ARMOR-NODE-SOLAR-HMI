@@ -215,12 +215,31 @@ static void set_address(const char* text) {
   portEXIT_CRITICAL(&s_lock);
 }
 
+static char s_fixed_address[20];   // "" with DHCP
+
+// Stops the DHCP client of an interface and gives it the fixed address. The DNS server is the one given or, without one, the gateway.
+static esp_err_t apply_fixed(esp_netif_t* netif, const board_static_ip_t* fixed) {
+  esp_netif_ip_info_t info = {0};
+  if (fixed->ip == NULL || fixed->mask == NULL || esp_netif_str_to_ip4(fixed->ip, &info.ip) != ESP_OK || esp_netif_str_to_ip4(fixed->mask, &info.netmask) != ESP_OK) return ESP_ERR_INVALID_ARG;
+  if (fixed->gateway != NULL && fixed->gateway[0] != '\0' && esp_netif_str_to_ip4(fixed->gateway, &info.gw) != ESP_OK) return ESP_ERR_INVALID_ARG;
+  const esp_err_t stopped = esp_netif_dhcpc_stop(netif);
+  if (stopped != ESP_OK && stopped != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) return stopped;
+  ESP_RETURN_ON_ERROR(esp_netif_set_ip_info(netif, &info), TAG, "the fixed address");
+  esp_netif_dns_info_t dns = {0};
+  dns.ip.type = ESP_IPADDR_TYPE_V4;
+  const char* server = fixed->dns != NULL && fixed->dns[0] != '\0' ? fixed->dns : fixed->gateway;
+  if (server != NULL && server[0] != '\0' && esp_netif_str_to_ip4(server, &dns.ip.u_addr.ip4) == ESP_OK) esp_netif_set_dns_info(netif, ESP_NETIF_DNS_MAIN, &dns);
+  strlcpy(s_fixed_address, fixed->ip, sizeof s_fixed_address);
+  return ESP_OK;
+}
+
 static void on_eth_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
   (void)arg;
   (void)base;
   (void)data;
   if (id == ETHERNET_EVENT_CONNECTED) {
     s_link = true;
+    if (s_fixed_address[0] != '\0') set_address(s_fixed_address);   // a fixed address needs no lease to be there
     ESP_LOGI(TAG, "ethernet: cable connected");
   } else if (id == ETHERNET_EVENT_DISCONNECTED) {
     s_link = false;
@@ -240,7 +259,7 @@ static void on_ip_event(void* arg, esp_event_base_t base, int32_t id, void* data
   ESP_LOGI(TAG, "ethernet: address %s", text);
 }
 
-esp_err_t board_ethernet_start(void) {
+esp_err_t board_ethernet_start(const board_static_ip_t* fixed) {
 #if CONFIG_SOLAR_ETHERNET
   ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "the network layer");
   ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), TAG, "the event loop");
@@ -265,6 +284,16 @@ esp_err_t board_ethernet_start(void) {
   esp_eth_handle_t handle = NULL;
   ESP_RETURN_ON_ERROR(esp_eth_driver_install(&config, &handle), TAG, "the IP101 (no answer from the PHY?)");
   ESP_RETURN_ON_ERROR(esp_netif_attach(netif, esp_eth_new_netif_glue(handle)), TAG, "the network interface");
+  if (fixed != NULL) {
+    const esp_err_t error = apply_fixed(netif, fixed);
+    if (error != ESP_OK) {
+      ESP_LOGW(TAG, "ethernet: the fixed address was not applied (%s), DHCP is used", esp_err_to_name(error));
+      s_fixed_address[0] = '\0';
+      esp_netif_dhcpc_start(netif);
+    } else {
+      ESP_LOGI(TAG, "ethernet: fixed address %s", s_fixed_address);
+    }
+  }
   ESP_RETURN_ON_ERROR(esp_event_handler_register(ETH_EVENT, ESP_EVENT_ANY_ID, on_eth_event, NULL), TAG, "the cable events");
   ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP, on_ip_event, NULL), TAG, "the address events");
   return esp_eth_start(handle);

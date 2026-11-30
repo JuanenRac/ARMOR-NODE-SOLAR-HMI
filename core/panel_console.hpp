@@ -27,6 +27,7 @@ constexpr const char* kConsoleHelp =
     "set server.user NAME | set server.password TEXT | set language en|es|de|fr|it|ja|zh|pt\n"
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
     "set screen.off SECONDS (0: never) | set update.check on|off\n"
+    "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
     "pin set DIGITS | pin forget | update URL\n"
     "Settings are saved at once and used after 'restart'.";
 
@@ -118,6 +119,22 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "update") return switch_value(value, config.update_on);
   if (key == "screen.off") return seconds_value(value, config.screen_off_s);
   if (key == "update.check") return switch_value(value, config.update_check);
+  // the address of an interface: eth.dhcp, eth.ip, eth.mask, eth.gw, eth.dns and the same with wifi.
+  IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." ? &config.wifi_net : nullptr;
+  if (side != nullptr) {
+    const std::string_view part = key.substr(key.find('.') + 1);
+    if (part == "dhcp") return switch_value(value, side->dhcp);
+    std::string* target = part == "ip" ? &side->ip : part == "mask" ? &side->mask : part == "gw" ? &side->gateway : part == "dns" ? &side->dns : nullptr;
+    if (target == nullptr) return false;
+    if (value == "-") {   // clears it
+      target->clear();
+      return true;
+    }
+    std::uint32_t ignored = 0;
+    if (!(part == "mask" ? netmask_value(value, ignored) : ipv4_value(value, ignored))) return false;
+    *target = std::string(value);
+    return true;
+  }
   return false;
 }
 
@@ -134,6 +151,10 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "language " + config.language + " link " + on(config.link_on) + " update " + on(config.update_on) + "\n";
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
   out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
+  const auto side = [&](const char* name, const IpSettings& s) {
+    return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
+  };
+  out += side("ethernet", config.ethernet) + side("wifi", config.wifi_net);
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -158,6 +179,15 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "wifi") return on(config.wifi_on);
   if (key == "screen.off") return std::to_string(config.screen_off_s);
   if (key == "update.check") return on(config.update_check);
+  const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
+  if (side != nullptr) {
+    const std::string_view part = key.substr(key.find('.') + 1);
+    if (part == "dhcp") return on(side->dhcp);
+    if (part == "ip") return side->ip;
+    if (part == "mask") return side->mask;
+    if (part == "gw") return side->gateway;
+    if (part == "dns") return side->dns;
+  }
   return "";
 }
 

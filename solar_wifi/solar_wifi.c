@@ -20,6 +20,8 @@ static bool s_radio_ready = false;   // the driver and its handlers exist
 static bool s_started = false;       // esp_wifi_start was called
 static volatile bool s_join = false; // a network was asked for: keep trying to join it
 static volatile bool s_scanning = false;
+static esp_netif_t* s_station = NULL;
+static char s_fixed_address[20];   // "" with DHCP
 
 static void set_address(const char* text) {
   portENTER_CRITICAL(&s_lock);
@@ -31,6 +33,8 @@ static void on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
   (void)arg;
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
     if (s_join) esp_wifi_connect();
+  } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
+    if (s_fixed_address[0] != '\0') set_address(s_fixed_address);   // a fixed address needs no lease to be there
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     set_address("");
     if (s_join && !s_scanning) esp_wifi_connect();   // while the networks are searched the radio is left alone
@@ -53,7 +57,8 @@ static esp_err_t radio_ready(void) {
   // below the priority of the cable network, so that the cable keeps the default route while it has an address
   esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_WIFI_STA();
   base.route_prio = 20;
-  if (esp_netif_create_wifi(WIFI_IF_STA, &base) == NULL) return ESP_ERR_NO_MEM;
+  s_station = esp_netif_create_wifi(WIFI_IF_STA, &base);
+  if (s_station == NULL) return ESP_ERR_NO_MEM;
   ESP_RETURN_ON_ERROR(esp_wifi_set_default_wifi_sta_handlers(), TAG, "the station handlers");
 
   const wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
@@ -66,9 +71,34 @@ static esp_err_t radio_ready(void) {
   return ESP_OK;
 }
 
-esp_err_t solar_wifi_start(const char* ssid, const char* password) {
+// Stops the DHCP client of the station and gives it the fixed address. The DNS server is the one given or, without one, the gateway.
+static esp_err_t apply_fixed(const solar_wifi_fixed_t* fixed) {
+  esp_netif_ip_info_t info = {0};
+  if (fixed->ip == NULL || fixed->mask == NULL || esp_netif_str_to_ip4(fixed->ip, &info.ip) != ESP_OK || esp_netif_str_to_ip4(fixed->mask, &info.netmask) != ESP_OK) return ESP_ERR_INVALID_ARG;
+  if (fixed->gateway != NULL && fixed->gateway[0] != '\0' && esp_netif_str_to_ip4(fixed->gateway, &info.gw) != ESP_OK) return ESP_ERR_INVALID_ARG;
+  const esp_err_t stopped = esp_netif_dhcpc_stop(s_station);
+  if (stopped != ESP_OK && stopped != ESP_ERR_ESP_NETIF_DHCP_ALREADY_STOPPED) return stopped;
+  esp_err_t error = esp_netif_set_ip_info(s_station, &info);
+  if (error != ESP_OK) {
+    esp_netif_dhcpc_start(s_station);
+    return error;
+  }
+  esp_netif_dns_info_t dns = {0};
+  dns.ip.type = ESP_IPADDR_TYPE_V4;
+  const char* server = fixed->dns != NULL && fixed->dns[0] != '\0' ? fixed->dns : fixed->gateway;
+  if (server != NULL && server[0] != '\0' && esp_netif_str_to_ip4(server, &dns.ip.u_addr.ip4) == ESP_OK) esp_netif_set_dns_info(s_station, ESP_NETIF_DNS_MAIN, &dns);
+  strlcpy(s_fixed_address, fixed->ip, sizeof s_fixed_address);
+  return ESP_OK;
+}
+
+esp_err_t solar_wifi_start(const char* ssid, const char* password, const solar_wifi_fixed_t* fixed) {
   if (ssid == NULL || ssid[0] == '\0') return ESP_ERR_INVALID_ARG;
   ESP_RETURN_ON_ERROR(radio_ready(), TAG, "the radio");
+  if (fixed != NULL) {
+    const esp_err_t error = apply_fixed(fixed);
+    if (error != ESP_OK) ESP_LOGW(TAG, "the fixed address was not applied (%s), DHCP is used", esp_err_to_name(error));
+    else ESP_LOGI(TAG, "fixed address %s", s_fixed_address);
+  }
   wifi_config_t station = {0};
   // the two fields need no final zero when they are full
   memcpy(station.sta.ssid, ssid, strnlen(ssid, sizeof station.sta.ssid));

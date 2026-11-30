@@ -1,4 +1,5 @@
 // The settings of the screen, the lines of its serial console and its session in the server.
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,56 @@ void test_screen_off_and_check() {
   CHECK(screen_set(config, "screen.off", "120") && config.screen_off_s == 120);
   CHECK(screen_set(config, "update.check", "on") && config.update_check);
   CHECK(!screen_set(config, "update", "on"));   // the switch of the console's update command is not to be touched from the glass
+}
+
+void test_addresses() {
+  std::uint32_t v = 0;
+  CHECK(ipv4_value("192.168.0.50", v) && v == 0xC0A80032u);
+  CHECK(!ipv4_value("192.168.0", v) && !ipv4_value("192.168.0.256", v) && !ipv4_value("192.168.0.1.5", v) && !ipv4_value("a.b.c.d", v) && !ipv4_value("", v));
+  CHECK(!ipv4_value("1..2.3", v) && !ipv4_value("1.2.3.4 ", v) && !ipv4_value(".1.2.3", v) && !ipv4_value("1.2.3.", v) && !ipv4_value("1.2.3.-4", v));
+  CHECK(netmask_value("255.255.255.0", v) && netmask_value("255.255.252.0", v) && netmask_value("255.0.0.0", v));
+  CHECK(!netmask_value("255.0.255.0", v) && !netmask_value("0.0.0.0", v) && !netmask_value("255.255.255.255", v) && !netmask_value("0.255.255.255", v));
+  IpSettings s;
+  CHECK(!fixed_usable(s));   // DHCP: nothing fixed
+  s.dhcp = false;
+  s.ip = "192.168.0.50";
+  s.mask = "255.255.255.0";
+  CHECK(fixed_usable(s));
+  s.gateway = "192.168.0.1";
+  s.dns = "8.8.8.8";
+  CHECK(fixed_usable(s));
+  s.gateway = "192.168.1.1";
+  CHECK(!fixed_usable(s));   // the gateway is not in the subnet
+  s.gateway = "192.168.0.50";
+  CHECK(!fixed_usable(s));   // the gateway cannot be the address itself
+  s.gateway = "";
+  s.ip = "192.168.0.0";
+  CHECK(!fixed_usable(s));
+  s.ip = "192.168.0.255";
+  CHECK(!fixed_usable(s));   // the network address and the broadcast one are not for a screen
+  s.ip = "192.168.0.50";
+  s.dns = "nope";
+  CHECK(!fixed_usable(s));
+  PanelConfig c;
+  CHECK(c.ethernet.dhcp && c.wifi_net.dhcp);   // DHCP until said otherwise
+  CHECK(console_line(c, "set eth.dhcp off").action == ConsoleAction::kSave && !c.ethernet.dhcp);
+  CHECK(console_line(c, "set eth.ip 192.168.0.50").action == ConsoleAction::kSave && c.ethernet.ip == "192.168.0.50");
+  CHECK(console_line(c, "set eth.ip 300.1.1.1").action == ConsoleAction::kNone && c.ethernet.ip == "192.168.0.50");
+  CHECK(console_line(c, "set eth.mask 255.255.255.0").action == ConsoleAction::kSave && c.ethernet.mask == "255.255.255.0");
+  CHECK(console_line(c, "set eth.mask 255.0.255.0").action == ConsoleAction::kNone);
+  CHECK(console_line(c, "set eth.dns 1.1.1.1").action == ConsoleAction::kSave && c.ethernet.dns == "1.1.1.1");
+  CHECK(console_line(c, "set eth.color red").action == ConsoleAction::kNone);
+  CHECK(console_line(c, "set wifi.gw 192.168.0.1").action == ConsoleAction::kSave && c.wifi_net.gateway == "192.168.0.1");
+  CHECK(console_line(c, "set wifi.gw -").action == ConsoleAction::kSave && c.wifi_net.gateway.empty());
+  CHECK(console_line(c, "set wifi.ssid home").action == ConsoleAction::kSave && c.ssid == "home");   // the name of the network is not an address
+  CHECK(screen_value(c, "eth.ip") == "192.168.0.50" && screen_value(c, "eth.dhcp") == "off" && screen_value(c, "wifi.dhcp") == "on" && screen_value(c, "wifi.ssid") == "home");
+  CHECK(screen_set(c, "wifi.ip", "") && c.wifi_net.ip.empty());   // an empty text clears it
+  const PanelConfig back = read_config(config_json(c));
+  CHECK(!back.ethernet.dhcp && back.ethernet.ip == "192.168.0.50" && back.ethernet.mask == "255.255.255.0" && back.ethernet.dns == "1.1.1.1" && back.wifi_net.dhcp);
+  const PanelConfig damaged = read_config("{\"eth_dhcp\":false,\"eth_ip\":\"999.1.1.1\",\"eth_mask\":\"255.0.255.0\",\"wifi_dns\":\"x\"}");
+  CHECK(!damaged.ethernet.dhcp && damaged.ethernet.ip.empty() && damaged.ethernet.mask.empty() && damaged.wifi_net.dns.empty());   // what is not an address is not kept
+  CHECK(!fixed_usable(damaged.ethernet));   // so a damaged fixed address falls back to DHCP
+  CHECK(read_config("{}").ethernet.dhcp);   // an older document: DHCP
 }
 
 void test_pin_record() {
@@ -171,6 +222,7 @@ void test_update() {
 int main() {
   test_config();
   test_screen_off_and_check();
+  test_addresses();
   test_pin_record();
   test_console();
   test_session();

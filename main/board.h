@@ -22,8 +22,15 @@ esp_err_t board_lvgl_start(lv_display_t** display);
 esp_err_t board_i2c_start(char* found, size_t size);
 // The GT911 on that bus, joined to the screen. `address` gets the one it answered at.
 esp_err_t board_touch_start(lv_display_t* display, int* address);
-// The cable network with DHCP.
-esp_err_t board_ethernet_start(void);
+// A fixed address for an interface, as texts "192.168.0.50". `gateway` and `dns` may be "" (the DNS is then the gateway).
+typedef struct {
+  const char* ip;
+  const char* mask;
+  const char* gateway;
+  const char* dns;
+} board_static_ip_t;
+// The cable network: with DHCP when `fixed` is NULL, with that address otherwise.
+esp_err_t board_ethernet_start(const board_static_ip_t* fixed);
 // "no cable", "cable, no address" or the address.
 void board_ethernet_text(char* out, size_t size);
 // The address, or "" while there is none.

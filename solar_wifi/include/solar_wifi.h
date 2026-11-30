@@ -10,8 +10,17 @@
 extern "C" {
 #endif
 
-// Starts the radio and joins the network; it keeps trying after a cut. An error leaves the rest of the screen working.
-esp_err_t solar_wifi_start(const char* ssid, const char* password);
+// A fixed address, as texts "192.168.0.50". `gateway` and `dns` may be "" (the DNS is then the gateway).
+typedef struct {
+  const char* ip;
+  const char* mask;
+  const char* gateway;
+  const char* dns;
+} solar_wifi_fixed_t;
+
+// Starts the radio and joins the network, with DHCP when `fixed` is NULL and with that address otherwise; it keeps trying after a cut.
+// An error leaves the rest of the screen working.
+esp_err_t solar_wifi_start(const char* ssid, const char* password, const solar_wifi_fixed_t* fixed);
 // The address, or "" while there is none.
 void solar_wifi_address(char* out, size_t size);
 
