@@ -167,6 +167,8 @@ constexpr Row kRows[] = {
     {"ip_mask", {"Subnet mask", "Máscara de subred", "Subnetzmaske", "Masque de sous-réseau", "Maschera di sottorete", "サブネットマスク", "子网掩码", "Máscara de sub-rede"}},
     {"ip_gateway", {"Gateway", "Puerta de enlace", "Gateway", "Passerelle", "Gateway", "ゲートウェイ", "网关", "Gateway"}},
     {"ip_dns", {"DNS server", "Servidor DNS", "DNS-Server", "Serveur DNS", "Server DNS", "DNS サーバー", "DNS 服务器", "Servidor DNS"}},
+    {"capacity", {"Capacity", "Capacidad", "Kapazität", "Capacité", "Capacità", "容量", "容量", "Capacidade"}},
+    {"modules", {"Modules", "Módulos", "Module", "Modules", "Moduli", "モジュール", "模块", "Módulos"}},
     {"about_button", {"About", "Acerca de", "Über", "À propos", "Informazioni", "概要", "关于", "Sobre"}},
     {"about_by", {"Made by", "Creado por", "Entwickelt von", "Créé par", "Creato da", "制作", "开发者", "Criado por"}},
     {"about_third", {"Third-party software", "Software de terceros", "Software von Dritten", "Logiciels tiers", "Software di terze parti", "サードパーティ製ソフトウェア", "第三方软件", "Software de terceiros"}},

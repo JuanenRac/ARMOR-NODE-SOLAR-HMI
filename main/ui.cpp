@@ -705,32 +705,94 @@ void page_summary() {
     paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
 
+// A small figure inside a card: its name over its value.
+void stat(lv_obj_t* parent, int x, int y, int w, const std::string& name, const std::string& value, std::uint32_t colour = kInk) {
+  lv_obj_t* cell = box(parent, x, y, w, 62, kPanelHigh, 10);
+  label(cell, 10, 6, w - 20, name, Size::kSmall, kSoft);
+  label(cell, 10, 30, w - 20, value, Size::kNormal, colour);
+}
+
 void page_batteries() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
-  int cell = 0;
+  int y = 8;
+  bool any = false;
   for (std::size_t b = 0; b < g_state.snapshot.batteries.size(); ++b) {
     const Battery& battery = g_state.snapshot.batteries[b];
+    any = true;
+    const Level level = battery_level(battery, g_state.limits);
+    const std::uint32_t tint = battery.stale ? kWarn : colour_of(level);
+    // what the whole bank says of its cells and its temperature, from its modules
+    double lowest = 0, highest = 0, hottest = -1000;
+    bool cells = false, hot = false;
+    int present = 0;
     for (const Module& module : battery.stack) {
-      const int x = 12 + (cell % 4) * 252, y = 8 + (cell / 4) * 222;
-      ++cell;
-      const Level level = battery.stale ? Level::kWarn : module_level(module, g_state.limits);
-      lv_obj_t* card = box(g_content, x, y, 244, 214, kPanel);
-      lv_obj_set_style_border_color(card, lv_color_hex(colour_of(level)), 0);
-      lv_obj_set_style_border_width(card, level == Level::kOk ? 0 : 3, 0);
-      lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_add_event_cb(card, on_module, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(b * 100 + static_cast<std::size_t>(module.n))));
-      label(card, 14, 8, 216, word("module") + " " + std::to_string(module.n), Size::kNormal);
-      const std::string maker = maker_text(module.maker.name.empty() ? stack_maker(battery) : module.maker, word("deduced"));
-      label(card, 14, 40, 216, maker.empty() ? battery.device : battery.device + " - " + maker, Size::kSmall, kSoft);
-      label(card, 14, 64, 216, format_percent(module.soc_percent), Size::kLarge, colour_of(level));
-      label(card, 14, 118, 216, format_value(module.voltage_v, 2, "V") + "   " + format_value(module.temperature_c, 1, "°C"), Size::kSmall);
+      if (module.present) ++present;
+      if (module.temperature_c && *module.temperature_c > hottest) { hottest = *module.temperature_c; hot = true; }
       const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
-      label(card, 14, 146, 216, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
-      mark(card, 14, 176, 216, level);
+      if (!stats) continue;
+      if (!cells || stats->min_v < lowest) lowest = stats->min_v;
+      if (!cells || stats->max_v > highest) highest = stats->max_v;
+      cells = true;
     }
+    const int spread = cells ? static_cast<int>((highest - lowest) * 1000.0 + 0.5) : -1;
+
+    lv_obj_t* head = card(g_content, 12, y, 1000, 254);
+    badge(head, 18, 14, 56, battery_symbol(battery.soc_percent), tint);
+    const std::string maker = maker_text(stack_maker(battery), word("deduced"));
+    label(head, 92, 12, 620, battery.node + " / " + battery.device, Size::kNormal, kInk);
+    label(head, 92, 44, 540, maker.empty() ? battery.model : (battery.model.empty() ? maker : maker + " - " + battery.model), Size::kSmall, kSoft);
+    mark(head, 640, 46, 170, level, true);
+    label(head, 820, 8, 164, format_percent(battery.soc_percent), Size::kLarge, tint, LV_TEXT_ALIGN_RIGHT);
+    meter(head, 18, 84, 964, 12, battery.soc_percent, tint);
+    // the figures of the bank
+    const int w = 152;
+    stat(head, 18, 108, w, word("voltage"), format_value(battery.voltage_v, 2, "V"));
+    stat(head, 18 + (w + 10), 108, w, word("current"), format_value(battery.current_a, 2, "A"));
+    stat(head, 18 + (w + 10) * 2, 108, w, word("battery_power"), format_power(battery.power_w), battery.power_w && *battery.power_w > 20 ? kOk : kInk);
+    stat(head, 18 + (w + 10) * 3, 108, w, word("temperature"), hot ? format_value(hottest, 1, "°C") : std::string("--"));
+    stat(head, 18 + (w + 10) * 4, 108, w, word("cells"), cells ? format_value(lowest, 3, "") + " - " + format_value(highest, 3, "V") : std::string("--"));
+    stat(head, 18 + (w + 10) * 5, 108, w, word("spread"), spread >= 0 ? std::to_string(spread) + " mV" : std::string("--"), spread > g_state.limits.spread_warn_mv ? kWarn : kInk);
+    // capacity, energy, health and modules
+    std::string line;
+    if (battery.capacity_ah) {
+      line = word("capacity") + ": " + format_value(battery.capacity_ah, 0, "Ah");
+      if (battery.full_capacity_ah) line += " / " + format_value(battery.full_capacity_ah, 0, "Ah");
+    }
+    if (battery.energy_kwh) line += (line.empty() ? "" : "   ") + word("stored_energy") + ": " + format_value(battery.energy_kwh, 2, "kWh");
+    if (battery.stack_health_percent) line += (line.empty() ? "" : "   ") + word("stack_health") + ": " + format_percent(battery.stack_health_percent);
+    line += (line.empty() ? "" : "   ") + word("modules") + ": " + std::to_string(present > 0 ? present : static_cast<int>(battery.stack.size()));
+    label(head, 18, 182, 964, line, Size::kSmall, kSoft);
+    if (battery.stale) label(head, 18, 212, 964, word("device_old"), Size::kSmall, kWarn);
+    else if (battery.alarm || battery.protecting) label(head, 18, 212, 964, word(battery.alarm ? "battery_alarm" : "bms_protect"), Size::kSmall, battery.alarm ? kAlarm : kWarn);
+    y += 264;
+
+    // the modules, a touch opens its cells
+    int column = 0;
+    for (const Module& module : battery.stack) {
+      const Level module_state = battery.stale ? Level::kWarn : module_level(module, g_state.limits);
+      const int x = 12 + column * 252;
+      lv_obj_t* tile_card = card(g_content, x, y, 244, 112);
+      lv_obj_set_style_border_color(tile_card, lv_color_hex(module_state == Level::kOk ? kOutline : colour_of(module_state)), 0);
+      lv_obj_set_style_border_width(tile_card, module_state == Level::kOk ? 1 : 3, 0);
+      lv_obj_add_flag(tile_card, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(tile_card, on_module, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(b * 100 + static_cast<std::size_t>(module.n))));
+      lv_obj_set_style_bg_opa(tile_card, LV_OPA_70, LV_STATE_PRESSED);
+      label(tile_card, 14, 8, 130, word("module") + " " + std::to_string(module.n), Size::kSmall, kSoft);
+      label(tile_card, 120, 4, 112, format_percent(module.soc_percent), Size::kNormal, colour_of(module_state), LV_TEXT_ALIGN_RIGHT);
+      label(tile_card, 14, 40, 216, format_value(module.voltage_v, 2, "V") + "   " + format_value(module.temperature_c, 1, "°C"), Size::kSmall, kInk);
+      const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
+      label(tile_card, 14, 68, 130, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
+      mark(tile_card, 150, 70, 90, module_state, false);
+      if (++column == 4) {
+        column = 0;
+        y += 122;
+      }
+    }
+    if (column != 0) y += 122;
+    y += 6;
   }
-  if (cell == 0) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+  if (!any) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
 
 void page_cells() {
