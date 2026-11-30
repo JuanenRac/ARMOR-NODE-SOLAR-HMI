@@ -30,7 +30,7 @@ constexpr int kWidth = 1024, kHeight = 600, kHeader = 56, kNav = 76;
 constexpr int kContent = kHeight - kHeader - kNav;
 
 constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x22304A, kInk = 0xF1F5F9, kSoft = 0x9FB0C7, kAccent = 0x38BDF8, kOk = 0x22C55E, kWarn = 0xF59E0B,
-                        kAlarm = 0xEF4444, kSun = 0xFACC15;
+                        kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
 enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones };
@@ -588,37 +588,121 @@ void tile(lv_obj_t* parent, int x, int y, int w, int h, const std::string& title
   if (!note.empty()) label(card, 16, h - 30, w - 32, note, Size::kSmall, kSoft);
 }
 
+// ---- the look of the solar pages: cards with an outline, icon badges and bars, like the phone app ----
+lv_obj_t* card(lv_obj_t* parent, int x, int y, int w, int h) {
+  lv_obj_t* object = box(parent, x, y, w, h, kPanel, 16);
+  lv_obj_set_style_border_width(object, 1, 0);
+  lv_obj_set_style_border_color(object, lv_color_hex(kOutline), 0);
+  return object;
+}
+
+// A round badge with a symbol, tinted with the colour of what it stands for.
+lv_obj_t* badge(lv_obj_t* parent, int x, int y, int size, const char* symbol, std::uint32_t colour) {
+  lv_obj_t* object = box(parent, x, y, size, size, colour, size / 2);
+  lv_obj_set_style_bg_opa(object, LV_OPA_20, 0);
+  lv_obj_t* icon = lv_label_create(object);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_text_color(icon, lv_color_hex(colour), 0);
+  lv_label_set_text(icon, symbol);
+  lv_obj_center(icon);
+  return object;
+}
+
+// The sun has no symbol in the built-in font: a ring round a full core.
+lv_obj_t* sun_badge(lv_obj_t* parent, int x, int y, int size, std::uint32_t colour) {
+  lv_obj_t* object = box(parent, x, y, size, size, colour, size / 2);
+  lv_obj_set_style_bg_opa(object, LV_OPA_20, 0);
+  lv_obj_t* ring = box(object, size / 2 - size / 4 - 4, size / 2 - size / 4 - 4, size / 2 + 8, size / 2 + 8, colour, size);
+  lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(ring, 2, 0);
+  lv_obj_set_style_border_color(ring, lv_color_hex(colour), 0);
+  box(object, size / 2 - size / 8, size / 2 - size / 8, size / 4, size / 4, colour, size);
+  return object;
+}
+
+lv_obj_t* meter(lv_obj_t* parent, int x, int y, int w, int h, const Reading& percent, std::uint32_t colour) {
+  lv_obj_t* bar = lv_bar_create(parent);
+  lv_obj_set_pos(bar, x, y);
+  lv_obj_set_size(bar, w, h);
+  lv_obj_set_style_radius(bar, h / 2, 0);
+  lv_obj_set_style_radius(bar, h / 2, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(kPanelHigh), 0);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(colour), LV_PART_INDICATOR);
+  lv_bar_set_range(bar, 0, 100);
+  lv_bar_set_value(bar, percent ? static_cast<int>(*percent + 0.5) : 0, LV_ANIM_OFF);
+  return bar;
+}
+
+// The battery symbol that says how full it is.
+const char* battery_symbol(const Reading& soc) {
+  if (!soc) return LV_SYMBOL_BATTERY_EMPTY;
+  return *soc >= 88 ? LV_SYMBOL_BATTERY_FULL : *soc >= 63 ? LV_SYMBOL_BATTERY_3 : *soc >= 38 ? LV_SYMBOL_BATTERY_2 : *soc >= 13 ? LV_SYMBOL_BATTERY_1 : LV_SYMBOL_BATTERY_EMPTY;
+}
+
+std::uint32_t soc_colour(const Reading& soc, const Thresholds& limits) { return !soc ? kSoft : *soc <= limits.soc_low_percent ? kWarn : kOk; }
+
 Level inverter_level(const Inverter& inverter) {
   if (!inverter.stale && inverter.mode == "fault") return Level::kAlarm;
   return inverter.stale || !inverter.warnings.empty() ? Level::kWarn : Level::kOk;
 }
 
+void on_card_page(lv_event_t* event) {
+  touched();
+  g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  later();
+}
+
 void page_summary() {
   const Totals& totals = g_state.snapshot.totals;
-  tile(g_content, 12, 8, 328, 118, word("soc"), format_percent(totals.soc_percent), totals.soc_percent && *totals.soc_percent <= g_state.limits.soc_low_percent ? kWarn : kOk,
-       word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"));
-  tile(g_content, 348, 8, 218, 118, word("solar_power"), format_power(totals.pv_w), kSun);
-  tile(g_content, 574, 8, 218, 118, word("load_power"), format_power(totals.load_w), kInk);
-  tile(g_content, 800, 8, 212, 118, word("battery_power"), format_power(totals.battery_w), kAccent, word(flow_key(totals.battery_w)));
+  // the batteries: the big card, with the charge as a bar
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  lv_obj_t* bank = card(g_content, 12, 8, 520, 146);
+  badge(bank, 18, 16, 56, (totals.battery_w && *totals.battery_w > 20) ? LV_SYMBOL_CHARGE : battery_symbol(totals.soc_percent), soc_tint);
+  label(bank, 90, 14, 260, word("nav_batteries"), Size::kNormal, kInk);
+  label(bank, 90, 46, 300, word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), Size::kSmall, kSoft);
+  label(bank, 330, 10, 176, format_percent(totals.soc_percent), Size::kLarge, soc_tint, LV_TEXT_ALIGN_RIGHT);
+  meter(bank, 18, 92, 484, 12, totals.soc_percent, soc_tint);
+  label(bank, 18, 114, 484, word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"), Size::kSmall, kSoft);
+  // the sun and the consumption
+  lv_obj_t* sun = card(g_content, 544, 8, 232, 146);
+  sun_badge(sun, 16, 16, 48, kSun);
+  label(sun, 76, 26, 140, word("solar_power"), Size::kSmall, kSoft);
+  label(sun, 16, 84, 200, format_power(totals.pv_w), Size::kLarge, kSun);
+  lv_obj_t* home = card(g_content, 788, 8, 224, 146);
+  badge(home, 16, 16, 48, LV_SYMBOL_HOME, kAccent);
+  label(home, 76, 26, 140, word("load_power"), Size::kSmall, kSoft);
+  label(home, 16, 84, 196, format_power(totals.load_w), Size::kLarge, kInk);
 
-  int y = 136;
-  const auto row = [&y](const std::string& name, const std::string& what, const std::string& value, Level level) {
-    if (y + 52 > kContent) return;
-    lv_obj_t* line = box(g_content, 12, y, 1000, 48, kPanel, 8);
-    mark(line, 14, 11, 200, level);
-    label(line, 220, 11, 300, name, Size::kSmall);
-    label(line, 530, 11, 250, what, Size::kSmall, kSoft);
-    label(line, 786, 11, 200, value, Size::kSmall, kInk, LV_TEXT_ALIGN_RIGHT);
-    y += 54;
+  // the equipment: one card each, a touch opens its page
+  int index = 0;
+  const auto device = [&index](const char* symbol, std::uint32_t tint, const std::string& name, const std::string& what, const std::string& value, Level level, Page page) {
+    const int column = index % 3, row = index / 3;
+    const int x = 12 + column * 336, y = 166 + row * 100;
+    if (y + 92 > kContent) return;
+    ++index;
+    lv_obj_t* tile_card = card(g_content, x, y, 328, 92);
+    lv_obj_add_flag(tile_card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(tile_card, on_card_page, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(page)));
+    lv_obj_set_style_bg_opa(tile_card, LV_OPA_70, LV_STATE_PRESSED);
+    badge(tile_card, 14, 18, 52, symbol, tint);
+    label(tile_card, 78, 14, 160, name, Size::kSmall, kInk);
+    label(tile_card, 78, 40, 160, what, Size::kSmall, kSoft);
+    label(tile_card, 216, 14, 100, value, Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
+    mark(tile_card, 216, 56, 100, level, false);
   };
-  for (const Battery& battery : g_state.snapshot.batteries)
-    row(battery.node + " / " + battery.device, battery.stale ? word("device_old") : word("stack") + ": " + format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent),
-        battery_level(battery, g_state.limits));
-  for (const Inverter& inverter : g_state.snapshot.inverters)
-    row(inverter.node + " / " + inverter.device, inverter.stale ? word("device_old") : word(mode_key(inverter.mode)), format_power(inverter.pv_w), inverter_level(inverter));
-  if (g_state.snapshot.skipped > 0 && y + 30 <= kContent) label(g_content, 16, y, 980, word("not_shown"), Size::kSmall, kWarn);
+  for (const Battery& battery : g_state.snapshot.batteries) {
+    const Level level = battery_level(battery, g_state.limits);
+    device(battery_symbol(battery.soc_percent), battery.stale ? kWarn : colour_of(level), battery.node + " / " + battery.device,
+           battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent), level, Page::kBatteries);
+  }
+  for (const Inverter& inverter : g_state.snapshot.inverters) {
+    const Level level = inverter_level(inverter);
+    device(LV_SYMBOL_CHARGE, inverter.stale ? kWarn : kSun, inverter.node + " / " + inverter.device, inverter.stale ? word("device_old") : word(mode_key(inverter.mode)), format_power(inverter.pv_w), level,
+           Page::kInverters);
+  }
+  if (g_state.snapshot.skipped > 0) label(g_content, 16, kContent - 28, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
-    paragraph(g_content, 112, 220, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+    paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
 
 void page_batteries() {
@@ -860,7 +944,18 @@ void draw_nav() {
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
     const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem) && pages[i] == Page::kSettings);
-    lv_obj_t* tab = button(g_nav, 8 + i * 203, 8, 196, 60, word(keys[i]), here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
+    static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
+    lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
+    lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
+    lv_obj_set_style_border_color(tab, lv_color_hex(kOutline), 0);
+    lv_obj_t* icon = lv_label_create(tab);
+    lv_obj_set_pos(icon, 0, 4);
+    lv_obj_set_width(icon, 196);
+    lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(here ? kBack : kSoft), 0);
+    lv_label_set_text(icon, symbols[i]);
+    label(tab, 0, 36, 196, word(keys[i]), Size::kSmall, here ? kBack : kInk, LV_TEXT_ALIGN_CENTER);
     if (pages[i] == Page::kAlarms && !alarms.empty()) mark(tab, 6, 4, 30, alarms.front().level, false);
   }
 }

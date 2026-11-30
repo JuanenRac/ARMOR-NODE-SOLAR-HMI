@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The solar pages look like the phone app:** cards with an outline, round icon badges (the battery symbol follows the charge, a sun for the panels, a house for the consumption), a bar for the state of charge, one card per device on the summary (a touch opens its page) and a bottom bar with an icon on each tab.
+
 - **Search for Wi-Fi networks on the screen:** the setup page has a button that looks for the networks around (2.4 GHz, the only band of the ESP32-C6), lists them with their strength and whether they ask for a password, and a touch chooses one and opens the keyboard for its password. The radio is started only for the search and does not fight with a connection in progress.
 - **A start-up picture:** three turning rings round the initial of the family, the name A.R.M.O.R. and the type of node, with the version; it fades by itself after three seconds or at a touch. In the eight languages.
 - **The picture goes dark after a time without a touch:** five minutes by default, set in seconds in the setup page (`screen.off`, 0 never, a day at most). The first touch only wakes the screen; nothing underneath is pressed by mistake.
