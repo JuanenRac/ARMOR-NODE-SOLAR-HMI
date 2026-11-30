@@ -11,8 +11,8 @@ using namespace armor::solarhmi;
 int main() {
   CHECK(link_of(std::nullopt, 0) == Link::kNever);
   CHECK(link_of(1000, 1000) == Link::kOnline);
-  CHECK(link_of(1000, 15999) == Link::kOnline);
-  CHECK(link_of(1000, 16000) == Link::kStale);
+  CHECK(link_of(1000, 30999) == Link::kOnline);
+  CHECK(link_of(1000, 31000) == Link::kStale);
   CHECK(link_of(1000, 500) == Link::kStale);   // a clock that went backwards is not trusted
   CHECK(link_of(0, 100, LinkPolicy{50}) == Link::kStale);
   CHECK(read_only(Link::kNever) && read_only(Link::kStale) && !read_only(Link::kOnline));
