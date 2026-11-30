@@ -64,8 +64,13 @@ class ServerLink {
     if (read_snapshot(list.body, next) != ReadError::kNone) return LinkResult::kBadAnswer;
     for (Battery& battery : next.batteries) {
       if (!safe_name(battery.node) || !safe_name(battery.device)) continue;
-      const HttpAnswer one = transport_(device_path(battery.node, battery.device));
+      const std::string path = device_path(battery.node, battery.device);
+      HttpAnswer one = transport_(path);
       if (one.status == 401) return LinkResult::kSignIn;
+      if (one.status != 200) {   // one hiccup of the network is not "the equipment does not answer": it is asked once more
+        one = transport_(path);
+        if (one.status == 401) return LinkResult::kSignIn;
+      }
       Snapshot detail;
       if (one.status == 200 && read_snapshot(one.body, detail) == ReadError::kNone) {
         bool found = false;

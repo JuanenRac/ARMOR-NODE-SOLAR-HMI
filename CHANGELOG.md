@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Far fewer "the equipment does not answer" and "old data" marks:** every request to the server opened a new connection with its own TLS handshake, and a turn is a request for the list plus one for each battery, so with six batteries a turn took longer than the 15 seconds after which the screen called everything old and went read only. A turn now goes over one connection (closed at the end of the turn and after any failed request), the wait between turns is two seconds instead of five, the data counts as old after 30 seconds, and a battery whose own answer fails is asked once more before it is shown as not answering.
+
 - **A list stays where the person scrolled it:** with many ports and batteries the page used to jump back to the top at every new reading; it is now drawn again in the same place, and not at all while a finger is on the glass or the list is still sliding.
 - **The cells page paints the whole bar of the highest cell (orange) and of the lowest (blue)** and names them, and says how many cells the BMS of the battery is balancing now (the contract gives the count, not which ones); a battery that does not report it (every Pylontech) says so instead of leaving the line out.
 - **The inverters page looks like the phone app too:** one card per inverter with a round badge, its maker and mode, the figures of the line, the output, the panels and the battery side each in its own box, the load as a bar (orange from 90 %), the warnings and the energy it counts.

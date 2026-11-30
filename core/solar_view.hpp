@@ -15,7 +15,9 @@ namespace armor::solarhmi {
 
 // ---- the link to the server ----
 struct LinkPolicy {
-  std::int64_t stale_after_ms = 15000;
+  // How long after the last complete turn the data counts as old. A turn is one request for the list and one for each battery, so with many batteries it takes a while
+  // even over a kept connection: 15 seconds flagged a healthy screen as "old" and read only.
+  std::int64_t stale_after_ms = 30000;
 };
 
 enum class Link { kNever, kOnline, kStale };
