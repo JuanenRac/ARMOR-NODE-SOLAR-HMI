@@ -581,13 +581,6 @@ void draw_edit() {
 }
 
 // ---- the pages ----
-void tile(lv_obj_t* parent, int x, int y, int w, int h, const std::string& title, const std::string& value, std::uint32_t colour, const std::string& note = "") {
-  lv_obj_t* card = box(parent, x, y, w, h, kPanel);
-  label(card, 16, 12, w - 32, title, Size::kSmall, kSoft);
-  label(card, 16, 38, w - 32, value, Size::kLarge, colour);
-  if (!note.empty()) label(card, 16, h - 30, w - 32, note, Size::kSmall, kSoft);
-}
-
 // ---- the look of the solar pages: cards with an outline, icon badges and bars, like the phone app ----
 lv_obj_t* card(lv_obj_t* parent, int x, int y, int w, int h) {
   lv_obj_t* object = box(parent, x, y, w, h, kPanel, 16);
