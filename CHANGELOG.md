@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A list stays where the person scrolled it:** with many ports and batteries the page used to jump back to the top at every new reading; it is now drawn again in the same place, and not at all while a finger is on the glass or the list is still sliding.
+- **The cells page paints the whole bar of the highest cell (orange) and of the lowest (blue)** and names them, and says how many cells the BMS of the battery is balancing now (the contract gives the count, not which ones); a battery that does not report it (every Pylontech) says so instead of leaving the line out.
+- **The inverters page looks like the phone app too:** one card per inverter with a round badge, its maker and mode, the figures of the line, the output, the panels and the battery side each in its own box, the load as a bar (orange from 90 %), the warnings and the energy it counts.
+- **The batteries page is one card per battery, like the phone app:** the state of charge as a big figure and a bar, then the voltage, current, power, hottest temperature, range of the cells and their spread, the capacity (and the full one), the stored energy, the health the stack says of itself and the number of modules, with the protection or alarm said under them; below, one card per module (a touch opens its cells).
+- **The solar pages look like the phone app:** cards with an outline, round icon badges (the battery symbol follows the charge, a sun for the panels, a house for the consumption), a bar for the state of charge, one card per device on the summary (a touch opens its page) and a bottom bar with an icon on each tab.
+
 - **Search for Wi-Fi networks on the screen:** the setup page has a button that looks for the networks around (2.4 GHz, the only band of the ESP32-C6), lists them with their strength and whether they ask for a password, and a touch chooses one and opens the keyboard for its password. The radio is started only for the search and does not fight with a connection in progress.
 - **A start-up picture:** three turning rings round the initial of the family, the name A.R.M.O.R. and the type of node, with the version; it fades by itself after three seconds or at a touch. In the eight languages.
 - **The picture goes dark after a time without a touch:** five minutes by default, set in seconds in the setup page (`screen.off`, 0 never, a day at most). The first touch only wakes the screen; nothing underneath is pressed by mistake.

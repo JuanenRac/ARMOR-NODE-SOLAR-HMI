@@ -49,6 +49,7 @@ struct Battery {
   std::string node, device, model, state;
   bool stale = false, example = false, alarm = false, protecting = false;
   Reading soc_percent, voltage_v, current_a, power_w, capacity_ah, full_capacity_ah, energy_kwh;
+  Reading balancing;   // how many cells the BMS is balancing now (a count: the contract does not say which)
   std::vector<Module> stack;
   Maker maker;
   Reading stack_health_percent;   // what the stack says of itself (pwrsys)
@@ -151,6 +152,7 @@ inline Battery battery_of(const json::Value& reading) {
   battery.capacity_ah = number_in(reading, "capacity_ah", 0, 100000);
   battery.full_capacity_ah = number_in(reading, "full_capacity_ah", 0, 100000);
   battery.energy_kwh = number_in(reading, "energy_kwh", 0, 10000);
+  battery.balancing = number_in(reading, "balancing", 0, 512);
   const json::Value* system = reading.get("bms_system");
   if (system != nullptr && system->is_object()) battery.stack_health_percent = number_in(*system, "health_percent", 0, 100);
   const json::Value* stack = reading.get("stack");

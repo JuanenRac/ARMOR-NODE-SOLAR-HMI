@@ -30,7 +30,7 @@ constexpr int kWidth = 1024, kHeight = 600, kHeader = 56, kNav = 76;
 constexpr int kContent = kHeight - kHeader - kNav;
 
 constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x22304A, kInk = 0xF1F5F9, kSoft = 0x9FB0C7, kAccent = 0x38BDF8, kOk = 0x22C55E, kWarn = 0xF59E0B,
-                        kAlarm = 0xEF4444, kSun = 0xFACC15;
+                        kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
 enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones };
@@ -581,72 +581,211 @@ void draw_edit() {
 }
 
 // ---- the pages ----
-void tile(lv_obj_t* parent, int x, int y, int w, int h, const std::string& title, const std::string& value, std::uint32_t colour, const std::string& note = "") {
-  lv_obj_t* card = box(parent, x, y, w, h, kPanel);
-  label(card, 16, 12, w - 32, title, Size::kSmall, kSoft);
-  label(card, 16, 38, w - 32, value, Size::kLarge, colour);
-  if (!note.empty()) label(card, 16, h - 30, w - 32, note, Size::kSmall, kSoft);
+// ---- the look of the solar pages: cards with an outline, icon badges and bars, like the phone app ----
+lv_obj_t* card(lv_obj_t* parent, int x, int y, int w, int h) {
+  lv_obj_t* object = box(parent, x, y, w, h, kPanel, 16);
+  lv_obj_set_style_border_width(object, 1, 0);
+  lv_obj_set_style_border_color(object, lv_color_hex(kOutline), 0);
+  return object;
 }
+
+// A round badge with a symbol, tinted with the colour of what it stands for.
+lv_obj_t* badge(lv_obj_t* parent, int x, int y, int size, const char* symbol, std::uint32_t colour) {
+  lv_obj_t* object = box(parent, x, y, size, size, colour, size / 2);
+  lv_obj_set_style_bg_opa(object, LV_OPA_20, 0);
+  lv_obj_t* icon = lv_label_create(object);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_text_color(icon, lv_color_hex(colour), 0);
+  lv_label_set_text(icon, symbol);
+  lv_obj_center(icon);
+  return object;
+}
+
+// The sun has no symbol in the built-in font: a ring round a full core.
+lv_obj_t* sun_badge(lv_obj_t* parent, int x, int y, int size, std::uint32_t colour) {
+  lv_obj_t* object = box(parent, x, y, size, size, colour, size / 2);
+  lv_obj_set_style_bg_opa(object, LV_OPA_20, 0);
+  lv_obj_t* ring = box(object, size / 2 - size / 4 - 4, size / 2 - size / 4 - 4, size / 2 + 8, size / 2 + 8, colour, size);
+  lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(ring, 2, 0);
+  lv_obj_set_style_border_color(ring, lv_color_hex(colour), 0);
+  box(object, size / 2 - size / 8, size / 2 - size / 8, size / 4, size / 4, colour, size);
+  return object;
+}
+
+lv_obj_t* meter(lv_obj_t* parent, int x, int y, int w, int h, const Reading& percent, std::uint32_t colour) {
+  lv_obj_t* bar = lv_bar_create(parent);
+  lv_obj_set_pos(bar, x, y);
+  lv_obj_set_size(bar, w, h);
+  lv_obj_set_style_radius(bar, h / 2, 0);
+  lv_obj_set_style_radius(bar, h / 2, LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(kPanelHigh), 0);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(colour), LV_PART_INDICATOR);
+  lv_bar_set_range(bar, 0, 100);
+  lv_bar_set_value(bar, percent ? static_cast<int>(*percent + 0.5) : 0, LV_ANIM_OFF);
+  return bar;
+}
+
+// The battery symbol that says how full it is.
+const char* battery_symbol(const Reading& soc) {
+  if (!soc) return LV_SYMBOL_BATTERY_EMPTY;
+  return *soc >= 88 ? LV_SYMBOL_BATTERY_FULL : *soc >= 63 ? LV_SYMBOL_BATTERY_3 : *soc >= 38 ? LV_SYMBOL_BATTERY_2 : *soc >= 13 ? LV_SYMBOL_BATTERY_1 : LV_SYMBOL_BATTERY_EMPTY;
+}
+
+std::uint32_t soc_colour(const Reading& soc, const Thresholds& limits) { return !soc ? kSoft : *soc <= limits.soc_low_percent ? kWarn : kOk; }
 
 Level inverter_level(const Inverter& inverter) {
   if (!inverter.stale && inverter.mode == "fault") return Level::kAlarm;
   return inverter.stale || !inverter.warnings.empty() ? Level::kWarn : Level::kOk;
 }
 
+void on_card_page(lv_event_t* event) {
+  touched();
+  g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  later();
+}
+
 void page_summary() {
   const Totals& totals = g_state.snapshot.totals;
-  tile(g_content, 12, 8, 328, 118, word("soc"), format_percent(totals.soc_percent), totals.soc_percent && *totals.soc_percent <= g_state.limits.soc_low_percent ? kWarn : kOk,
-       word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"));
-  tile(g_content, 348, 8, 218, 118, word("solar_power"), format_power(totals.pv_w), kSun);
-  tile(g_content, 574, 8, 218, 118, word("load_power"), format_power(totals.load_w), kInk);
-  tile(g_content, 800, 8, 212, 118, word("battery_power"), format_power(totals.battery_w), kAccent, word(flow_key(totals.battery_w)));
+  // the batteries: the big card, with the charge as a bar
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  lv_obj_t* bank = card(g_content, 12, 8, 520, 146);
+  badge(bank, 18, 16, 56, (totals.battery_w && *totals.battery_w > 20) ? LV_SYMBOL_CHARGE : battery_symbol(totals.soc_percent), soc_tint);
+  label(bank, 90, 14, 260, word("nav_batteries"), Size::kNormal, kInk);
+  label(bank, 90, 46, 300, word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), Size::kSmall, kSoft);
+  label(bank, 330, 10, 176, format_percent(totals.soc_percent), Size::kLarge, soc_tint, LV_TEXT_ALIGN_RIGHT);
+  meter(bank, 18, 92, 484, 12, totals.soc_percent, soc_tint);
+  label(bank, 18, 114, 484, word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"), Size::kSmall, kSoft);
+  // the sun and the consumption
+  lv_obj_t* sun = card(g_content, 544, 8, 232, 146);
+  sun_badge(sun, 16, 16, 48, kSun);
+  label(sun, 76, 26, 140, word("solar_power"), Size::kSmall, kSoft);
+  label(sun, 16, 84, 200, format_power(totals.pv_w), Size::kLarge, kSun);
+  lv_obj_t* home = card(g_content, 788, 8, 224, 146);
+  badge(home, 16, 16, 48, LV_SYMBOL_HOME, kAccent);
+  label(home, 76, 26, 140, word("load_power"), Size::kSmall, kSoft);
+  label(home, 16, 84, 196, format_power(totals.load_w), Size::kLarge, kInk);
 
-  int y = 136;
-  const auto row = [&y](const std::string& name, const std::string& what, const std::string& value, Level level) {
-    if (y + 52 > kContent) return;
-    lv_obj_t* line = box(g_content, 12, y, 1000, 48, kPanel, 8);
-    mark(line, 14, 11, 200, level);
-    label(line, 220, 11, 300, name, Size::kSmall);
-    label(line, 530, 11, 250, what, Size::kSmall, kSoft);
-    label(line, 786, 11, 200, value, Size::kSmall, kInk, LV_TEXT_ALIGN_RIGHT);
-    y += 54;
+  // the equipment: one card each, a touch opens its page
+  int index = 0;
+  const auto device = [&index](const char* symbol, std::uint32_t tint, const std::string& name, const std::string& what, const std::string& value, Level level, Page page) {
+    const int column = index % 3, row = index / 3;
+    const int x = 12 + column * 336, y = 166 + row * 100;
+    if (y + 92 > kContent) return;
+    ++index;
+    lv_obj_t* tile_card = card(g_content, x, y, 328, 92);
+    lv_obj_add_flag(tile_card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(tile_card, on_card_page, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(page)));
+    lv_obj_set_style_bg_opa(tile_card, LV_OPA_70, LV_STATE_PRESSED);
+    badge(tile_card, 14, 18, 52, symbol, tint);
+    label(tile_card, 78, 14, 160, name, Size::kSmall, kInk);
+    label(tile_card, 78, 40, 160, what, Size::kSmall, kSoft);
+    label(tile_card, 216, 14, 100, value, Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
+    mark(tile_card, 216, 56, 100, level, false);
   };
-  for (const Battery& battery : g_state.snapshot.batteries)
-    row(battery.node + " / " + battery.device, battery.stale ? word("device_old") : word("stack") + ": " + format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent),
-        battery_level(battery, g_state.limits));
-  for (const Inverter& inverter : g_state.snapshot.inverters)
-    row(inverter.node + " / " + inverter.device, inverter.stale ? word("device_old") : word(mode_key(inverter.mode)), format_power(inverter.pv_w), inverter_level(inverter));
-  if (g_state.snapshot.skipped > 0 && y + 30 <= kContent) label(g_content, 16, y, 980, word("not_shown"), Size::kSmall, kWarn);
+  for (const Battery& battery : g_state.snapshot.batteries) {
+    const Level level = battery_level(battery, g_state.limits);
+    device(battery_symbol(battery.soc_percent), battery.stale ? kWarn : colour_of(level), battery.node + " / " + battery.device,
+           battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent), level, Page::kBatteries);
+  }
+  for (const Inverter& inverter : g_state.snapshot.inverters) {
+    const Level level = inverter_level(inverter);
+    device(LV_SYMBOL_CHARGE, inverter.stale ? kWarn : kSun, inverter.node + " / " + inverter.device, inverter.stale ? word("device_old") : word(mode_key(inverter.mode)), format_power(inverter.pv_w), level,
+           Page::kInverters);
+  }
+  if (g_state.snapshot.skipped > 0) label(g_content, 16, kContent - 28, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
-    paragraph(g_content, 112, 220, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+    paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+}
+
+// A small figure inside a card: its name over its value.
+void stat(lv_obj_t* parent, int x, int y, int w, const std::string& name, const std::string& value, std::uint32_t colour = kInk) {
+  lv_obj_t* cell = box(parent, x, y, w, 62, kPanelHigh, 10);
+  label(cell, 10, 6, w - 20, name, Size::kSmall, kSoft);
+  label(cell, 10, 30, w - 20, value, Size::kNormal, colour);
 }
 
 void page_batteries() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
-  int cell = 0;
+  int y = 8;
+  bool any = false;
   for (std::size_t b = 0; b < g_state.snapshot.batteries.size(); ++b) {
     const Battery& battery = g_state.snapshot.batteries[b];
+    any = true;
+    const Level level = battery_level(battery, g_state.limits);
+    const std::uint32_t tint = battery.stale ? kWarn : colour_of(level);
+    // what the whole bank says of its cells and its temperature, from its modules
+    double lowest = 0, highest = 0, hottest = -1000;
+    bool cells = false, hot = false;
+    int present = 0;
     for (const Module& module : battery.stack) {
-      const int x = 12 + (cell % 4) * 252, y = 8 + (cell / 4) * 222;
-      ++cell;
-      const Level level = battery.stale ? Level::kWarn : module_level(module, g_state.limits);
-      lv_obj_t* card = box(g_content, x, y, 244, 214, kPanel);
-      lv_obj_set_style_border_color(card, lv_color_hex(colour_of(level)), 0);
-      lv_obj_set_style_border_width(card, level == Level::kOk ? 0 : 3, 0);
-      lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_add_event_cb(card, on_module, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(b * 100 + static_cast<std::size_t>(module.n))));
-      label(card, 14, 8, 216, word("module") + " " + std::to_string(module.n), Size::kNormal);
-      const std::string maker = maker_text(module.maker.name.empty() ? stack_maker(battery) : module.maker, word("deduced"));
-      label(card, 14, 40, 216, maker.empty() ? battery.device : battery.device + " - " + maker, Size::kSmall, kSoft);
-      label(card, 14, 64, 216, format_percent(module.soc_percent), Size::kLarge, colour_of(level));
-      label(card, 14, 118, 216, format_value(module.voltage_v, 2, "V") + "   " + format_value(module.temperature_c, 1, "°C"), Size::kSmall);
+      if (module.present) ++present;
+      if (module.temperature_c && *module.temperature_c > hottest) { hottest = *module.temperature_c; hot = true; }
       const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
-      label(card, 14, 146, 216, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
-      mark(card, 14, 176, 216, level);
+      if (!stats) continue;
+      if (!cells || stats->min_v < lowest) lowest = stats->min_v;
+      if (!cells || stats->max_v > highest) highest = stats->max_v;
+      cells = true;
     }
+    const int spread = cells ? static_cast<int>((highest - lowest) * 1000.0 + 0.5) : -1;
+
+    lv_obj_t* head = card(g_content, 12, y, 1000, 254);
+    badge(head, 18, 14, 56, battery_symbol(battery.soc_percent), tint);
+    const std::string maker = maker_text(stack_maker(battery), word("deduced"));
+    label(head, 92, 12, 620, battery.node + " / " + battery.device, Size::kNormal, kInk);
+    label(head, 92, 44, 540, maker.empty() ? battery.model : (battery.model.empty() ? maker : maker + " - " + battery.model), Size::kSmall, kSoft);
+    mark(head, 640, 46, 170, level, true);
+    label(head, 820, 8, 164, format_percent(battery.soc_percent), Size::kLarge, tint, LV_TEXT_ALIGN_RIGHT);
+    meter(head, 18, 84, 964, 12, battery.soc_percent, tint);
+    // the figures of the bank
+    const int w = 152;
+    stat(head, 18, 108, w, word("voltage"), format_value(battery.voltage_v, 2, "V"));
+    stat(head, 18 + (w + 10), 108, w, word("current"), format_value(battery.current_a, 2, "A"));
+    stat(head, 18 + (w + 10) * 2, 108, w, word("battery_power"), format_power(battery.power_w), battery.power_w && *battery.power_w > 20 ? kOk : kInk);
+    stat(head, 18 + (w + 10) * 3, 108, w, word("temperature"), hot ? format_value(hottest, 1, "°C") : std::string("--"));
+    stat(head, 18 + (w + 10) * 4, 108, w, word("cells"), cells ? format_value(lowest, 3, "") + " - " + format_value(highest, 3, "V") : std::string("--"));
+    stat(head, 18 + (w + 10) * 5, 108, w, word("spread"), spread >= 0 ? std::to_string(spread) + " mV" : std::string("--"), spread > g_state.limits.spread_warn_mv ? kWarn : kInk);
+    // capacity, energy, health and modules
+    std::string line;
+    if (battery.capacity_ah) {
+      line = word("capacity") + ": " + format_value(battery.capacity_ah, 0, "Ah");
+      if (battery.full_capacity_ah) line += " / " + format_value(battery.full_capacity_ah, 0, "Ah");
+    }
+    if (battery.energy_kwh) line += (line.empty() ? "" : "   ") + word("stored_energy") + ": " + format_value(battery.energy_kwh, 2, "kWh");
+    if (battery.stack_health_percent) line += (line.empty() ? "" : "   ") + word("stack_health") + ": " + format_percent(battery.stack_health_percent);
+    line += (line.empty() ? "" : "   ") + word("modules") + ": " + std::to_string(present > 0 ? present : static_cast<int>(battery.stack.size()));
+    label(head, 18, 182, 964, line, Size::kSmall, kSoft);
+    if (battery.stale) label(head, 18, 212, 964, word("device_old"), Size::kSmall, kWarn);
+    else if (battery.alarm || battery.protecting) label(head, 18, 212, 964, word(battery.alarm ? "battery_alarm" : "bms_protect"), Size::kSmall, battery.alarm ? kAlarm : kWarn);
+    y += 264;
+
+    // the modules, a touch opens its cells
+    int column = 0;
+    for (const Module& module : battery.stack) {
+      const Level module_state = battery.stale ? Level::kWarn : module_level(module, g_state.limits);
+      const int x = 12 + column * 252;
+      lv_obj_t* tile_card = card(g_content, x, y, 244, 112);
+      lv_obj_set_style_border_color(tile_card, lv_color_hex(module_state == Level::kOk ? kOutline : colour_of(module_state)), 0);
+      lv_obj_set_style_border_width(tile_card, module_state == Level::kOk ? 1 : 3, 0);
+      lv_obj_add_flag(tile_card, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_event_cb(tile_card, on_module, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(b * 100 + static_cast<std::size_t>(module.n))));
+      lv_obj_set_style_bg_opa(tile_card, LV_OPA_70, LV_STATE_PRESSED);
+      label(tile_card, 14, 8, 130, word("module") + " " + std::to_string(module.n), Size::kSmall, kSoft);
+      label(tile_card, 120, 4, 112, format_percent(module.soc_percent), Size::kNormal, colour_of(module_state), LV_TEXT_ALIGN_RIGHT);
+      label(tile_card, 14, 40, 216, format_value(module.voltage_v, 2, "V") + "   " + format_value(module.temperature_c, 1, "°C"), Size::kSmall, kInk);
+      const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
+      label(tile_card, 14, 68, 130, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
+      mark(tile_card, 150, 70, 90, module_state, false);
+      if (++column == 4) {
+        column = 0;
+        y += 122;
+      }
+    }
+    if (column != 0) y += 122;
+    y += 6;
   }
-  if (cell == 0) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+  if (!any) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
 
 void page_cells() {
@@ -682,9 +821,20 @@ void page_cells() {
       const int x = 8 + c * step, full = 206, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
       label(chart, x, 6, step, std::to_string(c + 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
       box(chart, x + 8, 32, step - 16, full, kPanelHigh, 4);
-      if (high > 0) box(chart, x + 8, 32 + full - high, step - 16, high, own >= Level::kAlarm ? kAlarm : own == Level::kWarn ? kWarn : kAccent, 4);
+      // the highest and the lowest cell of the battery are told by the colour of the whole bar (orange and blue); a level of warning or alarm keeps its own colour
+      const bool is_top = !unread && stats->delta_mv > 0 && static_cast<std::size_t>(c) == stats->max_index;
+      const bool is_bottom = !unread && stats->delta_mv > 0 && static_cast<std::size_t>(c) == stats->min_index;
+      const std::uint32_t bar_colour = own >= Level::kAlarm ? kAlarm : own == Level::kWarn ? kWarn : is_top ? 0xF97316 : is_bottom ? 0x60A5FA : kAccent;
+      if (high > 0) box(chart, x + 8, 32 + full - high, step - 16, high, bar_colour, 4);
       if (own == Level::kFault) mark(chart, x + step / 2 - 12, 40, 40, own, false);
       if (own == Level::kAlarm) mark(chart, x + step / 2 - 12, 40, 40, own, false);
+      // the highest and the lowest cell are named on their bar (a cell is named once even when all are equal)
+      if (!unread && stats->delta_mv > 0 && (static_cast<std::size_t>(c) == stats->max_index || static_cast<std::size_t>(c) == stats->min_index)) {
+        const bool top = static_cast<std::size_t>(c) == stats->max_index;
+        const std::uint32_t tint = top ? 0xF97316 : 0x60A5FA;
+        lv_obj_t* pill = box(chart, x + 4, 212, step - 8, 24, tint, 6);
+        label(pill, 0, 2, step - 8, word(top ? "max" : "min"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+      }
       // three decimals do not fit under sixteen bars, so the figure is written in millivolts when the bars are narrow
       label(chart, x, 244, step, unread ? std::string("--") : step >= 62 ? format_number(volts, 3) : format_number(volts * 1000.0, 0), Size::kSmall, own >= Level::kAlarm ? kAlarm : kInk, LV_TEXT_ALIGN_CENTER);
     }
@@ -692,6 +842,14 @@ void page_cells() {
           word("min") + " " + format_number(stats->min_v, 3) + " V (" + std::to_string(stats->min_index + 1) + ")     " + word("max") + " " + format_number(stats->max_v, 3) + " V (" +
               std::to_string(stats->max_index + 1) + ")     " + word("spread") + " " + std::to_string(stats->delta_mv) + " mV",
           Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  }
+  // what the BMS of the battery is doing: how many cells it balances (the contract gives the count, not which ones)
+  if (battery.balancing) {
+    const int balancing = static_cast<int>(*battery.balancing + 0.5);
+    label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(balancing) + (balancing > 0 ? "   (" + word("balancing_which") + ")" : std::string()), Size::kSmall, balancing > 0 ? kAccent : kSoft);
+  } else {
+    // many batteries (every Pylontech) do not say it: the line stays, so that its absence is not taken for a fault of the screen
+    label(g_content, 16, 342, 990, word("balancing") + ": " + word("balancing_unknown"), Size::kSmall, kSoft);
   }
   button(g_content, 12, 374, 300, 70, word("check"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kCheck));
   button(g_content, 326, 374, 300, 70, word("reset_counters"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kResetCounters));
@@ -705,27 +863,33 @@ void page_inverters() {
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
   int y = 8;
   for (const Inverter& inverter : g_state.snapshot.inverters) {
-    lv_obj_t* card = box(g_content, 12, y, 1000, 330, kPanel);
+    lv_obj_t* panel = card(g_content, 12, y, 1000, 330);
     const std::string maker = maker_text(inverter.maker, word("deduced"));
-    label(card, 16, 12, 760, inverter.node + " / " + inverter.device + (maker.empty() ? "" : " - " + maker), Size::kNormal);
-    mark(card, 800, 16, 190, inverter_level(inverter));
-    label(card, 16, 48, 970, word("mode") + ": " + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
-    tile(card, 16, 80, 236, 104, word("grid"), format_value(inverter.grid_v, 0, "V"), kInk);
-    tile(card, 260, 80, 236, 104, word("output"), format_power(inverter.out_w), kInk);
-    tile(card, 504, 80, 236, 104, word("pv"), format_power(inverter.pv_w), kSun);
-    tile(card, 748, 80, 236, 104, word("battery_power"), format_value(inverter.battery_v, 1, "V"), kAccent);
-    label(card, 16, 198, 320, word("load_percent") + ": " + format_percent(inverter.load_percent), Size::kSmall);
-    label(card, 340, 198, 320, word("current") + ": " + format_value(inverter.battery_a, 1, "A"), Size::kSmall);
-    label(card, 664, 198, 320, word("heatsink") + ": " + format_value(inverter.heatsink_c, 0, "°C"), Size::kSmall);
+    const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
+    badge(panel, 16, 14, 56, LV_SYMBOL_CHARGE, tint);
+    label(panel, 88, 10, 690, inverter.node + " / " + inverter.device, Size::kNormal, kInk);
+    label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
+    mark(panel, 800, 18, 190, inverter_level(inverter));
+    // the figures of the inverter, each in its own box: the line, what it gives, the panels and the battery side
+    stat(panel, 16, 84, 184, word("grid"), format_value(inverter.grid_v, 0, "V"));
+    stat(panel, 210, 84, 184, word("output"), format_power(inverter.out_w));
+    stat(panel, 404, 84, 184, word("pv"), format_power(inverter.pv_w), kSun);
+    stat(panel, 598, 84, 184, word("battery_power"), format_value(inverter.battery_v, 1, "V"), kAccent);
+    stat(panel, 792, 84, 192, word("current"), format_value(inverter.battery_a, 1, "A"), kAccent);
+    stat(panel, 16, 156, 300, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C"));
+    lv_obj_t* load = box(panel, 326, 156, 658, 62, kPanelHigh, 10);
+    label(load, 10, 6, 400, word("load_percent"), Size::kSmall, kSoft);
+    label(load, 478, 6, 170, format_percent(inverter.load_percent), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+    meter(load, 10, 40, 638, 10, inverter.load_percent, inverter.load_percent && *inverter.load_percent >= 90 ? kWarn : kAccent);
     std::string warnings;
     for (const std::string& warning : inverter.warnings) warnings += (warnings.empty() ? "" : ", ") + warning;
-    label(card, 16, 234, 970, word("warnings") + ": " + (warnings.empty() ? word("none") : warnings), Size::kSmall, warnings.empty() ? kSoft : kWarn);
+    label(panel, 16, 232, 970, word("warnings") + ": " + (warnings.empty() ? word("none") : warnings), Size::kSmall, warnings.empty() ? kSoft : kWarn);
     // what the inverter counts itself, only when it said it
     const auto counted = [](const std::string& name, const Reading& today, const Reading& total) {
       return name + ": " + word("energy_today") + " " + format_energy(today) + ", " + word("energy_total") + " " + format_energy(total);
     };
-    if (inverter.pv_today_wh || inverter.pv_total_wh) label(card, 16, 262, 970, counted(word("solar_power"), inverter.pv_today_wh, inverter.pv_total_wh), Size::kSmall, kSun);
-    if (inverter.load_today_wh || inverter.load_total_wh) label(card, 16, 290, 970, counted(word("load_power"), inverter.load_today_wh, inverter.load_total_wh), Size::kSmall, kSoft);
+    if (inverter.pv_today_wh || inverter.pv_total_wh) label(panel, 16, 264, 970, counted(word("solar_power"), inverter.pv_today_wh, inverter.pv_total_wh), Size::kSmall, kSun);
+    if (inverter.load_today_wh || inverter.load_total_wh) label(panel, 16, 294, 970, counted(word("load_power"), inverter.load_today_wh, inverter.load_total_wh), Size::kSmall, kSoft);
     y += 340;
   }
   if (g_state.snapshot.inverters.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
@@ -860,7 +1024,18 @@ void draw_nav() {
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
     const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem) && pages[i] == Page::kSettings);
-    lv_obj_t* tab = button(g_nav, 8 + i * 203, 8, 196, 60, word(keys[i]), here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
+    static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
+    lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
+    lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
+    lv_obj_set_style_border_color(tab, lv_color_hex(kOutline), 0);
+    lv_obj_t* icon = lv_label_create(tab);
+    lv_obj_set_pos(icon, 0, 4);
+    lv_obj_set_width(icon, 196);
+    lv_obj_set_style_text_align(icon, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(here ? kBack : kSoft), 0);
+    lv_label_set_text(icon, symbols[i]);
+    label(tab, 0, 36, 196, word(keys[i]), Size::kSmall, here ? kBack : kInk, LV_TEXT_ALIGN_CENTER);
     if (pages[i] == Page::kAlarms && !alarms.empty()) mark(tab, 6, 4, 30, alarms.front().level, false);
   }
 }
@@ -869,6 +1044,15 @@ void rebuild() {
   if (g_content == nullptr) return;
   g_blinking.clear();
   lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(kBack), 0);
+  // a page drawn again with new readings stays where the person had scrolled it; another page starts at the top
+  static Page last_page = Page::kSummary;
+  static std::size_t last_battery = 0;
+  static int last_module = 0;
+  const bool same_page = g_page == last_page && g_battery == last_battery && g_module == last_module;
+  const int keep_scroll = same_page && g_overlay == Overlay::kNone ? static_cast<int>(lv_obj_get_scroll_y(g_content)) : 0;
+  last_page = g_page;
+  last_battery = g_battery;
+  last_module = g_module;
   draw_header();
   lv_obj_clean(g_content);
   lv_obj_scroll_to_y(g_content, 0, LV_ANIM_OFF);
@@ -884,6 +1068,10 @@ void rebuild() {
     case Page::kAbout: page_about(); break;
     case Page::kNetwork: page_network(); break;
     case Page::kSystem: page_system(); break;
+  }
+  if (keep_scroll > 0) {   // back where the person had scrolled it
+    lv_obj_update_layout(g_content);
+    lv_obj_scroll_to_y(g_content, keep_scroll, LV_ANIM_OFF);
   }
   draw_nav();
   draw_overlay();
@@ -969,6 +1157,13 @@ void power_tick() {
   }
 }
 
+// A finger is on the glass or a list is still sliding: drawing the page again now would stop it.
+bool person_is_scrolling() {
+  for (lv_indev_t* indev = lv_indev_get_next(nullptr); indev != nullptr; indev = lv_indev_get_next(indev))
+    if (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED || lv_indev_get_scroll_obj(indev) != nullptr) return true;
+  return false;
+}
+
 void tick(lv_timer_t*) {
   if (!g_source) return;
   g_state = g_source();
@@ -979,6 +1174,7 @@ void tick(lv_timer_t*) {
   }
   const std::string now = signature(g_state);
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
+  if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation) {
     if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;

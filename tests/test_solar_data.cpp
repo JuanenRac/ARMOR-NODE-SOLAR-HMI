@@ -28,6 +28,15 @@ int main() {
 
   CHECK(read_snapshot(answer(""), snapshot) == ReadError::kNone);
   CHECK(snapshot.batteries.empty() && snapshot.inverters.empty() && snapshot.skipped == 0);
+
+  // the number of cells the BMS balances: a count in its range, and nothing when it is missing, negative or beyond what a stack has
+  CHECK(read_snapshot(answer(battery_entry("{\"balancing\":3}")), snapshot) == ReadError::kNone);
+  CHECK(snapshot.batteries.size() == 1 && snapshot.batteries[0].balancing && *snapshot.batteries[0].balancing == 3);
+  CHECK(read_snapshot(answer(battery_entry("{\"balancing\":0}")), snapshot) == ReadError::kNone && snapshot.batteries[0].balancing && *snapshot.batteries[0].balancing == 0);
+  CHECK(read_snapshot(answer(battery_entry("{\"soc_percent\":50}")), snapshot) == ReadError::kNone && !snapshot.batteries[0].balancing.has_value());
+  CHECK(read_snapshot(answer(battery_entry("{\"balancing\":-1}")), snapshot) == ReadError::kNone && !snapshot.batteries[0].balancing.has_value());
+  CHECK(read_snapshot(answer(battery_entry("{\"balancing\":513}")), snapshot) == ReadError::kNone && !snapshot.batteries[0].balancing.has_value());
+  CHECK(read_snapshot(answer(battery_entry("{\"balancing\":\"3\"}")), snapshot) == ReadError::kNone && !snapshot.batteries[0].balancing.has_value());
   CHECK(snapshot.totals.batteries == 1);
   CHECK(!snapshot.totals.soc_percent.has_value());   // missing is missing, not zero
 
