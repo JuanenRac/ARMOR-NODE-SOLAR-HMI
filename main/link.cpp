@@ -28,7 +28,7 @@ namespace {
 constexpr const char* TAG = "solar-link";
 constexpr std::size_t kMaxAnswer = 64 * 1024;   // the most the JSON reader takes
 constexpr int kTimeoutMs = 6000;
-constexpr int kTurnMs = 5000;
+constexpr int kTurnMs = 2000;   // the wait between two turns; a turn itself takes a few seconds
 
 std::mutex g_lock;
 View g_view;                              // under g_lock
@@ -78,34 +78,55 @@ esp_err_t pin_attach(void* configuration) {
   return ESP_OK;
 }
 
+// The connection of the turn: the requests of one turn (the list and each battery) go over it, so that the handshake of the TLS is made once and not seven times. It is closed at the end of
+// every turn and whenever a request fails, so that the next one starts clean.
+esp_http_client_handle_t g_client = nullptr;
+
+void close_connection() {
+  if (g_client != nullptr) {
+    esp_http_client_cleanup(g_client);
+    g_client = nullptr;
+  }
+}
+
 RawAnswer http(bool post, const std::string& path, const std::string& body, const std::string& cookie) {
   RawAnswer answer;
   const std::string url = std::string(g_config.tls ? "https://" : "http://") + g_config.host + ":" + std::to_string(g_config.port) + path;
-  esp_http_client_config_t config{};
-  config.url = url.c_str();
-  config.method = post ? HTTP_METHOD_POST : HTTP_METHOD_GET;
-  config.timeout_ms = kTimeoutMs;
-  config.event_handler = on_event;
-  config.user_data = &answer;
-  config.disable_auto_redirect = true;
-  const server_pin::Trust trust = server_pin::trust_for(g_config.tls, g_config.fingerprint, "");
+  if (g_client == nullptr) {
+    esp_http_client_config_t config{};
+    config.url = url.c_str();
+    config.timeout_ms = kTimeoutMs;
+    config.event_handler = on_event;
+    config.user_data = &answer;
+    config.disable_auto_redirect = true;
+    config.keep_alive_enable = true;
+    const server_pin::Trust trust = server_pin::trust_for(g_config.tls, g_config.fingerprint, "");
+    if (trust == server_pin::Trust::kFingerprint) {
+      config.crt_bundle_attach = pin_attach;
+    } else if (trust == server_pin::Trust::kAuthorities) {
+      config.crt_bundle_attach = esp_crt_bundle_attach;
+    }
+    g_client = esp_http_client_init(&config);
+    if (g_client == nullptr) return answer;
+  }
+  // the certificate of the server is compared with the fingerprint during the handshake, which happens in the first request of the connection
   std::optional<server_pin::PinContext::Scope> scope;
-  if (trust == server_pin::Trust::kFingerprint) {
-    scope.emplace(g_pin, g_config.fingerprint, false);
-    config.crt_bundle_attach = pin_attach;
-  } else if (trust == server_pin::Trust::kAuthorities) {
-    config.crt_bundle_attach = esp_crt_bundle_attach;
-  }
-  esp_http_client_handle_t client = esp_http_client_init(&config);
-  if (client == nullptr) return answer;
+  if (g_config.tls && server_pin::trust_for(g_config.tls, g_config.fingerprint, "") == server_pin::Trust::kFingerprint) scope.emplace(g_pin, g_config.fingerprint, false);
+  esp_http_client_set_user_data(g_client, &answer);
+  esp_http_client_set_url(g_client, url.c_str());
+  esp_http_client_set_method(g_client, post ? HTTP_METHOD_POST : HTTP_METHOD_GET);
   if (!body.empty()) {
-    esp_http_client_set_header(client, "Content-Type", "application/json");
-    esp_http_client_set_header(client, "X-Requested-With", "armor");
-    esp_http_client_set_post_field(client, body.c_str(), static_cast<int>(body.size()));
+    esp_http_client_set_header(g_client, "Content-Type", "application/json");
+    esp_http_client_set_header(g_client, "X-Requested-With", "armor");
+    esp_http_client_set_post_field(g_client, body.c_str(), static_cast<int>(body.size()));
+  } else {
+    esp_http_client_set_post_field(g_client, nullptr, 0);
+    esp_http_client_delete_header(g_client, "Content-Type");
   }
-  if (!cookie.empty()) esp_http_client_set_header(client, "Cookie", cookie.c_str());
-  if (esp_http_client_perform(client) == ESP_OK) answer.status = esp_http_client_get_status_code(client);
-  esp_http_client_cleanup(client);
+  if (!cookie.empty()) esp_http_client_set_header(g_client, "Cookie", cookie.c_str());
+  else esp_http_client_delete_header(g_client, "Cookie");
+  if (esp_http_client_perform(g_client) == ESP_OK) answer.status = esp_http_client_get_status_code(g_client);
+  else close_connection();   // a request that failed leaves the connection in an unknown state
   return answer;
 }
 
@@ -134,6 +155,7 @@ void task(void*) {
       ++g_view.generation;
       g_last_answer_ms = now_ms();
     }
+    close_connection();   // one connection per turn, closed here
     vTaskDelay(pdMS_TO_TICKS(kTurnMs));
   }
 }

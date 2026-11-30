@@ -36,7 +36,8 @@ int main() {
   CHECK(link.poll(1000) == LinkResult::kOk);
   CHECK(server.asked.size() == 2 && server.asked[0] == kPanelSolarPath && server.asked[1] == battery);
   CHECK(link.link(1000) == Link::kOnline);
-  CHECK(link.link(16000) == Link::kStale);
+  CHECK(link.link(16000) == Link::kOnline);   // a turn with many batteries takes its time: not old yet
+  CHECK(link.link(31000) == Link::kStale);
   CHECK(link.snapshot().batteries.size() == 1 && link.snapshot().inverters.size() == 1);
   CHECK(link.snapshot().batteries[0].stack.size() == 4 && !link.snapshot().batteries[0].stale);
   CHECK(link.snapshot().batteries[0].maker.name == "Pylontech" && !link.snapshot().batteries[0].maker.deduced);
@@ -45,7 +46,7 @@ int main() {
   server.answers[kPanelSolarPath] = {0, ""};
   CHECK(link.poll(2000) == LinkResult::kNoServer);
   CHECK(link.snapshot().batteries.size() == 1);
-  CHECK(link.link(20000) == Link::kStale);
+  CHECK(link.link(40000) == Link::kStale);
 
   server.answers[kPanelSolarPath] = {401, ""};
   CHECK(link.poll(3000) == LinkResult::kSignIn);
@@ -64,6 +65,21 @@ int main() {
   CHECK(link.snapshot().batteries[0].stack.empty() && link.snapshot().batteries[0].stale);
   server.answers[battery] = {401, ""};
   CHECK(link.poll(5000) == LinkResult::kSignIn);
+
+  // one failed answer of a battery is asked again, and the second one is taken
+  {
+    FakeServer once;
+    once.answers[kPanelSolarPath] = {200, whole};
+    int calls = 0;
+    ServerLink retry([&](const std::string& path) {
+      if (path == battery && ++calls == 1) return HttpAnswer{500, ""};
+      once.asked.push_back(path);
+      return path == battery ? HttpAnswer{200, whole} : once.answers[path];
+    });
+    CHECK(retry.poll(1000) == LinkResult::kOk);
+    CHECK(retry.snapshot().batteries[0].stack.size() == 4 && !retry.snapshot().batteries[0].stale);
+    CHECK(calls == 2);
+  }
 
   // an answer about another device is not taken for this one
   server.answers[battery] = {200, "{\"devices\":[{\"node_id\":\"other\",\"device\":\"stack-9\",\"kind\":\"battery\",\"stale\":false,\"reading\":{}}],\"totals\":{}}"};
