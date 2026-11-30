@@ -9,6 +9,9 @@ namespace armor::solarhmi::ota {
 // Blocks for as long as the download takes. "" when the new image is set to start at the next restart; otherwise a short reason.
 std::string install(const std::string& url);
 
+// The name of the build that runs (core/update_policy.hpp: board_name), as the images of a release are named: "jc1060-rev3-newpanel-wifi".
+std::string board();
+
 // Tells the boot loader that the image that runs is good, so that it is not rolled back. Does nothing for an image written by cable.
 void confirm_running();
 

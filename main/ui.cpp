@@ -467,6 +467,17 @@ void page_network() {
   label(g_content, 12, 382, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
+// A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
+bool g_update_armed = false;
+void on_update(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.update_install) return;
+  if (!g_update_armed) { g_update_armed = true; later(); return; }
+  g_update_armed = false;
+  g_actions.update_install();
+  later();
+}
+
 // The screen, the updates and the clock.
 void page_system() {
   if (!may_set_up()) {
@@ -483,8 +494,19 @@ void page_system() {
     label(cell, 14, 14, 320, word(kSetupFields[index].name), Size::kSmall, kSoft);
     label(cell, 350, 14, 336, shown.empty() ? "-" : shown, Size::kSmall);
   }
-  button(g_content, 12, 250, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  label(g_content, 12, 318, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  // the update: what GitHub says is out and the button that installs it (never by itself)
+  const std::string& state = g_state.update_state;
+  if (state == "installing" || state == "restarting") {
+    label(g_content, 12, 240, 1000, word(state == "installing" ? "update_installing" : "update_restarting"), Size::kSmall, kAccent);
+  } else if (!g_state.update_available.empty() && g_actions.update_install) {
+    label(g_content, 12, 240, 700, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
+    button(g_content, 724, 232, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
+    if (state.rfind("failed:", 0) == 0) label(g_content, 12, 290, 1000, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
+  } else if (state.rfind("failed:", 0) == 0) {
+    label(g_content, 12, 240, 1000, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
+  }
+  button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 384, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // The time zones: a grid of four columns, the one in use marked. A touch on one chooses it at once.

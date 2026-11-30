@@ -25,6 +25,7 @@
 #include "fw_trust.hpp"
 #include "link.hpp"
 #include "ota.hpp"
+#include "update_check.hpp"
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "pin_gate.hpp"
@@ -192,6 +193,7 @@ armor::solarhmi::ui::State screen_state() {
   static std::string last_address;
   static std::uint32_t generation = 0;
   static std::uint32_t last_answer = 0;
+  static std::string last_update;
   armor::solarhmi::ui::State state;
   state.version = esp_app_get_description()->version;
   {
@@ -199,6 +201,8 @@ armor::solarhmi::ui::State screen_state() {
     state.language = g_edited.language;
   }
   state.configured = g_config.server_ready();
+  state.update_available = armor::solarhmi::update_check::available();
+  state.update_state = armor::solarhmi::update_check::state();
   char address[20];
   board_ethernet_address(address, sizeof address);
   state.address = address;
@@ -212,9 +216,11 @@ armor::solarhmi::ui::State screen_state() {
   armor::solarhmi::net::View view = armor::solarhmi::net::view();
   state.link = view.link;
   state.snapshot = std::move(view.snapshot);
-  if (state.address != last_address || view.generation != last_answer) {
+  const std::string update_now = state.update_available + "|" + state.update_state;
+  if (state.address != last_address || view.generation != last_answer || update_now != last_update) {
     last_address = state.address;
     last_answer = view.generation;
+    last_update = update_now;
     ++generation;
   }
   state.generation = generation;
@@ -360,6 +366,7 @@ void start_screen() {
     return saved;
   };
   actions.restart = [] { esp_restart(); };
+  actions.update_install = [] { return armor::solarhmi::update_check::install(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   actions.clock = clock_text;
@@ -434,6 +441,7 @@ extern "C" void app_main(void) {
   // the link needs the network layer, which the cable or the radio started
   if (!armor::solarhmi::net::start(g_config)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
+  armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
 
   // one line every ten seconds, so that a log taken at any moment says where the board is
   bool confirmed = false;
