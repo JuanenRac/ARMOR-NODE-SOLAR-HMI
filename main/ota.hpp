@@ -20,7 +20,12 @@ bool last_install_stalled();
 // The name of the build that runs (core/update_policy.hpp: board_name), as the images of a release are named: "jc1060-rev3-newpanel-wifi".
 std::string board();
 
-// Tells the boot loader that the image that runs is good, so that it is not rolled back. Does nothing for an image written by cable.
-void confirm_running();
+// Says in the log, at the start, that the image that runs is on probation, or that an update before it was not confirmed.
+void report_probation();
+
+// Decides about an image installed over the network and not confirmed yet (core/update_confirm.hpp): it is confirmed once the screen is up and, when a network is set up, it has an
+// address; without that for CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S seconds the chip goes back to the previous image. True when nothing is left to decide. Does nothing for a normal start,
+// an image written by cable or a confirmed one.
+bool settle_probation(bool screen_up, bool needs_address, bool has_address);
 
 }  // namespace armor::solarhmi::ota

@@ -100,4 +100,11 @@ menu "Solar screen: board (not verified on a board)"
         bool "Start the cable network (IP101)"
         default y
 
+    config SOLAR_OTA_CONFIRM_DEADLINE_S
+        int "Seconds an update over the network has to get an address before it is rolled back"
+        range 90 1800
+        default 300
+        help
+            An image installed over the network is confirmed after one minute with the screen up and, when the cable or Wi-Fi is set up, an address. Without that within this time the screen goes back to the previous image. Leave room for a router that is starting too, after a power cut. A normal start or a confirmed image is never rolled back.
+
 endmenu

@@ -468,6 +468,7 @@ extern "C" void app_main(void) {
   ESP_LOGI(TAG, "%s", g_chip.c_str());
   ESP_LOGI(TAG, "%s", memory_text().c_str());
   armor::solarhmi::crash::report_at_start();
+  armor::solarhmi::ota::report_probation();
   if (!esp_psram_is_initialized()) ESP_LOGE(TAG, "no external RAM: the screen will not start");
 
   char found[96];
@@ -519,13 +520,18 @@ extern "C" void app_main(void) {
   if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config, web_sources())) ESP_LOGW(TAG, "the web access did not start");
 
   // one line every ten seconds, so that a log taken at any moment says where the board is
-  bool confirmed = false;
+  // whether a network is set up that should give an address: a new image is not confirmed without one
+  bool needs_address = false;
+#if CONFIG_SOLAR_ETHERNET
+  needs_address = true;
+#endif
+#if CONFIG_SOLAR_WIFI
+  needs_address = needs_address || g_config.wifi_on;
+#endif
+  bool settled = false;   // nothing left to decide about the image that runs
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(10000));
-    if (!confirmed && g_screen_up && now_ms() > 60000) {
-      armor::solarhmi::ota::confirm_running();   // an update that does not get this far is rolled back at the next start
-      confirmed = true;
-    }
+    if (!settled) settled = armor::solarhmi::ota::settle_probation(g_screen_up, needs_address, online());
     if (g_screen_up && seconds_up() - g_drawn_s.load() > 120) armor::solarhmi::crash::screen_stuck();
     ESP_LOGI(TAG, "up %s | %s | touch: %s | ethernet: %s", uptime_text().c_str(), memory_text().c_str(), g_touch.c_str(), ethernet_text().c_str());
     armor::solarhmi::crash::watch(static_cast<unsigned>(esp_timer_get_time() / 1000000));
