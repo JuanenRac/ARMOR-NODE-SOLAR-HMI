@@ -565,6 +565,19 @@
           }
         },
         {
+          "name": "panel/",
+          "desc": {
+            "en": "web pages",
+            "es": "páginas web",
+            "de": "Webseiten",
+            "fr": "pages web",
+            "it": "pagine web",
+            "ja": "Web ページ",
+            "zh": "网页",
+            "pt": "páginas web"
+          }
+        },
+        {
           "name": "tools/",
           "desc": {
             "en": "shared checks",

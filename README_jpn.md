@@ -181,6 +181,7 @@ ARMOR-NODE-SOLAR-HMI/
 ├── sdkconfig.defaults       ビルド設定
 ├── partitions.csv           フラッシュ配置
 ├── variants/                別チップ・パネル
+├── panel/                   Web ページ
 ├── tools/                   共通の検査
 ├── images/                  README の図
 ├── .github/                 ワークフローとフォーム

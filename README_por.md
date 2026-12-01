@@ -181,6 +181,7 @@ ARMOR-NODE-SOLAR-HMI/
 ├── sdkconfig.defaults       definições de build
 ├── partitions.csv           mapa da flash
 ├── variants/                outro chip ou painel
+├── panel/                   páginas web
 ├── tools/                   verificações comuns
 ├── images/                  imagens dos README
 ├── .github/                 workflows e formulários

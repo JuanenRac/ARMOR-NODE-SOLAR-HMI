@@ -21,7 +21,7 @@ constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal b
 inline bool may_start(std::uint32_t internal_free) { return internal_free >= kStartFloor; }
 inline bool may_serve(std::uint32_t internal_largest) { return internal_largest >= kServeFloor; }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -30,7 +30,21 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/status") return Route::kStatus;
   if (path == "/api/v1/login") return Route::kLogin;
   if (path == "/api/v1/logout") return Route::kLogout;
+  if (path == "/api/v1/solar") return Route::kSolar;
+  if (path == "/api/v1/network") return Route::kNetwork;
+  if (path == "/api/v1/settings") return Route::kSettings;
+  if (path == "/api/v1/about") return Route::kAbout;
   return Route::kNotFound;
+}
+
+// The files of the pages: 0 the page, 1 its program, 2 its words, 3 its look; -1: not a file of the panel.
+inline int asset_of(std::string_view uri) {
+  const std::string_view path = uri.substr(0, uri.find('?'));
+  if (path == "/" || path == "/index.html") return 0;
+  if (path == "/app.js") return 1;
+  if (path == "/text.js") return 2;
+  if (path == "/style.css") return 3;
+  return -1;
 }
 
 inline std::string error_json(std::string_view code) {

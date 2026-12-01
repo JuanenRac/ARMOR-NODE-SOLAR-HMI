@@ -11,10 +11,10 @@ name: Firmware check (ESP32-P4)
 
 on:
   pull_request:
-    paths: ["main/**", "core/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
+    paths: ["main/**", "core/**", "panel/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
   push:
     branches: [main]
-    paths: ["main/**", "core/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
+    paths: ["main/**", "core/**", "panel/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
   workflow_dispatch:
     inputs:
       settings:

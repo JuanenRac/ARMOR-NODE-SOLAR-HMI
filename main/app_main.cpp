@@ -191,6 +191,28 @@ void show_check() {
   armor::solarhmi::diag::show(check_info, {}, language);
 }
 
+// What the web access asks of the board for its pages.
+armor::solarhmi::web::Sources web_sources() {
+  armor::solarhmi::web::Sources sources;
+  sources.settings = [] {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    return g_edited;
+  };
+  sources.facts = [] {
+    armor::solarhmi::web::BoardFacts facts;
+    char address[20];
+    board_ethernet_address(address, sizeof address);
+    facts.ethernet_address = address;
+    facts.wifi_address = wifi_address();
+    facts.link_result = armor::solarhmi::net::last_result();
+    facts.update_available = armor::solarhmi::update_check::available();
+    facts.update_state = armor::solarhmi::update_check::state();
+    facts.about = about_facts();
+    return facts;
+  };
+  return sources;
+}
+
 armor::solarhmi::ui::State screen_state() {
   static std::string last_address;
   static std::uint32_t generation = 0;
@@ -474,7 +496,7 @@ extern "C" void app_main(void) {
   if (!armor::solarhmi::net::start(g_config)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
-  if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config)) ESP_LOGW(TAG, "the web access did not start");
+  if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config, web_sources())) ESP_LOGW(TAG, "the web access did not start");
 
   // one line every ten seconds, so that a log taken at any moment says where the board is
   bool confirmed = false;
