@@ -202,6 +202,8 @@ constexpr Row kRows[] = {
     {"web_password", {"Web password", "Contraseña web", "Web-Passwort", "Mot de passe web", "Password web", "Web パスワード", "网页密码", "Palavra-passe web"}},
     {"web_password_rule", {"8 to 64 characters.", "De 8 a 64 caracteres.", "8 bis 64 Zeichen.", "De 8 à 64 caractères.", "Da 8 a 64 caratteri.", "8～64 文字。", "8 到 64 个字符。", "De 8 a 64 caracteres."}},
     {"web_no_user", {"Nobody can sign in yet: set the web user and its password here.", "Aún nadie puede entrar: pon aquí el usuario web y su contraseña.", "Noch kann sich niemand anmelden: hier Benutzer und Passwort festlegen.", "Personne ne peut encore se connecter : définissez ici l'utilisateur et le mot de passe.", "Nessuno può ancora accedere: imposta qui utente e password.", "まだ誰もログインできません。ここでユーザーとパスワードを設定してください。", "目前无人能登录：请在此设置用户名和密码。", "Ainda ninguém pode entrar: defina aqui o utilizador e a palavra-passe."}},
+    {"update_download", {"Downloading", "Descargando", "Wird heruntergeladen", "Téléchargement", "Download in corso", "ダウンロード中", "正在下载", "A transferir"}},
+    {"update_verify", {"Checking the image", "Comprobando la imagen", "Image wird geprüft", "Vérification de l'image", "Verifica dell'immagine", "イメージを確認中", "正在校验镜像", "A verificar a imagem"}},
 };
 // clang-format on
 

@@ -12,6 +12,7 @@
 #include "pin_gate.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
+#include "update_progress.hpp"
 #include "write_gate.hpp"
 
 namespace armor::solarhmi::ui {
@@ -32,6 +33,7 @@ struct State {
   bool configured = false;         // a server was set up when the screen started
   std::string update_available;    // the tag of a newer release on GitHub ("v0.0.5"), or ""
   std::string update_state;        // "", "installing", "restarting" or "failed:<reason>"
+  update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
   bool web_running = false;        // the HTTPS server of the web access is answering
   std::string web_fingerprint;     // SHA-256 of its certificate in hexadecimal, or ""
 };

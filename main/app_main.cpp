@@ -227,6 +227,7 @@ armor::solarhmi::ui::State screen_state() {
   state.configured = g_config.server_ready();
   state.update_available = armor::solarhmi::update_check::available();
   state.update_state = armor::solarhmi::update_check::state();
+  state.update_progress_now = armor::solarhmi::ota::progress();
   char address[20];
   board_ethernet_address(address, sizeof address);
   state.address = address;

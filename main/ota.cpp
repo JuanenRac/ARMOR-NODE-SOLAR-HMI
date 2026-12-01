@@ -3,6 +3,7 @@
 #include "ota.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 
 #include "esp_app_desc.h"
@@ -21,6 +22,21 @@ namespace {
 
 constexpr const char* TAG = "solar-ota";
 constexpr std::size_t kChunk = 4096;
+
+// Written by the task that installs, read by whoever draws: three plain numbers, so that nobody waits for the other.
+std::atomic<int> g_phase{0};
+std::atomic<std::uint32_t> g_done{0};
+std::atomic<std::uint32_t> g_total{0};
+
+// Back to idle on every way out of an install.
+struct Tracked {
+  Tracked() {
+    g_done.store(0);
+    g_total.store(0);
+    g_phase.store(static_cast<int>(update_progress::Phase::kDownload));
+  }
+  ~Tracked() { g_phase.store(static_cast<int>(update_progress::Phase::kIdle)); }
+};
 
 #if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
 constexpr bool kRevision3 = false;
@@ -89,6 +105,7 @@ std::string text_of(const std::string& url) {
 }  // namespace
 
 std::string install(const std::string& url) {
+  const Tracked tracked;
   ImageFacts facts;
   facts.published = published_hash(text_of(url + ".sha256"));
   if (facts.published.empty()) return "no_published_hash";
@@ -104,6 +121,7 @@ std::string install(const std::string& url) {
     esp_http_client_cleanup(client);
     return "too_big";
   }
+  g_total.store(update_progress::total_of(length));
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, OTA_SIZE_UNKNOWN, &handle) != ESP_OK) {
     esp_http_client_cleanup(client);
@@ -126,6 +144,7 @@ std::string install(const std::string& url) {
     if (total > target->size) { error = "too_big"; break; }
     mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(chunk.get()), static_cast<std::size_t>(got));
     if (esp_ota_write(handle, chunk.get(), static_cast<std::size_t>(got)) != ESP_OK) { error = "ota_write"; break; }
+    g_done.store(static_cast<std::uint32_t>(total));
   }
   unsigned char digest[32];
   mbedtls_sha256_finish(&sha, digest);
@@ -135,6 +154,7 @@ std::string install(const std::string& url) {
     esp_ota_abort(handle);
     return error;
   }
+  g_phase.store(static_cast<int>(update_progress::Phase::kVerify));
   if (esp_ota_end(handle) != ESP_OK) return "image_invalid";
 
   esp_app_desc_t description{};
@@ -151,6 +171,10 @@ std::string install(const std::string& url) {
   if (esp_ota_set_boot_partition(target) != ESP_OK) return "ota_boot";
   ESP_LOGI(TAG, "version %s will start at the next restart", description.version);
   return "";
+}
+
+update_progress::Progress progress() {
+  return {static_cast<update_progress::Phase>(g_phase.load()), g_done.load(), g_total.load()};
 }
 
 std::string board() { return board_name(kRevision3, kOldPanel, kWifi); }

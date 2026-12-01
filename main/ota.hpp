@@ -4,10 +4,15 @@
 #pragma once
 #include <string>
 
+#include "update_progress.hpp"
+
 namespace armor::solarhmi::ota {
 
 // Blocks for as long as the download takes. "" when the new image is set to start at the next restart; otherwise a short reason.
 std::string install(const std::string& url);
+
+// How far the install that is under way has gone (idle when none is). May be asked from any task: the screen draws it from its own.
+update_progress::Progress progress();
 
 // The name of the build that runs (core/update_policy.hpp: board_name), as the images of a release are named: "jc1060-rev3-newpanel-wifi".
 std::string board();
