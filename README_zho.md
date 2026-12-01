@@ -181,6 +181,7 @@ ARMOR-NODE-SOLAR-HMI/
 ├── sdkconfig.defaults       编译设置
 ├── partitions.csv           闪存分区
 ├── variants/                其他芯片或面板
+├── panel/                   网页
 ├── tools/                   共享检查
 ├── images/                  README 图片
 ├── .github/                 工作流与表单
