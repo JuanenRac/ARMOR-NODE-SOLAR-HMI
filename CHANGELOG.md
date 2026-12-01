@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **TLS takes the external memory also with the web access off:** every encrypted connection (the link to the server, the look at GitHub, an update) was forced into the internal memory while the access was off, which is the default; it now takes the external RAM first, and the buffers of an idle connection are released. The periodic line of the log counts the blocks that still had to be internal.
+- **Searching or joining Wi-Fi after a radio setup that failed no longer restarts the screen:** the second try made a second network interface of the same name.
+- **A larger stack for the web server task** (18 KB, as on the field nodes; it was 12 KB).
+- **A screen that stops being drawn restarts after two minutes** and the next start says so, instead of staying frozen. Not tried on a board.
 - **More internal memory for the network:** the screens (LVGL) and, where it can, lwIP take the external RAM first, requests above 4 KB go to the external RAM first (it was 16 KB), and 64 KB of internal RAM are held back from ordinary allocations. The log of a screen on Wi-Fi had repeated "mempool OOM" warnings of the radio link, which mean that no memory was left to receive; this is the suspected cause of the restarts and of the update that hung, and it is not confirmed on the board.
 - **The log says how the run before ended and what memory is left:** after a crash, a watchdog or a restart, the start says how long the screen had run and its memory then, the task of a kept crash, and whether the restart was the one the radio component makes when its link to the ESP32-C6 fails; the About page adds "last end" after the time running when it was not asked for. Every ten seconds a line gives the memory for transfers, and every failed allocation is counted and told.
 - **The versions of the Wi-Fi components are fixed** (`esp_hosted` 3.1.0, `esp_wifi_remote` 1.6.5), the ones the previous images were built with.

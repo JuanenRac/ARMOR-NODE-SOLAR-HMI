@@ -10,6 +10,8 @@ void report_at_start();   // also says how the run before ended and starts count
 void watch(unsigned uptime_s);
 // The memory a network radio needs, for the periodic line of the log.
 std::string memory_line();
+// The screen stopped being drawn: notes it for the next start and stops the chip, which keeps a core dump.
+void screen_stuck();
 // "" when the run before ended as asked; otherwise how it ended, short and in plain ASCII, for the About page.
 std::string last_end();
 

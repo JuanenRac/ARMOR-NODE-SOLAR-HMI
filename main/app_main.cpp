@@ -1,6 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the start of the firmware: it says what the board is, starts screen, touch and cable network, and shows the board check screen. Set up from the serial console
 // (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and no operation on a battery is sent. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include <atomic>
 #include <cstdio>
 #include <ctime>
 #include <mutex>
@@ -46,6 +47,8 @@ constexpr const char* TAG = "solar-hmi";
 
 std::string g_chip, g_i2c = "-", g_touch = "not started", g_screen = "not started", g_ethernet_error, g_wifi = "not in this build";
 bool g_screen_up = false;
+std::atomic<std::uint32_t> g_drawn_s{0};   // when the drawing task last ran, in seconds since the start
+std::uint32_t seconds_up() { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000000); }
 armor::solarhmi::PanelConfig g_config;   // the settings of this start; the console changes the stored ones, used at the next start
 armor::solarhmi::PanelConfig g_edited;   // the settings being edited, by the console's task and by the keyboard of the screen
 std::mutex g_config_lock;
@@ -445,6 +448,8 @@ void start_screen() {
 #endif
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
   armor::solarhmi::ui::splash();   // after it the screen is the summary; the board check stays in the settings page
+  g_drawn_s.store(seconds_up());
+  lv_timer_create([](lv_timer_t*) { g_drawn_s.store(seconds_up()); }, 1000, nullptr);   // runs in the drawing task, so it stops when that task does
   lvgl_port_unlock();
   board_backlight(80);
   g_screen_up = true;
@@ -475,7 +480,7 @@ extern "C" void app_main(void) {
     armor::solarhmi::web::load_account();
   }
   g_edited = g_config;
-  armor::solarhmi::web::install_tls_memory(g_config.web_on);   // before anything uses TLS
+  armor::solarhmi::web::install_tls_memory();   // before anything uses TLS
   apply_time_zone(g_config.time_zone);
 
   start_screen();
@@ -521,8 +526,9 @@ extern "C" void app_main(void) {
       armor::solarhmi::ota::confirm_running();   // an update that does not get this far is rolled back at the next start
       confirmed = true;
     }
+    if (g_screen_up && seconds_up() - g_drawn_s.load() > 120) armor::solarhmi::crash::screen_stuck();
     ESP_LOGI(TAG, "up %s | %s | touch: %s | ethernet: %s", uptime_text().c_str(), memory_text().c_str(), g_touch.c_str(), ethernet_text().c_str());
     armor::solarhmi::crash::watch(static_cast<unsigned>(esp_timer_get_time() / 1000000));
-    ESP_LOGI(TAG, "%s", armor::solarhmi::crash::memory_line().c_str());
+    ESP_LOGI(TAG, "%s, TLS blocks from the internal memory %u", armor::solarhmi::crash::memory_line().c_str(), armor::solarhmi::web::tls_internal_blocks());
   }
 }

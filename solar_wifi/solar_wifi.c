@@ -75,7 +75,9 @@ static esp_err_t radio_ready(void) {
   // below the priority of the cable network, so that the cable keeps the default route while it has an address
   esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_WIFI_STA();
   base.route_prio = 20;
-  s_station = esp_netif_create_wifi(WIFI_IF_STA, &base);
+  // A setup that failed further down is tried again by the next search or join: the interface exists then, and making a second one of the same name stops the chip.
+  if (s_station == NULL) s_station = esp_netif_create_wifi(WIFI_IF_STA, &base);
+  else ESP_LOGW(TAG, "the radio is set up again after a setup that did not finish");
   if (s_station == NULL) return ESP_ERR_NO_MEM;
   ESP_RETURN_ON_ERROR(esp_wifi_set_default_wifi_sta_handlers(), TAG, "the station handlers");
 

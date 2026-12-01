@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 
 #include "crash_store.hpp"
@@ -25,6 +26,8 @@ namespace {
 constexpr const char* TAG = "solar-crash";
 
 RTC_NOINIT_ATTR RunRecord g_kept;   // kept over a restart or a crash, not over a power cut
+constexpr std::uint32_t kStuckMark = 0x5C2EE57Cu;
+RTC_NOINIT_ATTR std::uint32_t g_stuck_mark;
 std::atomic<std::uint32_t> g_failed{0}, g_failed_bytes{0}, g_failed_caps{0};
 std::atomic<const char*> g_failed_where{nullptr};
 std::string g_last_end;
@@ -63,6 +66,11 @@ void previous_run() {
   } else {
     g_last_end = how;
   }
+  if (reason != ESP_RST_POWERON && g_stuck_mark == kStuckMark) {
+    ESP_LOGE(TAG, "the run before restarted itself because the screen stopped being drawn");
+    g_last_end = "screen stuck";
+  }
+  g_stuck_mark = 0;
   g_kept = RunRecord{};
   heap_caps_register_failed_alloc_callback(&on_failed);
 }
@@ -97,6 +105,12 @@ std::string memory_line() {
 }
 
 std::string last_end() { return g_last_end; }
+
+void screen_stuck() {
+  g_stuck_mark = kStuckMark;
+  ESP_LOGE(TAG, "the screen has not been drawn for two minutes: restarting");
+  std::abort();
+}
 
 void report_at_start() {
   previous_run();

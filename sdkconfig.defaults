@@ -36,8 +36,9 @@ CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 # an update that does not get as far as confirming itself is rolled back at the next start
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
-# the web access (off until it is switched on) is HTTPS only; the allocator of main/web_panel.cpp keeps the memory of TLS where it was while the access is off,
-# and takes the external RAM first when it is on
+# the web access (off until it is switched on) is HTTPS only; the allocator of main/web_panel.cpp takes the memory of every TLS connection from the external RAM first,
+# and the buffers of an idle connection are released
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
 CONFIG_ESP_HTTPS_SERVER_ENABLE=y
 CONFIG_MBEDTLS_CUSTOM_MEM_ALLOC=y
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
