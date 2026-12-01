@@ -11,6 +11,7 @@
 #include "screen_model.hpp"
 #include "panel_console.hpp"
 #include "screen_text.hpp"
+#include "web_api.hpp"
 #include "time_zones.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
@@ -56,11 +57,14 @@ constexpr SetupField kSetupFields[] = {
     {"eth.gw", "ip_gateway", false, false},          {"eth.dns", "ip_dns", false, false},
     {"wifi.dhcp", "ip_dhcp", true, false},           {"wifi.ip", "ip_address", false, false},         {"wifi.mask", "ip_mask", false, false},
     {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
+    // from here the fields of the page of the web access
+    {"web", "web_switch", true, false},              {"web.sources", "web_sources", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
 constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
 constexpr int kSystemFirst = 11;   // then the 4 of the system page, then the 10 of the network page
 constexpr int kNetworkFirst = 15;
+constexpr int kWebFirst = 25;     // then the 2 of the web access
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -356,7 +360,7 @@ void on_networks_close(lv_event_t*) {
 void on_search_again(lv_event_t*) { start_search(); }
 
 // The cells of the setup page that are not a field: the codes go in the data of the button, above every index of a field.
-constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003;
+constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003, kWebCell = 1004;
 
 void on_field(lv_event_t* event) {
   touched();
@@ -366,7 +370,9 @@ void on_field(lv_event_t* event) {
     start_search();
     return;
   }
-  if (index == kNetworkCell) {   // the page of the addresses
+  if (index == kWebCell) {   // the page of the web access
+    g_page = Page::kWeb;
+  } else if (index == kNetworkCell) {   // the page of the addresses
     g_page = Page::kNetwork;
   } else if (index == kSystemCell) {   // the page of the screen, the updates and the clock
     g_page = Page::kSystem;
@@ -464,7 +470,35 @@ void page_network() {
     }
   }
   button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  button(g_content, 516, 316, 496, 52, word("web_button"), kPanelHigh, on_field, kWebCell, Size::kSmall, kAccent);
   label(g_content, 12, 382, 1000, word("restart_hint"), Size::kSmall, kSoft);
+}
+
+// The web access: its switch, who may use it, the address to type in a browser and the fingerprint to compare with what the browser shows.
+void page_web() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  for (int row = 0; row < 2; ++row) {
+    const int index = kWebFirst + row;
+    lv_obj_t* cell = button(g_content, 12, 8 + row * 56, 1000, 48, "", kPanel, on_field, index);
+    std::string shown = g_actions.value(kSetupFields[index].key);
+    if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+    else if (shown.empty()) shown = word("web_private");
+    label(cell, 14, 14, 420, word(kSetupFields[index].name), Size::kSmall, kSoft);
+    label(cell, 450, 14, 536, shown, Size::kSmall);
+  }
+  if (g_state.web_running) {
+    label(g_content, 12, 128, 1000, g_state.address.empty() ? word("no_address") : "https://" + g_state.address, Size::kNormal, kAccent);
+    label(g_content, 12, 172, 1000, word("web_fingerprint"), Size::kSmall, kSoft);
+    for (int half = 0; half < 2; ++half) label(g_content, 12, 200 + half * 28, 1000, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
+  } else {
+    label(g_content, 12, 128, 1000, word("web_stopped"), Size::kNormal, kSoft);
+  }
+  paragraph(g_content, 12, 262, 1000, word("web_hint"), Size::kSmall, kSoft);
+  button(g_content, 12, 332, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 392, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
@@ -1058,7 +1092,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -1103,6 +1137,7 @@ void rebuild() {
     case Page::kAbout: page_about(); break;
     case Page::kNetwork: page_network(); break;
     case Page::kSystem: page_system(); break;
+    case Page::kWeb: page_web(); break;
   }
   if (keep_scroll > 0) {   // back where the person had scrolled it
     lv_obj_update_layout(g_content);

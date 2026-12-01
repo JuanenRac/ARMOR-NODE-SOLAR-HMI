@@ -191,6 +191,17 @@ constexpr Row kRows[] = {
     {"about_memory", {"Memory", "Memoria", "Speicher", "Mémoire", "Memoria", "メモリ", "内存", "Memória"}},
     {"about_mac", {"MAC address", "Dirección MAC", "MAC-Adresse", "Adresse MAC", "Indirizzo MAC", "MAC アドレス", "MAC 地址", "Endereço MAC"}},
     {"about_uptime", {"Running for", "Encendida desde hace", "Laufzeit", "En marche depuis", "In funzione da", "稼働時間", "运行时间", "Ligado há"}},
+    {"web_button", {"Web access", "Acceso web", "Webzugang", "Accès web", "Accesso web", "Web アクセス", "网页访问", "Acesso web"}},
+    {"web_switch", {"Web access (HTTPS)", "Acceso web (HTTPS)", "Webzugang (HTTPS)", "Accès web (HTTPS)", "Accesso web (HTTPS)", "Web アクセス (HTTPS)", "网页访问 (HTTPS)", "Acesso web (HTTPS)"}},
+    {"web_sources", {"Allowed addresses", "Direcciones permitidas", "Erlaubte Adressen", "Adresses autorisées", "Indirizzi ammessi", "許可するアドレス", "允许的地址", "Endereços permitidos"}},
+    {"web_private", {"Private networks only", "Solo redes privadas", "Nur private Netze", "Réseaux privés seulement", "Solo reti private", "プライベートネットワークのみ", "仅限专用网络", "Apenas redes privadas"}},
+    {"web_stopped", {"The web access is not running.", "El acceso web no está en marcha.", "Der Webzugang läuft nicht.", "L'accès web n'est pas en marche.", "L'accesso web non è in funzione.", "Web アクセスは動作していません。", "网页访问未运行。", "O acesso web não está a funcionar."}},
+    {"web_fingerprint", {"Certificate fingerprint (SHA-256)", "Huella del certificado (SHA-256)", "Zertifikat-Fingerabdruck (SHA-256)", "Empreinte du certificat (SHA-256)", "Impronta del certificato (SHA-256)", "証明書のフィンガープリント (SHA-256)", "证书指纹 (SHA-256)", "Impressão digital do certificado (SHA-256)"}},
+    {"web_hint", {"The screen makes its own certificate, so the browser warns the first time: compare the fingerprint.", "La pantalla crea su propio certificado y el navegador avisa la primera vez: compara la huella.", "Das Zertifikat erzeugt der Bildschirm selbst, der Browser warnt beim ersten Mal: Fingerabdruck vergleichen.", "L'écran crée son certificat, le navigateur avertit la première fois : comparez l'empreinte.", "Lo schermo crea il proprio certificato e il browser avvisa la prima volta: confronta l'impronta.", "証明書は画面が自分で作るため、最初はブラウザーが警告します。フィンガープリントを確認してください。", "证书由屏幕自行生成，浏览器首次会发出警告：请核对指纹。", "O ecrã cria o seu próprio certificado e o navegador avisa na primeira vez: compare a impressão digital."}},
+    {"web_user", {"Web user name", "Usuario web", "Web-Benutzername", "Utilisateur web", "Utente web", "Web ユーザー名", "网页用户名", "Utilizador web"}},
+    {"web_password", {"Web password", "Contraseña web", "Web-Passwort", "Mot de passe web", "Password web", "Web パスワード", "网页密码", "Palavra-passe web"}},
+    {"web_password_rule", {"8 to 64 characters.", "De 8 a 64 caracteres.", "8 bis 64 Zeichen.", "De 8 à 64 caractères.", "Da 8 a 64 caratteri.", "8～64 文字。", "8 到 64 个字符。", "De 8 a 64 caracteres."}},
+    {"web_no_user", {"Nobody can sign in yet: set the web user and its password here.", "Aún nadie puede entrar: pon aquí el usuario web y su contraseña.", "Noch kann sich niemand anmelden: hier Benutzer und Passwort festlegen.", "Personne ne peut encore se connecter : définissez ici l'utilisateur et le mot de passe.", "Nessuno può ancora accedere: imposta qui utente e password.", "まだ誰もログインできません。ここでユーザーとパスワードを設定してください。", "目前无人能登录：请在此设置用户名和密码。", "Ainda ninguém pode entrar: defina aqui o utilizador e a palavra-passe."}},
 };
 // clang-format on
 

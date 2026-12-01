@@ -36,6 +36,12 @@ CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 # an update that does not get as far as confirming itself is rolled back at the next start
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
+# the web access (off until it is switched on) is HTTPS only; the allocator of main/web_panel.cpp keeps the memory of TLS where it was while the access is off,
+# and takes the external RAM first when it is on
+CONFIG_ESP_HTTPS_SERVER_ENABLE=y
+CONFIG_MBEDTLS_CUSTOM_MEM_ALLOC=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=2048
+
 CONFIG_LV_COLOR_DEPTH_16=y
 CONFIG_LV_USE_CLIB_MALLOC=y
 CONFIG_LV_FONT_MONTSERRAT_14=y

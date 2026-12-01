@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Web access to the screen over HTTPS (first part), off until it is switched on:** a page of the setup (Network addresses, "Web access") or the console (`set web on`, `set web.sources 192.168.0.0/24`) switches it on after a restart. The screen makes its own certificate and shows its SHA-256 fingerprint next to the address; only the private networks of a house, or the ones listed, are answered, two connections at most, never over plain HTTP. For now it answers who it is (`GET /api/v1/session`) and a short status with the memory figures (`GET /api/v1/status`); sign-in and the pages come next. With the access off nothing of it is started and no memory is taken; with it on the buffers of TLS go to the external RAM. In the eight languages. Not tried on a board.
+
 ## [0.0.6] - The cells page marks the cells the BMS balances
 
 - **The cells page marks the cells the BMS is balancing:** when a battery says which (`cells_balancing`), those cells get a ring round their bar and a star on their number, and the line under the bars lists them ("Cells balancing: 2 (5, 10)"); a battery that does not say which keeps the line that says so.

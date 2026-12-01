@@ -32,6 +32,8 @@ struct State {
   bool configured = false;         // a server was set up when the screen started
   std::string update_available;    // the tag of a newer release on GitHub ("v0.0.5"), or ""
   std::string update_state;        // "", "installing", "restarting" or "failed:<reason>"
+  bool web_running = false;        // the HTTPS server of the web access is answering
+  std::string web_fingerprint;     // SHA-256 of its certificate in hexadecimal, or ""
 };
 
 // One Wi-Fi network found around the screen.
@@ -64,7 +66,7 @@ struct Actions {
   std::function<std::string()> clock;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb };
 
 // The start-up picture: the name of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
