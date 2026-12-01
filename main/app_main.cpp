@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "board.h"
+#include "crash_report.hpp"
 #include "diag_ui.hpp"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -454,6 +455,7 @@ extern "C" void app_main(void) {
   ESP_LOGI(TAG, "ARMOR-NODE-SOLAR-HMI %s (built %s %s)", app->version, app->date, app->time);
   ESP_LOGI(TAG, "%s", g_chip.c_str());
   ESP_LOGI(TAG, "%s", memory_text().c_str());
+  armor::solarhmi::crash::report_at_start();
   if (!esp_psram_is_initialized()) ESP_LOGE(TAG, "no external RAM: the screen will not start");
 
   char found[96];
@@ -494,7 +496,12 @@ extern "C" void app_main(void) {
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(g_config.ntp.c_str());
   if (esp_netif_sntp_init(&sntp) != ESP_OK) ESP_LOGW(TAG, "the clock could not be started");
   // the link needs the network layer, which the cable or the radio started
-  if (!armor::solarhmi::net::start(g_config)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
+  const auto online = [] {   // whether an interface already has an address: the server is not asked before
+    char address[20];
+    board_ethernet_address(address, sizeof address);
+    return address[0] != '\0' || !wifi_address().empty();
+  };
+  if (!armor::solarhmi::net::start(g_config, online)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
   if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config, web_sources())) ESP_LOGW(TAG, "the web access did not start");
