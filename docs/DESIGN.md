@@ -31,7 +31,11 @@ off: `set link on` reads the server, `set wifi on` joins Wi-Fi (Wi-Fi image only
 | The sealing key | the `nvs_keys` partition of the same chip | no eFuse is burned: whoever reads the whole flash reads the key too |
 
 An update must be of this program, for this board (`jc1060-rev1-newpanel` and the like), newer than the one that runs, hash to its `.sha256` and carry the signature `.sig2` of its
-manifest made with the key of the A.R.M.O.R. releases. The new image is confirmed after one minute of running with the screen up; otherwise the boot loader goes back to the previous one.
+manifest made with the key of the A.R.M.O.R. releases. 
+The new image is on probation. It is confirmed after one minute of running with the screen up and, when the cable or Wi-Fi is set up, with an address from the network (a fixed address
+counts once the cable or the Wi-Fi network is there). Without that for five minutes (`CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S`, 90 to 1800 seconds) the screen goes back to the previous
+image and restarts; a restart during the probation does the same. So a router that is off for longer than the deadline undoes an update, which is then installed again by hand. A normal
+start, an image written by cable and a confirmed one are never rolled back (`core/update_confirm.hpp`). The log says why. Tried on a computer only, not on a board.
 
 ## Rules
 

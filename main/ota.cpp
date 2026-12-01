@@ -23,6 +23,7 @@
 #include "sdkconfig.h"
 #include "release_check.hpp"
 #include "server_pin.hpp"
+#include "update_confirm.hpp"
 #include "update_policy.hpp"
 
 namespace armor::solarhmi::ota {
@@ -266,12 +267,47 @@ bool last_install_stalled() {
 
 std::string board() { return board_name(kRevision3, kOldPanel, kWifi); }
 
-void confirm_running() {
+namespace {
+bool on_probation() {
   esp_ota_img_states_t state;
-  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
-    esp_ota_mark_app_valid_cancel_rollback();
-    ESP_LOGI(TAG, "the new version is confirmed");
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+}  // namespace
+
+void report_probation() {
+  if (on_probation()) {
+    ESP_LOGW(TAG, "this version was installed over the network and is on probation: confirmed once the screen is up and the network gives an address, rolled back after %d s without",
+             CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S);
+  } else if (esp_ota_get_last_invalid_partition() != nullptr) {
+    ESP_LOGW(TAG, "the other slot holds an update that was not confirmed: the version that runs is not that one");
   }
+}
+
+bool settle_probation(bool screen_up, bool needs_address, bool has_address) {
+  update_confirm::Facts facts;
+  facts.pending = on_probation();
+  facts.screen_up = screen_up;
+  facts.needs_address = needs_address;
+  facts.has_address = has_address;
+  facts.up_s = now_ms() / 1000;
+  switch (update_confirm::judge(facts, CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S)) {
+    case update_confirm::Verdict::kNothing:
+      return true;
+    case update_confirm::Verdict::kWait:
+      if (facts.up_s >= update_confirm::kMinRunS) ESP_LOGW(TAG, "the new version is not confirmed yet after %u s: %s", static_cast<unsigned>(facts.up_s), update_confirm::missing(facts));
+      return false;
+    case update_confirm::Verdict::kConfirm:
+      if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) return false;
+      ESP_LOGI(TAG, "the new version is confirmed after %u s%s", static_cast<unsigned>(facts.up_s), needs_address ? ", with an address from the network" : "");
+      return true;
+    case update_confirm::Verdict::kGoBack: {
+      ESP_LOGE(TAG, "the new version is not confirmed after %u s (%s): going back to the previous one", static_cast<unsigned>(facts.up_s), update_confirm::missing(facts));
+      const esp_err_t error = esp_ota_mark_app_invalid_rollback_and_reboot();   // returns only when it could not
+      ESP_LOGE(TAG, "there is no previous version to go back to (%s): this one stays", esp_err_to_name(error));
+      return true;
+    }
+  }
+  return true;
 }
 
 }  // namespace armor::solarhmi::ota
