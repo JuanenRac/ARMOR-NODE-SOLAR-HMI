@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The screen pictures include the page of the web access,** in the eight languages.
+
 - **The web pages change settings:** Network (cable, Wi-Fi, fixed addresses) and Configuration (server, account, language, time zone, time server, screen-off time, look for updates, allowed addresses) have forms with the same checks as the screen; a change is taken whole or not at all, a password is only sent when one is typed and never comes back, and a list of addresses that would shut the browser out is refused. A copy of the settings (without passwords or PIN) can be downloaded and restored. The Update page installs a newer signed release after a confirmation, and the screen can be restarted. The PIN, the web account and the switch of the web access stay on the screen and the console. Not tried on a board or in a browser.
 
 - **Web pages:** `https://` and the address of the screen now shows a sign-in and the menu of the field nodes (Summary, Network, Configuration, Update, About), in the eight languages: the totals, each battery and inverter (without the cells), the addresses of the cable and the radio, the settings (a password is only "set" or "not set"), the version and any newer one, and what image this is. The pages only read; settings and updates are still done on the screen. Not tried on a board or in a browser.

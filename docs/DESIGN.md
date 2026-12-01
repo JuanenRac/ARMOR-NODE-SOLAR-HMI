@@ -20,6 +20,8 @@ Signing in: one account, written on the screen or on the console, never from a b
 
 The pages (`panel/`, inside the image) are Summary (refreshed every five seconds), Network, Configuration, Update and About, behind the sign-in; settings are changed with the same checks as on the screen (`core/web_edit.hpp`), a copy of them holds no password, and no page sends an order to a battery. `index.html` and `style.css` are the shared ones of the field nodes; `app.js` and `text.js` are the screen's own and write everything as text.
 
+To use it: on the screen, Settings, setup, Network addresses, "Web access": switch it on, set the user name and then the password, restart. Back on that page, type the address it shows in a browser of the same house, compare the certificate fingerprint with the one the browser shows, accept it and sign in.
+
 ## Setting it up
 
 Until the screen has a keyboard for addresses and passwords, it is set up from the serial console (UART0 or the USB of the chip, 115200). Type `help` for the commands. Everything starts

@@ -124,6 +124,12 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "setup_keyboard");
   ui::close_overlay();
 
+  // the page of the web access, switched on, with a made-up fingerprint
+  g_state.web_running = true;
+  g_state.web_fingerprint = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+  ui::show(ui::Page::kWeb);
+  save(directory, language, "web_access");
+
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
   save(directory, language, "cells_alarm");
@@ -168,7 +174,7 @@ void take_language(const std::string& directory, const std::string& language) {
 // The setup page with made-up values; nothing is kept.
 ui::Actions setup_actions() {
   ui::Actions actions;
-  actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
+  actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : key == "web" ? "on" : key == "web.user" ? "admin" : key == "web.password" ? "*" : ""); };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
   return actions;
