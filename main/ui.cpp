@@ -841,13 +841,22 @@ void page_cells() {
       for (const BatteryState& state : module->states)
         if (state.cell == c) own = worst(own, state_level(state));
       const int x = 8 + c * step, full = 206, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
-      label(chart, x, 6, step, std::to_string(c + 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+      if (!(module->balancing_known && std::find(module->cells_balancing.begin(), module->cells_balancing.end(), c) != module->cells_balancing.end()))
+        label(chart, x, 6, step, std::to_string(c + 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
       box(chart, x + 8, 32, step - 16, full, kPanelHigh, 4);
       // the highest and the lowest cell of the battery are told by the colour of the whole bar (orange and blue); a level of warning or alarm keeps its own colour
+      const bool balancing = module->balancing_known && std::find(module->cells_balancing.begin(), module->cells_balancing.end(), c) != module->cells_balancing.end();
       const bool is_top = !unread && stats->delta_mv > 0 && static_cast<std::size_t>(c) == stats->max_index;
       const bool is_bottom = !unread && stats->delta_mv > 0 && static_cast<std::size_t>(c) == stats->min_index;
       const std::uint32_t bar_colour = own >= Level::kAlarm ? kAlarm : own == Level::kWarn ? kWarn : is_top ? 0xF97316 : is_bottom ? 0x60A5FA : kAccent;
       if (high > 0) box(chart, x + 8, 32 + full - high, step - 16, high, bar_colour, 4);
+      if (balancing) {   // the cell the BMS is balancing: a dashed look, a ring round the bar and a mark over it
+        lv_obj_t* ring = box(chart, x + 5, 29, step - 10, full + 6, kAccent, 6);
+        lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_width(ring, 2, 0);
+        lv_obj_set_style_border_color(ring, lv_color_hex(0xF5B942), 0);
+        label(chart, x, 6, step, std::to_string(c + 1) + "*", Size::kSmall, 0xF5B942, LV_TEXT_ALIGN_CENTER);
+      }
       if (own == Level::kFault) mark(chart, x + step / 2 - 12, 40, 40, own, false);
       if (own == Level::kAlarm) mark(chart, x + step / 2 - 12, 40, 40, own, false);
       // the highest and the lowest cell are named on their bar (a cell is named once even when all are equal)
@@ -866,7 +875,11 @@ void page_cells() {
           Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
   }
   // what the BMS of the battery is doing: how many cells it balances (the contract gives the count, not which ones)
-  if (battery.balancing) {
+  if (module->balancing_known) {   // this module says which cells: their numbers, and "0" when none
+    std::string which;
+    for (const int cell : module->cells_balancing) which += (which.empty() ? "" : ", ") + std::to_string(cell + 1);
+    label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(module->cells_balancing.size()) + (which.empty() ? std::string() : "   (" + which + ")"), Size::kSmall, which.empty() ? kSoft : 0xF5B942);
+  } else if (battery.balancing) {
     const int balancing = static_cast<int>(*battery.balancing + 0.5);
     label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(balancing) + (balancing > 0 ? "   (" + word("balancing_which") + ")" : std::string()), Size::kSmall, balancing > 0 ? kAccent : kSoft);
   } else {

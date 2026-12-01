@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The cells page marks the cells the BMS is balancing:** when a battery says which (`cells_balancing`), those cells get a ring round their bar and a star on their number, and the line under the bars lists them ("Cells balancing: 2 (5, 10)"); a battery that does not say which keeps the line that says so.
+
 - **The README and the manifest say that the screen runs on the board:** the status lights, the glance table and the text no longer say that nothing has run on it; they say what is tried (the screens, the link to the server, the setup, the clock, the PIN, the update check), what has known limits (the Wi-Fi radio) and what has not been done (an update installed on the board, an order to a battery). The manifest is now `functional` with `bench` evidence.
 
 ## [0.0.5] - Phone-app look, network and clock setup, steadier link and updates from GitHub, tried on a board
