@@ -21,7 +21,7 @@ constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal b
 inline bool may_start(std::uint32_t internal_free) { return internal_free >= kStartFloor; }
 inline bool may_serve(std::uint32_t internal_largest) { return internal_largest >= kServeFloor; }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kBackup, kInstall, kRestart, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -34,6 +34,9 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/network") return Route::kNetwork;
   if (path == "/api/v1/settings") return Route::kSettings;
   if (path == "/api/v1/about") return Route::kAbout;
+  if (path == "/api/v1/backup") return Route::kBackup;
+  if (path == "/api/v1/update/install") return Route::kInstall;
+  if (path == "/api/v1/restart") return Route::kRestart;
   return Route::kNotFound;
 }
 

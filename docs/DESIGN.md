@@ -18,7 +18,7 @@ Off by default. When it is switched on (setup page or console) and the screen re
 
 Signing in: one account, written on the screen or on the console, never from a browser; no account to start with. The password is 8 to 64 characters and only its PBKDF2 hash with a random salt is stored, sealed. The session cookie is HttpOnly, Secure and SameSite=Strict and ends after 30 minutes idle; wrong passwords make the address and the account wait. A request that changes something needs the header `X-Requested-With: armor`. The screen's PIN is a separate thing.
 
-The pages (`panel/`, inside the image) only read: Summary (refreshed every five seconds), Network, Configuration, Update and About, behind the sign-in. `index.html` and `style.css` are the shared ones of the field nodes; `app.js` and `text.js` are the screen's own and write everything as text.
+The pages (`panel/`, inside the image) are Summary (refreshed every five seconds), Network, Configuration, Update and About, behind the sign-in; settings are changed with the same checks as on the screen (`core/web_edit.hpp`), a copy of them holds no password, and no page sends an order to a battery. `index.html` and `style.css` are the shared ones of the field nodes; `app.js` and `text.js` are the screen's own and write everything as text.
 
 ## Setting it up
 

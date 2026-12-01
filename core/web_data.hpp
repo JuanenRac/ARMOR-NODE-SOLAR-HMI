@@ -11,6 +11,7 @@
 #include "panel_config.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
+#include "time_zones.hpp"
 
 namespace armor::solarhmi::web {
 
@@ -90,7 +91,10 @@ inline std::string settings_json(const PanelConfig& config, const BoardFacts& fa
   w.begin_object().field("host", config.host).field("port", config.port).field("tls", config.tls).field("fingerprint", config.fingerprint).field("user", config.user)
       .field("password_set", !config.password.empty()).field("link_on", config.link_on).field("link", facts.link_result).field("language", config.language)
       .field("time_zone", config.time_zone).field("ntp", config.ntp).field("screen_off_s", config.screen_off_s).field("update_check", config.update_check)
-      .field("web_sources", config.web_sources).end_object();
+      .field("web_sources", config.web_sources);
+  w.key("zones").begin_array();
+  for (const tz::Zone& zone : tz::kZones) w.string(zone.id);
+  w.end_array().end_object();
   return w.str();
 }
 

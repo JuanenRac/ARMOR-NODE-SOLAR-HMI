@@ -9,6 +9,7 @@
 #include "web_api.hpp"
 #include "web_auth.hpp"
 #include "web_data.hpp"
+#include "web_edit.hpp"
 
 using namespace armor::solarhmi;
 
@@ -104,6 +105,37 @@ void pages() {
   CHECK(armor::json::parse(solar, document) && document.is_object());
 }
 
+// A change is taken whole or not at all, a copy holds no password, and nobody locks themselves out.
+void changes() {
+  const std::uint32_t browser = 0xC0A80132u;   // 192.168.1.50
+  PanelConfig config;
+  const std::string hidden = std::string("hidden") + "-value-78";
+  config.password = hidden;
+  web::EditAnswer answer = web::apply_edit(config, "{\"set\":{\"server.host\":\"panel.lan\",\"server.password\":\"\",\"eth.dhcp\":\"off\"}}", browser);
+  CHECK(answer.ok && config.host == "panel.lan" && config.password == hidden && !config.ethernet.dhcp);
+  answer = web::apply_edit(config, "{\"set\":{\"server.host\":\"other.lan\",\"server.port\":\"none\"}}", browser);
+  CHECK(!answer.ok && answer.error == "value_refused" && answer.key == "server.port" && config.host == "panel.lan");
+  CHECK(web::apply_edit(config, "{\"set\":{\"update\":\"on\"}}", browser).error == "unknown_key");
+  CHECK(web::apply_edit(config, "{\"set\":{\"pin\":\"1234\"}}", browser).error == "unknown_key");
+  CHECK(web::apply_edit(config, "{\"set\":{\"link\":true}}", browser).error == "value_refused");
+  CHECK(web::apply_edit(config, "{\"set\":{}}", browser).error == "invalid");
+  CHECK(web::apply_edit(config, "[]", browser).error == "invalid");
+  CHECK(web::apply_edit(config, std::string(web::kMaxEdit + 1, ' '), browser).error == "invalid");
+  CHECK(web::apply_edit(config, "{\"set\":{\"web.sources\":\"10.0.0.0/8\"}}", browser).error == "would_lock_out");
+  CHECK(web::apply_edit(config, "{\"set\":{\"web.sources\":\"192.168.1.0/24\"}}", browser).ok);
+  CHECK(config.web_sources == "192.168.1.0/24");
+
+  const std::string copy = web::backup_json(config);
+  CHECK(copy.find(hidden) == std::string::npos && copy.find("password") == std::string::npos);
+  PanelConfig restored;
+  restored.password = hidden;
+  CHECK(web::apply_edit(restored, copy, browser).ok);
+  CHECK(restored.host == "panel.lan" && !restored.ethernet.dhcp && restored.web_sources == config.web_sources && restored.password == hidden);
+  CHECK(web::edit_json({true, "", ""}).find("restart_required") != std::string::npos);
+  CHECK(web::edit_json({false, "value_refused", "link"}) == "{\"error\":\"value_refused\",\"key\":\"link\"}");
+  CHECK(web::route_of("/api/v1/backup") == web::Route::kBackup && web::route_of("/api/v1/update/install") == web::Route::kInstall && web::route_of("/api/v1/restart") == web::Route::kRestart);
+}
+
 }  // namespace
 
 int main() {
@@ -141,6 +173,7 @@ int main() {
   CHECK(web::asset_of("/") == 0 && web::asset_of("/app.js?v=1") == 1 && web::asset_of("/text.js") == 2 && web::asset_of("/style.css") == 3);
   CHECK(web::asset_of("/../secret") == -1 && web::asset_of("/api/v1/solar") == -1);
   pages();
+  changes();
 
   // the answers say no address, no name of a network and no secret
   const std::string session = web::session_json("0.0.7", "es", "", false);

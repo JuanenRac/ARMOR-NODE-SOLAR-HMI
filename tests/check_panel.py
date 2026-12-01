@@ -34,7 +34,7 @@ def main() -> int:
             problems.append(f"{key} does not have its eight texts ({len(values)})")
     asked = set(re.findall(r"\bt\('(\w+)'\)", app))
     asked |= set(re.findall(r"PAGES = \[([^\]]*)\]", app)[0].replace("'", "").replace(" ", "").split(","))
-    asked |= {"outside_network", "busy", "wrong_credentials", "too_many_attempts", "setup_required", "failed"}   # the error codes the board answers
+    asked |= {"outside_network", "busy", "wrong_credentials", "too_many_attempts", "setup_required", "failed", "invalid", "unknown_key", "value_refused", "would_lock_out", "storage", "too_large", "nothing_to_install"}   # the error codes the board answers
     problems += [f"{key} is asked for and has no text" for key in sorted(asked - keys)]
     if "innerHTML" in app or "insertAdjacentHTML" in app:
         problems.append("app.js writes HTML: use textContent")

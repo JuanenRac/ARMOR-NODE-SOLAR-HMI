@@ -145,10 +145,47 @@ const char* status_line(int status) {
     case 400: return "400 Bad Request";
     case 401: return "401 Unauthorized";
     case 403: return "403 Forbidden";
+    case 409: return "409 Conflict";
     case 413: return "413 Payload Too Large";
+    case 422: return "422 Unprocessable Entity";
     case 429: return "429 Too Many Requests";
     default: return "500 Internal Server Error";
   }
+}
+
+// The body of a request, at most `most` bytes. False: the browser stopped sending, or sent too much.
+bool read_body(httpd_req_t* request, std::size_t most, std::string& body) {
+  if (request->content_len == 0 || request->content_len > most) return false;
+  body.assign(request->content_len, '\0');
+  std::size_t got = 0;
+  while (got < body.size()) {
+    const int n = httpd_req_recv(request, body.data() + got, body.size() - got);
+    if (n <= 0) return false;
+    got += static_cast<std::size_t>(n);
+  }
+  return true;
+}
+
+// A change asked by somebody signed in: the settings, the update or a restart.
+esp_err_t on_order(httpd_req_t* request, Route route) {
+  const std::string user = signed_in(request);
+  if (user.empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+  if (route == Route::kSettings) {
+    std::string body;
+    if (!read_body(request, kMaxEdit, body)) return send_json(request, status_line(413), error_json("too_large"));
+    const EditAnswer answer = g_pages.change(body, source_of(request));
+    if (answer.ok) ESP_LOGI(TAG, "settings changed from the web access");
+    return send_json(request, status_line(answer.ok ? 200 : 422), edit_json(answer));
+  }
+  if (route == Route::kInstall) {
+    if (!g_pages.install_update()) return send_json(request, status_line(409), error_json("nothing_to_install"));
+    ESP_LOGI(TAG, "update asked from the web access");
+    return send_json(request, status_line(200), "{\"ok\":true}");
+  }
+  const esp_err_t sent = send_json(request, status_line(200), "{\"ok\":true}");
+  ESP_LOGI(TAG, "restart asked from the web access");
+  g_pages.restart();
+  return sent;
 }
 
 esp_err_t on_post(httpd_req_t* request) {
@@ -163,15 +200,10 @@ esp_err_t on_post(httpd_req_t* request) {
     httpd_resp_set_hdr(request, "Set-Cookie", expired.c_str());
     return send_json(request, status_line(200), "{\"ok\":true}");
   }
+  if (route == Route::kSettings || route == Route::kInstall || route == Route::kRestart) return on_order(request, route);
   if (route != Route::kLogin) return send_json(request, "404 Not Found", error_json("not_found"));
-  if (request->content_len == 0 || request->content_len > kMaxBody) return send_json(request, status_line(413), error_json("too_large"));
-  std::string body(request->content_len, '\0');
-  std::size_t got = 0;
-  while (got < body.size()) {
-    const int n = httpd_req_recv(request, body.data() + got, body.size() - got);
-    if (n <= 0) return ESP_FAIL;   // a browser that stops sending loses the connection
-    got += static_cast<std::size_t>(n);
-  }
+  std::string body;
+  if (!read_body(request, kMaxBody, body)) return send_json(request, status_line(413), error_json("too_large"));
   if (g_end_sessions.exchange(false)) g_gate->end_all();
   const LoginAnswer answer = g_gate->login(account_copy(), source_of(request), body, random_hex(32), now_ms(), hash_password);
   ESP_LOGI(TAG, "sign-in %s, server stack left %u", answer.status == 200 ? "accepted" : "refused", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
@@ -208,6 +240,8 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
     body = network_json(g_pages.settings(), g_pages.facts());
   } else if (route == Route::kSettings) {
     body = settings_json(g_pages.settings(), g_pages.facts());
+  } else if (route == Route::kBackup) {
+    body = backup_json(g_pages.settings());
   } else {
     body = about_json(g_pages.facts());
   }
@@ -242,6 +276,7 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kNetwork:
     case Route::kSettings:
     case Route::kAbout:
+    case Route::kBackup:
       return send_data(request, route_of(request->uri));
     default:
       return send_json(request, "404 Not Found", error_json("not_found"));

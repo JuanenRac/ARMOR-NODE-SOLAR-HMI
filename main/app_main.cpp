@@ -210,6 +210,28 @@ armor::solarhmi::web::Sources web_sources() {
     facts.about = about_facts();
     return facts;
   };
+  sources.change = [](const std::string& body, std::uint32_t source) {
+    std::lock_guard<std::mutex> guard(g_config_lock);   // the screen and the console write the same settings
+    armor::solarhmi::PanelConfig next = g_edited;
+    armor::solarhmi::web::EditAnswer answer = armor::solarhmi::web::apply_edit(next, body, source);
+    if (!answer.ok) return answer;
+    if (!armor::solarhmi::store::save_config(next)) return armor::solarhmi::web::EditAnswer{false, "storage", ""};
+    g_edited = next;
+    apply_time_zone(g_edited.time_zone);
+    return answer;
+  };
+  sources.install_update = [] { return armor::solarhmi::update_check::install(); };
+  sources.restart = [] {
+    // a little later, so that the answer leaves first
+    static esp_timer_handle_t timer = nullptr;
+    if (timer == nullptr) {
+      esp_timer_create_args_t args{};
+      args.callback = [](void*) { esp_restart(); };
+      args.name = "web-restart";
+      if (esp_timer_create(&args, &timer) != ESP_OK) esp_restart();
+    }
+    esp_timer_start_once(timer, 1000 * 1000);
+  };
   return sources;
 }
 
