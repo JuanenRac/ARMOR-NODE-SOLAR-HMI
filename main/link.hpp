@@ -16,7 +16,7 @@ struct View {
   std::uint32_t generation = 0;   // goes up with every answer
 };
 
-bool start(const PanelConfig& config);
+bool start(const PanelConfig& config, bool (*online)());   // `online`: an interface has an address
 View view();
 // "off", or what the last turn ended with, for the console.
 const char* last_result();

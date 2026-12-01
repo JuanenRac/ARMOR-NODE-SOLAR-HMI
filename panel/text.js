@@ -79,4 +79,8 @@ const TEXT = {
   about_memory: ['Memory', 'Memoria', 'Speicher', 'Mémoire', 'Memoria', 'メモリ', '内存', 'Memória'],
   about_mac: ['MAC address', 'Dirección MAC', 'MAC-Adresse', 'Adresse MAC', 'Indirizzo MAC', 'MAC アドレス', 'MAC 地址', 'Endereço MAC'],
   about_uptime: ['Running for', 'Encendida desde hace', 'Laufzeit', 'En marche depuis', 'In funzione da', '稼働時間', '运行时间', 'Ligado há'],
+  downloading: ['Downloading', 'Descargando', 'Wird heruntergeladen', 'Téléchargement', 'Download in corso', 'ダウンロード中', '正在下载', 'A transferir'],
+  verifying: ['Checking the image', 'Comprobando la imagen', 'Image wird geprüft', 'Vérification de l’image', 'Verifica dell’immagine', 'イメージを確認中', '正在校验镜像', 'A verificar a imagem'],
+  restarting: ['Installed: restarting', 'Instalada: reiniciando', 'Installiert: Neustart', 'Installée : redémarrage', 'Installata: riavvio', 'インストール完了：再起動中', '已安装：正在重启', 'Instalada: a reiniciar'],
+  stalled: ['The update stopped advancing: the screen restarts.', 'La actualización dejó de avanzar: la pantalla se reinicia.', 'Das Update kam nicht mehr voran: Neustart.', 'La mise à jour n’avançait plus : redémarrage.', 'L’aggiornamento non avanzava più: riavvio.', '更新が進まないため再起動します。', '更新停止推进：屏幕将重启。', 'A atualização deixou de avançar: o ecrã reinicia.'],
 };

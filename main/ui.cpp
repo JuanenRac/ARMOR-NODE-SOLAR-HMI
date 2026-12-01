@@ -1214,13 +1214,95 @@ void wake() {
   if (g_actions.backlight) g_actions.backlight(kBacklightOn);
 }
 
+// ---- an update under way ----
+// Over every page while an image is being installed: the phase and a bar. It is drawn by the screen's own task from what the install says it has done, and it takes every touch, so that
+// nothing else is started meanwhile.
+constexpr int kBarWidth = 800;
+lv_obj_t* g_cover = nullptr;
+lv_obj_t* g_cover_phase = nullptr;
+lv_obj_t* g_cover_figure = nullptr;
+lv_obj_t* g_cover_fill = nullptr;
+bool g_cover_moving = false;
+bool g_cover_failed = false;   // the cover now says why the install failed and waits for its button
+
+void close_cover() {
+  if (g_cover != nullptr) lv_obj_delete(g_cover);
+  g_cover = nullptr;
+  g_cover_failed = false;
+}
+
+bool updating() {
+  return g_state.update_progress_now.stalled || g_state.update_state == "installing" || g_state.update_state == "restarting" || g_state.update_progress_now.phase != update_progress::Phase::kIdle;
+}
+
+void update_cover() {
+  if (!updating()) {
+    if (g_cover == nullptr) return;
+    if (g_state.update_state.rfind("failed:", 0) != 0) {
+      close_cover();
+      return;
+    }
+    if (g_cover_failed) return;
+    // the reason stays over the page, whatever page it is and whether or not the PIN session is still open
+    g_cover_failed = true;
+    lv_obj_clean(g_cover);
+    g_cover_moving = false;
+    paragraph(g_cover, 112, 200, kBarWidth, word("update_failed") + " " + g_state.update_state.substr(7), Size::kNormal, kWarn);
+    button(g_cover, 354, 340, 316, 64, word("back"), kPanelHigh, [](lv_event_t*) { lv_async_call([](void*) { close_cover(); }, nullptr); }, 0);
+    return;
+  }
+  if (g_cover_failed) close_cover();   // another try
+  if (g_dark) wake();
+  if (g_cover == nullptr) {
+    g_cover = box(lv_layer_top(), 0, 0, kWidth, kHeight, kBack, 0);
+    lv_obj_add_flag(g_cover, LV_OBJ_FLAG_CLICKABLE);
+    paragraph(g_cover, 112, 160, kBarWidth, word("update_installing"), Size::kNormal, kInk);
+    g_cover_phase = label(g_cover, 112, 264, 560, "", Size::kNormal, kAccent);
+    g_cover_figure = label(g_cover, 672, 264, 240, "", Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+    lv_obj_t* track = box(g_cover, 112, 316, kBarWidth, 28, kPanelHigh, 14);
+    g_cover_fill = box(track, 0, 0, 0, 28, kAccent, 14);
+    g_cover_moving = false;
+  }
+  const update_progress::Progress& progress = g_state.update_progress_now;
+  if (progress.stalled) {   // the reason, until the screen restarts
+    lv_label_set_text(g_cover_phase, "");
+    lv_label_set_text(g_cover_figure, "");
+    if (g_cover_moving) lv_anim_delete(g_cover_fill, set_x);
+    g_cover_moving = false;
+    lv_obj_set_width(g_cover_fill, 0);
+    if (lv_obj_get_user_data(g_cover) == nullptr) {
+      paragraph(g_cover, 112, 372, kBarWidth, word("update_stalled"), Size::kNormal, kWarn);
+      lv_obj_set_user_data(g_cover, g_cover);
+    }
+    return;
+  }
+  const char* phase = g_state.update_state == "restarting" ? "update_restarting"
+                      : progress.phase == update_progress::Phase::kVerify ? "update_verify"
+                      : progress.phase == update_progress::Phase::kDownload ? "update_download"
+                                                                           : "";
+  const std::string said = *phase != '\0' ? word(phase) : std::string();
+  lv_label_set_text(g_cover_phase, said.c_str());
+  lv_label_set_text(g_cover_figure, update_progress::figure(progress).c_str());
+  const int width = update_progress::filled(progress, kBarWidth);
+  if (width >= 0) {
+    if (g_cover_moving) lv_anim_delete(g_cover_fill, set_x);
+    g_cover_moving = false;
+    lv_obj_set_x(g_cover_fill, 0);
+    lv_obj_set_width(g_cover_fill, width);
+  } else if (!g_cover_moving) {   // nothing to measure: a piece of the bar goes from end to end
+    g_cover_moving = true;
+    lv_obj_set_width(g_cover_fill, kBarWidth / 5);
+    animate(g_cover_fill, set_x, 0, kBarWidth - kBarWidth / 5, 1400, true);
+  }
+}
+
 void power_tick() {
   if (!g_actions.backlight || !g_actions.value) return;
   unsigned seconds = 0;
   for (const char c : g_actions.value("screen.off"))
     if (c >= '0' && c <= '9') seconds = seconds * 10 + static_cast<unsigned>(c - '0');
   const std::uint32_t idle = lv_display_get_inactive_time(nullptr);
-  if (!g_dark && seconds > 0 && g_splash == nullptr && idle >= seconds * 1000u) {
+  if (!g_dark && seconds > 0 && g_splash == nullptr && !updating() && idle >= seconds * 1000u) {
     g_dark = true;
     g_actions.backlight(0);
     g_shield = box(lv_layer_top(), 0, 0, kWidth, kHeight, 0x000000, 0);
@@ -1241,6 +1323,7 @@ bool person_is_scrolling() {
 void tick(lv_timer_t*) {
   if (!g_source) return;
   g_state = g_source();
+  update_cover();
   power_tick();
   if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing
     const std::string time = g_actions.clock();

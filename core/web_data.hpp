@@ -11,6 +11,7 @@
 #include "panel_config.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
+#include "update_progress.hpp"
 
 namespace armor::solarhmi::web {
 
@@ -19,6 +20,7 @@ struct BoardFacts {
   std::string ethernet_address, wifi_address;   // "" while there is none
   std::string link_result;                      // what the reading of the server last came to
   std::string update_available, update_state;
+  update_progress::Progress progress;           // of an install under way
   std::vector<std::pair<std::string, std::string>> about;   // (name of the fact, value)
 };
 
@@ -97,6 +99,11 @@ inline std::string settings_json(const PanelConfig& config, const BoardFacts& fa
 inline std::string about_json(const BoardFacts& facts) {
   json::Writer w;
   w.begin_object().field("update_available", facts.update_available).field("update_state", facts.update_state);
+  const update_progress::Progress& p = facts.progress;
+  w.key("progress").begin_object().field("active", p.phase != update_progress::Phase::kIdle)
+      .field("phase", p.phase == update_progress::Phase::kDownload ? "download" : p.phase == update_progress::Phase::kVerify ? "verify" : "")
+      .field("percent", p.phase == update_progress::Phase::kDownload ? update_progress::percent(p.done, p.total) : -1).field("kb", static_cast<long long>(p.done / 1024u))
+      .field("stalled", p.stalled).end_object();
   w.key("facts").begin_array();
   for (const auto& fact : facts.about) w.begin_object().field("name", fact.first).field("value", fact.second).end_object();
   w.end_array().end_object();

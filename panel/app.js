@@ -5,7 +5,7 @@
 
 const PAGES = ['summary', 'network', 'config', 'update', 'about'];
 const ICONS = { summary: '☀', network: '⇄', config: '⚙', update: '⇧', about: 'ⓘ' };
-const state = { language: 'en', session: null, page: 'summary', timer: 0 };
+const state = { language: 'en', session: null, page: 'summary', timer: 0, following: false };
 
 function t(key) {
   const row = TEXT[key];
@@ -91,10 +91,28 @@ function configPage(data) {
       [t('update_check'), yes(data.update_check)], [t('allowed'), data.web_sources || t('private_only')]])))];
 }
 
+// The bar of an install: the percentage only when the board knows the size, otherwise the kilobytes and a piece that moves.
+function progressView(data) {
+  const p = data.progress;
+  state.following = p.active || ['installing', 'restarting'].includes(data.update_state);
+  if (!state.following) return null;
+  const fill = el('i', {});
+  let said = p.stalled ? t('stalled') : data.update_state === 'restarting' ? t('restarting') : p.phase === 'verify' ? t('verifying') : t('downloading');
+  if (p.phase === 'download' && p.percent >= 0) {
+    fill.style.width = p.percent + '%';
+    said += ' ' + p.percent + ' %';
+  } else if (!p.stalled) {
+    fill.style.width = '20%';
+    fill.animate([{ marginLeft: '0%' }, { marginLeft: '80%' }], { duration: 1000, iterations: Infinity });
+    if (p.phase === 'download' && p.kb) said += ' ' + p.kb + ' KB';
+  }
+  return el('div', {}, el('p', {}, said), el('div', { class: 'progress' }, fill));
+}
+
 function updatePage(data) {
   const version = data.facts.find((f) => f.name === 'about_version');
   return [card(t('update'), list([[t('version'), version ? version.value : ''], [t('newer'), data.update_available || t('none')], [t('state'), data.update_state]]),
-    el('p', { class: 'muted' }, t('install_on_screen')))];
+    progressView(data), el('p', { class: 'muted' }, t('install_on_screen')))];
 }
 
 function aboutPage(data) {
@@ -169,6 +187,7 @@ async function draw() {
   root.replaceChildren(shell(content));
   // the summary follows the installation; the other pages are read when they are opened
   if (page === 'summary') state.timer = window.setTimeout(draw, 5000);
+  else if (page === 'update' && state.following) state.timer = window.setTimeout(draw, 1000);   // also while the screen restarts
 }
 
 async function start() {

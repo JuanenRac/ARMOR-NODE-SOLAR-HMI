@@ -3,13 +3,21 @@
 #include "ota.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
+#include <mutex>
 
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "mbedtls/sha256.h"
 #include "sdkconfig.h"
 #include "release_check.hpp"
@@ -21,6 +29,67 @@ namespace {
 
 constexpr const char* TAG = "solar-ota";
 constexpr std::size_t kChunk = 4096;
+
+// Written by the task that installs, read by whoever draws: three plain numbers, so that nobody waits for the other.
+std::atomic<int> g_phase{0};
+std::atomic<std::uint32_t> g_done{0};
+std::atomic<std::uint32_t> g_total{0};
+
+// ---- the watch ----
+std::atomic<std::uint32_t> g_started_ms{0};
+std::atomic<std::uint32_t> g_moved_ms{0};
+std::atomic<std::uint32_t> g_given_up_ms{0};
+std::atomic<bool> g_given_up{false};
+constexpr std::uint32_t kStalledMark = 0x57A11EDu;
+RTC_NOINIT_ATTR std::uint32_t g_stalled_mark;   // kept over the restart the watch makes, not over a power cut
+
+std::uint32_t now_ms() { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000); }
+void moved() { g_moved_ms.store(now_ms()); }
+
+// Where an install is and what memory is left, in the log: what a serial capture of a failed update needs.
+void note(const char* where) {
+  ESP_LOGI(TAG, "update: %s | %u bytes | internal free %u, largest %u | stack left %u", where, static_cast<unsigned>(g_done.load()),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+}
+
+// Runs every second in the timer's task, so it works even when the install, or the screen, is stuck waiting.
+void watch(void*) {
+  if (g_given_up.load()) {
+    if (static_cast<std::uint32_t>(now_ms() - g_given_up_ms.load()) >= update_progress::kShownMs) esp_restart();
+    return;
+  }
+  if (!update_progress::given_up(g_started_ms.load(), g_moved_ms.load(), now_ms())) return;
+  ESP_LOGE(TAG, "update: given up after %u bytes, nothing moved or it took too long; restarting with the version that runs", static_cast<unsigned>(g_done.load()));
+  g_stalled_mark = kStalledMark;
+  g_given_up_ms.store(now_ms());
+  g_given_up.store(true);
+}
+
+esp_timer_handle_t g_watch = nullptr;
+
+// Back to idle on every way out of an install.
+struct Tracked {
+  Tracked() {
+    g_done.store(0);
+    g_total.store(0);
+    g_phase.store(static_cast<int>(update_progress::Phase::kDownload));
+    g_started_ms.store(now_ms());
+    moved();
+    if (g_watch == nullptr) {
+      esp_timer_create_args_t args{};
+      args.callback = &watch;
+      args.name = "update-watch";
+      if (esp_timer_create(&args, &g_watch) != ESP_OK) ESP_LOGW(TAG, "update: no watch");
+    }
+    if (g_watch != nullptr) esp_timer_start_periodic(g_watch, 1000 * 1000);
+  }
+  ~Tracked() {
+    if (g_given_up.load()) return;   // the watch goes on to the restart
+    if (g_watch != nullptr) esp_timer_stop(g_watch);
+    g_phase.store(static_cast<int>(update_progress::Phase::kIdle));
+  }
+};
 
 #if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
 constexpr bool kRevision3 = false;
@@ -55,6 +124,7 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length) {
       return nullptr;
     }
     length = esp_http_client_fetch_headers(client);
+    moved();   // each answer of a redirect counts as moving
     const int status = esp_http_client_get_status_code(client);
     if (status == 200) return client;
     char* location = nullptr;
@@ -89,6 +159,12 @@ std::string text_of(const std::string& url) {
 }  // namespace
 
 std::string install(const std::string& url) {
+  if (g_given_up.load()) return "stalled";
+  static std::mutex one;   // the screen and the console both can ask: two installs would write the same slot
+  const std::unique_lock<std::mutex> only(one, std::try_to_lock);
+  if (!only.owns_lock()) return "busy";
+  const Tracked tracked;
+  note("start");
   ImageFacts facts;
   facts.published = published_hash(text_of(url + ".sha256"));
   if (facts.published.empty()) return "no_published_hash";
@@ -104,8 +180,11 @@ std::string install(const std::string& url) {
     esp_http_client_cleanup(client);
     return "too_big";
   }
+  g_total.store(update_progress::total_of(length));
   esp_ota_handle_t handle = 0;
-  if (esp_ota_begin(target, OTA_SIZE_UNKNOWN, &handle) != ESP_OK) {
+  note("image answered");
+  // Each part of the slot is erased just before it is written: erasing all of it at once (6 MB) keeps the flash busy for a long time in one go.
+  if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) {
     esp_http_client_cleanup(client);
     return "ota_begin";
   }
@@ -126,6 +205,11 @@ std::string install(const std::string& url) {
     if (total > target->size) { error = "too_big"; break; }
     mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(chunk.get()), static_cast<std::size_t>(got));
     if (esp_ota_write(handle, chunk.get(), static_cast<std::size_t>(got)) != ESP_OK) { error = "ota_write"; break; }
+    g_done.store(static_cast<std::uint32_t>(total));
+    moved();
+    if (total / (256u * 1024u) != (total - static_cast<std::size_t>(got)) / (256u * 1024u)) note("download");
+    if (g_given_up.load()) { error = "stalled"; break; }
+    vTaskDelay(1);   // the screen and the touch get their turn between two pieces
   }
   unsigned char digest[32];
   mbedtls_sha256_finish(&sha, digest);
@@ -135,6 +219,9 @@ std::string install(const std::string& url) {
     esp_ota_abort(handle);
     return error;
   }
+  g_phase.store(static_cast<int>(update_progress::Phase::kVerify));
+  moved();
+  note("verify");
   if (esp_ota_end(handle) != ESP_OK) return "image_invalid";
 
   esp_app_desc_t description{};
@@ -148,9 +235,20 @@ std::string install(const std::string& url) {
   facts.board = board_name(kRevision3, kOldPanel, kWifi);
   const std::string reason = refusal(facts);
   if (!reason.empty()) return reason;   // the slot was written but is never set to start
+  if (g_given_up.load()) return "stalled";
   if (esp_ota_set_boot_partition(target) != ESP_OK) return "ota_boot";
   ESP_LOGI(TAG, "version %s will start at the next restart", description.version);
   return "";
+}
+
+update_progress::Progress progress() {
+  return {static_cast<update_progress::Phase>(g_phase.load()), g_done.load(), g_total.load(), g_given_up.load()};
+}
+
+bool last_install_stalled() {
+  const bool stalled = g_stalled_mark == kStalledMark && esp_reset_reason() == ESP_RST_SW;
+  g_stalled_mark = 0;
+  return stalled;
 }
 
 std::string board() { return board_name(kRevision3, kOldPanel, kWifi); }

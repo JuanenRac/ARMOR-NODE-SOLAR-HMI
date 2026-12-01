@@ -13,6 +13,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "ota.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/sha256.h"
@@ -36,6 +37,7 @@ std::int64_t g_last_answer_ms = -1;       // under g_lock
 std::atomic<const char*> g_result{"off"};
 PanelConfig g_config;                     // written once, before the task starts
 server_pin::PinContext g_pin;
+bool (*g_online)() = nullptr;             // written once, before the task starts
 
 std::int64_t now_ms() { return esp_timer_get_time() / 1000; }
 
@@ -145,6 +147,16 @@ void task(void*) {
   PanelSession session(http, g_config.user, g_config.password);
   ServerLink link([&session](const std::string& path) { return session.get(path, now_ms()); });
   while (true) {
+    // while an update is installed the server is not read: its connection would take memory the download needs
+    if (ota::progress().phase != update_progress::Phase::kIdle) {
+      vTaskDelay(pdMS_TO_TICKS(kTurnMs));
+      continue;
+    }
+    if (g_online != nullptr && !g_online()) {   // without an address every request fails and fills the log
+      g_result.store("waiting for the network");
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
     if (name_of(result) != g_result.load()) ESP_LOGI(TAG, "%s", name_of(result));
@@ -162,9 +174,10 @@ void task(void*) {
 
 }  // namespace
 
-bool start(const PanelConfig& config) {
+bool start(const PanelConfig& config, bool (*online)()) {
   if (!config.link_on || !config.server_ready()) return false;
   g_config = config;
+  g_online = online;
   g_result.store("starting");
   return xTaskCreate(task, "solar-link", 12288, nullptr, 4, nullptr) == pdPASS;
 }
