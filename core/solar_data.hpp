@@ -42,6 +42,8 @@ struct Module {
   Maker maker;
   std::vector<BatteryState> states;
   std::vector<int> cells_unread;       // positions (from 0) of the cells the battery's electronics do not read
+  std::vector<int> cells_balancing;    // positions (from 0) of the cells the BMS is balancing now; only meaningful when `balancing_known`
+  bool balancing_known = false;        // the module said which cells (an empty list is "none"); false: it does not say
   std::vector<std::string> left_out;   // figures the node read as impossible and did not send
 };
 
@@ -126,6 +128,14 @@ inline Module module_of(const json::Value& value) {
     for (const json::Value& entry : unread->items) {
       if (module.cells_unread.size() == kMaxCells) break;
       if (entry.is_number() && entry.number >= 0 && entry.number < static_cast<double>(kMaxCells)) module.cells_unread.push_back(static_cast<int>(entry.number));
+    }
+  }
+  const json::Value* balancing = value.get("cells_balancing");
+  if (balancing != nullptr && balancing->is_array()) {
+    module.balancing_known = true;
+    for (const json::Value& entry : balancing->items) {
+      if (module.cells_balancing.size() == kMaxCells) break;
+      if (entry.is_number() && entry.number >= 0 && entry.number < static_cast<double>(kMaxCells)) module.cells_balancing.push_back(static_cast<int>(entry.number));
     }
   }
   const json::Value* left_out = value.get("left_out");

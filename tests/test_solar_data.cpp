@@ -105,6 +105,15 @@ int main() {
   CHECK(said.maker.name == "Daly" && said.maker.deduced);
   CHECK(said.stack.size() == 1 && said.stack[0].states.size() == 1 && said.stack[0].states[0].cell == 2);
   CHECK(said.stack[0].cells_unread.size() == 1 && said.stack[0].left_out.size() == 1);
+  CHECK(!said.stack[0].balancing_known && said.stack[0].cells_balancing.empty());   // the module did not say which cells
+  {
+    const std::string balancing =
+        "{\"node_id\":\"a\",\"device\":\"b\",\"kind\":\"battery\",\"stale\":false,\"reading\":{\"stack\":[{\"n\":1,\"present\":true,\"cells_balancing\":[0,3,99,-1]},{\"n\":2,\"present\":true,\"cells_balancing\":[]}]}}";
+    Snapshot snap;
+    CHECK(read_snapshot(answer(balancing), snap) == ReadError::kNone && snap.batteries.size() == 1 && snap.batteries[0].stack.size() == 2);
+    CHECK(snap.batteries[0].stack[0].balancing_known && snap.batteries[0].stack[0].cells_balancing.size() == 2 && snap.batteries[0].stack[0].cells_balancing[1] == 3);
+    CHECK(snap.batteries[0].stack[1].balancing_known && snap.batteries[0].stack[1].cells_balancing.empty());   // none, said
+  }
 
   {
     Snapshot counted;
