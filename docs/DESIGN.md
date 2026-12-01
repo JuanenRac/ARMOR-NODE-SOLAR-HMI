@@ -12,6 +12,10 @@ are shown as they come, so that the screen says what Studio and the phone say.
 The JSON reader of the family takes at most 64 KB and 4096 values, so the screen reads the compact answer of the server (`GET /api/v1/panel/solar`: a list of devices, then one device at
 a time). It signs in with the account of a wall panel (`POST /api/v1/studio/session`), and the server answers that account only while its option `panel.solar` is on.
 
+## Web access
+
+Off by default. When it is switched on (setup page or console) and the screen restarts, an HTTPS server on port 443 starts with a certificate the screen made for itself (its key is sealed in flash, and both go with `forget`). There is no plain HTTP. Only the private networks of a house, or the list of `web.sources`, are answered. At most two connections are served, the buffers of TLS are taken from the external RAM, the server is not started with less than 64 KB of internal memory free and answers `busy` when the largest free block is under 8 KB. Its task has a stack of 12 KB in the internal memory (it writes to flash). `GET /api/v1/status` says the free memory and what is left of that stack, and the same figures go to the log.
+
 ## Setting it up
 
 Until the screen has a keyboard for addresses and passwords, it is set up from the serial console (UART0 or the USB of the chip, 115200). Type `help` for the commands. Everything starts

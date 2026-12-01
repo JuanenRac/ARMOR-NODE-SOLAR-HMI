@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 
+#include "admin_sources.hpp"
 #include "json.hpp"
 #include "pin_gate.hpp"
 #include "server_pin.hpp"
@@ -41,6 +42,8 @@ struct PanelConfig {
   IpSettings wifi_net;              // the radio
   std::string time_zone = std::string(tz::kDefaultZone);   // an id of core/time_zones.hpp
   std::string ntp = "pool.ntp.org";                        // the server the clock is set from
+  bool web_on = false;              // the web access over HTTPS (core/web_api.hpp)
+  std::string web_sources;          // the networks that may use it, "" for the private ones of a house (core/admin_sources.hpp)
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
@@ -139,6 +142,8 @@ inline std::string config_json(const PanelConfig& config) {
       .field("wifi_dns", config.wifi_net.dns)
       .field("time_zone", config.time_zone)
       .field("ntp", config.ntp)
+      .field("web_on", config.web_on)
+      .field("web_sources", config.web_sources)
       .end_object();
   return w.str();
 }
@@ -180,6 +185,12 @@ inline PanelConfig read_config(std::string_view text) {
   config.ntp = bounded("ntp", kMaxHost);
   if (config.ntp.empty() || !valid_host(config.ntp)) config.ntp = "pool.ntp.org";
   config.wifi_net = {document.bool_or("wifi_dhcp", true), address_of("wifi_ip", false), address_of("wifi_mask", true), address_of("wifi_gw", false), address_of("wifi_dns", false)};
+  config.web_on = document.bool_or("web_on", false);
+  config.web_sources = document.string_or("web_sources", "");
+  if (!adminsrc::valid_list(config.web_sources)) {   // a list that cannot be read never becomes "everybody": the access goes off
+    config.web_sources.clear();
+    config.web_on = false;
+  }
   return config;
 }
 

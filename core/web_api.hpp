@@ -1,0 +1,89 @@
+// ARMOR-NODE-SOLAR-HMI - the web access of the screen: what the paths are, what the answers say and when there is memory enough to serve. No hardware: main/web_panel.cpp applies it.
+// The access is off until it is switched on at the screen or on the serial console, and it is HTTPS only (a certificate the screen makes for itself), for the networks of the house or the
+// ones listed (core/admin_sources.hpp).
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "json.hpp"
+
+namespace armor::solarhmi::web {
+
+constexpr int kPort = 443;
+constexpr int kConnections = 2;                       // browsers served at once; the one idle the longest gives its place to a new one
+constexpr std::uint32_t kStackBytes = 12288;          // the stack of the server's task (a TLS handshake and a password check need most of it)
+constexpr std::uint32_t kStartFloor = 64u * 1024u;    // free internal memory without which the server is not started
+constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal block under which a request is answered "busy"
+
+inline bool may_start(std::uint32_t internal_free) { return internal_free >= kStartFloor; }
+inline bool may_serve(std::uint32_t internal_largest) { return internal_largest >= kServeFloor; }
+
+enum class Route { kSession, kStatus, kNotFound };
+
+// The route of a request; what follows "?" is not part of the path.
+inline Route route_of(std::string_view uri) {
+  const std::string_view path = uri.substr(0, uri.find('?'));
+  if (path == "/api/v1/session") return Route::kSession;
+  if (path == "/api/v1/status") return Route::kStatus;
+  return Route::kNotFound;
+}
+
+inline std::string error_json(std::string_view code) {
+  json::Writer w;
+  w.begin_object().field("error", code).end_object();
+  return w.str();
+}
+
+inline std::string session_json(std::string_view version, std::string_view language) {
+  json::Writer w;
+  w.begin_object().field("ecosystem", "A.R.M.O.R.").field("project", "ARMOR-NODE-SOLAR-HMI").field("kind", "solar-hmi").field("version", version).field("language", language)
+      .field("setup", false).field("authenticated", false).end_object();
+  return w.str();
+}
+
+// What the status says. No address, no name of a network and no secret: nobody has signed in yet.
+struct Status {
+  std::string version;
+  long long uptime_s = 0;
+  std::string link;                 // what the reading of the server last came to
+  std::uint32_t internal_free = 0, internal_min = 0, internal_largest = 0, psram_free = 0;
+  std::uint32_t stack_free = 0;     // the least that has been left of the server's task stack
+};
+
+inline std::string status_json(const Status& s) {
+  json::Writer w;
+  w.begin_object().field("version", s.version).field("uptime_s", s.uptime_s).field("link", s.link);
+  w.key("memory").begin_object().field("internal_free", static_cast<long long>(s.internal_free)).field("internal_min", static_cast<long long>(s.internal_min))
+      .field("internal_largest", static_cast<long long>(s.internal_largest)).field("psram_free", static_cast<long long>(s.psram_free)).field("web_stack_free", static_cast<long long>(s.stack_free))
+      .end_object();
+  w.end_object();
+  return w.str();
+}
+
+// The name in the certificate, from the MAC address of the board.
+inline std::string certificate_name(const std::uint8_t* mac) {
+  static const char digits[] = "0123456789abcdef";
+  std::string out = "armor-solar-hmi-";
+  for (int i = 3; i < 6; ++i) {
+    out += digits[mac[i] >> 4];
+    out += digits[mac[i] & 15];
+  }
+  return out;
+}
+
+// One half (0 or 1) of the SHA-256 fingerprint as a browser writes it: sixteen pairs of capital digits with colons. "" when the text is not a fingerprint.
+inline std::string fingerprint_line(std::string_view hex, int half) {
+  if (hex.size() != 64 || half < 0 || half > 1) return "";
+  std::string out;
+  for (std::size_t i = 0; i < 32; ++i) {
+    const char c = hex[static_cast<std::size_t>(half) * 32 + i];
+    if (i != 0 && i % 2 == 0) out += ':';
+    out += c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c;
+  }
+  return out;
+}
+
+}  // namespace armor::solarhmi::web

@@ -10,6 +10,7 @@
 #include "esp_random.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "node_store.hpp"
 #include "secret_seal.hpp"
 
 namespace armor::solarhmi::store {
@@ -18,6 +19,7 @@ namespace {
 constexpr const char* TAG = "solar-store";
 constexpr const char* kSpace = "solarhmi";
 constexpr std::size_t kMaxStored = 2048;
+constexpr std::size_t kMaxBlob = 3072;
 
 seal::Key g_key{};
 bool g_ready = false;
@@ -121,3 +123,49 @@ bool forget() {
 }
 
 }  // namespace armor::solarhmi::store
+
+// The certificate of the web access and its key (main/tls_cert.cpp, shared with the field nodes). The key is sealed like the passwords; both are erased with the settings.
+namespace armor::store {
+namespace {
+bool secret_blob(const char* key) { return std::string_view(key) == "tls_key"; }
+}  // namespace
+
+bool blob_read(const char* key, std::string& out) {
+  namespace own = armor::solarhmi::store;
+  if (!own::g_ready) return false;
+  nvs_handle_t handle = 0;
+  if (nvs_open(own::kSpace, NVS_READONLY, &handle) != ESP_OK) return false;
+  std::size_t size = 0;
+  std::string stored;
+  bool found = nvs_get_blob(handle, key, nullptr, &size) == ESP_OK && size > 0 && size <= own::kMaxBlob;
+  if (found) {
+    stored.resize(size);
+    found = nvs_get_blob(handle, key, stored.data(), &size) == ESP_OK;
+  }
+  nvs_close(handle);
+  if (!found) return false;
+  if (!secret_blob(key)) {
+    out = std::move(stored);
+    return true;
+  }
+  return seal::is_sealed(stored) && seal::open_value(own::g_key, stored, key, out) == seal::Open::kOpened;
+}
+
+bool blob_write(const char* key, const std::string& value) {
+  namespace own = armor::solarhmi::store;
+  if (!own::g_ready) return false;
+  std::string stored = value;
+  if (secret_blob(key)) {
+    std::uint8_t nonce[seal::kNonceBytes];
+    own::random_bytes(nonce, sizeof nonce);
+    stored = seal::seal_value(own::g_key, nonce, key, value);
+  }
+  if (stored.size() > own::kMaxBlob) return false;
+  nvs_handle_t handle = 0;
+  if (nvs_open(own::kSpace, NVS_READWRITE, &handle) != ESP_OK) return false;
+  const bool ok = nvs_set_blob(handle, key, stored.data(), stored.size()) == ESP_OK && nvs_commit(handle) == ESP_OK;
+  nvs_close(handle);
+  return ok;
+}
+
+}  // namespace armor::store

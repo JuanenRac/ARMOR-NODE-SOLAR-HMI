@@ -29,6 +29,7 @@ constexpr const char* kConsoleHelp =
     "set screen.off SECONDS (0: never) | set update.check on|off\n"
     "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
     "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
+    "set web on|off (web access over HTTPS) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
     "pin set DIGITS | pin forget | update URL\n"
     "Settings are saved at once and used after 'restart'.";
 
@@ -120,6 +121,11 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "update") return switch_value(value, config.update_on);
   if (key == "screen.off") return seconds_value(value, config.screen_off_s);
   if (key == "update.check") return switch_value(value, config.update_check);
+  if (key == "web") return switch_value(value, config.web_on);
+  if (key == "web.sources") {
+    if (value != "-" && !adminsrc::valid_list(value)) return false;
+    return text(config.web_sources, adminsrc::kMaxText);
+  }
   if (key == "time.zone") {
     if (!tz::known(value)) return false;
     config.time_zone = std::string(value);
@@ -167,6 +173,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   };
   out += side("ethernet", config.ethernet) + side("wifi", config.wifi_net);
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
+  out += std::string("web ") + on(config.web_on) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -193,6 +200,8 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "update.check") return on(config.update_check);
   if (key == "time.zone") return config.time_zone;
   if (key == "time.ntp") return config.ntp;
+  if (key == "web") return on(config.web_on);
+  if (key == "web.sources") return config.web_sources;
   const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
   if (side != nullptr) {
     const std::string_view part = key.substr(key.find('.') + 1);

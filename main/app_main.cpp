@@ -34,6 +34,7 @@
 #include "store.hpp"
 #include "ui.hpp"
 #include "update_policy.hpp"
+#include "web_panel.hpp"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
 #endif
@@ -223,6 +224,8 @@ armor::solarhmi::ui::State screen_state() {
     last_update = update_now;
     ++generation;
   }
+  state.web_running = armor::solarhmi::web::running();
+  state.web_fingerprint = armor::solarhmi::web::fingerprint();
   state.generation = generation;
   return state;
 }
@@ -414,6 +417,7 @@ extern "C" void app_main(void) {
     g_pin.restore(armor::solarhmi::store::load_pin(), now_ms());   // before any other task exists
   }
   g_edited = g_config;
+  armor::solarhmi::web::install_tls_memory(g_config.web_on);   // before anything uses TLS
   apply_time_zone(g_config.time_zone);
 
   start_screen();
@@ -425,12 +429,14 @@ extern "C" void app_main(void) {
     g_ethernet_error = std::string("not started: ") + esp_err_to_name(network);
     ESP_LOGW(TAG, "ethernet %s", g_ethernet_error.c_str());
   }
+  bool network_layer = network == ESP_OK;   // the web access needs it, from the cable or from the radio
 
 #if CONFIG_SOLAR_WIFI
   if (g_config.wifi_on) {
     solar_wifi_fixed_t wifi_fixed{g_config.wifi_net.ip.c_str(), g_config.wifi_net.mask.c_str(), g_config.wifi_net.gateway.c_str(), g_config.wifi_net.dns.c_str()};
     const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str(), armor::solarhmi::fixed_usable(g_config.wifi_net) ? &wifi_fixed : nullptr);
     g_wifi = wifi == ESP_OK ? std::string("joining") : std::string("error: ") + esp_err_to_name(wifi);
+    network_layer = network_layer || wifi == ESP_OK;
   } else {
     g_wifi = "off";
   }
@@ -442,6 +448,7 @@ extern "C" void app_main(void) {
   if (!armor::solarhmi::net::start(g_config)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
+  if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config)) ESP_LOGW(TAG, "the web access did not start");
 
   // one line every ten seconds, so that a log taken at any moment says where the board is
   bool confirmed = false;
