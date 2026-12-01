@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "auth.hpp"
 #include "panel_config.hpp"
 #include "pin_gate.hpp"
 
@@ -20,7 +21,11 @@ bool save_config(const PanelConfig& config);
 PinRecord load_pin();
 bool save_pin(const PinRecord& record);
 
-// Erases the settings and the PIN.
+// The account of the web access: only the salted hash of its password, sealed. Nothing stored gives no account.
+auth::UserStore load_web_account();
+bool save_web_account(const auth::UserStore& users);
+
+// Erases the settings, the PIN, the web account and the certificate.
 bool forget();
 
 // Random bytes of the chip, with its noise source switched on while they are made.

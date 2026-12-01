@@ -13,6 +13,12 @@ void install_tls_memory(bool access_on);
 // Makes the certificate if the board has none yet and starts the server, when the settings switch the access on. The network layer must already be up. False when it is not running.
 bool start(const PanelConfig& config);
 
+// The one account of the web access. It is read from flash by load_account and can only be written from the board (screen or console); a change ends every session.
+void load_account();
+std::string account_name();                                            // "" while there is none
+bool set_account(const std::string& name, const std::string& password);   // false: the name or the password cannot be used, or it could not be saved
+bool forget_account();
+
 bool running();
 std::string fingerprint();   // SHA-256 of the certificate in hexadecimal, or "" while the server is not running
 

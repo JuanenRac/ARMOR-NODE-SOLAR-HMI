@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "store.hpp"
 
+#include <mutex>
 #include <string>
 
 #include "bootloader_random.h"
@@ -80,6 +81,8 @@ PinRecord unopenable() {
 }  // namespace
 
 void random_bytes(std::uint8_t* out, std::size_t size) {
+  static std::mutex one;   // the screen, the console and the web access ask from their own tasks
+  std::lock_guard<std::mutex> guard(one);
   bootloader_random_enable();   // this chip has no radio of its own to feed its generator, and the screen uses no analogue input
   esp_fill_random(out, size);
   bootloader_random_disable();
@@ -112,6 +115,16 @@ PinRecord load_pin() {
 }
 
 bool save_pin(const PinRecord& record) { return write_text("pin", pin_json(record)); }
+
+auth::UserStore load_web_account() {
+  auth::UserStore users;
+  std::string text;
+  bool bad = false;
+  if (read_text("web_users", text, bad) && !users.from_json(text)) users.clear();
+  return users;
+}
+
+bool save_web_account(const auth::UserStore& users) { return write_text("web_users", users.to_json()); }
 
 bool forget() {
   if (!g_ready) return false;

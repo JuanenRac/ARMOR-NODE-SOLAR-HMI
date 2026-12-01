@@ -11,11 +11,11 @@
 
 namespace armor::solarhmi {
 
-enum class ConsoleAction { kNone, kSave, kHelp, kShow, kSetPin, kForgetPin, kForgetAll, kRestart, kUpdate };
+enum class ConsoleAction { kNone, kSave, kHelp, kShow, kSetPin, kForgetPin, kForgetAll, kRestart, kUpdate, kWebAccount, kWebForget };
 
 struct ConsoleResult {
   ConsoleAction action = ConsoleAction::kNone;
-  std::string argument;   // the digits of a new PIN, or the address of an update
+  std::string argument;   // the digits of a new PIN, the address of an update, or the name and password of the web account
   std::string answer;     // what to print; never holds a password or a PIN
 };
 
@@ -31,6 +31,7 @@ constexpr const char* kConsoleHelp =
     "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
     "set web on|off (web access over HTTPS) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
     "pin set DIGITS | pin forget | update URL\n"
+    "web account NAME PASSWORD (the one account of the web access) | web forget\n"
     "Settings are saved at once and used after 'restart'.";
 
 namespace detail {
@@ -254,6 +255,17 @@ inline ConsoleResult console_line(PanelConfig& config, std::string_view line) {
       result.argument = std::string(digits);
     } else {
       result.answer = "use: pin set DIGITS | pin forget";
+    }
+  } else if (command == "web") {
+    std::string_view account;
+    const std::string_view what = detail::first_word(rest, account);
+    if (what == "forget" && account.empty()) {
+      result.action = ConsoleAction::kWebForget;
+    } else if (what == "account" && account.find(' ') != std::string_view::npos) {
+      result.action = ConsoleAction::kWebAccount;
+      result.argument = std::string(account);
+    } else {
+      result.answer = "use: web account NAME PASSWORD | web forget";
     }
   } else if (command == "update") {
     if (!config.update_on) result.answer = "updating is off: set update on";
