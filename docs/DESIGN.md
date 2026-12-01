@@ -16,6 +16,8 @@ a time). It signs in with the account of a wall panel (`POST /api/v1/studio/sess
 
 Off by default. When it is switched on (setup page or console) and the screen restarts, an HTTPS server on port 443 starts with a certificate the screen made for itself (its key is sealed in flash, and both go with `forget`). There is no plain HTTP. Only the private networks of a house, or the list of `web.sources`, are answered. At most two connections are served, the buffers of TLS are taken from the external RAM, the server is not started with less than 64 KB of internal memory free and answers `busy` when the largest free block is under 8 KB. Its task has a stack of 12 KB in the internal memory (it writes to flash). `GET /api/v1/status` says the free memory and what is left of that stack, and the same figures go to the log.
 
+Signing in: one account, written on the screen or on the console, never from a browser; no account to start with. The password is 8 to 64 characters and only its PBKDF2 hash with a random salt is stored, sealed. The session cookie is HttpOnly, Secure and SameSite=Strict and ends after 30 minutes idle; wrong passwords make the address and the account wait. A request that changes something needs the header `X-Requested-With: armor`. The screen's PIN is a separate thing.
+
 ## Setting it up
 
 Until the screen has a keyboard for addresses and passwords, it is set up from the serial console (UART0 or the USB of the chip, 115200). Type `help` for the commands. Everything starts

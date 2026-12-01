@@ -7,8 +7,72 @@
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "web_api.hpp"
+#include "web_auth.hpp"
 
 using namespace armor::solarhmi;
+
+namespace {
+
+// A stand-in for the password hash of the board.
+std::string hash_for_test(std::string_view text, std::string_view salt) { return std::string(salt) + ":" + std::to_string(std::string(text).size()) + std::string(text.rbegin(), text.rend()); }
+
+std::string login_body(const std::string& user, const std::string& word) { return "{\"user\":\"" + user + "\",\"password\":\"" + word + "\"}"; }
+
+void sign_in() {
+  armor::auth::UserStore users;
+  web::Gate gate;
+  const std::string good = std::string("good") + "-words-1";   // put together here: no ready-made password in the sources
+  const std::string token(64, 'a');
+  CHECK(web::account_name(users).empty());
+  // no account yet: nobody signs in, and the web cannot make one
+  CHECK(gate.login(users, 1, login_body("admin", good), token, 0, hash_for_test).error == "setup_required");
+  CHECK(!web::set_account(users, "ad", good, "salt", hash_for_test));
+  CHECK(!web::set_account(users, "admin", "short", "salt", hash_for_test));
+  CHECK(users.empty());
+  CHECK(web::set_account(users, "admin", good, "salt", hash_for_test));
+  CHECK(web::set_account(users, "owner", good, "salt2", hash_for_test));   // one account: the new one replaces it
+  CHECK(users.users().size() == 1 && web::account_name(users) == "owner");
+
+  CHECK(gate.login(users, 1, "not json", token, 0, hash_for_test).status == 400);
+  CHECK(gate.login(users, 1, std::string(web::kMaxBody + 1, ' '), token, 0, hash_for_test).status == 400);
+  CHECK(gate.login(users, 1, login_body("owner", good), "short", 0, hash_for_test).status == 500);
+  const web::LoginAnswer in = gate.login(users, 1, login_body("owner", good), token, 1000, hash_for_test);
+  CHECK(in.status == 200 && in.token == token && in.error.empty());
+  CHECK(gate.who(token, 2000) == "owner");
+  CHECK(gate.who(std::string(64, 'b'), 2000).empty());
+  CHECK(gate.who(token, 2000 + armor::auth::kSessionIdleMs + 1).empty());   // idle too long
+  CHECK(gate.login(users, 1, login_body("owner", good), token, 5000, hash_for_test).status == 200);
+  gate.logout(token);
+  CHECK(gate.who(token, 5001).empty());
+  CHECK(gate.login(users, 1, login_body("owner", good), token, 6000, hash_for_test).status == 200);
+  gate.end_all();
+  CHECK(gate.who(token, 6001).empty());
+
+  // five wrong ones and the address waits, even with the right one
+  for (int i = 0; i < 5; ++i) CHECK(gate.login(users, 7, login_body("owner", "wrong-words"), token, 10000, hash_for_test).status == 401);
+  const web::LoginAnswer wait = gate.login(users, 7, login_body("owner", good), token, 10001, hash_for_test);
+  CHECK(wait.status == 429 && wait.wait_s > 0);
+  CHECK(web::wait_json(wait).find("\"wait_s\":") != std::string::npos);
+  // the account is guarded too, from another address
+  CHECK(gate.login(users, 8, login_body("owner", good), token, 10002, hash_for_test).status == 429);
+
+  // the cookie
+  CHECK(web::token_of("a=1; armor_session_tls=abc; b=2") == "abc");
+  CHECK(web::token_of("armor_session_tls=xyz") == "xyz");
+  CHECK(web::token_of("armor_session=abc").empty());
+  CHECK(web::token_of("").empty());
+  const std::string cookie = web::cookie_value(token, web::kCookieSeconds);
+  CHECK(cookie.find("HttpOnly") != std::string::npos && cookie.find("Secure") != std::string::npos && cookie.find("SameSite=Strict") != std::string::npos);
+
+  // the console
+  PanelConfig config;
+  const ConsoleResult made = console_line(config, "web account owner some words here");
+  CHECK(made.action == ConsoleAction::kWebAccount && made.argument == "owner some words here" && made.answer.empty());
+  CHECK(console_line(config, "web forget").action == ConsoleAction::kWebForget);
+  CHECK(console_line(config, "web account").action == ConsoleAction::kNone);
+}
+
+}  // namespace
 
 int main() {
   // off by default, also for the settings of an older image
@@ -43,9 +107,13 @@ int main() {
   CHECK(web::route_of("/") == web::Route::kNotFound);
 
   // the answers say no address, no name of a network and no secret
-  const std::string session = web::session_json("0.0.7", "es");
+  const std::string session = web::session_json("0.0.7", "es", "", false);
   CHECK(session.find("\"authenticated\":false") != std::string::npos);
   CHECK(session.find("\"language\":\"es\"") != std::string::npos);
+  CHECK(session.find("\"setup\":true") != std::string::npos);
+  CHECK(web::session_json("0.0.7", "es", "ana", true).find("\"authenticated\":true") != std::string::npos);
+  CHECK(web::route_of("/api/v1/login") == web::Route::kLogin && web::route_of("/api/v1/logout") == web::Route::kLogout);
+  sign_in();
   web::Status status;
   status.version = "0.0.7";
   status.link = "reading";

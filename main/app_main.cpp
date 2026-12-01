@@ -49,6 +49,7 @@ armor::solarhmi::PanelConfig g_config;   // the settings of this start; the cons
 armor::solarhmi::PanelConfig g_edited;   // the settings being edited, by the console's task and by the keyboard of the screen
 std::mutex g_config_lock;
 std::mutex g_pin_lock;
+std::string g_web_name;                   // a web user name typed and still without its password; under g_config_lock
 armor::solarhmi::PinGate g_pin;          // under g_pin_lock: the screen and the console both use it
 
 std::int64_t now_ms() { return esp_timer_get_time() / 1000; }
@@ -291,9 +292,19 @@ void on_console(const std::string& line) {
     case ConsoleAction::kForgetAll: {
       std::lock_guard<std::mutex> guard(g_pin_lock);
       g_pin.restore(armor::solarhmi::PinRecord{}, now_ms());
+      armor::solarhmi::web::forget_account();
       if (!store::forget()) std::printf("could not be erased\n");
       break;
     }
+    case ConsoleAction::kWebAccount: {
+      const std::size_t space = result.argument.find(' ');
+      const bool made = armor::solarhmi::web::set_account(result.argument.substr(0, space), result.argument.substr(space + 1));
+      std::printf("%s\n", made ? "the web account is set" : "not set: a name of 3 to 32 of a-z 0-9 _ . - and a password of 8 to 64 characters");
+      break;
+    }
+    case ConsoleAction::kWebForget:
+      std::printf("%s\n", armor::solarhmi::web::forget_account() ? "the web account is forgotten" : "could not be saved");
+      break;
     case ConsoleAction::kUpdate: {
       config_guard.unlock();   // a download takes long
       const std::string error = armor::solarhmi::ota::install(result.argument);
@@ -359,11 +370,25 @@ void start_screen() {
       return std::string(g_pin.record().set ? "*" : "");
     }
     std::lock_guard<std::mutex> guard(g_config_lock);
+    if (key == "web.user") return g_web_name.empty() ? armor::solarhmi::web::account_name() : g_web_name;
+    if (key == "web.password") return std::string(armor::solarhmi::web::account_name().empty() ? "" : "*");   // never given back
     return armor::solarhmi::screen_value(g_edited, key);
   };
   actions.apply = [](const std::string& key, const std::string& value) {
     if (key == "pin") return value.empty() || set_pin_from_screen(value);   // empty: left as it was
     std::lock_guard<std::mutex> guard(g_config_lock);
+    if (key == "web.user") {   // kept until its password is typed
+      if (!armor::auth::valid_user_name(value)) return false;
+      g_web_name = value;
+      return true;
+    }
+    if (key == "web.password") {
+      std::string name = g_web_name.empty() ? armor::solarhmi::web::account_name() : g_web_name;
+      if (name.empty()) name = "admin";
+      if (!armor::solarhmi::web::set_account(name, value)) return false;
+      g_web_name.clear();
+      return true;
+    }
     const bool saved = armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
     if (saved && key == "time.zone") apply_time_zone(g_edited.time_zone);   // the clock follows at once
     return saved;
@@ -415,6 +440,7 @@ extern "C" void app_main(void) {
   if (armor::solarhmi::store::start()) {
     g_config = armor::solarhmi::store::load_config();
     g_pin.restore(armor::solarhmi::store::load_pin(), now_ms());   // before any other task exists
+    armor::solarhmi::web::load_account();
   }
   g_edited = g_config;
   armor::solarhmi::web::install_tls_memory(g_config.web_on);   // before anything uses TLS

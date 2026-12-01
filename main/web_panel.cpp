@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <mutex>
 
 #include "admin_sources.hpp"
 #include "esp_app_desc.h"
@@ -21,9 +22,13 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "link.hpp"
+#include "mbedtls/md.h"
+#include "mbedtls/pkcs5.h"
 #include "mbedtls/platform.h"
+#include "store.hpp"
 #include "tls_cert.hpp"
 #include "web_api.hpp"
+#include "web_auth.hpp"
 
 namespace armor::solarhmi::web {
 namespace {
@@ -37,6 +42,49 @@ std::string g_sources, g_language;    // of the settings; written once, before t
 tlscert::Material g_material;         // written once, before g_running
 httpd_handle_t g_server = nullptr;
 std::atomic<bool> g_running{false};
+std::mutex g_account_lock;
+auth::UserStore g_account;                  // under g_account_lock
+std::atomic<bool> g_end_sessions{false};    // the account changed: the server's task ends the sessions before it answers again
+Gate* g_gate = nullptr;                     // made when the server starts; used by the server's task only
+constexpr unsigned kHashRounds = 10000;
+
+// PBKDF2-HMAC-SHA256, 32 bytes in hexadecimal, as the field nodes do it.
+std::string hash_password(std::string_view password, std::string_view salt) {
+  std::uint8_t out[32];
+  if (mbedtls_pkcs5_pbkdf2_hmac_ext(MBEDTLS_MD_SHA256, reinterpret_cast<const unsigned char*>(password.data()), password.size(), reinterpret_cast<const unsigned char*>(salt.data()), salt.size(),
+                                    kHashRounds, sizeof out, out) != 0)
+    return "";
+  return auth::to_hex(out, sizeof out);
+}
+
+std::string random_hex(std::size_t bytes) {
+  std::uint8_t made[32];
+  if (bytes > sizeof made) return "";
+  store::random_bytes(made, bytes);
+  return auth::to_hex(made, bytes);
+}
+
+auth::UserStore account_copy() {
+  std::lock_guard<std::mutex> guard(g_account_lock);
+  return g_account;
+}
+
+std::uint64_t now_ms() { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); }
+
+std::string header_of(httpd_req_t* request, const char* name) {
+  const std::size_t length = httpd_req_get_hdr_value_len(request, name);
+  if (length == 0 || length > 1024) return "";
+  std::string value(length + 1, '\0');
+  if (httpd_req_get_hdr_value_str(request, name, value.data(), value.size()) != ESP_OK) return "";
+  value.resize(std::strlen(value.c_str()));
+  return value;
+}
+
+// The name of whoever the request is signed in as, or "".
+std::string signed_in(httpd_req_t* request) {
+  if (g_end_sessions.exchange(false)) g_gate->end_all();
+  return g_gate->who(token_of(header_of(request, "Cookie")), now_ms());
+}
 
 void* tls_calloc(std::size_t count, std::size_t size) {
   if (g_tls_external) {
@@ -70,14 +118,65 @@ esp_err_t send_json(httpd_req_t* request, const char* status, const std::string&
   return httpd_resp_send(request, body.c_str(), static_cast<ssize_t>(body.size()));
 }
 
+// What every request passes first: an allowed network and memory enough. False: it was already answered.
+bool admitted(httpd_req_t* request, esp_err_t& answered) {
+  if (!adminsrc::allowed(source_of(request), g_sources)) answered = send_json(request, "403 Forbidden", error_json("outside_network"));
+  else if (!may_serve(static_cast<std::uint32_t>(heap_caps_get_largest_free_block(kInternal)))) answered = send_json(request, "503 Service Unavailable", error_json("busy"));
+  else return true;
+  return false;
+}
+
+const char* status_line(int status) {
+  switch (status) {
+    case 200: return "200 OK";
+    case 400: return "400 Bad Request";
+    case 401: return "401 Unauthorized";
+    case 403: return "403 Forbidden";
+    case 413: return "413 Payload Too Large";
+    case 429: return "429 Too Many Requests";
+    default: return "500 Internal Server Error";
+  }
+}
+
+esp_err_t on_post(httpd_req_t* request) {
+  esp_err_t answered = ESP_OK;
+  if (!admitted(request, answered)) return answered;
+  // a page of another site cannot add this header, so it cannot sign anybody in or out
+  if (header_of(request, "X-Requested-With") != "armor") return send_json(request, status_line(403), error_json("forbidden"));
+  const Route route = route_of(request->uri);
+  if (route == Route::kLogout) {
+    g_gate->logout(token_of(header_of(request, "Cookie")));
+    const std::string expired = cookie_value("", 0);
+    httpd_resp_set_hdr(request, "Set-Cookie", expired.c_str());
+    return send_json(request, status_line(200), "{\"ok\":true}");
+  }
+  if (route != Route::kLogin) return send_json(request, "404 Not Found", error_json("not_found"));
+  if (request->content_len == 0 || request->content_len > kMaxBody) return send_json(request, status_line(413), error_json("too_large"));
+  std::string body(request->content_len, '\0');
+  std::size_t got = 0;
+  while (got < body.size()) {
+    const int n = httpd_req_recv(request, body.data() + got, body.size() - got);
+    if (n <= 0) return ESP_FAIL;   // a browser that stops sending loses the connection
+    got += static_cast<std::size_t>(n);
+  }
+  if (g_end_sessions.exchange(false)) g_gate->end_all();
+  const LoginAnswer answer = g_gate->login(account_copy(), source_of(request), body, random_hex(32), now_ms(), hash_password);
+  ESP_LOGI(TAG, "sign-in %s, server stack left %u", answer.status == 200 ? "accepted" : "refused", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+  if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+  const std::string cookie = cookie_value(answer.token, kCookieSeconds);
+  httpd_resp_set_hdr(request, "Set-Cookie", cookie.c_str());
+  return send_json(request, status_line(200), "{\"ok\":true}");
+}
+
 esp_err_t on_get(httpd_req_t* request) {
-  if (!adminsrc::allowed(source_of(request), g_sources)) return send_json(request, "403 Forbidden", error_json("outside_network"));
-  if (!may_serve(static_cast<std::uint32_t>(heap_caps_get_largest_free_block(kInternal)))) return send_json(request, "503 Service Unavailable", error_json("busy"));
+  esp_err_t answered = ESP_OK;
+  if (!admitted(request, answered)) return answered;
   const std::string version = esp_app_get_description()->version;
   switch (route_of(request->uri)) {
     case Route::kSession:
-      return send_json(request, "200 OK", session_json(version, g_language));
+      return send_json(request, "200 OK", session_json(version, g_language, signed_in(request), !account_copy().empty()));
     case Route::kStatus: {
+      if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       Status status;
       status.version = version;
       status.uptime_s = esp_timer_get_time() / 1000000;
@@ -130,8 +229,11 @@ bool start(const PanelConfig& config) {
   ssl.servercert_len = g_material.certificate_pem.size();
   ssl.prvtkey_pem = reinterpret_cast<const std::uint8_t*>(g_material.key_pem.data());
   ssl.prvtkey_len = g_material.key_pem.size();
+  g_gate = new Gate();   // the sessions and the count of wrong passwords exist only while the server does
   if (httpd_ssl_start(&g_server, &ssl) != ESP_OK) {
     g_server = nullptr;
+    delete g_gate;
+    g_gate = nullptr;
     ESP_LOGE(TAG, "the HTTPS server could not be started");
     return false;
   }
@@ -140,11 +242,43 @@ bool start(const PanelConfig& config) {
   get.method = HTTP_GET;
   get.handler = on_get;
   httpd_register_uri_handler(g_server, &get);
+  httpd_uri_t post{};
+  post.uri = "/*";
+  post.method = HTTP_POST;
+  post.handler = on_post;
+  httpd_register_uri_handler(g_server, &post);
   g_running.store(true);
   const std::size_t after = heap_caps_get_free_size(kInternal);
   ESP_LOGI(TAG, "web access on port %d (HTTPS), certificate SHA-256 %s; internal memory %u -> %u bytes", kPort, g_material.sha256.c_str(), static_cast<unsigned>(before),
            static_cast<unsigned>(after));
   return true;
+}
+
+void load_account() {
+  const auth::UserStore stored = store::load_web_account();
+  std::lock_guard<std::mutex> guard(g_account_lock);
+  g_account = stored;
+}
+
+std::string account_name() {
+  std::lock_guard<std::mutex> guard(g_account_lock);
+  return g_account.empty() ? std::string() : g_account.users().front().name;
+}
+
+bool set_account(const std::string& name, const std::string& password) {
+  auth::UserStore made;
+  if (!web::set_account(made, name, password, random_hex(16), auth::Hasher(hash_password)) || !store::save_web_account(made)) return false;
+  std::lock_guard<std::mutex> guard(g_account_lock);
+  g_account = made;
+  g_end_sessions.store(true);
+  return true;
+}
+
+bool forget_account() {
+  std::lock_guard<std::mutex> guard(g_account_lock);
+  g_account.clear();
+  g_end_sessions.store(true);
+  return store::save_web_account(g_account);
 }
 
 bool running() { return g_running.load(); }

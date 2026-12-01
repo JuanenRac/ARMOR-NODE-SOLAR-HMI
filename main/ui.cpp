@@ -59,12 +59,13 @@ constexpr SetupField kSetupFields[] = {
     {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
     // from here the fields of the page of the web access
     {"web", "web_switch", true, false},              {"web.sources", "web_sources", false, false},
+    {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
 constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
 constexpr int kSystemFirst = 11;   // then the 4 of the system page, then the 10 of the network page
 constexpr int kNetworkFirst = 15;
-constexpr int kWebFirst = 25;     // then the 2 of the web access
+constexpr int kWebFirst = 25;     // then the 4 of the web access
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -480,25 +481,27 @@ void page_web() {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
     return;
   }
-  for (int row = 0; row < 2; ++row) {
+  for (int row = 0; row < 4; ++row) {
     const int index = kWebFirst + row;
-    lv_obj_t* cell = button(g_content, 12, 8 + row * 56, 1000, 48, "", kPanel, on_field, index);
+    lv_obj_t* cell = button(g_content, 12, 2 + row * 48, 1000, 44, "", kPanel, on_field, index);
     std::string shown = g_actions.value(kSetupFields[index].key);
     if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-    else if (shown.empty()) shown = word("web_private");
-    label(cell, 14, 14, 420, word(kSetupFields[index].name), Size::kSmall, kSoft);
-    label(cell, 450, 14, 536, shown, Size::kSmall);
+    else if (kSetupFields[index].secret && !shown.empty()) shown = word("value_set");
+    else if (shown.empty()) shown = row == 1 ? word("web_private") : std::string("-");
+    label(cell, 14, 12, 420, word(kSetupFields[index].name), Size::kSmall, kSoft);
+    label(cell, 450, 12, 536, shown, Size::kSmall);
   }
   if (g_state.web_running) {
-    label(g_content, 12, 128, 1000, g_state.address.empty() ? word("no_address") : "https://" + g_state.address, Size::kNormal, kAccent);
-    label(g_content, 12, 172, 1000, word("web_fingerprint"), Size::kSmall, kSoft);
-    for (int half = 0; half < 2; ++half) label(g_content, 12, 200 + half * 28, 1000, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
+    label(g_content, 12, 198, 1000, g_state.address.empty() ? word("no_address") : "https://" + g_state.address, Size::kNormal, kAccent);
+    label(g_content, 12, 232, 1000, word("web_fingerprint"), Size::kSmall, kSoft);
+    for (int half = 0; half < 2; ++half) label(g_content, 12, 256 + half * 24, 1000, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
   } else {
-    label(g_content, 12, 128, 1000, word("web_stopped"), Size::kNormal, kSoft);
+    label(g_content, 12, 198, 1000, word("web_stopped"), Size::kNormal, kSoft);
   }
-  paragraph(g_content, 12, 262, 1000, word("web_hint"), Size::kSmall, kSoft);
-  button(g_content, 12, 332, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  label(g_content, 12, 392, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  const bool no_account = g_actions.value("web.password").empty();
+  paragraph(g_content, 12, 308, 1000, word(no_account ? "web_no_user" : "web_hint"), Size::kSmall, no_account ? kWarn : kSoft);
+  button(g_content, 12, 364, 316, 48, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 424, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
@@ -606,7 +609,8 @@ void draw_edit() {
   const std::string_view key = field.key;
   // the fields of an address say which interface they are for
   const std::string side = key.substr(0, 4) == "eth." ? "Ethernet: " : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? "Wi-Fi: " : "";
-  label(g_layer, 20, 20, 984, g_refused ? word("value_refused") : side + word(field.name), Size::kNormal, g_refused ? kWarn : kInk);
+  const std::string rule = key == "web.password" ? " " + word("web_password_rule") : std::string();
+  label(g_layer, 20, 20, 984, g_refused ? word("value_refused") + rule : side + word(field.name), Size::kNormal, g_refused ? kWarn : kInk);
   g_typed = lv_textarea_create(g_layer);
   lv_obj_set_pos(g_typed, 20, 70);
   lv_obj_set_size(g_typed, field.secret ? 880 : 984, 60);
