@@ -9,8 +9,11 @@
 
 namespace armor::solarhmi::web {
 
-// Where the memory of TLS comes from. Called once, first thing: with the access off everything stays in the internal memory, as before; with it on the external memory is taken first.
-void install_tls_memory(bool access_on);
+// Where the memory of TLS comes from (the link to the server, the look at GitHub, an update, the web access): the external memory first, the internal one only when that cannot give it.
+// Called once, first thing.
+void install_tls_memory();
+// How many TLS blocks had to come from the internal memory since the start.
+unsigned tls_internal_blocks();
 
 // How the server asks the rest of the firmware for what the pages show. Both are called from the server's task.
 struct Sources {

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <memory>
 #include <mutex>
 
@@ -48,15 +49,27 @@ void moved() { g_moved_ms.store(now_ms()); }
 
 // Where an install is and what memory is left, in the log: what a serial capture of a failed update needs.
 void note(const char* where) {
-  ESP_LOGI(TAG, "update: %s | %u bytes | internal free %u, largest %u | stack left %u", where, static_cast<unsigned>(g_done.load()),
+  ESP_LOGI(TAG, "update: %s | %u bytes | internal free %u, largest %u, largest DMA %u | stack left %u", where, static_cast<unsigned>(g_done.load()),
            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA)),
            static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
 }
 
 // Runs every second in the timer's task, so it works even when the install, or the screen, is stuck waiting.
 void watch(void*) {
   if (g_given_up.load()) {
-    if (static_cast<std::uint32_t>(now_ms() - g_given_up_ms.load()) >= update_progress::kShownMs) esp_restart();
+    if (static_cast<std::uint32_t>(now_ms() - g_given_up_ms.load()) >= update_progress::kShownMs) {
+      // A restart runs the shutdown handlers first, and the one of the radio talks to the ESP32-C6: if that link is what is stuck, the restart never returns. A task of
+      // its own stops the chip then.
+      xTaskCreate(
+          [](void*) {
+            vTaskDelay(pdMS_TO_TICKS(15000));
+            ESP_LOGE(TAG, "update: the restart did not return, stopping the chip");
+            abort();
+          },
+          "restart-guard", 3072, nullptr, configMAX_PRIORITIES - 2, nullptr);
+      esp_restart();
+    }
     return;
   }
   if (!update_progress::given_up(g_started_ms.load(), g_moved_ms.load(), now_ms())) return;
@@ -246,7 +259,7 @@ update_progress::Progress progress() {
 }
 
 bool last_install_stalled() {
-  const bool stalled = g_stalled_mark == kStalledMark && esp_reset_reason() == ESP_RST_SW;
+  const bool stalled = g_stalled_mark == kStalledMark && (esp_reset_reason() == ESP_RST_SW || esp_reset_reason() == ESP_RST_PANIC);
   g_stalled_mark = 0;
   return stalled;
 }

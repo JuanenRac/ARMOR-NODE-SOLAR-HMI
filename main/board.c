@@ -23,6 +23,7 @@
 #include "esp_ldo_regulator.h"
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
+#include "esp_heap_caps.h"
 #include "esp_netif.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -325,3 +326,21 @@ void board_ethernet_text(char* out, size_t size) {
   if (address[0] != '\0') strlcpy(out, address, size);
   else strlcpy(out, s_link ? "cable, no address" : "no cable", size);
 }
+
+#if CONFIG_LV_USE_CUSTOM_MALLOC
+// The memory of LVGL (every widget, style and text of the screens) is taken from the external RAM first: the internal one is what the radio, the cable and the display
+// transfers need, and many small objects used to fill it. The internal RAM is used only when the external one cannot give the block.
+void lv_mem_init(void) {}
+void lv_mem_deinit(void) {}
+lv_mem_pool_t lv_mem_add_pool(void* mem, size_t bytes) {
+  (void)mem;
+  (void)bytes;
+  return NULL;
+}
+void lv_mem_remove_pool(lv_mem_pool_t pool) { (void)pool; }
+void* lv_malloc_core(size_t size) { return heap_caps_malloc_prefer(size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT); }
+void* lv_realloc_core(void* memory, size_t size) { return heap_caps_realloc_prefer(memory, size, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_DEFAULT); }
+void lv_free_core(void* memory) { heap_caps_free(memory); }
+void lv_mem_monitor_core(lv_mem_monitor_t* monitor) { (void)monitor; }
+lv_result_t lv_mem_test_core(void) { return LV_RESULT_OK; }
+#endif

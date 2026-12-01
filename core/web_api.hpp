@@ -14,7 +14,7 @@ namespace armor::solarhmi::web {
 
 constexpr int kPort = 443;
 constexpr int kConnections = 2;                       // browsers served at once; the one idle the longest gives its place to a new one
-constexpr std::uint32_t kStackBytes = 12288;          // the stack of the server's task (a TLS handshake and a password check need most of it)
+constexpr std::uint32_t kStackBytes = 18432;          // the stack of the server's task (a TLS handshake and a password check need most of it)
 constexpr std::uint32_t kStartFloor = 64u * 1024u;    // free internal memory without which the server is not started
 constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal block under which a request is answered "busy"
 

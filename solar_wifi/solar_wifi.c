@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -22,6 +23,23 @@ static volatile bool s_join = false; // a network was asked for: keep trying to 
 static volatile bool s_scanning = false;
 static esp_netif_t* s_station = NULL;
 static char s_fixed_address[20];   // "" with DHCP
+
+// esp_hosted restarts the whole chip (with abort) when the SDIO link to the radio fails, which looks like any other crash. The linker sends its call through here
+// (CMakeLists.txt), so that the next start can say it. The mark is kept over a restart, not over a power cut.
+#define LINK_FAILED_MARK 0x51D10FA1u
+RTC_NOINIT_ATTR static uint32_t s_link_failed;
+int __real_eh_host_port_restart_host(void);
+int __wrap_eh_host_port_restart_host(void) {
+  s_link_failed = LINK_FAILED_MARK;
+  ESP_EARLY_LOGE("solar-wifi", "the SDIO link to the ESP32-C6 failed: restarting");
+  return __real_eh_host_port_restart_host();
+}
+
+int solar_wifi_link_failed_before(void) {
+  const int failed = s_link_failed == LINK_FAILED_MARK;
+  s_link_failed = 0;
+  return failed;
+}
 
 static void set_address(const char* text) {
   portENTER_CRITICAL(&s_lock);
@@ -57,7 +75,9 @@ static esp_err_t radio_ready(void) {
   // below the priority of the cable network, so that the cable keeps the default route while it has an address
   esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_WIFI_STA();
   base.route_prio = 20;
-  s_station = esp_netif_create_wifi(WIFI_IF_STA, &base);
+  // A setup that failed further down is tried again by the next search or join: the interface exists then, and making a second one of the same name stops the chip.
+  if (s_station == NULL) s_station = esp_netif_create_wifi(WIFI_IF_STA, &base);
+  else ESP_LOGW(TAG, "the radio is set up again after a setup that did not finish");
   if (s_station == NULL) return ESP_ERR_NO_MEM;
   ESP_RETURN_ON_ERROR(esp_wifi_set_default_wifi_sta_handlers(), TAG, "the station handlers");
 

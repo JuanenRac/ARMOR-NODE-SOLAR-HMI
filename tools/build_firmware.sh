@@ -29,6 +29,7 @@ version="$(python -c 'import json; print(json.load(open("armor.project.json", en
 out="$PWD/out/armor-solar-hmi-$version-$name-complete.bin"
 (cd "$build" && python -m esptool --chip esp32p4 merge_bin -o "$out" @flash_args)
 cp "$build/armor_solar_hmi.bin" "out/armor-solar-hmi-$version-$name-app.bin"
-grep -E '^CONFIG_(SOLAR_|ESP32P4_SELECTS|ESP32P4_REV_MIN_FULL)' "$build/sdkconfig" > "out/armor-solar-hmi-$version-$name-settings.txt"
+grep -E '^CONFIG_(SOLAR_|ESP32P4_SELECTS|ESP32P4_REV_MIN_FULL|SPIRAM_TRY_ALLOCATE|SPIRAM_MALLOC|LV_USE_CUSTOM_MALLOC|ESP_HOSTED_HOST_SDIO_|ESP_HOSTED_HOST_TRANSPORT)' "$build/sdkconfig" > "out/armor-solar-hmi-$version-$name-settings.txt"
+cat "out/armor-solar-hmi-$version-$name-settings.txt"
 (cd out && sha256sum ./*.bin > SHA256SUMS)
 echo "FIRMWARE=BUILT $name"

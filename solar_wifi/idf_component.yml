@@ -1,4 +1,5 @@
 ## The ESP32-P4 has no radio: the Wi-Fi of the ESP32-C6 of the board is reached over SDIO with these two components of Espressif.
 dependencies:
-  espressif/esp_wifi_remote: ">=0.14.0"
-  espressif/esp_hosted: ">=2.0.0"
+  # exact versions: the same code gives the same radio stack, and solar_wifi.c names a function of this one
+  espressif/esp_wifi_remote: "==1.6.5"
+  espressif/esp_hosted: "==3.1.0"

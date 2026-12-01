@@ -49,7 +49,7 @@ constexpr const char* TAG = "solar-web";
 constexpr std::uint32_t kInternal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 constexpr std::uint32_t kExternal = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
 
-bool g_tls_external = false;          // set once at the start, before any other task exists
+std::atomic<unsigned> g_tls_internal{0};   // TLS blocks that the external memory could not give
 std::string g_sources, g_language;    // of the settings; written once, before the server starts (no password is kept here)
 tlscert::Material g_material;         // written once, before g_running
 httpd_handle_t g_server = nullptr;
@@ -100,10 +100,9 @@ std::string signed_in(httpd_req_t* request) {
 }
 
 void* tls_calloc(std::size_t count, std::size_t size) {
-  if (g_tls_external) {
-    void* memory = heap_caps_calloc(count, size, kExternal);
-    if (memory != nullptr) return memory;
-  }
+  void* memory = heap_caps_calloc(count, size, kExternal);
+  if (memory != nullptr) return memory;
+  g_tls_internal.fetch_add(1);
   return heap_caps_calloc(count, size, kInternal);
 }
 void tls_free(void* memory) { heap_caps_free(memory); }
@@ -250,8 +249,9 @@ esp_err_t on_get(httpd_req_t* request) {
 
 }  // namespace
 
-void install_tls_memory(bool access_on) {
-  g_tls_external = access_on;
+unsigned tls_internal_blocks() { return g_tls_internal.load(); }
+
+void install_tls_memory() {
   if (mbedtls_platform_set_calloc_free(&tls_calloc, &tls_free) != 0) ESP_LOGE(TAG, "the memory of TLS could not be set");
 }
 
