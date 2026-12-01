@@ -208,6 +208,7 @@ armor::solarhmi::web::Sources web_sources() {
     facts.link_result = armor::solarhmi::net::last_result();
     facts.update_available = armor::solarhmi::update_check::available();
     facts.update_state = armor::solarhmi::update_check::state();
+    facts.progress = armor::solarhmi::ota::progress();
     facts.about = about_facts();
     return facts;
   };
