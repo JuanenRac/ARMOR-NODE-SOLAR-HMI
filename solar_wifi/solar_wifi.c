@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -22,6 +23,23 @@ static volatile bool s_join = false; // a network was asked for: keep trying to 
 static volatile bool s_scanning = false;
 static esp_netif_t* s_station = NULL;
 static char s_fixed_address[20];   // "" with DHCP
+
+// esp_hosted restarts the whole chip (with abort) when the SDIO link to the radio fails, which looks like any other crash. The linker sends its call through here
+// (CMakeLists.txt), so that the next start can say it. The mark is kept over a restart, not over a power cut.
+#define LINK_FAILED_MARK 0x51D10FA1u
+RTC_NOINIT_ATTR static uint32_t s_link_failed;
+int __real_eh_host_port_restart_host(void);
+int __wrap_eh_host_port_restart_host(void) {
+  s_link_failed = LINK_FAILED_MARK;
+  ESP_EARLY_LOGE("solar-wifi", "the SDIO link to the ESP32-C6 failed: restarting");
+  return __real_eh_host_port_restart_host();
+}
+
+int solar_wifi_link_failed_before(void) {
+  const int failed = s_link_failed == LINK_FAILED_MARK;
+  s_link_failed = 0;
+  return failed;
+}
 
 static void set_address(const char* text) {
   portENTER_CRITICAL(&s_lock);

@@ -86,6 +86,12 @@ std::string uptime_text() {
   return text;
 }
 
+// The time running and, when the run before did not end as asked, how it ended.
+std::string uptime_and_end_text() {
+  const std::string end = armor::solarhmi::crash::last_end();
+  return end.empty() ? uptime_text() : uptime_text() + ", last end: " + end;
+}
+
 std::string memory_text() {
   std::uint32_t flash = 0;
   if (esp_flash_get_size(nullptr, &flash) != ESP_OK) flash = 0;
@@ -157,7 +163,7 @@ std::vector<std::pair<std::string, std::string>> about_facts() {
       {"about_chip", chip_text},
       {"about_memory", memory},
       {"about_mac", mac_text},
-      {"about_uptime", uptime_text()},
+      {"about_uptime", uptime_and_end_text()},
   };
 }
 
@@ -516,5 +522,7 @@ extern "C" void app_main(void) {
       confirmed = true;
     }
     ESP_LOGI(TAG, "up %s | %s | touch: %s | ethernet: %s", uptime_text().c_str(), memory_text().c_str(), g_touch.c_str(), ethernet_text().c_str());
+    armor::solarhmi::crash::watch(static_cast<unsigned>(esp_timer_get_time() / 1000000));
+    ESP_LOGI(TAG, "%s", armor::solarhmi::crash::memory_line().c_str());
   }
 }

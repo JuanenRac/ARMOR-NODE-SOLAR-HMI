@@ -2,18 +2,104 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "crash_report.hpp"
 
+#include <atomic>
 #include <cstdint>
+#include <cstdio>
+#include <memory>
 
 #include "crash_store.hpp"
+#include "esp_attr.h"
+#include "esp_heap_caps.h"
+#include "esp_system.h"
 #include "esp_core_dump.h"
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "sdkconfig.h"
+#if CONFIG_SOLAR_WIFI
+#include "solar_wifi.h"
+#endif
 
 namespace armor::solarhmi::crash {
+namespace {
+
+constexpr const char* TAG = "solar-crash";
+
+RTC_NOINIT_ATTR RunRecord g_kept;   // kept over a restart or a crash, not over a power cut
+std::atomic<std::uint32_t> g_failed{0}, g_failed_bytes{0}, g_failed_caps{0};
+std::atomic<const char*> g_failed_where{nullptr};
+std::string g_last_end;
+
+// Called by the allocator itself: it only counts, the log line is written later.
+void on_failed(std::size_t size, std::uint32_t caps, const char* where) {
+  g_failed.fetch_add(1);
+  g_failed_bytes.store(static_cast<std::uint32_t>(size));
+  g_failed_caps.store(caps);
+  g_failed_where.store(where);
+}
+
+// "" for an end somebody asked for (power, restart).
+const char* bad_end(esp_reset_reason_t reason) {
+  switch (reason) {
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_BROWNOUT: return "low supply";
+    default: return "";
+  }
+}
+
+void previous_run() {
+  const esp_reset_reason_t reason = esp_reset_reason();
+  const std::string how = bad_end(reason);
+  bool radio = false;
+#if CONFIG_SOLAR_WIFI
+  radio = solar_wifi_link_failed_before() != 0;
+#endif
+  if (reason != ESP_RST_POWERON && holds(g_kept)) ESP_LOGW(TAG, "the run before (reset reason %d %s): %s", static_cast<int>(reason), how.c_str(), run_text(g_kept).c_str());
+  if (radio) {
+    ESP_LOGE(TAG, "the run before restarted itself because the SDIO link to the ESP32-C6 failed");
+    g_last_end = "Wi-Fi radio link";
+  } else {
+    g_last_end = how;
+  }
+  g_kept = RunRecord{};
+  heap_caps_register_failed_alloc_callback(&on_failed);
+}
+
+}  // namespace
+
+void watch(unsigned uptime_s) {
+  static std::uint32_t told = 0;
+  RunRecord now{};
+  now.uptime_s = uptime_s;
+  now.internal_free = static_cast<std::uint32_t>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+  now.internal_least = static_cast<std::uint32_t>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+  now.dma_largest = static_cast<std::uint32_t>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+  now.failed = g_failed.load();
+  now.failed_bytes = g_failed_bytes.load();
+  seal(now);
+  g_kept = now;
+  if (now.failed != told) {
+    const char* where = g_failed_where.load();
+    ESP_LOGW(TAG, "memory: %u allocations failed since the start (%u new), the last of %u bytes, caps 0x%x, in %s", static_cast<unsigned>(now.failed), static_cast<unsigned>(now.failed - told),
+             static_cast<unsigned>(now.failed_bytes), static_cast<unsigned>(g_failed_caps.load()), where != nullptr ? where : "?");
+    told = now.failed;
+  }
+}
+
+std::string memory_line() {
+  char text[128];
+  std::snprintf(text, sizeof text, "DMA free %u KB, largest %u KB, least internal %u KB, failed %u", static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA) >> 10),
+                static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA) >> 10), static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) >> 10),
+                static_cast<unsigned>(g_failed.load()));
+  return text;
+}
+
+std::string last_end() { return g_last_end; }
 
 void report_at_start() {
-  constexpr const char* TAG = "solar-crash";
+  previous_run();
   const esp_partition_t* part = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, nullptr);
   if (part == nullptr) return;
   std::uint32_t first = 0;
@@ -29,6 +115,12 @@ void report_at_start() {
       if (esp_core_dump_get_panic_reason(reason, sizeof reason) != ESP_OK) reason[0] = '\0';
 #endif
       ESP_LOGW(TAG, "a core dump of a crash is kept (%u bytes at 0x%x)%s%s", static_cast<unsigned>(first), static_cast<unsigned>(part->address), reason[0] != '\0' ? ": " : "", reason);
+#if CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH && CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF
+      {
+        const std::unique_ptr<esp_core_dump_summary_t> summary(new esp_core_dump_summary_t());
+        if (esp_core_dump_get_summary(summary.get()) == ESP_OK) ESP_LOGW(TAG, "the kept crash was in the task '%s' at 0x%08x", summary->exc_task, static_cast<unsigned>(summary->exc_pc));
+      }
+#endif
       break;
     }
     case Found::kRubbish: {

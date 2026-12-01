@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **More internal memory for the network:** the screens (LVGL) and, where it can, lwIP take the external RAM first, and 64 KB of internal RAM are held back from ordinary allocations. The log of a screen on Wi-Fi had repeated "mempool OOM" warnings of the radio link, which mean that no memory was left to receive; this is the suspected cause of the restarts and of the update that hung, and it is not confirmed on the board.
+- **The log says how the run before ended and what memory is left:** after a crash, a watchdog or a restart, the start says how long the screen had run and its memory then, the task of a kept crash, and whether the restart was the one the radio component makes when its link to the ESP32-C6 fails; the About page adds "last end" after the time running when it was not asked for. Every ten seconds a line gives the memory for transfers, and every failed allocation is counted and told.
+- **The versions of the Wi-Fi components are fixed** (`esp_hosted` 3.1.0, `esp_wifi_remote` 1.6.5), the ones the previous images were built with.
+
 ## [0.0.7] - Progress of an update with no endless wait, web access over HTTPS switched off by default and two faults of the start
 
 - **A progress bar while an update is installed:** over whatever page is open, with the phase (downloading, checking the image, restarting) and the percentage of the bytes received; when the server does not say the size, the kilobytes received and a bar that moves, never a made-up percentage. A failed install says why, with a button to close. The screen does not go dark meanwhile; the same cover shows for an update asked from the console, and the Update page of the web access shows the same progress. In the eight languages.

@@ -48,8 +48,9 @@ void moved() { g_moved_ms.store(now_ms()); }
 
 // Where an install is and what memory is left, in the log: what a serial capture of a failed update needs.
 void note(const char* where) {
-  ESP_LOGI(TAG, "update: %s | %u bytes | internal free %u, largest %u | stack left %u", where, static_cast<unsigned>(g_done.load()),
+  ESP_LOGI(TAG, "update: %s | %u bytes | internal free %u, largest %u, largest DMA %u | stack left %u", where, static_cast<unsigned>(g_done.load()),
            static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA)),
            static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
 }
 
