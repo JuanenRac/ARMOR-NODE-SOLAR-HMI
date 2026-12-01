@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "ecosystem": "A.R.M.O.R.",
   "name": "ARMOR-NODE-SOLAR-HMI",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "role": "Solar touch screen: shows the batteries and the inverters of the installation from ARMOR-SERVER on a 7-inch wall screen",
   "stack": "C++17 (host-tested core, LVGL 9 screens drawn by a simulator) and ESP-IDF firmware for the ESP32-P4 that runs on the board",
   "technologies": [
@@ -20,5 +20,5 @@
   "parent": "ARMOR-SERVER",
   "build": "cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir build/host",
   "notes": "Runs on the real board: the screen shows the totals, the batteries with their cells and the inverters that ARMOR-SERVER answers, with the look of the phone app, over the cable or Wi-Fi (it looks for the networks around, takes a fixed address and keeps its settings in flash), with the clock in the chosen zone, a PIN (a salted, iterated hash, with locks and a short session), a start-up picture, a screen that goes dark, an About page and a daily look for a newer signed release that a person installs by a touch. The decisions behind the screen (old data means read-only, the levels of cells, modules and batteries, blinking never above twice a second) and the screens are also tested on a computer, with a simulator of an installation, in eight languages. Known limits: the Wi-Fi radio (ESP32-C6 through esp_hosted) is irregular, an update has not been installed on the board yet and the RS485 and the second serial ports of the board are not used. Nothing here sends an order to a battery.",
-  "native_version": "0.0.7"
+  "native_version": "0.0.8"
 }
