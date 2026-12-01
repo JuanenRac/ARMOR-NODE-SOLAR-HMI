@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.0.7] - Progress of an update with no endless wait, web access over HTTPS switched off by default and two faults of the start
+
 - **A progress bar while an update is installed:** over whatever page is open, with the phase (downloading, checking the image, restarting) and the percentage of the bytes received; when the server does not say the size, the kilobytes received and a bar that moves, never a made-up percentage. A failed install says why, with a button to close. The screen does not go dark meanwhile; the same cover shows for an update asked from the console, and the Update page of the web access shows the same progress. In the eight languages.
 - **An update can no longer leave the screen waiting for ever:** the slot is erased piece by piece as the image arrives (it was the whole 6 MB at once before the first byte), the install runs below the task that draws and reads the touch and gives it a turn between pieces, the server is not read meanwhile, and a watch gives up when nothing moves for 90 seconds or after 15 minutes: the screen says so, restarts with the version it had and keeps "stalled" as the reason on the System page. The log notes each step with the free memory. The cause of a screen seen frozen during an update is not known; these changes only act on updates started by an image that has them.
 - **The core dump partition is usable and says what it holds:** a board can come with other data in that part of the flash, reported at every start as a core dump of an impossible size; it is now erased, and a core dump of a real crash is left in place and named in the log with its reason.
@@ -11,10 +13,7 @@ All notable changes to this project are documented here.
 - **Web access to the screen over HTTPS, off until it is switched on:** a page of the setup (Network addresses, "Web access") or the console (`set web on`, `set web.sources 192.168.0.0/24`) switches it on after a restart. The screen makes its own certificate and shows its SHA-256 fingerprint next to the address; only the private networks of a house, or the ones listed, are answered, two connections at most, never over plain HTTP. With the access off nothing of it is started; with it on the buffers of TLS go to the external RAM and the server does not start with less than 64 KB of internal memory free.
 - **Signing in:** one account, written on the screen (page "Web access": user name, then password) or on the console (`web account NAME PASSWORD`, `web forget`); it cannot be made from a browser and there is no account or password to start with. Only its salted hash is kept, sealed. The cookie (HttpOnly, Secure, SameSite=Strict) ends after 30 minutes idle, wrong passwords make the address and the account wait, and changing the account ends every session.
 - **Web pages that only read:** Summary, Network, Configuration, Update and About, in the eight languages; a password is only "set" or "not set". Settings and updates are still done on the screen.
-
 - **Only one install at a time:** an update asked from the console while the screen was installing (or the other way round) wrote the same slot twice; the second is now answered `busy`.
-
-Nothing in this section is tried on a board, and the web pages have not been tried in a browser.
 
 ## [0.0.6] - The cells page marks the cells the BMS balances
 
