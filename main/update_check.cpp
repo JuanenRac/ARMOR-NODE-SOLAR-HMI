@@ -74,7 +74,8 @@ void look_task(void*) {
   }
 }
 
-void install_task(void*) {
+// The install itself. Apart from the task, so that its texts are freed before the task ends itself.
+bool run_install() {
   std::string tag;
   { std::lock_guard<std::mutex> guard(g_lock); tag = g_available; }
   const std::string error = ota::install(release_check::image_url(tag, ota::board()));
@@ -82,10 +83,14 @@ void install_task(void*) {
     ESP_LOGW(TAG, "the update was not installed: %s", error.c_str());
     std::lock_guard<std::mutex> guard(g_lock);
     g_state = "failed:" + error;
-    vTaskDelete(nullptr);
-    return;
+    return false;
   }
   { std::lock_guard<std::mutex> guard(g_lock); g_state = "restarting"; }
+  return true;
+}
+
+void install_task(void*) {
+  if (!run_install()) vTaskDelete(nullptr);   // never returns
   vTaskDelay(pdMS_TO_TICKS(2500));
   esp_restart();
 }
@@ -93,6 +98,10 @@ void install_task(void*) {
 }  // namespace
 
 void start(bool enabled) {
+  if (ota::last_install_stalled()) {   // said on the system page, whatever the option to look for updates
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_state = "failed:stalled";
+  }
   if (!enabled || g_started) return;
   g_started = true;
   xTaskCreate(look_task, "update-look", 6144, nullptr, 3, nullptr);
@@ -107,7 +116,7 @@ bool install() {
     if (g_available.empty() || g_state == "installing" || g_state == "restarting") return false;
     g_state = "installing";
   }
-  if (xTaskCreate(install_task, "update-install", 8192, nullptr, 4, nullptr) != pdPASS) {
+  if (xTaskCreate(install_task, "update-install", 10240, nullptr, 3, nullptr) != pdPASS) {
     std::lock_guard<std::mutex> guard(g_lock);
     g_state = "failed:no_task";
     return false;

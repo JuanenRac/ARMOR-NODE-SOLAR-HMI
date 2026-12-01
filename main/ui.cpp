@@ -1223,17 +1223,35 @@ lv_obj_t* g_cover_phase = nullptr;
 lv_obj_t* g_cover_figure = nullptr;
 lv_obj_t* g_cover_fill = nullptr;
 bool g_cover_moving = false;
+bool g_cover_failed = false;   // the cover now says why the install failed and waits for its button
 
-bool updating() { return g_state.update_state == "installing" || g_state.update_state == "restarting" || g_state.update_progress_now.phase != update_progress::Phase::kIdle; }
+void close_cover() {
+  if (g_cover != nullptr) lv_obj_delete(g_cover);
+  g_cover = nullptr;
+  g_cover_failed = false;
+}
+
+bool updating() {
+  return g_state.update_progress_now.stalled || g_state.update_state == "installing" || g_state.update_state == "restarting" || g_state.update_progress_now.phase != update_progress::Phase::kIdle;
+}
 
 void update_cover() {
   if (!updating()) {
-    if (g_cover != nullptr) {
-      lv_obj_delete(g_cover);
-      g_cover = nullptr;
+    if (g_cover == nullptr) return;
+    if (g_state.update_state.rfind("failed:", 0) != 0) {
+      close_cover();
+      return;
     }
+    if (g_cover_failed) return;
+    // the reason stays over the page, whatever page it is and whether or not the PIN session is still open
+    g_cover_failed = true;
+    lv_obj_clean(g_cover);
+    g_cover_moving = false;
+    paragraph(g_cover, 112, 200, kBarWidth, word("update_failed") + " " + g_state.update_state.substr(7), Size::kNormal, kWarn);
+    button(g_cover, 354, 340, 316, 64, word("back"), kPanelHigh, [](lv_event_t*) { lv_async_call([](void*) { close_cover(); }, nullptr); }, 0);
     return;
   }
+  if (g_cover_failed) close_cover();   // another try
   if (g_dark) wake();
   if (g_cover == nullptr) {
     g_cover = box(lv_layer_top(), 0, 0, kWidth, kHeight, kBack, 0);
@@ -1246,6 +1264,18 @@ void update_cover() {
     g_cover_moving = false;
   }
   const update_progress::Progress& progress = g_state.update_progress_now;
+  if (progress.stalled) {   // the reason, until the screen restarts
+    lv_label_set_text(g_cover_phase, "");
+    lv_label_set_text(g_cover_figure, "");
+    if (g_cover_moving) lv_anim_delete(g_cover_fill, set_x);
+    g_cover_moving = false;
+    lv_obj_set_width(g_cover_fill, 0);
+    if (lv_obj_get_user_data(g_cover) == nullptr) {
+      paragraph(g_cover, 112, 372, kBarWidth, word("update_stalled"), Size::kNormal, kWarn);
+      lv_obj_set_user_data(g_cover, g_cover);
+    }
+    return;
+  }
   const char* phase = g_state.update_state == "restarting" ? "update_restarting"
                       : progress.phase == update_progress::Phase::kVerify ? "update_verify"
                       : progress.phase == update_progress::Phase::kDownload ? "update_download"

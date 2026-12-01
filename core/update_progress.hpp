@@ -14,7 +14,18 @@ struct Progress {
   Phase phase = Phase::kIdle;
   std::uint32_t done = 0;    // bytes received
   std::uint32_t total = 0;   // bytes of the image, 0 while the server has not said
+  bool stalled = false;      // given up by the watch below; the screen restarts shortly
 };
+
+// The watch over an install: none may stay for ever. It is given up when nothing has moved for a while or when the whole takes too long; the screen then says so and restarts with the
+// version it has (the other slot is only set to start at the very end of a good install). Times in milliseconds of a 32-bit counter that may wrap.
+constexpr std::uint32_t kStallMs = 90u * 1000u;
+constexpr std::uint32_t kTotalMs = 15u * 60u * 1000u;
+constexpr std::uint32_t kShownMs = 20u * 1000u;   // how long the reason stays on the glass before the restart
+
+inline bool given_up(std::uint32_t started_ms, std::uint32_t moved_ms, std::uint32_t now_ms) {
+  return static_cast<std::uint32_t>(now_ms - moved_ms) >= kStallMs || static_cast<std::uint32_t>(now_ms - started_ms) >= kTotalMs;
+}
 
 // 0 to 100, rounded down so that 100 is only said when every byte is in; -1 when the size is not known.
 inline int percent(std::uint32_t done, std::uint32_t total) {

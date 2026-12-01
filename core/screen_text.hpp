@@ -204,6 +204,7 @@ constexpr Row kRows[] = {
     {"web_no_user", {"Nobody can sign in yet: set the web user and its password here.", "Aún nadie puede entrar: pon aquí el usuario web y su contraseña.", "Noch kann sich niemand anmelden: hier Benutzer und Passwort festlegen.", "Personne ne peut encore se connecter : définissez ici l'utilisateur et le mot de passe.", "Nessuno può ancora accedere: imposta qui utente e password.", "まだ誰もログインできません。ここでユーザーとパスワードを設定してください。", "目前无人能登录：请在此设置用户名和密码。", "Ainda ninguém pode entrar: defina aqui o utilizador e a palavra-passe."}},
     {"update_download", {"Downloading", "Descargando", "Wird heruntergeladen", "Téléchargement", "Download in corso", "ダウンロード中", "正在下载", "A transferir"}},
     {"update_verify", {"Checking the image", "Comprobando la imagen", "Image wird geprüft", "Vérification de l'image", "Verifica dell'immagine", "イメージを確認中", "正在校验镜像", "A verificar a imagem"}},
+    {"update_stalled", {"The update stopped advancing. The screen restarts with the version it had.", "La actualización dejó de avanzar. La pantalla se reinicia con la versión que tenía.", "Das Update kam nicht mehr voran. Der Bildschirm startet mit der bisherigen Version neu.", "La mise à jour n'avançait plus. L'écran redémarre avec la version qu'il avait.", "L'aggiornamento non avanzava più. Lo schermo si riavvia con la versione che aveva.", "アップデートが進まなくなりました。元のバージョンで再起動します。", "更新已停止推进。屏幕将以原版本重启。", "A atualização deixou de avançar. O ecrã reinicia com a versão que tinha."}},
 };
 // clang-format on
 

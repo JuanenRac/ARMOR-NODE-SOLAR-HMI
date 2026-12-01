@@ -29,5 +29,11 @@ int main() {
   CHECK(filled({Phase::kDownload, 500, 0}, 800) == -1);
   CHECK(filled({Phase::kVerify, 1000, 1000}, 800) == -1);
   CHECK(filled(Progress{}, 800) == -1);
+  // the watch
+  CHECK(!given_up(1000, 1000, 1000));
+  CHECK(!given_up(1000, 5000, 5000 + kStallMs - 1));
+  CHECK(given_up(1000, 5000, 5000 + kStallMs));
+  CHECK(given_up(1000, 1000 + kTotalMs - 10, 1000 + kTotalMs));   // moving, but for too long
+  CHECK(!given_up(0xFFFFF000u, 0xFFFFF000u, 0x00000100u));        // the counter wrapped
   FINISH("test_update_progress");
 }
