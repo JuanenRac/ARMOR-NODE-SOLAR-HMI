@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-- **More internal memory for the network:** the screens (LVGL) and, where it can, lwIP take the external RAM first, and 64 KB of internal RAM are held back from ordinary allocations. The log of a screen on Wi-Fi had repeated "mempool OOM" warnings of the radio link, which mean that no memory was left to receive; this is the suspected cause of the restarts and of the update that hung, and it is not confirmed on the board.
+- **More internal memory for the network:** the screens (LVGL) and, where it can, lwIP take the external RAM first, requests above 4 KB go to the external RAM first (it was 16 KB), and 64 KB of internal RAM are held back from ordinary allocations. The log of a screen on Wi-Fi had repeated "mempool OOM" warnings of the radio link, which mean that no memory was left to receive; this is the suspected cause of the restarts and of the update that hung, and it is not confirmed on the board.
 - **The log says how the run before ended and what memory is left:** after a crash, a watchdog or a restart, the start says how long the screen had run and its memory then, the task of a kept crash, and whether the restart was the one the radio component makes when its link to the ESP32-C6 fails; the About page adds "last end" after the time running when it was not asked for. Every ten seconds a line gives the memory for transfers, and every failed allocation is counted and told.
 - **The versions of the Wi-Fi components are fixed** (`esp_hosted` 3.1.0, `esp_wifi_remote` 1.6.5), the ones the previous images were built with.
 
