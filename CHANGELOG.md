@@ -12,6 +12,8 @@ All notable changes to this project are documented here.
 - **Signing in:** one account, written on the screen (page "Web access": user name, then password) or on the console (`web account NAME PASSWORD`, `web forget`); it cannot be made from a browser and there is no account or password to start with. Only its salted hash is kept, sealed. The cookie (HttpOnly, Secure, SameSite=Strict) ends after 30 minutes idle, wrong passwords make the address and the account wait, and changing the account ends every session.
 - **Web pages that only read:** Summary, Network, Configuration, Update and About, in the eight languages; a password is only "set" or "not set". Settings and updates are still done on the screen.
 
+- **Only one install at a time:** an update asked from the console while the screen was installing (or the other way round) wrote the same slot twice; the second is now answered `busy`.
+
 Nothing in this section is tried on a board, and the web pages have not been tried in a browser.
 
 ## [0.0.6] - The cells page marks the cells the BMS balances

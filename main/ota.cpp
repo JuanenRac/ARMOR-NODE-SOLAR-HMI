@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <memory>
+#include <mutex>
 
 #include "esp_app_desc.h"
 #include "esp_attr.h"
@@ -159,6 +160,9 @@ std::string text_of(const std::string& url) {
 
 std::string install(const std::string& url) {
   if (g_given_up.load()) return "stalled";
+  static std::mutex one;   // the screen and the console both can ask: two installs would write the same slot
+  const std::unique_lock<std::mutex> only(one, std::try_to_lock);
+  if (!only.owns_lock()) return "busy";
   const Tracked tracked;
   note("start");
   ImageFacts facts;
