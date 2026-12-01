@@ -181,6 +181,7 @@ ARMOR-NODE-SOLAR-HMI/
 ├── sdkconfig.defaults       ajustes de compilación
 ├── partitions.csv           reparto de la flash
 ├── variants/                otro chip o panel
+├── panel/                   páginas web
 ├── tools/                   comprobaciones comunes
 ├── images/                  figuras de los README
 ├── .github/                 flujos y formularios

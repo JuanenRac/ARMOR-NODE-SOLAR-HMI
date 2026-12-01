@@ -8,6 +8,7 @@
 #include "panel_console.hpp"
 #include "web_api.hpp"
 #include "web_auth.hpp"
+#include "web_data.hpp"
 
 using namespace armor::solarhmi;
 
@@ -72,6 +73,37 @@ void sign_in() {
   CHECK(console_line(config, "web account").action == ConsoleAction::kNone);
 }
 
+// No page is ever told a secret; a figure the equipment does not give is null, never zero.
+void pages() {
+  PanelConfig config;
+  const std::string hidden = std::string("hidden") + "-value-77";
+  config.password = hidden;
+  config.wifi_password = hidden;
+  config.user = "panel";
+  web::BoardFacts facts;
+  facts.ethernet_address = "192.168.1.60";
+  facts.about = {{"about_version", "0.0.7"}};
+  const std::string settings = web::settings_json(config, facts), network = web::network_json(config, facts);
+  CHECK(settings.find(hidden) == std::string::npos && network.find(hidden) == std::string::npos);
+  CHECK(settings.find("\"password_set\":true") != std::string::npos);
+  CHECK(network.find("\"wifi_password_set\":true") != std::string::npos);
+  CHECK(network.find("192.168.1.60") != std::string::npos);
+  CHECK(web::about_json(facts).find("about_version") != std::string::npos);
+
+  Snapshot snapshot;
+  snapshot.totals.pv_w = 1500.0;
+  Battery battery;
+  battery.node = "node \"one\"";
+  snapshot.batteries.push_back(battery);
+  snapshot.inverters.push_back(Inverter{});
+  const std::string solar = web::solar_json(snapshot, Link::kStale);
+  CHECK(solar.find("\"link\":\"stale\"") != std::string::npos);
+  CHECK(solar.find("\"load_w\":null") != std::string::npos);
+  CHECK(solar.find("node \\\"one\\\"") != std::string::npos);
+  armor::json::Value document;
+  CHECK(armor::json::parse(solar, document) && document.is_object());
+}
+
 }  // namespace
 
 int main() {
@@ -105,6 +137,10 @@ int main() {
   CHECK(web::route_of("/api/v1/status?x=1") == web::Route::kStatus);
   CHECK(web::route_of("/api/v1/config") == web::Route::kNotFound);
   CHECK(web::route_of("/") == web::Route::kNotFound);
+  CHECK(web::route_of("/api/v1/solar") == web::Route::kSolar && web::route_of("/api/v1/about") == web::Route::kAbout);
+  CHECK(web::asset_of("/") == 0 && web::asset_of("/app.js?v=1") == 1 && web::asset_of("/text.js") == 2 && web::asset_of("/style.css") == 3);
+  CHECK(web::asset_of("/../secret") == -1 && web::asset_of("/api/v1/solar") == -1);
+  pages();
 
   // the answers say no address, no name of a network and no secret
   const std::string session = web::session_json("0.0.7", "es", "", false);

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""The web pages of the solar screen: every word in the eight languages, every word the program asks for exists, nothing is written as HTML and the scripts parse.
+
+Usage:  python tests/check_panel.py
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+PANEL = Path(__file__).resolve().parents[1] / "panel"
+ROW = re.compile(r"^  (\w+): \[(.*)\],$")
+QUOTED = re.compile(r"'((?:[^'\\]|\\.)*)'")
+
+
+def main() -> int:
+    text = (PANEL / "text.js").read_text(encoding="utf-8")
+    app = (PANEL / "app.js").read_text(encoding="utf-8")
+    problems = []
+    keys = set()
+    for line in text.splitlines():
+        match = ROW.match(line)
+        if not match:
+            continue
+        key, values = match.group(1), QUOTED.findall(match.group(2))
+        if key in keys:
+            problems.append(f"{key} is there twice")
+        keys.add(key)
+        if len(values) != 8 or not all(values):
+            problems.append(f"{key} does not have its eight texts ({len(values)})")
+    asked = set(re.findall(r"\bt\('(\w+)'\)", app))
+    asked |= set(re.findall(r"PAGES = \[([^\]]*)\]", app)[0].replace("'", "").replace(" ", "").split(","))
+    asked |= {"outside_network", "busy", "wrong_credentials", "too_many_attempts", "setup_required", "failed"}   # the error codes the board answers
+    problems += [f"{key} is asked for and has no text" for key in sorted(asked - keys)]
+    if "innerHTML" in app or "insertAdjacentHTML" in app:
+        problems.append("app.js writes HTML: use textContent")
+    node = shutil.which("node")
+    if node:
+        for name in ("text.js", "app.js"):
+            done = subprocess.run([node, "--check", str(PANEL / name)], capture_output=True, text=True)
+            if done.returncode != 0:
+                problems.append(f"{name} does not parse: {done.stderr.strip()[:300]}")
+    if problems:
+        print("PANEL=FAIL")
+        for problem in problems:
+            print("  " + problem)
+        return 1
+    print(f"PANEL=PASS {len(keys)} words in 8 languages" + ("" if node else " (no node: the scripts were not parsed)"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

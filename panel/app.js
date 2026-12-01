@@ -1,0 +1,189 @@
+// ARMOR-NODE-SOLAR-HMI - the pages of the web access: the same menu as the field nodes (Summary, Network, Configuration, Update, About). It only reads; everything is written with
+// textContent, so that no name sent by an equipment can become part of the page. The words are in text.js.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+'use strict';
+
+const PAGES = ['summary', 'network', 'config', 'update', 'about'];
+const ICONS = { summary: '☀', network: '⇄', config: '⚙', update: '⇧', about: 'ⓘ' };
+const state = { language: 'en', session: null, page: 'summary', timer: 0 };
+
+function t(key) {
+  const row = TEXT[key];
+  if (!row) return key;
+  return row[LANGUAGES.indexOf(state.language)] || row[0];
+}
+
+function el(tag, attributes, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes || {})) {
+    if (name === 'class') node.className = value;
+    else if (name.startsWith('on')) node.addEventListener(name.slice(2), value);
+    else node.setAttribute(name, value);
+  }
+  for (const child of children) if (child !== null && child !== undefined && child !== false) node.append(child);
+  return node;
+}
+
+async function api(path, body) {
+  const options = { credentials: 'same-origin', headers: { 'X-Requested-With': 'armor' } };
+  if (body !== undefined) {
+    options.method = 'POST';
+    options.headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+  const answer = await fetch('/api/v1/' + path, options);
+  const data = await answer.json().catch(() => ({}));
+  return { status: answer.status, data };
+}
+
+function figure(value, unit, decimals = 0) {
+  return value === null || value === undefined ? '-' : Number(value).toFixed(decimals) + ' ' + unit;
+}
+
+function list(pairs) {
+  const dl = el('dl', { class: 'kv' });
+  for (const [name, value] of pairs) dl.append(el('dt', {}, name), el('dd', {}, value === '' || value === undefined ? '-' : String(value)));
+  return dl;
+}
+
+function card(title, ...children) {
+  return el('section', { class: 'card' }, el('h2', {}, title), ...children);
+}
+
+const yes = (on) => (on ? t('on') : t('off'));
+const held = (set) => (set ? t('set') : t('not_set'));
+
+// ---- the pages -----------------------------------------------------------------------------------------------------------------
+
+function summaryPage(data) {
+  const totals = data.totals;
+  const cards = [card(t('totals'), list([
+    [t('solar_power'), figure(totals.pv_w, 'W')], [t('consumption'), figure(totals.load_w, 'W')], [t('battery_power'), figure(totals.battery_w, 'W')],
+    [t('charge'), figure(totals.soc_percent, '%')], [t('stored'), figure(totals.energy_kwh, 'kWh', 2)]]))];
+  for (const b of data.batteries) {
+    cards.push(card(b.node + ' · ' + b.device, b.alarm || b.protecting ? el('div', { class: 'note bad' }, t('alarm')) : null, b.stale ? el('div', { class: 'note' }, t('old_data')) : null,
+      list([[t('model'), b.model], [t('charge'), figure(b.soc_percent, '%')], [t('voltage'), figure(b.voltage_v, 'V', 2)], [t('current'), figure(b.current_a, 'A', 1)],
+        [t('power'), figure(b.power_w, 'W')], [t('modules'), b.modules]])));
+  }
+  for (const i of data.inverters) {
+    cards.push(card(i.node + ' · ' + i.device, i.stale ? el('div', { class: 'note' }, t('old_data')) : null,
+      list([[t('mode'), i.mode], [t('grid'), figure(i.grid_v, 'V', 1)], [t('output'), figure(i.out_w, 'W')], [t('load'), figure(i.load_percent, '%')],
+        [t('solar_power'), figure(i.pv_w, 'W')], [t('warnings'), i.warnings]])));
+  }
+  const notes = data.link === 'online' ? [] : [el('div', { class: 'note' }, t(data.link === 'stale' ? 'old_data' : 'waiting'))];
+  return [...notes, el('div', { class: 'grid' }, ...cards)];
+}
+
+function interfaceCard(title, side) {
+  return card(title, list([[t('address'), side.address], [t('dhcp'), yes(side.dhcp)], [t('fixed_ip'), side.ip], [t('mask'), side.mask], [t('gateway'), side.gateway], [t('dns'), side.dns]]));
+}
+
+function networkPage(data) {
+  return [el('div', { class: 'grid' }, interfaceCard('Ethernet', data.ethernet), interfaceCard('Wi-Fi', data.wifi),
+    card('Wi-Fi', list([[t('enabled'), yes(data.wifi_on)], [t('network_name'), data.ssid], [t('password'), held(data.wifi_password_set)]])))];
+}
+
+function configPage(data) {
+  return [el('div', { class: 'note info' }, t('change_on_screen')), el('div', { class: 'grid' },
+    card(t('server'), list([[t('address'), data.host], [t('port'), data.port], ['TLS', yes(data.tls)], [t('fingerprint'), data.fingerprint], [t('user'), data.user],
+      [t('password'), held(data.password_set)], [t('read_server'), yes(data.link_on)], [t('state'), data.link]])),
+    card(t('screen'), list([[t('language'), data.language], [t('time_zone'), data.time_zone], [t('time_server'), data.ntp], [t('screen_off'), data.screen_off_s + ' s'],
+      [t('update_check'), yes(data.update_check)], [t('allowed'), data.web_sources || t('private_only')]])))];
+}
+
+function updatePage(data) {
+  const version = data.facts.find((f) => f.name === 'about_version');
+  return [card(t('update'), list([[t('version'), version ? version.value : ''], [t('newer'), data.update_available || t('none')], [t('state'), data.update_state]]),
+    el('p', { class: 'muted' }, t('install_on_screen')))];
+}
+
+function aboutPage(data) {
+  return [card('A.R.M.O.R.', el('p', { class: 'muted' }, 'JuanenRac (Electro Hobby 3D) · GPL-3.0-or-later'),
+    list(data.facts.map((f) => [t(f.name), f.value])))];
+}
+
+const SOURCES = { summary: ['solar', summaryPage], network: ['network', networkPage], config: ['settings', configPage], update: ['about', updatePage], about: ['about', aboutPage] };
+
+// ---- the frame -----------------------------------------------------------------------------------------------------------------
+
+function brand() {
+  return el('div', { class: 'brand' }, el('div', { class: 'brand-mark' }, 'A'), el('div', {}, el('strong', {}, 'A.R.M.O.R.'), el('small', {}, 'SOLAR HMI')));
+}
+
+function languageSelect() {
+  const select = el('select', { 'aria-label': t('language'), onchange: (event) => { state.language = event.target.value; draw(); } });
+  for (const code of LANGUAGES) select.append(el('option', { value: code }, code));
+  select.value = state.language;
+  return select;
+}
+
+function loginView(message) {
+  const user = el('input', { autocomplete: 'username', maxlength: '32' });
+  const password = el('input', { type: 'password', autocomplete: 'current-password', maxlength: '64' });
+  const error = el('div', { class: 'err' }, message || '');
+  const form = el('form', {
+    class: 'login', onsubmit: async (event) => {
+      event.preventDefault();
+      const answer = await api('login', { user: user.value, password: password.value });
+      if (answer.status === 200) return start();
+      error.textContent = t(answer.data.error || 'failed') + (answer.data.wait_s ? ' (' + answer.data.wait_s + ' s)' : '');
+      return undefined;
+    },
+  }, brand(), el('h1', {}, t('sign_in')),
+  state.session && state.session.setup ? el('div', { class: 'note' }, t('no_account')) : null,
+  el('label', { class: 'field' }, el('span', {}, t('user')), user), el('label', { class: 'field' }, el('span', {}, t('password')), password), error,
+  el('button', { class: 'b primary', type: 'submit' }, t('sign_in')), languageSelect());
+  return el('div', { class: 'center' }, form);
+}
+
+function shell(content) {
+  const nav = el('nav', { class: 'nav' });
+  for (const page of PAGES) {
+    nav.append(el('button', { type: 'button', class: page === state.page ? 'active' : '', onclick: () => { state.page = page; draw(); } },
+      el('span', { class: 'ico' }, ICONS[page]), t(page)));
+  }
+  const out = el('button', { type: 'button', class: 'b', onclick: async () => { await api('logout', {}); start(); } }, t('sign_out'));
+  return el('div', { class: 'shell' }, el('aside', { class: 'side' }, brand(), nav, el('div', { class: 'side-foot' }, languageSelect(), out)),
+    el('main', {}, el('header', { class: 'top' }, el('div', {}, el('p', { class: 'eyebrow' }, state.session.user), el('h1', {}, t(state.page)))), ...content));
+}
+
+async function draw() {
+  const root = document.getElementById('app');
+  window.clearTimeout(state.timer);
+  document.documentElement.lang = state.language;
+  if (!state.session || !state.session.authenticated) {
+    root.replaceChildren(loginView());
+    return;
+  }
+  const page = state.page;
+  const [path, build] = SOURCES[page];
+  let content;
+  try {
+    const answer = await api(path);
+    if (answer.status === 401) { start(); return; }
+    content = answer.status === 200 ? build(answer.data) : [el('div', { class: 'note bad' }, t(answer.data.error || 'failed'))];
+  } catch (error) {
+    content = [el('div', { class: 'note bad' }, t('no_answer'))];
+  }
+  if (page !== state.page) return;   // another page was chosen while this one was asked for
+  root.replaceChildren(shell(content));
+  // the summary follows the installation; the other pages are read when they are opened
+  if (page === 'summary') state.timer = window.setTimeout(draw, 5000);
+}
+
+async function start() {
+  window.clearTimeout(state.timer);
+  try {
+    const answer = await api('session');
+    if (answer.status !== 200) throw new Error(answer.data.error || 'failed');
+    const first = state.session === null;
+    state.session = answer.data;
+    if (first && LANGUAGES.includes(answer.data.language)) state.language = answer.data.language;
+  } catch (error) {
+    document.getElementById('app').replaceChildren(el('div', { class: 'center' }, el('div', { class: 'login' }, brand(), el('div', { class: 'note bad' }, t('no_answer')))));
+    return;
+  }
+  draw();
+}
+
+start();

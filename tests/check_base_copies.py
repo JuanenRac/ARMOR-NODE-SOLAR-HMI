@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The files of core/ and main/ that come from the shared firmware base of ARMOR-COMMON are still the same as their source (until this repository is one of the nodes that
+"""The files of core/, main/ and panel/ that come from the shared firmware base of ARMOR-COMMON are still the same as their source (until this repository is one of the nodes that
 `sync_firmware_base.py` writes, this check is what stops the two from drifting apart).
 
 Needs ARMOR-COMMON next to this repository; without it the check is skipped, unless ARMOR_REQUIRE_SIBLINGS says that a skip is a failure.
@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT.parent / "ARMOR-COMMON" / "firmware_base"
 SHARED = ("core/json.hpp", "core/hmac_sha256.hpp", "core/secret_seal.hpp", "core/fw_trust.hpp", "core/ed25519_verify.hpp", "core/semver.hpp", "core/auth.hpp", "core/admin_sources.hpp",
-          "main/tls_cert.cpp", "main/tls_cert.hpp")
+          "main/tls_cert.cpp", "main/tls_cert.hpp", "panel/index.html", "panel/style.css")
 NAMES = {"@PROJECT@": "ARMOR-NODE-SOLAR-HMI", "@project-@": "armor-solar-hmi", "@project_@": "armor_solar_hmi", "@kind@": "solar-hmi"}
 
 

@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <utility>
 
 #include "admin_sources.hpp"
 #include "esp_app_desc.h"
@@ -29,6 +30,17 @@
 #include "tls_cert.hpp"
 #include "web_api.hpp"
 #include "web_auth.hpp"
+#include "web_data.hpp"
+
+// The files of the pages, inside the image (main/CMakeLists.txt); each ends in a NUL that is not sent.
+extern const char index_html_start[] asm("_binary_index_html_start");
+extern const char index_html_end[] asm("_binary_index_html_end");
+extern const char app_js_start[] asm("_binary_app_js_start");
+extern const char app_js_end[] asm("_binary_app_js_end");
+extern const char text_js_start[] asm("_binary_text_js_start");
+extern const char text_js_end[] asm("_binary_text_js_end");
+extern const char style_css_start[] asm("_binary_style_css_start");
+extern const char style_css_end[] asm("_binary_style_css_end");
 
 namespace armor::solarhmi::web {
 namespace {
@@ -45,6 +57,7 @@ std::atomic<bool> g_running{false};
 std::mutex g_account_lock;
 auth::UserStore g_account;                  // under g_account_lock
 std::atomic<bool> g_end_sessions{false};    // the account changed: the server's task ends the sessions before it answers again
+Sources g_pages;                            // written once, before the server starts
 Gate* g_gate = nullptr;                     // made when the server starts; used by the server's task only
 constexpr unsigned kHashRounds = 10000;
 
@@ -112,7 +125,7 @@ esp_err_t send_json(httpd_req_t* request, const char* status, const std::string&
   httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff");
   httpd_resp_set_hdr(request, "X-Frame-Options", "DENY");
   httpd_resp_set_hdr(request, "Referrer-Policy", "no-referrer");
-  httpd_resp_set_hdr(request, "Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'");
+  httpd_resp_set_hdr(request, "Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
   httpd_resp_set_status(request, status);
   httpd_resp_set_type(request, "application/json");
   return httpd_resp_send(request, body.c_str(), static_cast<ssize_t>(body.size()));
@@ -168,9 +181,44 @@ esp_err_t on_post(httpd_req_t* request) {
   return send_json(request, status_line(200), "{\"ok\":true}");
 }
 
+esp_err_t send_file(httpd_req_t* request, int which) {
+  struct File { const char* begin; const char* end; const char* type; };
+  const File files[] = {{index_html_start, index_html_end, "text/html; charset=utf-8"},
+                        {app_js_start, app_js_end, "text/javascript; charset=utf-8"},
+                        {text_js_start, text_js_end, "text/javascript; charset=utf-8"},
+                        {style_css_start, style_css_end, "text/css; charset=utf-8"}};
+  const File& file = files[which];
+  httpd_resp_set_hdr(request, "Cache-Control", "no-cache");
+  httpd_resp_set_hdr(request, "X-Content-Type-Options", "nosniff");
+  httpd_resp_set_hdr(request, "X-Frame-Options", "DENY");
+  httpd_resp_set_hdr(request, "Referrer-Policy", "no-referrer");
+  httpd_resp_set_hdr(request, "Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'");
+  httpd_resp_set_type(request, file.type);
+  return httpd_resp_send(request, file.begin, static_cast<ssize_t>(file.end - file.begin - 1));
+}
+
+// The answer of a page, for somebody signed in.
+esp_err_t send_data(httpd_req_t* request, Route route) {
+  if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+  std::string body;
+  if (route == Route::kSolar) {
+    const net::View view = net::view();
+    body = solar_json(view.snapshot, view.link);
+  } else if (route == Route::kNetwork) {
+    body = network_json(g_pages.settings(), g_pages.facts());
+  } else if (route == Route::kSettings) {
+    body = settings_json(g_pages.settings(), g_pages.facts());
+  } else {
+    body = about_json(g_pages.facts());
+  }
+  return send_json(request, status_line(200), body);
+}
+
 esp_err_t on_get(httpd_req_t* request) {
   esp_err_t answered = ESP_OK;
   if (!admitted(request, answered)) return answered;
+  const int file = asset_of(request->uri);
+  if (file >= 0) return send_file(request, file);
   const std::string version = esp_app_get_description()->version;
   switch (route_of(request->uri)) {
     case Route::kSession:
@@ -190,6 +238,11 @@ esp_err_t on_get(httpd_req_t* request) {
                static_cast<unsigned>(status.internal_largest), static_cast<unsigned>(status.stack_free));
       return send_json(request, "200 OK", status_json(status));
     }
+    case Route::kSolar:
+    case Route::kNetwork:
+    case Route::kSettings:
+    case Route::kAbout:
+      return send_data(request, route_of(request->uri));
     default:
       return send_json(request, "404 Not Found", error_json("not_found"));
   }
@@ -202,7 +255,7 @@ void install_tls_memory(bool access_on) {
   if (mbedtls_platform_set_calloc_free(&tls_calloc, &tls_free) != 0) ESP_LOGE(TAG, "the memory of TLS could not be set");
 }
 
-bool start(const PanelConfig& config) {
+bool start(const PanelConfig& config, Sources sources) {
   if (!config.web_on || g_running.load()) return g_running.load();
   const std::size_t before = heap_caps_get_free_size(kInternal);
   if (!may_start(static_cast<std::uint32_t>(before))) {
@@ -211,6 +264,7 @@ bool start(const PanelConfig& config) {
   }
   g_sources = config.web_sources;
   g_language = config.language;
+  g_pages = std::move(sources);
   std::uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_ETH);
   if (!tlscert::load_or_create(certificate_name(mac), g_material)) return false;   // without a certificate there is no server: never plain HTTP
@@ -218,7 +272,7 @@ bool start(const PanelConfig& config) {
   ssl.httpd.stack_size = kStackBytes;
   ssl.httpd.task_priority = 3;   // below the screen and the reading of the server
   ssl.httpd.max_open_sockets = kConnections;
-  ssl.httpd.max_uri_handlers = 4;
+  ssl.httpd.max_uri_handlers = 4;   // one for every GET and one for every POST
   ssl.httpd.backlog_conn = 2;
   ssl.httpd.lru_purge_enable = true;
   ssl.httpd.recv_wait_timeout = 10;
