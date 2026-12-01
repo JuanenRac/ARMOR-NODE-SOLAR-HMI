@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The core dump partition is usable and says what it holds:** a board can come with other data in that part of the flash, reported at every start as a core dump of an impossible size; it is now erased once, and a core dump of a real crash is left in place and named in the log with its reason.
+- **The server is asked only once an interface has an address,** instead of failing connections at every start until then. Neither of the two is tried on a board.
+
 - **Signing in to the web access:** one account, written on the screen (page "Web access": user name, then password) or on the console (`web account NAME PASSWORD`, `web forget`); it cannot be made from a browser and there is no account or password to start with. Only its salted hash is kept, sealed. `POST /api/v1/login` and `/api/v1/logout` with a cookie (HttpOnly, Secure, SameSite=Strict) that ends after 30 minutes idle, a growing wait after five wrong passwords per address and per account, at most 30 wrong ones a minute; changing the account ends every session. `GET /api/v1/status` now needs it. Not tried on a board.
 
 - **Web access to the screen over HTTPS (first part), off until it is switched on:** a page of the setup (Network addresses, "Web access") or the console (`set web on`, `set web.sources 192.168.0.0/24`) switches it on after a restart. The screen makes its own certificate and shows its SHA-256 fingerprint next to the address; only the private networks of a house, or the ones listed, are answered, two connections at most, never over plain HTTP. For now it answers who it is (`GET /api/v1/session`) and a short status with the memory figures (`GET /api/v1/status`); sign-in and the pages come next. With the access off nothing of it is started and no memory is taken; with it on the buffers of TLS go to the external RAM. In the eight languages. Not tried on a board.
