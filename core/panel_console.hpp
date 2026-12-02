@@ -26,7 +26,7 @@ constexpr const char* kConsoleHelp =
     "set server.host NAME | set server.port N | set server.tls on|off | set server.fingerprint HEX|-\n"
     "set server.user NAME | set server.password TEXT | set language en|es|de|fr|it|ja|zh|pt\n"
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
-    "set screen.off SECONDS (0: never) | set update.check on|off\n"
+    "set screen.off SECONDS (0: never) | set update.check on|off | set watchdog on|off | set watchdog.seconds 10-120\n"
     "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
     "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
     "set web on|off (web access over HTTPS) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
@@ -122,6 +122,13 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "update") return switch_value(value, config.update_on);
   if (key == "screen.off") return seconds_value(value, config.screen_off_s);
   if (key == "update.check") return switch_value(value, config.update_check);
+  if (key == "watchdog") return switch_value(value, config.watchdog_guard);
+  if (key == "watchdog.seconds") {
+    int seconds = 0;
+    if (!seconds_value(value, seconds) || !screenwatch::timeout_valid(seconds)) return false;
+    config.watchdog_s = seconds;
+    return true;
+  }
   if (key == "web") return switch_value(value, config.web_on);
   if (key == "web.sources") {
     if (value != "-" && !adminsrc::valid_list(value)) return false;
@@ -169,6 +176,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "language " + config.language + " link " + on(config.link_on) + " update " + on(config.update_on) + "\n";
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
   out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
+  out += "watchdog " + std::string(on(config.watchdog_guard)) + " after " + std::to_string(config.watchdog_s) + " s (restarts a frozen screen)\n";
   const auto side = [&](const char* name, const IpSettings& s) {
     return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
   };
@@ -199,6 +207,8 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "wifi") return on(config.wifi_on);
   if (key == "screen.off") return std::to_string(config.screen_off_s);
   if (key == "update.check") return on(config.update_check);
+  if (key == "watchdog") return on(config.watchdog_guard);
+  if (key == "watchdog.seconds") return std::to_string(config.watchdog_s);
   if (key == "time.zone") return config.time_zone;
   if (key == "time.ntp") return config.ntp;
   if (key == "web") return on(config.web_on);

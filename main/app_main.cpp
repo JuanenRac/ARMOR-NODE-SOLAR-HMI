@@ -21,6 +21,7 @@
 #include "esp_netif_sntp.h"
 #include "esp_psram.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -32,6 +33,7 @@
 #include "panel_console.hpp"
 #include "pin_gate.hpp"
 #include "sdkconfig.h"
+#include "screen_watchdog.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "ui.hpp"
@@ -48,6 +50,45 @@ constexpr const char* TAG = "solar-hmi";
 std::string g_chip, g_i2c = "-", g_touch = "not started", g_screen = "not started", g_ethernet_error, g_wifi = "not in this build";
 bool g_screen_up = false;
 std::atomic<std::uint32_t> g_drawn_s{0};   // when the drawing task last ran, in seconds since the start
+
+// watchdog.guard (off by default, core/screen_watchdog.hpp): the task watchdog of the chip restarts the board when the drawing task stops reporting.
+std::atomic<bool> g_wdt_on{false};
+bool g_wdt_joined = false;   // only the drawing task touches it
+
+void start_watchdog(bool enabled, int seconds) {
+  namespace sw = armor::solarhmi::screenwatch;
+  const std::uint32_t limit = sw::timeout_ms(enabled, seconds);
+  if (limit == 0) return;
+  esp_task_wdt_config_t config{};
+  config.timeout_ms = limit;
+#ifdef CONFIG_FREERTOS_NUMBER_OF_CORES
+  config.idle_core_mask = (1u << CONFIG_FREERTOS_NUMBER_OF_CORES) - 1u;
+#else
+  config.idle_core_mask = 3u;
+#endif
+  config.trigger_panic = true;
+  esp_err_t result = esp_task_wdt_reconfigure(&config);
+  if (result == ESP_ERR_INVALID_STATE) result = esp_task_wdt_init(&config);   // the build did not start it
+  if (result != ESP_OK) {
+    ESP_LOGE(TAG, "the task watchdog could not be set to panic: %s", esp_err_to_name(result));
+    return;
+  }
+  g_wdt_on.store(true);
+  ESP_LOGW(TAG, "the task watchdog restarts the board when the screen stops for %u s (watchdog.guard)", static_cast<unsigned>(limit / 1000u));
+}
+
+// Called by the drawing task itself every second.
+void report_to_watchdog() {
+  namespace sw = armor::solarhmi::screenwatch;
+  switch (sw::step(g_wdt_on.load(), g_wdt_joined)) {
+    case sw::Step::kNothing: return;
+    case sw::Step::kJoin:
+      if (esp_task_wdt_add(nullptr) == ESP_OK) g_wdt_joined = true;
+      else ESP_LOGE(TAG, "the drawing task could not join the watched tasks");
+      return;
+    case sw::Step::kReport: esp_task_wdt_reset(); return;
+  }
+}
 std::uint32_t seconds_up() { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000000); }
 armor::solarhmi::PanelConfig g_config;   // the settings of this start; the console changes the stored ones, used at the next start
 armor::solarhmi::PanelConfig g_edited;   // the settings being edited, by the console's task and by the keyboard of the screen
@@ -356,6 +397,24 @@ void on_console(const std::string& line) {
   }
 }
 
+#if CONFIG_SOLAR_WIFI
+// The search of Wi-Fi networks: it waits for the radio (the ESP32-C6), so with watchdog.guard on it runs in a task of its own (core/screen_watchdog.hpp: ScanHandoff).
+armor::solarhmi::screenwatch::ScanHandoff<std::vector<armor::solarhmi::ui::WifiNetwork>> g_scan;
+
+std::vector<armor::solarhmi::ui::WifiNetwork> search_networks() {
+  std::vector<armor::solarhmi::ui::WifiNetwork> found;
+  solar_wifi_network_t list[20];
+  const int count = solar_wifi_scan(list, 20);
+  if (count < 0) {
+    ESP_LOGW(TAG, "the search of Wi-Fi networks failed: %s", esp_err_to_name(static_cast<esp_err_t>(-count)));
+    return found;
+  }
+  for (int i = 0; i < count; ++i) found.push_back({list[i].ssid, list[i].rssi, list[i].secure != 0});
+  ESP_LOGI(TAG, "%d Wi-Fi network(s) found", count);
+  return found;
+}
+#endif
+
 void start_screen() {
   esp_err_t error = board_display_start();
   if (error != ESP_OK) {
@@ -434,23 +493,23 @@ void start_screen() {
   actions.about = about_facts;
   actions.clock = clock_text;
 #if CONFIG_SOLAR_WIFI
-  actions.wifi_scan = [] {
-    std::vector<armor::solarhmi::ui::WifiNetwork> found;
-    solar_wifi_network_t list[20];
-    const int count = solar_wifi_scan(list, 20);
-    if (count < 0) {
-      ESP_LOGW(TAG, "the search of Wi-Fi networks failed: %s", esp_err_to_name(static_cast<esp_err_t>(-count)));
-      return found;
-    }
-    for (int i = 0; i < count; ++i) found.push_back({list[i].ssid, list[i].rssi, list[i].secure != 0});
-    ESP_LOGI(TAG, "%d Wi-Fi network(s) found", count);
-    return found;
-  };
+  actions.wifi_scan = [] { return search_networks(); };
+  if (g_config.watchdog_guard) {   // the radio never holds the drawing task: the search runs in a task of its own
+    actions.wifi_scan_begin = [] {
+      if (!g_scan.begin()) return false;
+      if (xTaskCreate([](void*) { g_scan.finish(search_networks()); vTaskDelete(nullptr); }, "wifi-scan", 6144, nullptr, 3, nullptr) != pdPASS) {
+        g_scan.finish({});
+        return false;
+      }
+      return true;
+    };
+    actions.wifi_scan_take = [](std::vector<armor::solarhmi::ui::WifiNetwork>& out) { return g_scan.take(out); };
+  }
 #endif
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
   armor::solarhmi::ui::splash();   // after it the screen is the summary; the board check stays in the settings page
   g_drawn_s.store(seconds_up());
-  lv_timer_create([](lv_timer_t*) { g_drawn_s.store(seconds_up()); }, 1000, nullptr);   // runs in the drawing task, so it stops when that task does
+  lv_timer_create([](lv_timer_t*) { g_drawn_s.store(seconds_up()); report_to_watchdog(); }, armor::solarhmi::screenwatch::kReportEveryMs, nullptr);   // runs in the drawing task, so it stops when that task does
   lvgl_port_unlock();
   board_backlight(80);
   g_screen_up = true;
@@ -485,6 +544,7 @@ extern "C" void app_main(void) {
   armor::solarhmi::web::install_tls_memory();   // before anything uses TLS
   apply_time_zone(g_config.time_zone);
 
+  start_watchdog(g_config.watchdog_guard, g_config.watchdog_s);   // before the screen, so that its first report joins
   start_screen();
 
   // a fixed address is used only when it is good as a whole (core/panel_config.hpp: fixed_usable); otherwise the interface asks DHCP

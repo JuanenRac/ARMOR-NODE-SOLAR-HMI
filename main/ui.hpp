@@ -59,6 +59,10 @@ struct Actions {
   std::function<void()> restart;
   // The networks around, the strongest first; empty when there are none or the radio is not there. It may take a few seconds. Absent: the setup page offers no search.
   std::function<std::vector<WifiNetwork>()> wifi_scan;
+  // The same search made by another task, so that the radio can never hold the drawing task (watchdog.guard, core/screen_watchdog.hpp). Both present: the screen starts it and
+  // asks every 200 ms for the answer; absent: the screen calls wifi_scan itself, as it always did. begin returns false while a search is running.
+  std::function<bool()> wifi_scan_begin;
+  std::function<bool(std::vector<WifiNetwork>& out)> wifi_scan_take;
   // The light of the glass, 0 to 100. Absent (the simulator): the screen never goes dark.
   std::function<void(int percent)> backlight;
   // The facts of the About page as (word of the label, value). Absent: the page shows only the name, the author and the licences.
