@@ -249,8 +249,9 @@ armor::solarhmi::ui::State screen_state() {
     state.pin_session = g_pin.unlocked(now_ms());
     state.pin_locked_s = static_cast<int>((g_pin.locked_for_ms(now_ms()) + 999) / 1000);
   }
-  armor::solarhmi::net::View view = armor::solarhmi::net::view();
+  armor::solarhmi::net::View view = armor::solarhmi::net::view(last_answer);   // only this task asks, so `last_answer` is what the screen holds
   state.link = view.link;
+  state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
   const std::string update_now = state.update_available + "|" + state.update_state;
   if (state.address != last_address || view.generation != last_answer || update_now != last_update) {

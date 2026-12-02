@@ -14,10 +14,11 @@ struct View {
   Snapshot snapshot;
   Link link = Link::kNever;
   std::uint32_t generation = 0;   // goes up with every answer
+  bool snapshot_kept = false;     // the caller said it already has this generation: `snapshot` is left empty (nothing is copied)
 };
 
 bool start(const PanelConfig& config, bool (*online)());   // `online`: an interface has an address
-View view();
+View view(std::uint32_t known_generation = UINT32_MAX);   // a caller that already holds `known_generation` is not given the data again
 // "off", or what the last turn ended with, for the console.
 const char* last_result();
 

@@ -22,6 +22,7 @@ struct State {
   std::string version;
   std::string address;            // "" until the screen has one
   Snapshot snapshot;              // the last answer of the server
+  bool snapshot_kept = false;     // the source did not copy it again because the screen already holds this answer
   std::uint32_t generation = 0;   // goes up with every new answer, so that the screen knows when to draw again
   Link link = Link::kNever;
   Thresholds limits;
