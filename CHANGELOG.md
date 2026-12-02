@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.0.8] - Update kept only with an address, memory and restart safeguards for the screen
+
 - **An update over the network is only kept if the screen gets an address:** before, one minute with the screen up was enough, so an image with a broken cable or Wi-Fi stayed and could only be rescued by cable. Now, when a network is set up, the image also needs an address; without it for five minutes (`CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S`) the screen goes back to the previous version. Normal starts and confirmed images are not touched; the log says what happened. Not tried on a board.
 - **TLS takes the external memory also with the web access off:** every encrypted connection (the link to the server, the look at GitHub, an update) was forced into the internal memory while the access was off, which is the default; it now takes the external RAM first, and the buffers of an idle connection are released. The periodic line of the log counts the blocks that still had to be internal.
 - **Searching or joining Wi-Fi after a radio setup that failed no longer restarts the screen:** the second try made a second network interface of the same name.
