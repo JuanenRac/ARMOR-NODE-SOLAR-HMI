@@ -57,6 +57,26 @@ void test_screen_off_and_check() {
   CHECK(!screen_set(config, "update", "on"));   // the switch of the console's update command is not to be touched from the glass
 }
 
+// watchdog.guard: off and 30 s until it is told otherwise; read, written, set from the console and from the glass, refused out of range
+void test_watchdog_setting() {
+  PanelConfig config;
+  CHECK(!config.watchdog_guard && config.watchdog_s == 30);
+  CHECK(!read_config("{}").watchdog_guard && read_config("{}").watchdog_s == 30);   // a document of an older image keeps it off
+  CHECK(console_line(config, "set watchdog on").action == ConsoleAction::kSave && config.watchdog_guard);
+  CHECK(console_line(config, "set watchdog.seconds 45").action == ConsoleAction::kSave && config.watchdog_s == 45);
+  CHECK(console_line(config, "set watchdog.seconds 9").action != ConsoleAction::kSave && config.watchdog_s == 45);
+  CHECK(console_line(config, "set watchdog.seconds 121").action != ConsoleAction::kSave && config.watchdog_s == 45);
+  CHECK(console_line(config, "set watchdog.seconds abc").action != ConsoleAction::kSave && config.watchdog_s == 45);
+  CHECK(console_line(config, "set watchdog maybe").action != ConsoleAction::kSave && config.watchdog_guard);
+  const PanelConfig back = read_config(config_json(config));
+  CHECK(back.watchdog_guard && back.watchdog_s == 45);
+  CHECK(read_config("{\"watchdog_guard\":true,\"watchdog_s\":5}").watchdog_s == 30);      // out of range: the default
+  CHECK(read_config("{\"watchdog_guard\":true,\"watchdog_s\":500}").watchdog_s == 30);
+  CHECK(screen_value(config, "watchdog") == "on" && screen_value(config, "watchdog.seconds") == "45");
+  CHECK(screen_set(config, "watchdog", "off") && !config.watchdog_guard);
+  CHECK(config_summary(config, false).find("watchdog off after 45 s") != std::string::npos);
+}
+
 void test_addresses() {
   std::uint32_t v = 0;
   CHECK(ipv4_value("192.168.0.50", v) && v == 0xC0A80032u);
@@ -245,6 +265,7 @@ void test_update() {
 int main() {
   test_config();
   test_screen_off_and_check();
+  test_watchdog_setting();
   test_addresses();
   test_time();
   test_pin_record();

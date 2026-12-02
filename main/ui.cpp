@@ -51,7 +51,7 @@ constexpr SetupField kSetupFields[] = {
     {"link", "link_switch", true, false},            {"pin", "pin_field", false, true},
     // from here the fields of the system page: the screen, the updates and the clock
     {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},   {"time.zone", "time_zone", false, false},
-    {"time.ntp", "time_server", false, false},
+    {"time.ntp", "time_server", false, false},   {"watchdog", "watchdog_guard", true, false},
     // from here the fields of the network page: the address of the cable and of the radio
     {"eth.dhcp", "ip_dhcp", true, false},            {"eth.ip", "ip_address", false, false},          {"eth.mask", "ip_mask", false, false},
     {"eth.gw", "ip_gateway", false, false},          {"eth.dns", "ip_dns", false, false},
@@ -63,9 +63,9 @@ constexpr SetupField kSetupFields[] = {
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
 constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
-constexpr int kSystemFirst = 11;   // then the 4 of the system page, then the 10 of the network page
-constexpr int kNetworkFirst = 15;
-constexpr int kWebFirst = 25;     // then the 4 of the web access
+constexpr int kSystemFirst = 11;   // then the 5 of the system page, then the 10 of the network page
+constexpr int kNetworkFirst = 16;
+constexpr int kWebFirst = 26;     // then the 4 of the web access
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -323,6 +323,18 @@ void scan_now(lv_timer_t*) {
   if (g_overlay == Overlay::kNetworks) rebuild();
 }
 
+// The search made by another task: ask every 200 ms whether it has answered; give up after 40 s so that the page never waits for ever.
+int g_scan_waited = 0;
+void poll_scan(lv_timer_t* timer) {
+  std::vector<WifiNetwork> found;
+  const bool done = g_actions.wifi_scan_take && g_actions.wifi_scan_take(found);
+  if (!done && ++g_scan_waited < 200) return;
+  if (done) g_networks = std::move(found);
+  g_searching = false;
+  lv_timer_delete(timer);
+  if (g_overlay == Overlay::kNetworks) rebuild();
+}
+
 void start_search() {
   touched();
   if (!may_set_up() || !g_actions.wifi_scan) return;
@@ -330,6 +342,16 @@ void start_search() {
   g_searching = true;
   g_overlay = Overlay::kNetworks;
   rebuild();
+  if (g_actions.wifi_scan_begin && g_actions.wifi_scan_take) {
+    if (g_actions.wifi_scan_begin()) {
+      g_scan_waited = 0;
+      lv_timer_create(poll_scan, 200, nullptr);
+    } else {
+      g_searching = false;   // a search is still running: the page shows what it has
+      rebuild();
+    }
+    return;
+  }
   lv_timer_t* timer = lv_timer_create(scan_now, 80, nullptr);
   lv_timer_set_repeat_count(timer, 1);
 }
@@ -528,9 +550,9 @@ void page_system() {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
     return;
   }
-  for (int row = 0; row < 4; ++row) {
+  for (int row = 0; row < 5; ++row) {
     const int index = kSystemFirst + row;
-    const int y = 8 + row * 56;
+    const int y = 6 + row * 52;
     lv_obj_t* cell = button(g_content, 12, y, 700, 48, "", kPanel, on_field, index);
     std::string shown = g_actions.value(kSetupFields[index].key);
     if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
@@ -541,16 +563,17 @@ void page_system() {
   // the update: what GitHub says is out and the button that installs it (never by itself)
   const std::string& state = g_state.update_state;
   if (state == "installing" || state == "restarting") {
-    label(g_content, 12, 240, 1000, word(state == "installing" ? "update_installing" : "update_restarting"), Size::kSmall, kAccent);
+    label(g_content, 12, 270, 1000, word(state == "installing" ? "update_installing" : "update_restarting"), Size::kSmall, kAccent);
   } else if (!g_state.update_available.empty() && g_actions.update_install) {
-    label(g_content, 12, 240, 700, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
-    button(g_content, 724, 232, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
-    if (state.rfind("failed:", 0) == 0) label(g_content, 12, 290, 1000, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
+    label(g_content, 12, 270, 700, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
+    button(g_content, 724, 262, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
+    if (state.rfind("failed:", 0) == 0) label(g_content, 12, 320, 1000, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
   } else if (state.rfind("failed:", 0) == 0) {
-    label(g_content, 12, 240, 1000, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
+    label(g_content, 12, 270, 1000, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
   }
-  button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  label(g_content, 12, 384, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  button(g_content, 12, 346, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  label(g_content, 12, 410, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  label(g_content, 12, 436, 1000, word("watchdog_help"), Size::kSmall, kSoft);
 }
 
 // The time zones: a grid of four columns, the one in use marked. A touch on one chooses it at once.

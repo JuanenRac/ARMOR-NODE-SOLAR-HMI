@@ -12,6 +12,7 @@
 #include "admin_sources.hpp"
 #include "json.hpp"
 #include "pin_gate.hpp"
+#include "screen_watchdog.hpp"
 #include "server_pin.hpp"
 #include "time_zones.hpp"
 
@@ -37,6 +38,8 @@ struct PanelConfig {
   std::string wifi_password;
   bool update_on = false;           // accept the "update" command of the serial console
   int screen_off_s = 300;           // seconds without a touch before the picture is switched off; 0: never
+  bool watchdog_guard = false;      // the task watchdog set to panic over the drawing task, and the Wi-Fi search in a task of its own (core/screen_watchdog.hpp); off: as it always was
+  int watchdog_s = 30;              // seconds the drawing task may stop before the board restarts (10 to 120)
   bool update_check = true;         // look once a day for a newer signed image on GitHub and say so; installing is always a person's touch
   IpSettings ethernet;              // the cable
   IpSettings wifi_net;              // the radio
@@ -130,6 +133,8 @@ inline std::string config_json(const PanelConfig& config) {
       .field("update_on", config.update_on)
       .field("screen_off_s", config.screen_off_s)
       .field("update_check", config.update_check)
+      .field("watchdog_guard", config.watchdog_guard)
+      .field("watchdog_s", config.watchdog_s)
       .field("eth_dhcp", config.ethernet.dhcp)
       .field("eth_ip", config.ethernet.ip)
       .field("eth_mask", config.ethernet.mask)
@@ -174,6 +179,8 @@ inline PanelConfig read_config(std::string_view text) {
   // a document written by an older image has none of the two: they take their defaults
   config.screen_off_s = static_cast<int>(document.integer_or("screen_off_s", 300, 0, kMaxScreenOff));
   config.update_check = document.bool_or("update_check", true);
+  config.watchdog_guard = document.bool_or("watchdog_guard", false);
+  config.watchdog_s = static_cast<int>(document.integer_or("watchdog_s", 30, 10, 120));
   const auto address_of = [&document](std::string_view name, bool mask) {
     const std::string value = document.string_or(name, "");
     std::uint32_t ignored = 0;

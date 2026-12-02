@@ -64,6 +64,8 @@ const TEXT = {
   time_server: ['Time server (NTP)', 'Servidor de hora (NTP)', 'Zeitserver (NTP)', 'Serveur de temps (NTP)', 'Server orario (NTP)', '時刻サーバー (NTP)', '时间服务器 (NTP)', 'Servidor de hora (NTP)'],
   screen_off: ['Screen off after', 'Apagar imagen tras', 'Bild aus nach', 'Écran éteint après', 'Schermo spento dopo', '画面オフまで', '熄屏时间', 'Desligar ecrã após'],
   update_check: ['Look for updates', 'Buscar actualizaciones', 'Nach Updates suchen', 'Chercher les mises à jour', 'Cerca aggiornamenti', '更新を確認', '检查更新', 'Procurar atualizações'],
+  watchdog_guard: ['Restart if the screen freezes', 'Reiniciar si la pantalla se congela', 'Neustart bei Bildschirmstillstand', 'Redémarrer si l\'écran se fige', 'Riavvia se lo schermo si blocca', '画面が止まったら再起動', '屏幕停止时重启', 'Reiniciar se o ecrã bloquear'],
+  watchdog_seconds: ['Seconds before the restart', 'Segundos antes del reinicio', 'Sekunden bis zum Neustart', 'Secondes avant le redémarrage', 'Secondi prima del riavvio', '再起動までの秒数', '重启前的秒数', 'Segundos antes do reinício'],
   allowed: ['Allowed addresses', 'Direcciones permitidas', 'Erlaubte Adressen', 'Adresses autorisées', 'Indirizzi ammessi', '許可するアドレス', '允许的地址', 'Endereços permitidos'],
   private_only: ['Private networks only', 'Solo redes privadas', 'Nur private Netze', 'Réseaux privés seulement', 'Solo reti private', 'プライベートネットワークのみ', '仅限专用网络', 'Apenas redes privadas'],
   version: ['Version', 'Versión', 'Version', 'Version', 'Versione', 'バージョン', '版本', 'Versão'],
