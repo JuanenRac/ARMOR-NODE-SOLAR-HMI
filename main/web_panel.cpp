@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "admin_sources.hpp"
+#include "body_guard.hpp"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_https_server.h"
@@ -150,7 +151,7 @@ const char* status_line(int status) {
   }
 }
 
-esp_err_t on_post(httpd_req_t* request) {
+esp_err_t post_answer(httpd_req_t* request) {
   esp_err_t answered = ESP_OK;
   if (!admitted(request, answered)) return answered;
   // a page of another site cannot add this header, so it cannot sign anybody in or out
@@ -166,9 +167,14 @@ esp_err_t on_post(httpd_req_t* request) {
   if (request->content_len == 0 || request->content_len > kMaxBody) return send_json(request, status_line(413), error_json("too_large"));
   std::string body(request->content_len, '\0');
   std::size_t got = 0;
+  // core/body_guard.hpp: fifteen seconds without a byte and a total of 20 s plus 1 s per KB, so a browser that sends a byte now and then does not hold the one thread of the server
+  armor::bodyguard::BodyClock pace(esp_timer_get_time(), armor::bodyguard::json_total_us(body.size()));
   while (got < body.size()) {
+    if (pace.over(esp_timer_get_time())) return ESP_FAIL;
     const int n = httpd_req_recv(request, body.data() + got, body.size() - got);
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (pace.stalled(esp_timer_get_time())) return ESP_FAIL; continue; }
     if (n <= 0) return ESP_FAIL;   // a browser that stops sending loses the connection
+    pace.got_data(esp_timer_get_time());
     got += static_cast<std::size_t>(n);
   }
   if (g_end_sessions.exchange(false)) g_gate->end_all();
@@ -178,6 +184,16 @@ esp_err_t on_post(httpd_req_t* request) {
   const std::string cookie = cookie_value(answer.token, kCookieSeconds);
   httpd_resp_set_hdr(request, "Set-Cookie", cookie.c_str());
   return send_json(request, status_line(200), "{\"ok\":true}");
+}
+
+// What a refused request left unread of its body is read away with a time limit: the server's own clean-up has none. When the limit passes the connection is closed.
+esp_err_t on_post(httpd_req_t* request) {
+  const esp_err_t result = post_answer(request);
+  if (request->content_len == 0) return result;
+  const bool done = armor::bodyguard::drain([request](char* buffer, std::size_t size) { return httpd_req_recv(request, buffer, size); }, [] { return static_cast<std::int64_t>(esp_timer_get_time()); }, HTTPD_SOCK_ERR_TIMEOUT);
+  if (done) return result;
+  ESP_LOGW(TAG, "a request body was not read to its end in time: the connection is closed");
+  return ESP_FAIL;
 }
 
 esp_err_t send_file(httpd_req_t* request, int which) {

@@ -182,9 +182,12 @@ bool start(const PanelConfig& config, bool (*online)()) {
   return xTaskCreate(task, "solar-link", 12288, nullptr, 4, nullptr) == pdPASS;
 }
 
-View view() {
+View view(std::uint32_t known_generation) {
   std::lock_guard<std::mutex> guard(g_lock);
-  View out = g_view;
+  View out;
+  // The screen asks twice a second: the whole answer (every battery with its vectors) is copied only when it changed, so the internal memory is not shaken for nothing.
+  if (known_generation == g_view.generation) { out.generation = g_view.generation; out.snapshot_kept = true; }
+  else out = g_view;
   out.link = link_of(g_last_answer_ms < 0 ? std::optional<std::int64_t>() : std::optional<std::int64_t>(g_last_answer_ms), now_ms());
   return out;
 }

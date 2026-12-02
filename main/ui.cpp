@@ -71,6 +71,13 @@ lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
 Actions g_actions;
 State g_state;
+// The next state from the source; an answer the source did not copy again (snapshot_kept) is the one the screen already holds.
+void take_state() {
+  State next = g_source();
+  if (next.snapshot_kept) next.snapshot = std::move(g_state.snapshot);
+  next.snapshot_kept = false;
+  g_state = std::move(next);
+}
 Page g_page = Page::kSummary;
 std::size_t g_battery = 0;
 int g_module = 1;
@@ -1322,7 +1329,7 @@ bool person_is_scrolling() {
 
 void tick(lv_timer_t*) {
   if (!g_source) return;
-  g_state = g_source();
+  take_state();
   update_cover();
   power_tick();
   if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing
@@ -1385,7 +1392,7 @@ bool start(std::function<State()> state, Actions actions) {
   if (lv_screen_active() == nullptr || !state) return false;
   g_source = std::move(state);
   g_actions = std::move(actions);
-  g_state = g_source();
+  take_state();
   lv_obj_t* screen = lv_screen_active();
   lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_style_bg_color(screen, lv_color_hex(kBack), 0);
@@ -1405,7 +1412,7 @@ bool start(std::function<State()> state, Actions actions) {
 
 void refresh() {
   if (!g_source) return;
-  g_state = g_source();
+  take_state();
   g_drawn_signature = signature(g_state);
   g_drawn_generation = g_state.generation;
   rebuild();

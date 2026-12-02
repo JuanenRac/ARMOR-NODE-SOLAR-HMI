@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A slow client no longer holds the web server of the screen:** the login body has a total time limit (20 s plus 1 s per KB) on top of the time without a byte, and what a refused request left unread is read away with a time limit (host tests of the rules).
+- **The screen copies the answer of the server only when it changed:** the data of every battery was copied twice a second even when nothing new had arrived, which shook the internal memory; it is now copied once per answer.
+
 ## [0.0.8] - Update kept only with an address, memory and restart safeguards for the screen
 
 - **An update over the network is only kept if the screen gets an address:** before, one minute with the screen up was enough, so an image with a broken cable or Wi-Fi stayed and could only be rescued by cable. Now, when a network is set up, the image also needs an address; without it for five minutes (`CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S`) the screen goes back to the previous version. Normal starts and confirmed images are not touched; the log says what happened. Not tried on a board.
