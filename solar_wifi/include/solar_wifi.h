@@ -38,6 +38,12 @@ typedef struct {
 // Puts up to `max` networks in `out`, one per name, the strongest first. Returns how many, or a negative esp_err_t.
 int solar_wifi_scan(solar_wifi_network_t* out, int max);
 
+// A temporary access point beside the station, for a screen whose fixed address leaves it with no gateway (core/gateway_rescue.hpp). The password has at least 8 symbols: an open network is
+// never made. The radio is started if it was not running (a screen on the cable only). Not tried on a board.
+esp_err_t solar_wifi_rescue_open(const char* ssid, const char* password);
+// Takes the access point away again; the station and its address stay as they were.
+void solar_wifi_rescue_close(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -66,6 +66,7 @@ const TEXT = {
   update_check: ['Look for updates', 'Buscar actualizaciones', 'Nach Updates suchen', 'Chercher les mises à jour', 'Cerca aggiornamenti', '更新を確認', '检查更新', 'Procurar atualizações'],
   watchdog_guard: ['Restart if the screen freezes', 'Reiniciar si la pantalla se congela', 'Neustart bei Bildschirmstillstand', 'Redémarrer si l\'écran se fige', 'Riavvia se lo schermo si blocca', '画面が止まったら再起動', '屏幕停止时重启', 'Reiniciar se o ecrã bloquear'],
   watchdog_seconds: ['Seconds before the restart', 'Segundos antes del reinicio', 'Sekunden bis zum Neustart', 'Secondes avant le redémarrage', 'Secondi prima del riavvio', '再起動までの秒数', '重启前的秒数', 'Segundos antes do reinício'],
+  rescue_network: ['Rescue network if the address is wrong', 'Red de rescate si la dirección falla', 'Rettungsnetz bei falscher Adresse', 'Réseau de secours si l\'adresse est fausse', 'Rete di soccorso se l\'indirizzo è errato', 'アドレスが誤っているときの救助ネットワーク', '地址错误时开启救援网络', 'Rede de recuperação se o endereço falhar'],
   allowed: ['Allowed addresses', 'Direcciones permitidas', 'Erlaubte Adressen', 'Adresses autorisées', 'Indirizzi ammessi', '許可するアドレス', '允许的地址', 'Endereços permitidos'],
   private_only: ['Private networks only', 'Solo redes privadas', 'Nur private Netze', 'Réseaux privés seulement', 'Solo reti private', 'プライベートネットワークのみ', '仅限专用网络', 'Apenas redes privadas'],
   version: ['Version', 'Versión', 'Version', 'Version', 'Versione', 'バージョン', '版本', 'Versão'],

@@ -57,11 +57,13 @@ void test_screen_off_and_check() {
   CHECK(!screen_set(config, "update", "on"));   // the switch of the console's update command is not to be touched from the glass
 }
 
-// watchdog.guard: off and 30 s until it is told otherwise; read, written, set from the console and from the glass, refused out of range
+// watchdog.guard: on and 30 s until it is told otherwise; read, written, set from the console and from the glass, refused out of range
 void test_watchdog_setting() {
   PanelConfig config;
-  CHECK(!config.watchdog_guard && config.watchdog_s == 30);
-  CHECK(!read_config("{}").watchdog_guard && read_config("{}").watchdog_s == 30);   // a document of an older image keeps it off
+  CHECK(config.watchdog_guard && config.watchdog_s == 30);
+  CHECK(read_config("{}").watchdog_guard && read_config("{}").watchdog_s == 30);   // a document of an older image (no value saved) gets the guard: it is on by default
+  CHECK(!read_config("{\"watchdog_guard\":false}").watchdog_guard);               // a saved off stays off
+  CHECK(console_line(config, "set watchdog off").action == ConsoleAction::kSave && !config.watchdog_guard);
   CHECK(console_line(config, "set watchdog on").action == ConsoleAction::kSave && config.watchdog_guard);
   CHECK(console_line(config, "set watchdog.seconds 45").action == ConsoleAction::kSave && config.watchdog_s == 45);
   CHECK(console_line(config, "set watchdog.seconds 9").action != ConsoleAction::kSave && config.watchdog_s == 45);
@@ -75,6 +77,26 @@ void test_watchdog_setting() {
   CHECK(screen_value(config, "watchdog") == "on" && screen_value(config, "watchdog.seconds") == "45");
   CHECK(screen_set(config, "watchdog", "off") && !config.watchdog_guard);
   CHECK(config_summary(config, false).find("watchdog off after 45 s") != std::string::npos);
+}
+
+// rescue.on: off and 300 s until it is told otherwise; read, written, set from the console and from the glass, refused out of range
+void test_rescue_setting() {
+  PanelConfig config;
+  CHECK(!config.rescue_on && config.rescue_s == 300);
+  CHECK(!read_config("{}").rescue_on && read_config("{}").rescue_s == 300);   // a document of an older image keeps it off
+  CHECK(console_line(config, "set rescue on").action == ConsoleAction::kSave && config.rescue_on);
+  CHECK(console_line(config, "set rescue.seconds 600").action == ConsoleAction::kSave && config.rescue_s == 600);
+  CHECK(console_line(config, "set rescue.seconds 119").action != ConsoleAction::kSave && config.rescue_s == 600);
+  CHECK(console_line(config, "set rescue.seconds 3601").action != ConsoleAction::kSave && config.rescue_s == 600);
+  CHECK(console_line(config, "set rescue.seconds abc").action != ConsoleAction::kSave && config.rescue_s == 600);
+  CHECK(console_line(config, "set rescue maybe").action != ConsoleAction::kSave && config.rescue_on);
+  const PanelConfig back = read_config(config_json(config));
+  CHECK(back.rescue_on && back.rescue_s == 600);
+  CHECK(read_config("{\"rescue_on\":true,\"rescue_s\":5}").rescue_s == 300);        // out of range: the default
+  CHECK(read_config("{\"rescue_on\":true,\"rescue_s\":9999}").rescue_s == 300);
+  CHECK(screen_value(config, "rescue") == "on" && screen_value(config, "rescue.seconds") == "600");
+  CHECK(screen_set(config, "rescue", "off") && !config.rescue_on);
+  CHECK(config_summary(config, false).find("rescue network off after 600 s") != std::string::npos);
 }
 
 void test_addresses() {
@@ -266,6 +288,7 @@ int main() {
   test_config();
   test_screen_off_and_check();
   test_watchdog_setting();
+  test_rescue_setting();
   test_addresses();
   test_time();
   test_pin_record();

@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI host tests of the watchdog over the drawing task and of the Wi-Fi search made by another task (watchdog.guard, off by default).
+// ARMOR-NODE-SOLAR-HMI host tests of the watchdog over the drawing task and of the Wi-Fi search made by another task (watchdog.guard, on by default).
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdint>
 #include <string>
