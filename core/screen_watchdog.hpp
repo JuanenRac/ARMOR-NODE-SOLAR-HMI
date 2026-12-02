@@ -1,10 +1,10 @@
-// ARMOR-NODE-SOLAR-HMI - the rules of the watchdog over the drawing task and of the Wi-Fi search outside it (watchdog.guard, off by default). Nothing here has run on a board.
+// ARMOR-NODE-SOLAR-HMI - the rules of the watchdog over the drawing task and of the Wi-Fi search outside it (watchdog.guard, on by default). Nothing here has run on a board.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
 // Today a drawing task that stops (a lock that is never given back, the search of Wi-Fi networks that waits for the radio inside the drawing task) leaves the screen frozen until the slow
 // check of main/app_main.cpp (two minutes) restarts the board. With watchdog.guard on: (1) the task watchdog of the chip (TWDT) is set to PANIC and the drawing task is one of the tasks it
 // watches, so a task that does not report within watchdog.seconds restarts the board at once with the usual report of the reason; (2) the search of Wi-Fi networks runs in a task of its
-// own and the drawing task only picks up the answer, so the radio can never hold the drawing task. Off, nothing changes. These are the numbers and the decisions, tested on a computer.
+// own and the drawing task only picks up the answer, so the radio can never hold the drawing task. Off, nothing changes (how the screen was before the guard was on by default). These are the numbers and the decisions, tested on a computer.
 #pragma once
 #include <cstdint>
 #include <mutex>

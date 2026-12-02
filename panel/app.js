@@ -88,7 +88,7 @@ function configPage(data) {
     card(t('server'), list([[t('address'), data.host], [t('port'), data.port], ['TLS', yes(data.tls)], [t('fingerprint'), data.fingerprint], [t('user'), data.user],
       [t('password'), held(data.password_set)], [t('read_server'), yes(data.link_on)], [t('state'), data.link]])),
     card(t('screen'), list([[t('language'), data.language], [t('time_zone'), data.time_zone], [t('time_server'), data.ntp], [t('screen_off'), data.screen_off_s + ' s'],
-      [t('update_check'), yes(data.update_check)], [t('watchdog_guard'), yes(data.watchdog_guard) + ' (' + data.watchdog_s + ' s)'], [t('allowed'), data.web_sources || t('private_only')]])))];
+      [t('update_check'), yes(data.update_check)], [t('watchdog_guard'), yes(data.watchdog_guard) + ' (' + data.watchdog_s + ' s)'], [t('rescue_network'), yes(data.rescue_on) + ' (' + data.rescue_s + ' s)'], [t('allowed'), data.web_sources || t('private_only')]])))];
 }
 
 // The bar of an install: the percentage only when the board knows the size, otherwise the kilobytes and a piece that moves.

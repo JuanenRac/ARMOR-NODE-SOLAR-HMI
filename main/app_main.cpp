@@ -27,6 +27,7 @@
 #include "freertos/task.h"
 #include "fw_trust.hpp"
 #include "link.hpp"
+#include "gateway_rescue.hpp"
 #include "ota.hpp"
 #include "update_check.hpp"
 #include "panel_config.hpp"
@@ -51,7 +52,7 @@ std::string g_chip, g_i2c = "-", g_touch = "not started", g_screen = "not starte
 bool g_screen_up = false;
 std::atomic<std::uint32_t> g_drawn_s{0};   // when the drawing task last ran, in seconds since the start
 
-// watchdog.guard (off by default, core/screen_watchdog.hpp): the task watchdog of the chip restarts the board when the drawing task stops reporting.
+// watchdog.guard (on by default, core/screen_watchdog.hpp): the task watchdog of the chip restarts the board when the drawing task stops reporting.
 std::atomic<bool> g_wdt_on{false};
 bool g_wdt_joined = false;   // only the drawing task touches it
 
@@ -228,6 +229,8 @@ armor::solarhmi::diag::Info check_info() {
   info.ethernet = ethernet_text();
   const std::string wifi = wifi_address();
   info.wifi = "ESP32-C6: " + (wifi.empty() ? g_wifi : wifi);
+  const std::string rescue_network = armor::solarhmi::rescue::status();   // open only while a fixed address leaves the screen with no gateway
+  if (!rescue_network.empty()) info.wifi += " | rescue network " + rescue_network;
   info.uptime = uptime_text();
   return info;
 }
@@ -566,6 +569,22 @@ extern "C" void app_main(void) {
     g_wifi = "off";
   }
 #endif
+  // a fixed address that gets no answer from the gateway: a temporary rescue Wi-Fi network (rescue.on, off by default)
+  {
+    armor::solarhmi::rescue::Config rescue;
+    rescue.enabled = g_config.rescue_on;
+    rescue.after_s = g_config.rescue_s;
+    rescue.fixed_cable = network == ESP_OK && armor::solarhmi::fixed_usable(g_config.ethernet);
+#if CONFIG_SOLAR_WIFI
+    rescue.radio_in_image = true;
+    rescue.fixed_wifi = g_config.wifi_on && armor::solarhmi::fixed_usable(g_config.wifi_net);
+#endif
+    rescue.update_running = [] {
+      const std::string state = armor::solarhmi::update_check::state();
+      return state == "installing" || state == "restarting";
+    };
+    armor::solarhmi::rescue::start(rescue);
+  }
   // the clock is set from the network, whichever interface has an address
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG(g_config.ntp.c_str());
   if (esp_netif_sntp_init(&sntp) != ESP_OK) ESP_LOGW(TAG, "the clock could not be started");
