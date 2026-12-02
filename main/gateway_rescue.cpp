@@ -21,8 +21,11 @@ extern "C" {
 #include "lwip/etharp.h"
 #include "lwip/netif.h"
 #include "ping/ping_sock.h"
-#include "solar_wifi.h"
+#include "sdkconfig.h"
 }
+#if CONFIG_SOLAR_WIFI
+#include "solar_wifi.h"   // the radio component exists only in the images with Wi-Fi
+#endif
 
 #include "core/gateway_rescue.hpp"
 
@@ -106,6 +109,22 @@ bool round_answered_now(bool rescue_open) {
   return answered;
 }
 
+bool open_network(const std::string& name, const std::string& password) {
+#if CONFIG_SOLAR_WIFI
+  return solar_wifi_rescue_open(name.c_str(), password.c_str()) == ESP_OK;
+#else
+  (void)name;
+  (void)password;
+  return false;   // no radio in this image: the rule never starts here (applies), this only keeps the file compiling
+#endif
+}
+
+void close_network() {
+#if CONFIG_SOLAR_WIFI
+  solar_wifi_rescue_close();
+#endif
+}
+
 void rescue_task(void*) {
   gatewayrescue::Watch watch(g_config.after_s);
   for (;;) {
@@ -121,7 +140,7 @@ void rescue_task(void*) {
         esp_fill_random(random, sizeof random);
         const std::string name = gatewayrescue::rescue_ssid(mac + 3);
         const std::string password = gatewayrescue::rescue_password(random, sizeof random);
-        if (!password.empty() && solar_wifi_rescue_open(name.c_str(), password.c_str()) == ESP_OK) {
+        if (!password.empty() && open_network(name, password)) {
           {
             std::lock_guard<std::mutex> guard(g_lock);
             g_status = name + " / " + password;
@@ -134,7 +153,7 @@ void rescue_task(void*) {
         break;
       }
       case gatewayrescue::Action::kClose:
-        solar_wifi_rescue_close();
+        close_network();
         {
           std::lock_guard<std::mutex> guard(g_lock);
           g_status.clear();
