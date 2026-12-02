@@ -5,8 +5,6 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 - **A frozen screen can restart the board within seconds, and the Wi-Fi search can no longer hold the drawing task (setting, off by default):** `watchdog.guard` sets the task watchdog of the chip to panic and makes the drawing task report to it every second; if the screen stops for `watchdog.seconds` (30 by default, 10 to 120) the board restarts and says so at the next start. With it on, the search of Wi-Fi networks runs in a task of its own and the screen only picks up the answer (it called the radio from the drawing task). Off, nothing changes. A switch on the System page of the touch setup (help line in the eight languages), `set watchdog on|off` and `set watchdog.seconds N` on the console, and the state in the web page; applies after a restart. Rules and setting tested on a computer; not tried on a board.
-- **A slow client no longer holds the web server of the screen:** the login body has a total time limit (20 s plus 1 s per KB) on top of the time without a byte, and what a refused request left unread is read away with a time limit (host tests of the rules).
-- **The screen copies the answer of the server only when it changed:** the data of every battery was copied twice a second even when nothing new had arrived, which shook the internal memory; it is now copied once per answer.
 
 ## [0.0.8] - Update kept only with an address, memory and restart safeguards for the screen
 
@@ -19,6 +17,8 @@ All notable changes to this project are documented here.
 - **More internal memory for the network:** the screens (LVGL) and, where it can, lwIP take the external RAM first, requests above 4 KB go to the external RAM first (it was 16 KB), and 64 KB of internal RAM are held back from ordinary allocations. The log of a screen on Wi-Fi had repeated "mempool OOM" warnings of the radio link, which mean that no memory was left to receive; this is the suspected cause of the restarts and of the update that hung, and it is not confirmed on the board.
 - **The log says how the run before ended and what memory is left:** after a crash, a watchdog or a restart, the start says how long the screen had run and its memory then, the task of a kept crash, and whether the restart was the one the radio component makes when its link to the ESP32-C6 fails; the About page adds "last end" after the time running when it was not asked for. Every ten seconds a line gives the memory for transfers, and every failed allocation is counted and told.
 - **The versions of the Wi-Fi components are fixed** (`esp_hosted` 3.1.0, `esp_wifi_remote` 1.6.5), the ones the previous images were built with.
+- **A slow client no longer holds the web server of the screen:** the login body has a total time limit (20 s plus 1 s per KB) on top of the time without a byte, and what a refused request left unread is read away with a time limit (host tests of the rules).
+- **The screen copies the answer of the server only when it changed:** the data of every battery was copied twice a second even when nothing new had arrived, which shook the internal memory; it is now copied once per answer.
 
 ## [0.0.7] - Progress of an update with no endless wait, web access over HTTPS switched off by default and two faults of the start
 
