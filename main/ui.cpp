@@ -445,6 +445,11 @@ void on_diagnostics(lv_event_t*) {
   if (g_actions.diagnostics) g_actions.diagnostics();
 }
 
+void on_tester(lv_event_t*) {
+  touched();
+  if (g_actions.tester) g_actions.tester();
+}
+
 void on_back(lv_event_t*) {
   touched();
   g_page = Page::kBatteries;
@@ -1406,6 +1411,7 @@ void page_settings() {
     if (!may_set_up() && !g_state.pin_set) label(g_content, 12, 344, 1000, word("setup_locked"), Size::kSmall, kSoft);
   }
   button(g_content, 716, 262, 296, 72, word("about_button"), kPanelHigh, on_about, 0);
+  if (g_actions.tester) button(g_content, 12, 380, 340, 72, word("tester_entry"), kPanelHigh, on_tester, 0);
 }
 
 // The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.

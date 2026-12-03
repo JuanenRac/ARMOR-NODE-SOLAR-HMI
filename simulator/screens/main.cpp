@@ -15,6 +15,8 @@
 #include "lvgl.h"
 #include "plant.hpp"
 #include "screen_text.hpp"
+#include "tester_sim.hpp"
+#include "tester_ui.hpp"
 #include "ui.hpp"
 
 namespace {
@@ -91,6 +93,49 @@ void save(const std::string& directory, const std::string& language, const char*
   std::fclose(file);
 }
 
+// The checker of batteries and inverters, on a simulated port with made-up units: the warning, the choice, the verdict of a battery with a cell out, of an inverter, and a failed reading.
+void take_tester(const std::string& directory, const std::string& language) {
+  tester::sim::SimLine line;
+  tester_ui::Context context;
+  context.line = &line;
+  context.simulated = true;
+  context.now_ms = [] { return static_cast<std::uint64_t>(g_tick_ms); };
+  context.clock = [] { return std::string("2026-01-01 10:00"); };
+  context.thresholds = [] { return tester::Thresholds(); };
+  context.save = [](const std::string&, const std::string&, const std::string&) { return true; };
+  const auto run = [&] { for (int i = 0; i < 600 && std::string(tester_ui::stage_name()) == "running"; ++i) advance(20); advance(60); };
+  tester_ui::show(context, language);
+  advance(60);
+  save(directory, language, "tester_warning");
+  tester_ui::arm_now();
+  advance(60);
+  save(directory, language, "tester_setup");
+  line.responder = tester::sim::daly(tester::sim::unbalanced_pack());
+  tester_ui::start_now("daly", 1);
+  advance(40);
+  save(directory, language, "tester_reading");
+  run();
+  save(directory, language, "tester_battery");
+  tester_ui::close();
+  line.sent.clear();
+  tester_ui::show(context, language);
+  tester_ui::arm_now();
+  advance(60);
+  line.responder = tester::sim::voltronic_pi30(tester::sim::VoltronicUnit());
+  tester_ui::start_now("voltronic-pi30", 1);
+  run();
+  save(directory, language, "tester_inverter");
+  tester_ui::close();
+  tester_ui::show(context, language);
+  tester_ui::arm_now();
+  advance(60);
+  line.silent = true;
+  tester_ui::start_now("jk", 1);
+  run();
+  save(directory, language, "tester_failed");
+  tester_ui::close();
+}
+
 void take_language(const std::string& directory, const std::string& language) {
   const std::uint32_t generation = g_state.generation;
   g_state = ui::State{};
@@ -115,6 +160,7 @@ void take_language(const std::string& directory, const std::string& language) {
       {}, language);
   save(directory, language, "board_check");
   diag::close();
+  take_tester(directory, language);
 
   // before the first answer
   ui::show(ui::Page::kSummary);

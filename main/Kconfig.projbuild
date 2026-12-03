@@ -108,3 +108,70 @@ menu "Solar screen: board (not verified on a board)"
             An image installed over the network is confirmed after one minute with the screen up and, when the cable or Wi-Fi is set up, an address. Without that within this time the screen goes back to the previous image. Leave room for a router that is starting too, after a power cut. A normal start or a confirmed image is never rolled back.
 
 endmenu
+
+menu "Solar screen: battery and inverter checker (not verified on a board)"
+
+    config SOLAR_TESTER_RS485_TX_GPIO
+        int "RS485 of the board: transmit pin"
+        range 0 54
+        default 26
+        help
+            The RS485 of the board (MAX485 with an automatic direction) is on GPIO26 and GPIO27 in the maker's examples. There is no direction pin to drive. J5 (UART1) may share these pins.
+
+    config SOLAR_TESTER_RS485_RX_GPIO
+        int "RS485 of the board: receive pin"
+        range 0 54
+        default 27
+
+    config SOLAR_TESTER_ADAPTER
+        bool "The adapter board is fitted (RS232 with a level converter, a TTL UART and CAN)"
+        default n
+        help
+            Off: only the RS485 of the board opens; the other ports answer "port not available". The pins below are proposals taken from the names of the nets of the schematic that no other
+            function of the board uses; confirm them on the adapter board before turning this on.
+
+    config SOLAR_TESTER_RS232_TX_GPIO
+        int "RS232 (level converter): transmit pin"
+        depends on SOLAR_TESTER_ADAPTER
+        range 0 54
+        default 2
+
+    config SOLAR_TESTER_RS232_RX_GPIO
+        int "RS232 (level converter): receive pin"
+        depends on SOLAR_TESTER_ADAPTER
+        range 0 54
+        default 3
+
+    config SOLAR_TESTER_TTL_TX_GPIO
+        int "TTL UART: transmit pin"
+        depends on SOLAR_TESTER_ADAPTER
+        range 0 54
+        default 4
+
+    config SOLAR_TESTER_TTL_RX_GPIO
+        int "TTL UART: receive pin"
+        depends on SOLAR_TESTER_ADAPTER
+        range 0 54
+        default 5
+
+    config SOLAR_TESTER_CAN
+        bool "CAN (listen only, 500 kbit/s)"
+        depends on SOLAR_TESTER_ADAPTER
+        default n
+        help
+            The ESP32-P4 has the CAN controller (TWAI) but the board has no transceiver: it needs the adapter board. The controller is started with a transmit queue of zero frames, so nothing
+            can ever be sent.
+
+    config SOLAR_TESTER_CAN_TX_GPIO
+        int "CAN: transmit pin (to the transceiver)"
+        depends on SOLAR_TESTER_CAN
+        range 0 54
+        default 32
+
+    config SOLAR_TESTER_CAN_RX_GPIO
+        int "CAN: receive pin (from the transceiver)"
+        depends on SOLAR_TESTER_CAN
+        range 0 54
+        default 33
+
+endmenu
