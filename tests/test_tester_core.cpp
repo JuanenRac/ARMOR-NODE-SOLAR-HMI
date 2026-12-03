@@ -124,6 +124,29 @@ int main() {
     CHECK(!ok("pylontech-rs485", text(pylontech::build_frame(0x20, 2, 0x46, 0x99, "FF"))));
     CHECK(!ok("pylontech-rs485", text("~junk\r")));
   }
+  {
+    // the battery pack system: the two frames of the public guide (the request frames are copied from its examples) and nothing else
+    const std::string analog = pylontech::build_frame(0x20, 0x12, 0x46, 0x61, ""), alarm = pylontech::build_frame(0x20, 0x12, 0x46, 0x62, "");
+    CHECK(analog == "~201246610000FDAA\r" && alarm == "~201246620000FDA9\r");
+    CHECK(ok("pylontech-system", text(analog)) && ok("pylontech-system", text(alarm)));
+    CHECK(!ok("pylontech-system", text(pylontech::build_frame(0x20, 0x12, 0x46, 0x64, ""))));   // 0x64 shuts the system down
+    CHECK(!ok("pylontech-system", text(pylontech::build_frame(0x20, 0x12, 0x46, 0x63, "00"))));
+    CHECK(!ok("pylontech-system", text(pylontech::build_frame(0x20, 0x12, 0x46, 0x42, ""))));
+    // the answer of the guide's example to 0x62: four bytes of zeros
+    pylontech::Frame frame;
+    CHECK(pylontech::parse_frame("~2012460080080000000FC21\r", frame) == false);   // a made-up checksum is refused
+    const std::uint8_t quiet[4] = {0, 0, 0, 0};
+    std::vector<Fault> none;
+    faults::pylontech_system_word(quiet, none);
+    CHECK(none.empty());
+    const std::uint8_t some[4] = {0x80, 0x40, 0x10, 0x28};   // pack voltage high (alarm), charge over current (alarm), cell under voltage (protection), discharge over current and system failure (protection)
+    std::vector<Fault> list;
+    faults::pylontech_system_word(some, list);
+    BatteryReading r;
+    r.faults = list;
+    CHECK(list.size() == 5 && has_fault(r, "pack_over_voltage") && has_fault(r, "charge_over_current") && has_fault(r, "cell_under_voltage") && has_fault(r, "discharge_over_current") && has_fault(r, "other"));
+    for (const Fault& f : list) CHECK(fault_key_known(f.key) && (f.raw.rfind("alarm", 0) == 0 ? f.severity == Severity::kAlarm : f.severity == Severity::kFault));
+  }
   for (const ProtocolInfo& p : kProtocols) CHECK(!p.verified);   // nothing is verified on a unit yet
 
   // ---- the thresholds file ----

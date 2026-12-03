@@ -343,11 +343,107 @@ class TableInverterDriver final : public drivers::Driver {
   std::array<std::uint8_t, 5 + 2 * 16> frame_{};
 };
 
+// ---- the battery pack system of Pylontech (host address): 0x61 analogue values and 0x62 alarm and protection status ---------------------------------------------------------
+// The layouts are those of the public "Battery compatibility" guide (sections "Obtaining battery system operating analog information" and "Obtaining the alarm information status of
+// the battery pack system"): both commands have an empty INFO and go to the host address (0x12 in the guide's examples); 9600 baud. The answer to 0x61 is 49 bytes: total voltage
+// (mV), current (10 mA, signed), state of charge, average and maximum cycles, average and minimum health, highest and lowest cell voltage with their module, and the average, highest and
+// lowest temperature (tenths of a kelvin) of the cells, of the MOSFETs and of the BMS, each with its module. A figure of the whole system, not of one module: the reading holds the two
+// extremes of the cells as its cells.
+class PylontechSystemDriver final : public drivers::Driver {
+ public:
+  static constexpr unsigned kVersion = 0x20, kHost = 0x12, kBattery = 0x46, kAnalog = 0x61, kAlarm = 0x62;
+  static constexpr std::size_t kMostText = 1024;
+  explicit PylontechSystemDriver(unsigned address = kHost) : address_(address) {}
+  bool inverter() const override { return false; }
+
+  std::vector<std::uint8_t> begin() override {
+    out_ = drivers::Out();
+    error_ = "";
+    return ask(kAnalog, "system analogue values (0x61)");
+  }
+
+  Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
+    if (byte == '~') text_.clear();
+    else if (text_.empty()) return Rx::kMore;
+    text_ += static_cast<char>(byte);
+    if (byte != '\r') {
+      if (text_.size() >= kMostText) text_.clear();
+      return Rx::kMore;
+    }
+    const std::string whole = text_;
+    text_.clear();
+    if (whole == sent_) return Rx::kMore;   // our own request, heard back on the half-duplex line
+    pylontech::Frame frame;
+    if (!pylontech::parse_frame(whole, frame)) return step_ == kAlarm ? Rx::kDone : bad("crc");
+    if (frame.cid1 != kBattery || frame.address != address_) return Rx::kMore;
+    if (frame.cid2 != 0) return step_ == kAlarm ? Rx::kDone : bad("nak");
+    if (step_ == kAnalog) {
+      if (!take_analog(frame.info)) return bad("format");
+      next = ask(kAlarm, "system alarm status (0x62)");
+      return Rx::kNext;
+    }
+    return Rx::kDone;   // the four bytes of the alarm answer are read from what was heard (core/tester_faults.hpp)
+  }
+
+  // The alarm status is an extra: without it the reading goes out as it is, and says it has no fault list.
+  Rx timeout(std::vector<std::uint8_t>&) override {
+    text_.clear();
+    return step_ == kAlarm ? Rx::kDone : bad("timeout");
+  }
+
+ private:
+  std::vector<std::uint8_t> ask(unsigned command, const char* name) {
+    step_ = command;
+    command_ = name;
+    text_.clear();
+    sent_ = pylontech::build_frame(kVersion, address_, kBattery, command, "");
+    return std::vector<std::uint8_t>(sent_.begin(), sent_.end());
+  }
+
+  bool take_analog(const std::string& info) {
+    if (info.size() != 98) return false;
+    pylontech::detail::HexReader in(info);
+    const auto u16 = [&] { return static_cast<int>(in.take(4)); };
+    const auto s16 = [&] { return static_cast<int>(in.signed16()); };
+    const auto kelvin = [&] { return (u16() - 2731) / 10.0; };
+    pylontech::Module m;
+    m.voltage_v = u16() / 1000.0;
+    m.current_a = s16() / 100.0;
+    m.soc_percent = static_cast<int>(in.take(2));
+    in.take(4);   // average cycles
+    m.cycles = u16();   // the maximum
+    in.take(2);   // average health
+    m.health_percent = static_cast<int>(in.take(2));   // the minimum
+    const double cell_max = u16() / 1000.0;
+    in.take(4);
+    const double cell_min = u16() / 1000.0;
+    in.take(4);
+    m.cells_v = {cell_min, cell_max};
+    const double cells_avg = kelvin();
+    const double cells_max = kelvin();
+    in.take(4);
+    const double cells_min = kelvin();
+    in.take(4);
+    m.temperatures_c = {cells_min, cells_avg, cells_max};
+    kelvin(); kelvin(); in.take(4); kelvin(); in.take(4);   // the MOSFETs: average, highest (and its module), lowest (and its module)
+    kelvin(); kelvin(); in.take(4); kelvin(); in.take(4);   // the BMS
+    if (!in.done()) return false;
+    m.base_state = m.current_a > 0.5 ? "Charge" : m.current_a < -0.5 ? "Dischg" : "Idle";
+    drivers::detail::finish_module(m);
+    out_.modules.assign(1, m);
+    return true;
+  }
+
+  unsigned address_, step_ = kAnalog;
+  std::string text_, sent_;
+};
+
 // ---- the driver of a protocol ------------------------------------------------------------------------------------------------------------------------
 
 inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::uint8_t address = 1) {
   if (key == "pylontech-console") return std::make_unique<ConsoleDriver>();
   if (key == "pylontech-rs485") return std::make_unique<drivers::PylontechRs485Driver>();
+  if (key == "pylontech-system") return std::make_unique<PylontechSystemDriver>();
   if (key == "daly" || key == "daly-rs485") return std::make_unique<drivers::DalyDriver>();
   if (key == "jbd") return std::make_unique<drivers::JbdDriver>();
   if (key == "jk") return std::make_unique<drivers::JkDriver>();
@@ -396,6 +492,8 @@ inline std::vector<BatteryReading> batteries_from(const drivers::Out& out, const
       list[i].full_ah = m.health_percent >= 0 && m.full_capacity_ah > 0 ? m.full_capacity_ah * m.health_percent / 100.0 : -1;
       list[i].soh_percent = -1;
     }
+  } else if (key == "pylontech-system") {
+    faults::scan_pylontech_system(rx, list[0]);
   } else if (key == "daly" || key == "daly-rs485") {
     faults::scan_daly(rx, list[0]);
   } else if (key == "jbd") {

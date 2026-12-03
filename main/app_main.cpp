@@ -263,7 +263,7 @@ void show_tester() {
     if (now < 1577836800) return std::string();
     std::tm local{};
     localtime_r(&now, &local);
-    char text[24];
+    char text[48];
     std::snprintf(text, sizeof text, "%04d-%02d-%02d %02d:%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min);
     return std::string(text);
   };

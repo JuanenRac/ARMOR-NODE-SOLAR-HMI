@@ -45,10 +45,11 @@ struct ProtocolInfo {
   bool verified;          // true only after a real unit has been read: nothing is yet
 };
 
-constexpr std::size_t kProtocolCount = 14;
+constexpr std::size_t kProtocolCount = 15;
 constexpr ProtocolInfo kProtocols[kProtocolCount] = {
     {"pylontech-console", "Pylontech console", Kind::kBattery, Port::kRs232, 115200, true, false},
     {"pylontech-rs485", "Pylontech RS485", Kind::kBattery, Port::kRs485, 115200, false, false},
+    {"pylontech-system", "Pylontech system (host, 0x61 and 0x62)", Kind::kBattery, Port::kRs485, 9600, false, false},
     {"pylontech-can", "Pylontech CAN", Kind::kBattery, Port::kCan, 500, true, false},
     {"daly", "Daly BMS", Kind::kBattery, Port::kTtl, 9600, false, false},
     {"daly-rs485", "Daly BMS (RS485)", Kind::kBattery, Port::kRs485, 9600, false, false},

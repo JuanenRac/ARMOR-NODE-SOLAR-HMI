@@ -80,6 +80,7 @@ class Session {
     started_ms_ = now_ms;
     attempts_ = 0;
     sent_ = 0;
+    hold_ = false;
     if (info_->port == Port::kCan) {
       state_ = State::kRunning;
       deadline_ms_ = now_ms + config_.can_listen_ms;
@@ -96,6 +97,10 @@ class Session {
     if (state_ != State::kRunning) return state_;
     if (now_ms - started_ms_ > config_.total_timeout_ms) { finish_failed("total_timeout"); return state_; }
     if (info_->port == Port::kCan) return step_can(now_ms);
+    if (hold_ && now_ms >= hold_until_) {   // the request that had to wait for the pause between two commands
+      hold_ = false;
+      send(held_, now_ms);
+    }
     std::uint8_t buffer[128];
     const std::size_t got = link_->read(buffer, sizeof buffer);
     for (std::size_t i = 0; i < got && state_ == State::kRunning; ++i) {
@@ -147,22 +152,39 @@ class Session {
     if (!gate::allowed(config_.protocol, bytes.data(), bytes.size(), &why)) { finish_failed("refused_by_gate"); return false; }
     if (!link_->write(bytes.data(), bytes.size())) { finish_failed("write_failed"); return false; }
     ++sent_;
+    last_send_ms_ = now_ms;
     deadline_ms_ = now_ms + config_.request_timeout_ms;
     return true;
+  }
+
+  // The maker's manual of the Pylontech batteries asks for a pause of at least one second between two commands on the RS485: a request that comes sooner waits for it.
+  std::uint32_t pause_ms() const { return (config_.protocol == "pylontech-rs485" || config_.protocol == "pylontech-system") ? 1000 : 0; }
+  bool send_or_hold(const std::vector<std::uint8_t>& bytes, std::uint64_t now_ms) {
+    if (bytes.empty()) { deadline_ms_ = now_ms + config_.request_timeout_ms; return true; }
+    const std::uint64_t ready = sent_ == 0 ? now_ms : last_send_ms_ + pause_ms();
+    if (now_ms < ready) {
+      held_ = bytes;
+      hold_ = true;
+      hold_until_ = ready;
+      deadline_ms_ = ready + config_.request_timeout_ms;
+      return true;
+    }
+    return send(bytes, now_ms);
   }
 
   bool begin_cycle(std::uint64_t now_ms) {
     rx_.clear();
     link_->flush();
+    hold_ = false;
     const std::vector<std::uint8_t> first = driver_->begin();
     deadline_ms_ = now_ms + config_.request_timeout_ms;
-    return send(first, now_ms);
+    return send_or_hold(first, now_ms);
   }
 
   void handle(Rx result, const std::vector<std::uint8_t>& next, std::uint64_t now_ms) {
     switch (result) {
       case Rx::kMore: return;
-      case Rx::kNext: send(next, now_ms); return;
+      case Rx::kNext: send_or_hold(next, now_ms); return;
       case Rx::kDone: finish_done(); return;
       case Rx::kBad:
         if (attempts_ < config_.retries) {
@@ -212,6 +234,9 @@ class Session {
   std::uint64_t started_ms_ = 0, deadline_ms_ = 0;
   int attempts_ = 0;
   std::size_t sent_ = 0;
+  std::uint64_t last_send_ms_ = 0, hold_until_ = 0;
+  bool hold_ = false;
+  std::vector<std::uint8_t> held_;
   std::vector<std::uint8_t> rx_;
   PylontechCan can_;
   std::vector<BatteryReading> batteries_;

@@ -262,6 +262,14 @@ int main() {
     CHECK(s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].cycles == 412 && s.batteries()[0].full_ah > 99 && !s.batteries()[0].faults_read);
     CHECK(nothing_forbidden_was_sent(line, "pylontech-rs485") && line.sent.size() == 2);
     CHECK(evaluate(s.batteries()[0], lfp).verdict == Verdict::kGood);   // no fault list over this protocol is said, not hidden
+    // the manual of the batteries asks for a pause of one second between two commands on the RS485
+    Session paced;
+    paced.arm(true);
+    SimLine slow;
+    slow.responder = sim::pylontech_rs485(sim::good_pack(), 1);
+    paced.start(slow, config("pylontech-rs485"), 0);
+    const std::uint64_t took = run(paced);
+    CHECK(paced.state() == State::kDone && took >= 1000 && took < 1200);
     Session bad;
     bad.arm(true);
     SimLine flipped;
@@ -270,6 +278,50 @@ int main() {
     bad.start(flipped, config("pylontech-rs485"), 0);
     run(bad);
     CHECK(bad.state() == State::kFailed && bad.error() == "crc");
+  }
+
+  // ---- the battery pack system of Pylontech (host address) ----
+  {
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::pylontech_system(sim::good_pack());
+    CHECK(s.start(line, config("pylontech-system"), 0));
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 1 && line.sent.size() == 2 && nothing_forbidden_was_sent(line, "pylontech-system"));
+    const BatteryReading& r = s.batteries()[0];
+    CHECK(r.soc_percent == 76 && r.cycles == 452 && r.soh_percent == 96 && r.cells_v.size() == 2 && r.faults_read && r.faults.empty());
+    CHECK(r.pack_v > 52.7 && r.pack_v < 52.9 && r.current_a < -4.9 && r.current_a > -5.1 && r.cell_min() > 3.29 && r.cell_max() < 3.31);
+    CHECK(evaluate(r, lfp).verdict == Verdict::kGood);
+    sim::Pack p = sim::good_pack();
+    Session f;
+    f.arm(true);
+    SimLine faulty;
+    faulty.responder = sim::pylontech_system(p, 0x00401000UL);   // alarm: charge over current; protection: cell under voltage
+    f.start(faulty, config("pylontech-system"), 0);
+    run(f);
+    CHECK(f.state() == State::kDone && has_fault(f.batteries()[0], "charge_over_current") && has_fault(f.batteries()[0], "cell_under_voltage") && evaluate(f.batteries()[0], lfp).verdict == Verdict::kBad);
+    // the alarm answer never comes: the reading goes out, saying that it has no fault list
+    Session n;
+    n.arm(true);
+    SimLine half;
+    const sim::Responder inner = sim::pylontech_system(sim::good_pack());
+    half.responder = [inner](const Bytes& request) {
+      pylontech::Frame frame;
+      if (pylontech::parse_frame(std::string(request.begin(), request.end()), frame) && frame.cid2 == 0x62) return Bytes();
+      return inner(request);
+    };
+    n.start(half, config("pylontech-system"), 0);
+    run(n);
+    CHECK(n.state() == State::kDone && !n.batteries()[0].faults_read);
+    // another address answers: it is not ours
+    Session other;
+    other.arm(true);
+    SimLine wrong;
+    wrong.responder = sim::pylontech_system(sim::good_pack(), 0, 0x05);
+    other.start(wrong, config("pylontech-system"), 0);
+    run(other);
+    CHECK(other.state() == State::kFailed);
   }
 
   // ---- CAN: listen only ----

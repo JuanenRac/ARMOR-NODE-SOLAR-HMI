@@ -60,6 +60,14 @@ inline bool pylontech_rs485(const std::uint8_t* data, std::size_t n) {
   return false;
 }
 
+// The two reading commands of the battery pack system (only for the host address): the analogue values of the whole system (0x61) and its alarm and protection status (0x62).
+inline bool pylontech_system(const std::uint8_t* data, std::size_t n) {
+  if (n < 18 || data[0] != '~' || data[n - 1] != '\r') return false;
+  pylontech::Frame frame;
+  if (!pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(data), n), frame)) return false;
+  return frame.cid1 == 0x46 && (frame.cid2 == 0x61 || frame.cid2 == 0x62) && frame.info.empty();
+}
+
 inline bool daly(const std::uint8_t* data, std::size_t n) {
   if (n != 13 || data[0] != 0xA5 || data[1] != 0x40 || data[3] != 0x08) return false;
   if (data[2] < 0x90 || data[2] > 0x98) return false;   // 0x90..0x98 read; the writing ones are 0xD9 and above
@@ -115,6 +123,7 @@ inline bool allowed(std::string_view protocol_key, const std::uint8_t* data, std
   if (info == nullptr) return no("unknown_protocol");
   if (protocol_key == "pylontech-console") return detail::console(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "pylontech-rs485") return detail::pylontech_rs485(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "pylontech-system") return detail::pylontech_system(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "daly" || protocol_key == "daly-rs485") return detail::daly(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "jbd") return detail::jbd(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "jk") return detail::jk(data, n) ? true : no("not_a_reading_command");

@@ -145,6 +145,17 @@ int main() {
   CHECK(web::route_of("/api/v1/config") == web::Route::kNotFound);
   CHECK(web::route_of("/") == web::Route::kNotFound);
   CHECK(web::route_of("/api/v1/solar") == web::Route::kSolar && web::route_of("/api/v1/about") == web::Route::kAbout);
+  // the last reports of the checker: a document is put in as it is, anything else is left out, and a kind with no report says so
+  CHECK(web::route_of("/api/v1/checker") == web::Route::kChecker && web::route_of("/api/v1/checker?x=1") == web::Route::kChecker);
+  {
+    armor::json::Value doc;
+    CHECK(armor::json::parse(web::checker_json("text of the battery", "{\"kind\":\"battery\",\"score\":91}", "", ""), doc) && doc.is_object());
+    CHECK(doc.get("battery") != nullptr && doc.get("battery")->string_or("text", "") == "text of the battery" && doc.get("battery")->get("report") != nullptr);
+    CHECK(doc.get("battery")->get("report")->number_or("score", 0) == 91);
+    CHECK(doc.get("inverter") != nullptr && doc.get("inverter")->string_or("text", "x").empty() && doc.get("inverter")->get("report") == nullptr);
+    CHECK(armor::json::parse(web::checker_json("a", "not a document", "b", "[1]"), doc) && doc.get("battery")->get("report") == nullptr && doc.get("inverter")->get("report") == nullptr);
+    CHECK(armor::json::parse(web::checker_json(std::string("line one") + char(10) + "line \"two\"", "", "", ""), doc) && doc.get("battery")->string_or("text", "") == std::string("line one") + char(10) + "line \"two\"");
+  }
   CHECK(web::asset_of("/") == 0 && web::asset_of("/app.js?v=1") == 1 && web::asset_of("/text.js") == 2 && web::asset_of("/style.css") == 3);
   CHECK(web::asset_of("/../secret") == -1 && web::asset_of("/api/v1/solar") == -1);
   pages();

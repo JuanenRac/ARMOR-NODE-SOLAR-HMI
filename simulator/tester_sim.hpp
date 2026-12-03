@@ -271,6 +271,36 @@ inline Responder pylontech_rs485(const Pack& p, int modules = 1) {
   };
 }
 
+// ---- the battery pack system of Pylontech: 0x61 and 0x62, to the host address (0x12 in the examples of the public guide) -------------------------------------------------
+
+// `alarm_bytes` is the INFO of the answer to 0x62 as one number: system alarm status 1 and 2, system protection status 1 and 2, the first one in the high byte.
+inline Responder pylontech_system(const Pack& p, unsigned long alarm_bytes = 0, unsigned address = 0x12) {
+  return [p, alarm_bytes, address](const Bytes& request) {
+    const std::string text(request.begin(), request.end());
+    pylontech::Frame frame;
+    if (!pylontech::parse_frame(text, frame) || frame.address != address) return Bytes();
+    std::string info;
+    if (frame.cid2 == 0x61) {
+      int low = 99999, high = 0;
+      for (int mv : p.cells_mv) { low = std::min(low, mv); high = std::max(high, mv); }
+      double tmin = 99, tmax = -99, tsum = 0;
+      for (double t : p.temps_c) { tmin = std::min(tmin, t); tmax = std::max(tmax, t); tsum += t; }
+      const auto kelvin = [](double c) { return hex(static_cast<unsigned long>(c * 10 + 2731), 4); };
+      info = hex(static_cast<unsigned long>(p.voltage_v() * 1000), 4) + hex(static_cast<unsigned long>(static_cast<int>(p.current_a * 100)) & 0xFFFF, 4) + hex(static_cast<unsigned long>(p.soc), 2);
+      info += hex(static_cast<unsigned long>(p.cycles), 4) + hex(static_cast<unsigned long>(p.cycles + 40), 4) + hex(97, 2) + hex(96, 2);
+      info += hex(static_cast<unsigned long>(high), 4) + "0304" + hex(static_cast<unsigned long>(low), 4) + "0104";
+      info += kelvin(tsum / static_cast<double>(p.temps_c.size())) + kelvin(tmax) + "0305" + kelvin(tmin) + "0105";
+      info += kelvin(30) + kelvin(32) + "0306" + kelvin(28) + "0106" + kelvin(26) + kelvin(27) + "0307" + kelvin(25) + "0107";
+    } else if (frame.cid2 == 0x62) {
+      info = hex(alarm_bytes, 8);
+    } else {
+      return Bytes();
+    }
+    const std::string reply = pylontech::build_frame(0x20, address, 0x46, 0x00, info);
+    return Bytes(reply.begin(), reply.end());
+  };
+}
+
 // ---- Voltronic PI30 ---------------------------------------------------------------------------------------------------------------------------------
 
 struct VoltronicUnit {
