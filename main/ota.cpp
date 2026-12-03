@@ -27,6 +27,21 @@
 #include "update_policy.hpp"
 
 namespace armor::solarhmi::ota {
+
+bool memory_low() {
+  return release_check::memory_low(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT), heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+}
+
+bool wait_for_memory() {
+  for (int waited = 0; memory_low(); ++waited) {
+    if (waited >= release_check::kMemoryWaits) return false;
+    ESP_LOGW("solar-ota", "update: little internal memory left (%u bytes, largest block %u): waiting before the connection",
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+    vTaskDelay(pdMS_TO_TICKS(release_check::kMemoryWaitMs));
+  }
+  return true;
+}
+
 namespace {
 
 constexpr const char* TAG = "solar-ota";
@@ -122,8 +137,9 @@ constexpr bool kWifi = false;
 #endif
 
 // Opens an address and follows the redirects GitHub makes when a release file is asked for (to objects.githubusercontent.com and the like): at most three, https only, and only to
-// the hosts core/release_check.hpp allows. Anything else is an answer that is not taken.
-esp_http_client_handle_t open(const std::string& first, std::int64_t& length) {
+// the hosts core/release_check.hpp allows. Anything else is an answer that is not taken. `failure` says why nothing was opened ("no_answer", "low_memory", "missing").
+esp_http_client_handle_t open(const std::string& first, std::int64_t& length, std::string& failure) {
+  failure.clear();
   std::string url = first;
   for (int hop = 0; hop < 4; ++hop) {
     esp_http_client_config_t config{};
@@ -131,9 +147,18 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length) {
     config.timeout_ms = 15000;
     config.crt_bundle_attach = esp_crt_bundle_attach;
     config.disable_auto_redirect = true;
+    config.buffer_size = release_check::header_buffer_size(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    config.buffer_size_tx = release_check::kRequestBuffer;   // the address of a redirect of GitHub does not fit the default 512 bytes
     esp_http_client_handle_t client = esp_http_client_init(&config);
-    if (client == nullptr) return nullptr;
-    if (esp_http_client_open(client, 0) != ESP_OK) {
+    if (client == nullptr) {
+      failure = release_check::fetch_failure(false, false, 0, memory_low());
+      ESP_LOGW(TAG, "update: no client for the connection (%s)", failure.c_str());
+      return nullptr;
+    }
+    const esp_err_t opened = esp_http_client_open(client, 0);
+    if (opened != ESP_OK) {
+      failure = release_check::fetch_failure(true, false, 0, memory_low());
+      ESP_LOGW(TAG, "update: the connection did not open (%s, %s)", esp_err_to_name(opened), failure.c_str());
       esp_http_client_cleanup(client);
       return nullptr;
     }
@@ -148,17 +173,42 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length) {
       esp_http_client_cleanup(client);
       continue;
     }
+    failure = release_check::fetch_failure(true, true, status, false);
+    ESP_LOGW(TAG, "update: the server answered %d (%s)", status, failure.c_str());
     esp_http_client_cleanup(client);
     return nullptr;
+  }
+  failure = "no_answer";
+  return nullptr;
+}
+
+// `open`, with a pause and another try when the fault is one that can pass (no answer, little memory): GitHub, the radio or the memory may only be busy for a moment.
+esp_http_client_handle_t open_retrying(const std::string& url, std::int64_t& length, std::string& failure) {
+  wait_for_memory();
+  for (int attempt = 0; attempt < release_check::kFetchAttempts; ++attempt) {
+    esp_http_client_handle_t client = open(url, length, failure);
+    if (client != nullptr) return client;
+    ESP_LOGW(TAG, "update: try %d of %d failed: %s", attempt + 1, release_check::kFetchAttempts, failure.c_str());
+    if (!release_check::worth_retrying(failure) || attempt + 1 >= release_check::kFetchAttempts) break;
+    note("retry");
+    vTaskDelay(pdMS_TO_TICKS(release_check::retry_wait_ms(attempt)));
+    moved();
+    wait_for_memory();
   }
   return nullptr;
 }
 
-// A small text file next to the image; "" when it cannot be read.
-std::string text_of(const std::string& url) {
+struct Text {
+  std::string body;
+  std::string failure;   // "" when the file was read; otherwise why not
+};
+
+// A small text file next to the image.
+Text text_of(const std::string& url) {
   std::int64_t length = 0;
-  esp_http_client_handle_t client = open(url, length);
-  if (client == nullptr) return "";
+  Text text;
+  esp_http_client_handle_t client = open_retrying(url, length, text.failure);
+  if (client == nullptr) return text;
   char buffer[256];
   int total = 0;
   while (total < static_cast<int>(sizeof buffer)) {
@@ -167,7 +217,8 @@ std::string text_of(const std::string& url) {
     total += got;
   }
   esp_http_client_cleanup(client);
-  return std::string(buffer, static_cast<std::size_t>(total));
+  text.body.assign(buffer, static_cast<std::size_t>(total));
+  return text;
 }
 
 }  // namespace
@@ -180,16 +231,22 @@ std::string install(const std::string& url) {
   const Tracked tracked;
   note("start");
   ImageFacts facts;
-  facts.published = published_hash(text_of(url + ".sha256"));
+  // A file that could not be read is told as such (no answer, little memory, not there); "no_published_hash" and "no_signature" mean the file came and says nothing usable.
+  const Text hash_file = text_of(url + ".sha256");
+  if (!hash_file.failure.empty()) return release_check::asset_reason(hash_file.failure, "hash");
+  facts.published = published_hash(hash_file.body);
   if (facts.published.empty()) return "no_published_hash";
-  facts.signature = text_of(url + ".sig2");
+  const Text signature_file = text_of(url + ".sig2");
+  if (!signature_file.failure.empty()) return release_check::asset_reason(signature_file.failure, "sig");
+  facts.signature = signature_file.body;
   if (facts.signature.empty()) return "no_signature";
 
   const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
   if (target == nullptr) return "no_slot";
   std::int64_t length = 0;
-  esp_http_client_handle_t client = open(url, length);
-  if (client == nullptr) return "no_answer";
+  std::string image_failure;
+  esp_http_client_handle_t client = open_retrying(url, length, image_failure);
+  if (client == nullptr) return release_check::asset_reason(image_failure, "image");
   if (length > static_cast<std::int64_t>(target->size)) {
     esp_http_client_cleanup(client);
     return "too_big";

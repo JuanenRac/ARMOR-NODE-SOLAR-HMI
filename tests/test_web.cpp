@@ -90,6 +90,10 @@ void pages() {
   CHECK(network.find("192.168.1.60") != std::string::npos);
   CHECK(web::about_json(facts).find("about_version") != std::string::npos);
   CHECK(web::about_json(facts).find("\"active\":false") != std::string::npos);
+  CHECK(web::about_json(facts).find("\"look_age_s\":-1,\"look_reason\":\"\"") != std::string::npos);   // no look yet
+  facts.update_look_age_s = 720;
+  facts.update_look_reason = "low_memory";
+  CHECK(web::about_json(facts).find("\"look_age_s\":720,\"look_reason\":\"low_memory\"") != std::string::npos);
   facts.progress = {armor::solarhmi::update_progress::Phase::kDownload, 512000, 1024000, false};
   CHECK(web::about_json(facts).find("\"phase\":\"download\",\"percent\":50,\"kb\":500") != std::string::npos);
 
