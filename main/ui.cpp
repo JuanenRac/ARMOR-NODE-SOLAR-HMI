@@ -110,6 +110,8 @@ const lv_font_t* font_of(Size size) {
 }
 
 std::string word(std::string_view key) { return std::string(text::word(key, text::effective_language(g_state.language))); }
+// A reason an update failed ("no_answer"), in the language of the screen when it has a text for it, else as the code it is.
+std::string reason_word(const std::string& code) { return text::reason_text(code, text::effective_language(g_state.language)); }
 
 std::uint32_t colour_of(Level level) { return level >= Level::kAlarm ? kAlarm : level == Level::kWarn ? kWarn : kOk; }
 const char* symbol_of(Level level) { return level == Level::kFault ? LV_SYMBOL_CLOSE : level == Level::kAlarm ? LV_SYMBOL_BELL : level == Level::kWarn ? LV_SYMBOL_WARNING : LV_SYMBOL_OK; }
@@ -568,9 +570,14 @@ void page_system() {
   } else if (!g_state.update_available.empty() && g_actions.update_install) {
     label(g_content, 340, 358, 660, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
     button(g_content, 724, 322, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
-    if (state.rfind("failed:", 0) == 0) label(g_content, 340, 380, 660, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
+    if (state.rfind("failed:", 0) == 0) label(g_content, 340, 380, 660, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
   } else if (state.rfind("failed:", 0) == 0) {
-    label(g_content, 340, 358, 660, word("update_failed") + " " + state.substr(7), Size::kSmall, kWarn);
+    label(g_content, 340, 358, 660, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
+  }
+  // when GitHub was last asked and why it did not answer: a screen that never learns of a release says so here, not only in the log
+  if (state != "installing" && state != "restarting") {
+    const std::string language(text::effective_language(g_state.language));
+    label(g_content, 12, 322, 700, text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), Size::kSmall, g_state.update_look_reason.empty() ? kSoft : kWarn);
   }
   button(g_content, 12, 346, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   label(g_content, 12, 410, 1000, word("restart_hint"), Size::kSmall, kSoft);
@@ -1279,7 +1286,7 @@ void update_cover() {
     g_cover_failed = true;
     lv_obj_clean(g_cover);
     g_cover_moving = false;
-    paragraph(g_cover, 112, 200, kBarWidth, word("update_failed") + " " + g_state.update_state.substr(7), Size::kNormal, kWarn);
+    paragraph(g_cover, 112, 200, kBarWidth, word("update_failed") + " " + reason_word(g_state.update_state.substr(7)), Size::kNormal, kWarn);
     button(g_cover, 354, 340, 316, 64, word("back"), kPanelHigh, [](lv_event_t*) { lv_async_call([](void*) { close_cover(); }, nullptr); }, 0);
     return;
   }

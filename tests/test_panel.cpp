@@ -7,6 +7,7 @@
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "panel_session.hpp"
+#include "screen_text.hpp"
 #include "update_policy.hpp"
 
 using namespace armor::solarhmi;
@@ -280,6 +281,10 @@ void test_update() {
   CHECK(refusal(facts) == "hash_differs");
   facts.published.clear();
   CHECK(refusal(facts) == "no_published_hash");
+  // the screen says "no_published_hash" in words, and tells it apart from a hash file that was not there or an answer that never came
+  CHECK(text::reason_text(refusal(facts), "en") == "hash file unreadable");
+  CHECK(text::reason_text("hash_missing", "en") != text::reason_text("no_published_hash", "en"));
+  CHECK(text::reason_text("no_answer", "en") != text::reason_text("no_published_hash", "en"));
 }
 
 }  // namespace
