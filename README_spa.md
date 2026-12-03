@@ -91,6 +91,7 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 * Simulador con seis escenarios, comprobado contra los esquemas de los mensajes.
 * Pantallas a 1024 x 600 en ocho idiomas, dibujadas en el ordenador con el mismo código que el firmware.
 * Pantalla de comprobación para el primer día: chip, memoria, panel, táctil, I2C, red por cable, barras de color y esquinas.
+* Una web de la pantalla (apagada por defecto): muestra las mismas cifras y, con un segundo interruptor, configura la pantalla desde el navegador; la pantalla enseña la dirección o por qué no responde.
 
 ## 🔒 Seguridad y protección
 

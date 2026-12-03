@@ -91,6 +91,7 @@ Each line is one part of this repository and the light says how far it is today.
 * A simulator with six scenarios, checked against the message schemas.
 * Screens at 1024 x 600 in eight languages, drawn on a computer by the same code as the firmware.
 * A board check screen for the first day: chip, memory, panel, touch, I2C, cable network, colour bars and corners.
+* A web page for the screen (off by default): it shows the same figures and, with a second switch, configures the screen from a browser; the screen shows the address or why it does not answer.
 
 ## 🔒 Security & Safety
 

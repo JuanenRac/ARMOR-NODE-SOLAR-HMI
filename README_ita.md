@@ -91,6 +91,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * Simulatore con sei scenari, verificato con gli schemi dei messaggi.
 * Schermate 1024 x 600 in otto lingue, disegnate al computer dallo stesso codice del firmware.
 * Schermata di controllo per il primo giorno: chip, memoria, pannello, tocco, I2C, rete via cavo, barre di colore e angoli.
+* Una pagina web dello schermo (spenta per impostazione): mostra gli stessi valori e, con un secondo interruttore, configura lo schermo dal browser; lo schermo indica l'indirizzo o perché non risponde.
 
 ## 🔒 Sicurezza e protezione
 

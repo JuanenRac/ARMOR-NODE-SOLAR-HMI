@@ -91,6 +91,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 * Simulateur à six scénarios, vérifié contre les schémas des messages.
 * Écrans 1024 x 600 en huit langues, dessinés sur ordinateur par le même code que le firmware.
 * Écran de contrôle pour le premier jour : puce, mémoire, dalle, tactile, I2C, réseau filaire, barres de couleur et coins.
+* Une page web de l'écran (désactivée par défaut) : elle montre les mêmes chiffres et, avec un second interrupteur, configure l'écran depuis un navigateur ; l'écran affiche l'adresse ou la raison du silence.
 
 ## 🔒 Sécurité et protection
 

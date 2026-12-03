@@ -91,6 +91,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * Simulator mit sechs Szenarien, gegen die Nachrichtenschemas geprüft.
 * Bildschirme in 1024 x 600 in acht Sprachen, am Computer mit demselben Code wie die Firmware gezeichnet.
 * Platinentest für den ersten Tag: Chip, Speicher, Panel, Touch, I2C, Kabelnetz, Farbbalken und Ecken.
+* Eine Webseite des Bildschirms (standardmäßig aus): zeigt dieselben Werte und konfiguriert mit einem zweiten Schalter den Bildschirm im Browser; der Bildschirm zeigt die Adresse oder warum sie nicht antwortet.
 
 ## 🔒 Sicherheit und Schutz
 

@@ -91,6 +91,7 @@ O [ARMOR-NODE-SOLAR](https://github.com/JuanenRac/ARMOR-NODE-SOLAR) lê os equip
 * Simulador com seis cenários, verificado face aos esquemas das mensagens.
 * Ecrãs a 1024 x 600 em oito línguas, desenhados no computador com o mesmo código do firmware.
 * Ecrã de verificação para o primeiro dia: chip, memória, painel, toque, I2C, rede por cabo, barras de cor e cantos.
+* Uma página web do ecrã (desligada por omissão): mostra os mesmos valores e, com um segundo interruptor, configura o ecrã a partir do navegador; o ecrã mostra o endereço ou porque não responde.
 
 ## 🔒 Segurança e proteção
 
