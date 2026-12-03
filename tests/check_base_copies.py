@@ -18,7 +18,7 @@ SHARED = ("core/json.hpp", "core/hmac_sha256.hpp", "core/secret_seal.hpp", "core
 # the readers of the solar node that the battery and inverter checker uses as they are (core/tester_drivers.hpp): the same files as ARMOR-NODE-SOLAR/core, byte for byte
 NODE = ROOT.parent / "ARMOR-NODE-SOLAR" / "core"
 NODE_COPIES = ("pylontech.hpp", "battery_info.hpp", "voltronic.hpp", "voltronic_pi18.hpp", "equipment_driver.hpp", "driver_bms.hpp", "driver_modbus.hpp", "modbus_table.hpp",
-               "driver_pylontech_rs485.hpp", "driver_vedirect.hpp")
+               "driver_pylontech_rs485.hpp", "driver_vedirect.hpp", "ant_bms.hpp")
 NAMES = {"@PROJECT@": "ARMOR-NODE-SOLAR-HMI", "@project-@": "armor-solar-hmi", "@project_@": "armor_solar_hmi", "@kind@": "solar-hmi"}
 
 

@@ -249,7 +249,7 @@ void show_check() {
 }
 
 // The checker of batteries and inverters: off until its warning has been read, read only, the thresholds from the settings partition (checker.json). NOT VERIFIED ON A BOARD.
-void show_tester() {
+void show_tester(bool inverters) {
   std::string language;
   {
     std::lock_guard<std::mutex> guard(g_config_lock);
@@ -272,7 +272,7 @@ void show_tester() {
 #if CONFIG_SOLAR_TESTER_ADAPTER
   context.adapter = true;
 #endif
-  armor::solarhmi::tester_ui::show(std::move(context), language);
+  armor::solarhmi::tester_ui::show(std::move(context), language, inverters ? armor::solarhmi::tester::Kind::kInverter : armor::solarhmi::tester::Kind::kBattery);
 }
 
 // What the web access asks of the board for its pages.

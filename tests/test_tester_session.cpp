@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "ant_frames.hpp"
 #include "check.hpp"
 #include "pylontech_logs_real.hpp"
 #include "pylontech_us2000_real.hpp"
@@ -259,8 +260,8 @@ int main() {
     s.start(line, config("pylontech-rs485"), 0);
     run(s);
     CHECK(s.state() == State::kDone && s.batteries().size() == 2 && line.opened == Port::kRs485);
-    CHECK(s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].cycles == 412 && s.batteries()[0].full_ah > 99 && !s.batteries()[0].faults_read);
-    CHECK(nothing_forbidden_was_sent(line, "pylontech-rs485") && line.sent.size() == 2);
+    CHECK(s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].cycles == 412 && s.batteries()[0].full_ah > 99 && s.batteries()[0].faults_read && s.batteries()[0].faults.empty() && s.batteries()[0].charge_mos == 1);
+    CHECK(nothing_forbidden_was_sent(line, "pylontech-rs485") && line.sent.size() == 3);
     CHECK(evaluate(s.batteries()[0], lfp).verdict == Verdict::kGood);   // no fault list over this protocol is said, not hidden
     // the manual of the batteries asks for a pause of one second between two commands on the RS485
     Session paced;
@@ -269,7 +270,7 @@ int main() {
     slow.responder = sim::pylontech_rs485(sim::good_pack(), 1);
     paced.start(slow, config("pylontech-rs485"), 0);
     const std::uint64_t took = run(paced);
-    CHECK(paced.state() == State::kDone && took >= 1000 && took < 1200);
+    CHECK(paced.state() == State::kDone && took >= 2000 && took < 2300);
     Session bad;
     bad.arm(true);
     SimLine flipped;
@@ -322,6 +323,53 @@ int main() {
     other.start(wrong, config("pylontech-system"), 0);
     run(other);
     CHECK(other.state() == State::kFailed);
+  }
+
+  // ---- ANT-BMS, from frames captured on real units (both protocols) ----
+  {
+    namespace ant = ::armor::solar::ant;
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = [](const Bytes& request) { return request == ant::request(ant::Protocol::kOld) ? Bytes(kOld8S.begin(), kOld8S.end()) : Bytes(); };
+    CHECK(s.start(line, config("ant"), 0));
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 1 && s.batteries()[0].cells_v.size() == 8 && s.batteries()[0].faults_read);
+    CHECK(line.opened == Port::kTtl && line.baud == 19200 && nothing_forbidden_was_sent(line, "ant"));
+    // a unit of the new protocol says nothing to the old request: the next try asks in the new one
+    Session n;
+    n.arm(true);
+    SimLine newer;
+    newer.responder = [](const Bytes& request) { return request == ant::request(ant::Protocol::kNew) ? Bytes(kNew16S.begin(), kNew16S.end()) : Bytes(); };
+    n.start(newer, config("ant"), 0);
+    run(n);
+    CHECK(n.state() == State::kDone && n.batteries()[0].cells_v.size() == 16 && newer.sent.size() == 2);
+  }
+
+  // ---- the other Voltronic dialects, with the replies the tests of the solar node use ----
+  {
+    const auto plain = [](const std::string& text) { Bytes b{'('}; b.insert(b.end(), text.begin(), text.end()); b.push_back(0x0D); return b; };
+    struct Case { const char* key; std::string qpigs; bool crc; std::size_t questions; };
+    const Case cases[] = {
+        {"voltronic-pi41", "230.0 50.0 230.0 50.0 0450 0400 009 380 52.80 012 076 0035 05.2 310.4 00.00 00000 01100010 00 00 01612 000", true, 3},
+        {"voltronic-pi34", "120.5 53.20 22.50 12.00 10.50 1197 +041 53.1 +025 0000 01000000", true, 1},
+        {"voltronic-revo", "232.0 50.0 230.0 50.0 0161 0119 003 460 57.50 012 100 0069 0856 103.8 57.45 00420 00110110 00 00 00856", true, 2},
+        {"voltronic-pi00", "231.0 001200 50.0 0005.0 230.0 000690 50.0 003.0 023 380.0 379.0 052.4 000.0 064 00400 00250 00000 210.0 190.0 000.0 041.0 0000101010", false, 3},
+    };
+    for (const Case& c : cases) {
+      Session s;
+      s.arm(true);
+      SimLine line;
+      line.responder = [c, plain](const Bytes& request) {
+        const std::string command(request.begin(), request.end() - (c.crc ? 3 : 1));
+        const std::string text = command == "QPIGS" ? c.qpigs : command == "QMOD" ? std::string("L") : std::string("000000000000000000000000000000000000");
+        return c.crc ? sim::voltronic_reply(text) : plain(text);
+      };
+      CHECK(s.start(line, config(c.key), 0));
+      run(s);
+      CHECK(s.state() == State::kDone && s.has_inverter() && line.sent.size() == c.questions && nothing_forbidden_was_sent(line, c.key));
+      CHECK(s.state() == State::kDone && known(s.inverter().battery_v) && s.inverter().battery_v > 40);
+    }
   }
 
   // ---- CAN: listen only ----
