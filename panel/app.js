@@ -1,10 +1,10 @@
-// ARMOR-NODE-SOLAR-HMI - the pages of the web access: the same menu as the field nodes (Summary, Network, Configuration, Update, About). It only reads; everything is written with
-// textContent, so that no name sent by an equipment can become part of the page. The words are in text.js.
+// ARMOR-NODE-SOLAR-HMI - the pages of the web access: the same menu as the field nodes (Summary, Network, Configuration, Update, Checker, System, Diagnostics, About). Changes are sent only
+// while the screen allows them (the board checks it, not this page); everything is written with textContent, so that no name sent by an equipment can become part of the page. The words are in text.js.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'network', 'config', 'update', 'checker', 'about'];
-const ICONS = { summary: '☀', network: '⇄', config: '⚙', update: '⇧', checker: '✓', about: 'ⓘ' };
+const PAGES = ['summary', 'network', 'config', 'update', 'checker', 'system', 'diagnostics', 'about'];
+const ICONS = { summary: '☀', network: '⇄', config: '⚙', update: '⇧', checker: '✓', system: '⌂', diagnostics: '♥', about: 'ⓘ' };
 const state = { language: 'en', session: null, page: 'summary', timer: 0, following: false };
 
 function t(key) {
@@ -74,21 +74,135 @@ function summaryPage(data) {
   return [...notes, el('div', { class: 'grid' }, ...cards)];
 }
 
-function interfaceCard(title, side) {
-  return card(title, list([[t('address'), side.address], [t('dhcp'), yes(side.dhcp)], [t('fixed_ip'), side.ip], [t('mask'), side.mask], [t('gateway'), side.gateway], [t('dns'), side.dns]]));
+// ---- changing settings ---------------------------------------------------------------------------------------------------------
+// One field of a password box with its eye: every password of these pages goes through here.
+function passwordBox(attributes) {
+  const input = el('input', Object.assign({ type: 'password', maxlength: '128' }, attributes));
+  const eye = el('button', { type: 'button', class: 'b', 'aria-label': t('show_password'), onclick: () => { input.type = input.type === 'password' ? 'text' : 'password'; } }, '👁');
+  return { input, view: el('span', { class: 'password-row' }, input, eye) };
 }
 
-function networkPage(data) {
-  return [el('div', { class: 'grid' }, interfaceCard('Ethernet', data.ethernet), interfaceCard('Wi-Fi', data.wifi),
-    card('Wi-Fi', list([[t('enabled'), yes(data.wifi_on)], [t('network_name'), data.ssid], [t('password'), held(data.wifi_password_set)]])))];
+function field(label, control) {
+  return el('label', { class: 'field' }, el('span', {}, label), control);
+}
+
+function choice(options, value) {
+  const select = el('select', {});
+  for (const [code, name] of options) select.append(el('option', { value: code }, name));
+  select.value = value;
+  return select;
+}
+
+// What the board answers to a change, said under the button that made it.
+function outcome(where, answer) {
+  if (answer.status === 200) {
+    where.className = 'note info';
+    where.textContent = t(answer.data.restart ? 'saved_restart' : 'saved');
+  } else {
+    where.className = 'err';
+    where.textContent = t(answer.data.error || 'failed') + (answer.data.key ? ': ' + answer.data.key : '') + (answer.data.wait_s ? ' (' + answer.data.wait_s + ' s)' : '');
+  }
+}
+
+async function send(where, path, body) {
+  try {
+    outcome(where, await api(path, body));
+  } catch (error) {
+    where.className = 'err';
+    where.textContent = t('no_answer');
+  }
+}
+
+// One card of settings: [key, word, kind]. Only what was changed is sent, and the board takes it as a whole or not at all.
+function settingsForm(title, data, fields) {
+  const controls = [];
+  const rows = fields.map(([key, word, kind]) => {
+    const before = data.values[key] || '';
+    let control;
+    let view;
+    if (kind === 'switch') control = choice([['on', t('on')], ['off', t('off')]], before);
+    else if (kind === 'language') control = choice(LANGUAGES.map((code) => [code, code]), before);
+    else if (kind === 'zone') control = choice(data.zones.map((z) => [z.id, z.label]), before);
+    else if (kind === 'secret') {
+      const box = passwordBox({ autocomplete: 'new-password', placeholder: data.secrets[key] ? t('secret_kept') : t('not_set') });
+      control = box.input;
+      view = box.view;
+    } else {
+      control = el('input', { maxlength: '200' });
+      control.value = before;
+    }
+    control.disabled = !data.edit;
+    controls.push([key, control, kind === 'secret' ? '' : before]);
+    return field(t(word), view || control);
+  });
+  const said = el('div', {});
+  const button = el('button', { class: 'b primary', type: 'submit' }, t('save'));
+  button.disabled = !data.edit;
+  return card(title, el('form', {
+    onsubmit: (event) => {
+      event.preventDefault();
+      const values = {};
+      for (const [key, control, before] of controls) if (control.value !== before) values[key] = control.value;
+      send(said, 'config', { values });
+    },
+  }, ...rows, button, said));
+}
+
+const editNote = (data) => (data.edit ? el('div', { class: 'note info' }, t('secret_help')) : el('div', { class: 'note' }, t('edit_off')));
+
+const addressFields = (side) => [[side + '.dhcp', 'dhcp', 'switch'], [side + '.ip', 'fixed_ip'], [side + '.mask', 'mask'], [side + '.gw', 'gateway'], [side + '.dns', 'dns']];
+
+function networkPage(data, addresses) {
+  return [editNote(data), el('div', { class: 'grid' },
+    card(t('address'), list([['Ethernet', addresses.ethernet.address], ['Wi-Fi', addresses.wifi.address]])),
+    settingsForm('Wi-Fi', data, [['wifi', 'enabled', 'switch'], ['wifi.ssid', 'network_name'], ['wifi.password', 'password', 'secret']]),
+    settingsForm('Ethernet', data, addressFields('eth')),
+    settingsForm('Wi-Fi IP', data, addressFields('wifi')),
+    settingsForm(t('rescue_network'), data, [['rescue', 'enabled', 'switch'], ['rescue.seconds', 'seconds']]),
+    settingsForm(t('web_access'), data, [['web', 'enabled', 'switch'], ['web.http', 'web_http', 'switch'], ['web.sources', 'allowed']]))];
 }
 
 function configPage(data) {
-  return [el('div', { class: 'note info' }, t('change_on_screen')), el('div', { class: 'grid' },
-    card(t('server'), list([[t('address'), data.host], [t('port'), data.port], ['TLS', yes(data.tls)], [t('fingerprint'), data.fingerprint], [t('user'), data.user],
-      [t('password'), held(data.password_set)], [t('read_server'), yes(data.link_on)], [t('state'), data.link]])),
-    card(t('screen'), list([[t('language'), data.language], [t('time_zone'), data.time_zone], [t('time_server'), data.ntp], [t('screen_off'), data.screen_off_s + ' s'],
-      [t('update_check'), yes(data.update_check)], [t('watchdog_guard'), yes(data.watchdog_guard) + ' (' + data.watchdog_s + ' s)'], [t('rescue_network'), yes(data.rescue_on) + ' (' + data.rescue_s + ' s)'], [t('web_http'), yes(data.web_http)], [t('allowed'), data.web_sources || t('private_only')]])))];
+  return [editNote(data), el('div', { class: 'grid' },
+    settingsForm(t('server'), data, [['server.host', 'address'], ['server.port', 'port'], ['server.tls', 'tls', 'switch'], ['server.fingerprint', 'fingerprint'], ['server.user', 'user'],
+      ['server.password', 'password', 'secret'], ['link', 'read_server', 'switch']]),
+    settingsForm(t('screen'), data, [['language', 'language', 'language'], ['screen.brightness', 'brightness'], ['screen.off', 'screen_off'], ['time.zone', 'time_zone', 'zone'],
+      ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds']]))];
+}
+
+// A copy of the settings (no password is in it) and its way back; the password of the web access; a restart.
+function systemPage(data) {
+  const said = el('div', {});
+  const current = passwordBox({ autocomplete: 'current-password', maxlength: '64' });
+  const next = passwordBox({ autocomplete: 'new-password', maxlength: '64' });
+  const passwordSaid = el('div', {});
+  const copy = el('a', { download: 'solar-hmi-settings.json', href: URL.createObjectURL(new Blob([JSON.stringify({ values: data.values }, null, 2)], { type: 'application/json' })) }, t('backup'));
+  const file = el('input', { type: 'file', accept: 'application/json' });
+  file.addEventListener('change', async () => {
+    let body;
+    try {
+      body = JSON.parse(await file.files[0].text());
+    } catch (error) {
+      body = {};
+    }
+    send(said, 'config', { values: body.values });
+  });
+  const restart = el('button', { type: 'button', class: 'b', onclick: () => { if (window.confirm(t('restart_confirm'))) send(said, 'restart', { restart: true }); } }, t('restart'));
+  file.disabled = !data.edit;
+  restart.disabled = !data.edit;
+  const change = el('button', { class: 'b primary', type: 'submit' }, t('save'));
+  change.disabled = !data.edit;
+  return [editNote(data), el('div', { class: 'grid' },
+    card(t('web_password'), el('form', {
+      onsubmit: (event) => { event.preventDefault(); send(passwordSaid, 'password', { current: current.input.value, password: next.input.value }); },
+    }, field(t('current_password'), current.view), field(t('new_password'), next.view), change, passwordSaid)),
+    card(t('backup_title'), el('p', {}, copy), field(t('restore'), file), restart, said))];
+}
+
+function diagnosticsPage(data) {
+  const m = data.memory;
+  return [card(t('diagnostics'), list([[t('version'), data.version], [t('uptime'), data.uptime_s + ' s'], [t('reset_reason'), data.reset], [t('state'), data.link],
+    [t('internal_free'), m.internal_free], [t('internal_min'), m.internal_min], [t('internal_largest'), m.internal_largest], ['PSRAM', m.psram_free], [t('memory'), data.memory_line]]))];
 }
 
 // The bar of an install: the percentage only when the board knows the size, otherwise the kilobytes and a piece that moves.
@@ -118,9 +232,11 @@ function lookText(data) {
 }
 
 function updatePage(data) {
+  const said = el('div', {});
+  const install = data.update_available ? el('button', { type: 'button', class: 'b primary', onclick: () => { if (window.confirm(t('restart_confirm'))) send(said, 'update', { install: true }); } }, t('install')) : null;
   const version = data.facts.find((f) => f.name === 'about_version');
   return [card(t('update'), list([[t('version'), version ? version.value : ''], [t('newer'), data.update_available || t('none')], [t('last_look'), lookText(data)], [t('state'), data.update_state]]),
-    progressView(data), el('p', { class: 'muted' }, t('install_on_screen')))];
+    progressView(data), install, said, el('p', { class: 'muted' }, t('install_signed')))];
 }
 
 // The last report of the checker of batteries and inverters, as text and as a JSON file to keep. Read only: a check is started at the screen.
@@ -134,8 +250,12 @@ function reportCard(title, report, file) {
   return card(title, ...parts);
 }
 
-function checkerPage(data) {
-  return [reportCard(t('checker_battery'), data.battery, 'battery-report.json'), reportCard(t('checker_inverter'), data.inverter, 'inverter-report.json')];
+function checkerPage(data, thresholds) {
+  const text = el('textarea', { rows: '16', maxlength: '5800' });
+  text.value = thresholds.text;
+  const said = el('div', {});
+  return [reportCard(t('checker_battery'), data.battery, 'battery-report.json'), reportCard(t('checker_inverter'), data.inverter, 'inverter-report.json'),
+    card(t('thresholds'), text, el('button', { type: 'button', class: 'b primary', onclick: () => send(said, 'thresholds', { text: text.value }) }, t('save')), said)];
 }
 
 function aboutPage(data) {
@@ -143,7 +263,9 @@ function aboutPage(data) {
     list(data.facts.map((f) => [t(f.name), f.value])))];
 }
 
-const SOURCES = { summary: ['solar', summaryPage], network: ['network', networkPage], config: ['settings', configPage], update: ['about', updatePage], checker: ['checker', checkerPage], about: ['about', aboutPage] };
+// What each page asks the board for, and how it is drawn from the answers.
+const SOURCES = { summary: [['solar'], summaryPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about'], updatePage],
+  checker: [['checker', 'thresholds'], checkerPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
 
@@ -160,7 +282,8 @@ function languageSelect() {
 
 function loginView(message) {
   const user = el('input', { autocomplete: 'username', maxlength: '32' });
-  const password = el('input', { type: 'password', autocomplete: 'current-password', maxlength: '64' });
+  const secret = passwordBox({ autocomplete: 'current-password', maxlength: '64' });
+  const password = secret.input;
   const error = el('div', { class: 'err' }, message || '');
   const form = el('form', {
     class: 'login', onsubmit: async (event) => {
@@ -172,7 +295,7 @@ function loginView(message) {
     },
   }, brand(), el('h1', {}, t('sign_in')),
   state.session && state.session.setup ? el('div', { class: 'note' }, t('no_account')) : null,
-  el('label', { class: 'field' }, el('span', {}, t('user')), user), el('label', { class: 'field' }, el('span', {}, t('password')), password), error,
+  el('label', { class: 'field' }, el('span', {}, t('user')), user), el('label', { class: 'field' }, el('span', {}, t('password')), secret.view), error,
   el('button', { class: 'b primary', type: 'submit' }, t('sign_in')), languageSelect());
   return el('div', { class: 'center' }, form);
 }
@@ -197,12 +320,14 @@ async function draw() {
     return;
   }
   const page = state.page;
-  const [path, build] = SOURCES[page];
+  const [paths, build] = SOURCES[page];
   let content;
   try {
-    const answer = await api(path);
-    if (answer.status === 401) { start(); return; }
-    content = answer.status === 200 ? build(answer.data) : [el('div', { class: 'note bad' }, t(answer.data.error || 'failed'))];
+    const answers = [];
+    for (const path of paths) answers.push(await api(path));   // one after the other: the board serves two connections
+    if (answers.some((a) => a.status === 401)) { start(); return; }
+    const refused = answers.find((a) => a.status !== 200);
+    content = refused ? [el('div', { class: 'note bad' }, t(refused.data.error || 'failed'))] : build(...answers.map((a) => a.data));
   } catch (error) {
     content = [el('div', { class: 'note bad' }, t('no_answer'))];
   }

@@ -31,6 +31,7 @@ constexpr const char* kConsoleHelp =
     "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
     "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
     "set web on|off (web access, HTTPS) | set web.http on|off (also over plain HTTP, the same pages) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
+    "set web.edit on|off (a signed-in browser may change settings) | set screen.brightness 10-100\n"
     "pin set DIGITS | pin forget | update URL\n"
     "web account NAME PASSWORD (the one account of the web access) | web forget\n"
     "Settings are saved at once and used after 'restart'.";
@@ -139,6 +140,13 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   }
   if (key == "web") return switch_value(value, config.web_on);
   if (key == "web.http") return switch_value(value, config.web_http);
+  if (key == "web.edit") return switch_value(value, config.web_edit);
+  if (key == "screen.brightness") {
+    int percent = 0;
+    if (!seconds_value(value, percent) || percent < kMinBrightness || percent > 100) return false;
+    config.screen_brightness = percent;
+    return true;
+  }
   if (key == "web.sources") {
     if (value != "-" && !adminsrc::valid_list(value)) return false;
     return text(config.web_sources, adminsrc::kMaxText);
@@ -193,6 +201,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += side("ethernet", config.ethernet) + side("wifi", config.wifi_net);
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
+  out += "web changes " + std::string(on(config.web_edit)) + " brightness " + std::to_string(config.screen_brightness) + " %\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -225,6 +234,8 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "time.ntp") return config.ntp;
   if (key == "web") return on(config.web_on);
   if (key == "web.http") return on(config.web_http);
+  if (key == "web.edit") return on(config.web_edit);
+  if (key == "screen.brightness") return std::to_string(config.screen_brightness);
   if (key == "web.sources") return config.web_sources;
   const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
   if (side != nullptr) {

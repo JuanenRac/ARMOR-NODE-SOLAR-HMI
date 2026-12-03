@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the web access of the screen: what the paths are, what the answers say and when there is memory enough to serve. No hardware: main/web_panel.cpp applies it.
-// The access is off until it is switched on at the screen or on the serial console. It is served over HTTPS (a certificate the screen makes for itself) and, while `web.http` is on, also over plain
+// The access is off until it is switched on at the screen or on the serial console, and a browser only changes settings while `web.edit` is on too. It is served over HTTPS (a certificate the screen makes for itself) and, while `web.http` is on, also over plain
 // HTTP with the very same paths, pages and rules; only for the networks of the house or the ones listed (core/admin_sources.hpp).
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
@@ -18,11 +18,49 @@ constexpr std::uint32_t kPlainStackBytes = 12288;     // the stack of the plain 
 constexpr int kMaxResponseHeaders = 10;               // headers a handler may add: the security ones, the cookie and `Connection: close`
 constexpr int kConnections = 2;                       // browsers served at once; the one idle the longest gives its place to a new one
 constexpr std::uint32_t kStackBytes = 18432;          // the stack of the server's task (a TLS handshake and a password check need most of it)
-constexpr std::uint32_t kStartFloor = 64u * 1024u;    // free internal memory without which the server is not started
+constexpr std::uint32_t kStartFloor = 64u * 1024u;    // free internal memory without which the HTTPS server is not started
+constexpr std::uint32_t kPlainFloor = 32u * 1024u;    // the same for the HTTP server, which needs no TLS
+constexpr std::size_t kMaxEditBody = 6144;            // the largest body of a change (the thresholds file of the checker is about 2 KB)
+constexpr int kRetryAfterS = 30;                      // a server that could not start is tried again after this
 constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal block under which a request is answered "busy"
 
 inline bool may_start(std::uint32_t internal_free) { return internal_free >= kStartFloor; }
 inline bool may_serve(std::uint32_t internal_largest) { return internal_largest >= kServeFloor; }
+
+// What the web access is doing, so that the screen can say why a browser gets no answer.
+enum class State { kOff, kRunning, kHttpOnlyMemory, kHttpOnlyFailed, kHttpsOnly, kNoNetwork, kLowMemory, kNoCertificate, kServerFailed };
+inline bool serving(State state) { return state == State::kRunning || state == State::kHttpOnlyMemory || state == State::kHttpOnlyFailed || state == State::kHttpsOnly; }
+inline bool https_up(State state) { return state == State::kRunning || state == State::kHttpsOnly; }
+inline bool http_up(State state, bool wanted) { return state == State::kHttpOnlyMemory || state == State::kHttpOnlyFailed || (wanted && state == State::kRunning); }
+// The word of the screen for a state (core/screen_text.hpp), "" when everything asked for is running.
+inline const char* state_word(State state) {
+  switch (state) {
+    case State::kOff: return "web_stopped";
+    case State::kRunning: return "";
+    case State::kHttpOnlyMemory: return "web_https_memory";
+    case State::kHttpOnlyFailed: return "web_https_failed";
+    case State::kHttpsOnly: return "web_http_failed";
+    case State::kNoNetwork: return "web_no_network";
+    case State::kLowMemory: return "web_low_memory";
+    case State::kNoCertificate: return "web_no_certificate";
+    case State::kServerFailed: return "web_server_failed";
+  }
+  return "";
+}
+// What the network and the memory allow: kRunning when HTTPS may be tried.
+inline State plan(bool network, bool http_wanted, std::uint32_t internal_free) {
+  if (!network) return State::kNoNetwork;
+  if (internal_free >= kStartFloor) return State::kRunning;
+  return http_wanted && internal_free >= kPlainFloor ? State::kHttpOnlyMemory : State::kLowMemory;
+}
+
+// What the main loop does with the servers: `up` says one is running, `same` that the last start was made with the settings of now.
+enum class Step { kNothing, kStart, kStop };
+inline Step step(bool wanted, bool up, bool same, int seconds_since_try) {
+  if (up) return !wanted || !same ? Step::kStop : Step::kNothing;
+  if (!wanted) return Step::kNothing;
+  return !same || seconds_since_try < 0 || seconds_since_try >= kRetryAfterS ? Step::kStart : Step::kNothing;
+}
 
 // How a browser reaches the pages. Everything the server answers is decided by the path and the method, never by the scheme: the two servers register the same table (kEndpoints) with the
 // same handlers. The only differences a scheme makes are the `Secure` attribute of the cookie (a browser drops it over plain HTTP) and the certificate.
@@ -46,7 +84,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -60,6 +98,11 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/settings") return Route::kSettings;
   if (path == "/api/v1/about") return Route::kAbout;
   if (path == "/api/v1/checker") return Route::kChecker;
+  if (path == "/api/v1/config") return Route::kConfig;
+  if (path == "/api/v1/password") return Route::kPassword;
+  if (path == "/api/v1/restart") return Route::kRestart;
+  if (path == "/api/v1/update") return Route::kInstall;
+  if (path == "/api/v1/thresholds") return Route::kThresholds;
   return Route::kNotFound;
 }
 
@@ -111,11 +154,13 @@ struct Status {
   std::string link;                 // what the reading of the server last came to
   std::uint32_t internal_free = 0, internal_min = 0, internal_largest = 0, psram_free = 0;
   std::uint32_t stack_free = 0;     // the least that has been left of the server's task stack
+  std::string reset;                // why the chip last started
+  std::string memory;               // the memory line of the log, with the allocations that failed
 };
 
 inline std::string status_json(const Status& s) {
   json::Writer w;
-  w.begin_object().field("version", s.version).field("uptime_s", s.uptime_s).field("link", s.link);
+  w.begin_object().field("version", s.version).field("uptime_s", s.uptime_s).field("link", s.link).field("reset", s.reset).field("memory_line", s.memory);
   w.key("memory").begin_object().field("internal_free", static_cast<long long>(s.internal_free)).field("internal_min", static_cast<long long>(s.internal_min))
       .field("internal_largest", static_cast<long long>(s.internal_largest)).field("psram_free", static_cast<long long>(s.psram_free)).field("web_stack_free", static_cast<long long>(s.stack_free))
       .end_object();

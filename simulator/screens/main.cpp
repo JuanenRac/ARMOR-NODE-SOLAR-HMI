@@ -244,7 +244,7 @@ void take_language(const std::string& directory, const std::string& language) {
 // The setup page with made-up values; nothing is kept.
 ui::Actions setup_actions() {
   ui::Actions actions;
-  actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
+  actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
   actions.history_ask = [](const std::string&, const std::string&, int) {};

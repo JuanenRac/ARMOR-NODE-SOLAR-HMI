@@ -13,7 +13,7 @@ namespace armor::solarhmi::web {
 
 constexpr const char* kCookie = "armor_session_tls";
 constexpr int kCookieSeconds = 30 * 60;
-constexpr std::size_t kMaxBody = 512;   // a login is the only thing a browser sends yet
+constexpr std::size_t kMaxBody = 512;   // of a sign-in (core/web_api.hpp kMaxEditBody: of a change)
 
 // Writes the one account, replacing whatever was there. False (and nothing changed) when the name or the password cannot be used.
 inline bool set_account(auth::UserStore& users, std::string_view name, std::string_view password, std::string_view salt, const auth::Hasher& hasher) {

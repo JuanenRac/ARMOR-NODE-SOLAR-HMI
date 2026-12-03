@@ -154,11 +154,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      八种语言文字
 │   ├── screen_model.hpp     警报与数值
 │   ├── server_link.hpp      读取服务器
+│   ├── history_data.hpp     来自服务器的历史数据
+│   ├── chart_model.hpp      图表：刻度、缩放、点
+│   ├── web_config.hpp       浏览器中的修改
 │   ├── panel_*.hpp          设置、控制台、会话
 │   ├── update_policy.hpp    可安装哪个映像
 │   ├── board_p4_jc1060.h    电路板引脚
 │   ├── json.hpp             来自共享固件基础
-│   └── hmac_sha256.hpp      来自共享固件基础
+│   ├── hmac_sha256.hpp      来自共享固件基础
+│   ├── tester_eval.hpp      阈值与结论
+│   └── tester_drivers.hpp   协议读取器
 ├── main/
 │   ├── ui.cpp               太阳能页面
 │   ├── diag_ui.cpp          电路板检查
@@ -168,13 +173,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   串口控制台
 │   ├── ota.cpp              签名更新
 │   ├── app_main.cpp         启动与日志
-│   └── fonts/               屏幕字体
+│   ├── fonts/               屏幕字体
+│   └── tester_ui.cpp        检测器界面
 ├── solar_wifi/
 │   └── solar_wifi.c         经 ESP32-C6 的 Wi-Fi
 ├── simulator/
 │   ├── plant.hpp            六个场景
 │   ├── main.cpp             打印应答
-│   └── screens/             电脑上出图
+│   ├── screens/             电脑上出图
+│   └── tester_sim.hpp       模拟设备
 ├── tests/                   主机测试与契约检查
 ├── docs/                    设计与图片源文件
 ├── CMakeLists.txt           固件工程

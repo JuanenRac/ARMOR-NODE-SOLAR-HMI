@@ -154,11 +154,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      textos em 8 línguas
 │   ├── screen_model.hpp     alarmes e números
 │   ├── server_link.hpp      lê o servidor
+│   ├── history_data.hpp     histórico de um conjunto do servidor
+│   ├── chart_model.hpp      gráficos: escala, zoom, pontos
+│   ├── web_config.hpp       alterações pelo navegador
 │   ├── panel_*.hpp          definições, consola, sessão
 │   ├── update_policy.hpp    que imagem se instala
 │   ├── board_p4_jc1060.h    pinos da placa
 │   ├── json.hpp             da base de firmware comum
-│   └── hmac_sha256.hpp      da base de firmware comum
+│   ├── hmac_sha256.hpp      da base de firmware comum
+│   ├── tester_eval.hpp      limiares, veredicto
+│   └── tester_drivers.hpp   leitores de protocolo
 ├── main/
 │   ├── ui.cpp               as páginas solares
 │   ├── diag_ui.cpp          verificação da placa
@@ -168,13 +173,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   a consola série
 │   ├── ota.cpp              atualizações assinadas
 │   ├── app_main.cpp         arranque e registo
-│   └── fonts/               tipos de letra
+│   ├── fonts/               tipos de letra
+│   └── tester_ui.cpp        ecrã do verificador
 ├── solar_wifi/
 │   └── solar_wifi.c         Wi-Fi pelo ESP32-C6
 ├── simulator/
 │   ├── plant.hpp            seis cenários
 │   ├── main.cpp             imprime as respostas
-│   └── screens/             imagens no PC
+│   ├── screens/             imagens no PC
+│   └── tester_sim.hpp       unidades simuladas
 ├── tests/                   testes de host e de contrato
 ├── docs/                    conceção e fontes das figuras
 ├── CMakeLists.txt           projeto do firmware
