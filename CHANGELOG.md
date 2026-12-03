@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The screen no longer fills its internal memory with the data it reads:** a screen with many batteries ran out of internal and DMA memory a few minutes after starting, and then no connection could be opened: it stayed in read only, with no charts and no details. What is read of the server, kept in three copies, is made of blocks of a few hundred to a few thousand bytes, and every block of up to 4096 bytes was taken from the internal RAM. From 128 bytes on they now go to the external RAM first (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`), a host test holds a budget for the data of sixteen batteries, and the log of a start says how much internal memory is left after each part. Tested on a computer only; not yet confirmed on a board.
 ## [0.0.9] - Charts and detail of a battery from the server, a checker of batteries and inverters, and a check that keeps the screen in step with Studio
 
 - **The web access answers over plain HTTP too, with the same pages as HTTPS (setting `web.http`, on by default once the access is on):** a second server on port 80 registers the same table of endpoints as the HTTPS one (port 443) with the same handlers, the same allowed networks and the same sign-in; the cookie of a plain HTTP request has no `Secure` attribute, because a browser drops it and nobody could sign in. A password sent over HTTP can be read on the network: `set web.http off` makes it HTTPS only. The Settings page of the web access shows it. Not tried on a board.
