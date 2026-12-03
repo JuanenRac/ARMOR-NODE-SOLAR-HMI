@@ -37,7 +37,7 @@ constexpr int kEndpointCount = static_cast<int>(sizeof(kEndpoints) / sizeof(kEnd
 
 // The application protocols offered in the TLS handshake: HTTP/1.1 only. The server cannot speak HTTP/2, so "h2" must never be on the list (a browser that was told "h2" would send frames the server
 // cannot read and show a blank page). The list ends with a null pointer, as esp_https_server wants it.
-constexpr const char* kAlpnProtocols[] = {"http/1.1", nullptr};
+inline const char* kAlpnProtocols[] = {"http/1.1", nullptr};   // not const: httpd_ssl_config_t takes a `const char**`
 inline bool alpn_is_http11_only() {
   int count = 0;
   for (const char* const* p = kAlpnProtocols; *p != nullptr; ++p, ++count) {
