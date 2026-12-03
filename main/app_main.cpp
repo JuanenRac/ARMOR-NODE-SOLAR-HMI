@@ -564,6 +564,12 @@ void start_screen() {
 
 }  // namespace
 
+// How much internal memory is left after each part of the start, so that a log of a start says which part takes it.
+static void memory_stage(const char* stage) {
+  ESP_LOGI(TAG, "memory after %s: internal free %u (largest %u), DMA free %u", stage, static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)));
+}
+
 extern "C" void app_main(void) {
   const esp_app_desc_t* app = esp_app_get_description();
   esp_chip_info_t chip;
@@ -592,7 +598,9 @@ extern "C" void app_main(void) {
   apply_time_zone(g_config.time_zone);
 
   start_watchdog(g_config.watchdog_guard, g_config.watchdog_s);   // before the screen, so that its first report joins
+  memory_stage("start");
   start_screen();
+  memory_stage("the screen");
 
   // a fixed address is used only when it is good as a whole (core/panel_config.hpp: fixed_usable); otherwise the interface asks DHCP
   board_static_ip_t eth_fixed{g_config.ethernet.ip.c_str(), g_config.ethernet.mask.c_str(), g_config.ethernet.gateway.c_str(), g_config.ethernet.dns.c_str()};
@@ -638,10 +646,12 @@ extern "C" void app_main(void) {
     board_ethernet_address(address, sizeof address);
     return address[0] != '\0' || !wifi_address().empty();
   };
+  memory_stage("the network");
   if (!armor::solarhmi::net::start(g_config, online)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
   if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config, web_sources())) ESP_LOGW(TAG, "the web access did not start");
+  memory_stage("the link, the update look and the web access");
 
   // one line every ten seconds, so that a log taken at any moment says where the board is
   // whether a network is set up that should give an address: a new image is not confirmed without one
