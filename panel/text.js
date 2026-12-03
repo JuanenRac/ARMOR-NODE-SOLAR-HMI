@@ -18,6 +18,8 @@ const TEXT = {
   sign_out: ['Sign out', 'Salir', 'Abmelden', 'Se déconnecter', 'Esci', 'ログアウト', '退出登录', 'Sair'],
   user: ['User', 'Usuario', 'Benutzer', 'Utilisateur', 'Utente', 'ユーザー', '用户', 'Utilizador'],
   password: ['Password', 'Contraseña', 'Passwort', 'Mot de passe', 'Password', 'パスワード', '密码', 'Palavra-passe'],
+  show_password: ['Show the password', 'Mostrar la contraseña', 'Passwort anzeigen', 'Afficher le mot de passe', 'Mostra la password', 'パスワードを表示', '显示密码', 'Mostrar a palavra-passe'],
+  hide_password: ['Hide the password', 'Ocultar la contraseña', 'Passwort verbergen', 'Masquer le mot de passe', 'Nascondi la password', 'パスワードを隠す', '隐藏密码', 'Ocultar a palavra-passe'],
   language: ['Language', 'Idioma', 'Sprache', 'Langue', 'Lingua', '言語', '语言', 'Idioma'],
   no_account: ['There is no web account yet. Set it on the screen: Network addresses, Web access.', 'Aún no hay usuario web. Créalo en la pantalla: Direcciones de red, Acceso web.', 'Es gibt noch kein Web-Konto. Am Bildschirm anlegen: Netzwerkadressen, Webzugang.', 'Aucun compte web pour le moment. Créez-le sur l’écran : Adresses réseau, Accès web.', 'Non c’è ancora un account web. Crealo sullo schermo: Indirizzi di rete, Accesso web.', 'Web アカウントがありません。画面の「ネットワークアドレス」→「Web アクセス」で設定してください。', '尚无网页账户。请在屏幕上设置：网络地址 → 网页访问。', 'Ainda não há conta web. Crie-a no ecrã: Endereços de rede, Acesso web.'],
   wrong_credentials: ['Wrong user or password.', 'Usuario o contraseña incorrectos.', 'Benutzer oder Passwort falsch.', 'Utilisateur ou mot de passe incorrect.', 'Utente o password errati.', 'ユーザー名またはパスワードが違います。', '用户名或密码错误。', 'Utilizador ou palavra-passe incorretos.'],

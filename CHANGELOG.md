@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The password of the web access has an eye:** the sign-in page can show what was typed and hide it again (hidden by default, label in the eight languages). The panel check covers it, and a new check (tools/check_password_eye.py, run by its own workflow) fails when a password field is added without one.
+
 ## [0.0.9] - Charts and detail of a battery from the server, a checker of batteries and inverters, and a check that keeps the screen in step with Studio
 
 - **The web access answers over plain HTTP too, with the same pages as HTTPS (setting `web.http`, on by default once the access is on):** a second server on port 80 registers the same table of endpoints as the HTTPS one (port 443) with the same handlers, the same allowed networks and the same sign-in; the cookie of a plain HTTP request has no `Secure` attribute, because a browser drops it and nobody could sign in. A password sent over HTTP can be read on the network: `set web.http off` makes it HTTPS only. The Settings page of the web access shows it. Not tried on a board.

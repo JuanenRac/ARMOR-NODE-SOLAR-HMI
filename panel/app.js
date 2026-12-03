@@ -158,6 +158,21 @@ function languageSelect() {
   return select;
 }
 
+// An eye beside a password input: shows what was typed and hides it again; its label says what the next press does.
+function eyeRow(input) {
+  const toggle = el('button', { type: 'button', class: 'eye-toggle', 'aria-label': t('show_password'), title: t('show_password'), 'aria-pressed': 'false' }, '\u{1F441}');
+  toggle.addEventListener('click', () => {
+    const shown = input.type === 'password';
+    const label = shown ? t('hide_password') : t('show_password');
+    input.type = shown ? 'text' : 'password';
+    toggle.textContent = shown ? '\u{1F648}' : '\u{1F441}';
+    toggle.setAttribute('aria-label', label);
+    toggle.setAttribute('title', label);
+    toggle.setAttribute('aria-pressed', shown ? 'true' : 'false');
+  });
+  return el('div', { class: 'password-row' }, input, toggle);
+}
+
 function loginView(message) {
   const user = el('input', { autocomplete: 'username', maxlength: '32' });
   const password = el('input', { type: 'password', autocomplete: 'current-password', maxlength: '64' });
@@ -172,7 +187,7 @@ function loginView(message) {
     },
   }, brand(), el('h1', {}, t('sign_in')),
   state.session && state.session.setup ? el('div', { class: 'note' }, t('no_account')) : null,
-  el('label', { class: 'field' }, el('span', {}, t('user')), user), el('label', { class: 'field' }, el('span', {}, t('password')), password), error,
+  el('label', { class: 'field' }, el('span', {}, t('user')), user), el('label', { class: 'field' }, el('span', {}, t('password')), eyeRow(password)), error,
   el('button', { class: 'b primary', type: 'submit' }, t('sign_in')), languageSelect());
   return el('div', { class: 'center' }, form);
 }

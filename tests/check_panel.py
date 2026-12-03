@@ -38,6 +38,10 @@ def main() -> int:
     problems += [f"{key} is asked for and has no text" for key in sorted(asked - keys)]
     if "innerHTML" in app or "insertAdjacentHTML" in app:
         problems.append("app.js writes HTML: use textContent")
+    # the password of the sign-in has an eye: it starts hidden, shows what was typed and hides it again
+    if "eyeRow(password)" not in app or "input.type = shown ? 'text' : 'password'" not in app:
+        problems.append("the password field of the sign-in has no eye")
+    problems += [f"{key} has no text" for key in ("show_password", "hide_password") if key not in keys]
     node = shutil.which("node")
     if node:
         for name in ("text.js", "app.js"):
