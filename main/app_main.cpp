@@ -34,6 +34,9 @@
 #include "panel_console.hpp"
 #include "pin_gate.hpp"
 #include "sdkconfig.h"
+#include "tester_port.hpp"
+#include "tester_store.hpp"
+#include "tester_ui.hpp"
 #include "screen_watchdog.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
@@ -243,6 +246,33 @@ void show_check() {
     language = g_edited.language;
   }
   armor::solarhmi::diag::show(check_info, {}, language);
+}
+
+// The checker of batteries and inverters: off until its warning has been read, read only, the thresholds from the settings partition (checker.json). NOT VERIFIED ON A BOARD.
+void show_tester() {
+  std::string language;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    language = g_edited.language;
+  }
+  armor::solarhmi::tester_ui::Context context;
+  context.line = &armor::solarhmi::tester::board_line();
+  context.now_ms = [] { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); };
+  context.clock = [] {   // the stamp of a report: the date and the time, or nothing while the clock has not been set
+    const std::time_t now = std::time(nullptr);
+    if (now < 1577836800) return std::string();
+    std::tm local{};
+    localtime_r(&now, &local);
+    char text[24];
+    std::snprintf(text, sizeof text, "%04d-%02d-%02d %02d:%02d", local.tm_year + 1900, local.tm_mon + 1, local.tm_mday, local.tm_hour, local.tm_min);
+    return std::string(text);
+  };
+  context.thresholds = [] { return armor::solarhmi::tester::store::load_thresholds(nullptr); };
+  context.save = [](const std::string& kind, const std::string& text, const std::string& json) { return armor::solarhmi::tester::store::save_report(kind, text, json); };
+#if CONFIG_SOLAR_TESTER_ADAPTER
+  context.adapter = true;
+#endif
+  armor::solarhmi::tester_ui::show(std::move(context), language);
 }
 
 // What the web access asks of the board for its pages.
@@ -462,6 +492,7 @@ void start_screen() {
   if (!lvgl_port_lock(0)) return;
   armor::solarhmi::ui::Actions actions;
   actions.diagnostics = show_check;
+  actions.tester = show_tester;
   actions.unlock = unlock;
   actions.lock = [] {
     std::lock_guard<std::mutex> guard(g_pin_lock);

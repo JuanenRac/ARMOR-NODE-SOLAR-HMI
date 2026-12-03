@@ -173,6 +173,32 @@
             "zh": "来自共享固件基础",
             "pt": "da base de firmware comum"
           }
+        },
+        {
+          "name": "tester_eval.hpp",
+          "desc": {
+            "en": "checker limits, verdict",
+            "es": "límites y veredicto",
+            "de": "Grenzwerte, Urteil",
+            "fr": "seuils, verdict",
+            "it": "soglie, verdetto",
+            "ja": "しきい値と判定",
+            "zh": "阈值与结论",
+            "pt": "limiares, veredicto"
+          }
+        },
+        {
+          "name": "tester_drivers.hpp",
+          "desc": {
+            "en": "protocol readers",
+            "es": "lectores de protocolo",
+            "de": "Protokoll-Leser",
+            "fr": "lecteurs de protocole",
+            "it": "lettori di protocollo",
+            "ja": "プロトコルの読み取り",
+            "zh": "协议读取器",
+            "pt": "leitores de protocolo"
+          }
         }
       ]
     },
@@ -307,6 +333,19 @@
             "zh": "屏幕字体",
             "pt": "tipos de letra"
           }
+        },
+        {
+          "name": "tester_ui.cpp",
+          "desc": {
+            "en": "checker screen",
+            "es": "pantalla del comprobador",
+            "de": "Prüfer-Bildschirm",
+            "fr": "écran du testeur",
+            "it": "schermata verificatore",
+            "ja": "チェッカー画面",
+            "zh": "检测器界面",
+            "pt": "ecrã do verificador"
+          }
         }
       ]
     },
@@ -392,6 +431,19 @@
             "ja": "PC で画面描画",
             "zh": "电脑上出图",
             "pt": "imagens no PC"
+          }
+        },
+        {
+          "name": "tester_sim.hpp",
+          "desc": {
+            "en": "simulated units",
+            "es": "unidades simuladas",
+            "de": "simulierte Geräte",
+            "fr": "appareils simulés",
+            "it": "unità simulate",
+            "ja": "模擬機器",
+            "zh": "模拟设备",
+            "pt": "unidades simuladas"
           }
         }
       ]

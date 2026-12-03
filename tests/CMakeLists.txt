@@ -83,3 +83,11 @@ add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${C
 add_test(NAME web_pages_are_complete COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_panel.py")
 # the files of a release, from made-up images and a stand-in signer
 add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")
+
+# the checker of batteries and inverters: the gate of what it may send, the thresholds file, the evaluation, the fault words, CAN and the report; then a whole check against simulated units
+add_executable(test_tester_core test_tester_core.cpp)
+target_include_directories(test_tester_core PRIVATE "${CORE}" "${SIMULATOR}")
+add_test(NAME test_tester_core COMMAND test_tester_core)
+add_executable(test_tester_session test_tester_session.cpp)
+target_include_directories(test_tester_session PRIVATE "${CORE}" "${SIMULATOR}")
+add_test(NAME test_tester_session COMMAND test_tester_session)

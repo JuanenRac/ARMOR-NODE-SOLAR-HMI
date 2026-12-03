@@ -1,0 +1,410 @@
+// ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the readers of each protocol, as drivers that take bytes and say what to ask next, and what each one read.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+//
+// Most readers are the ones of the solar node, copied as they are (core/driver_*.hpp, core/pylontech.hpp, core/voltronic*.hpp). Three are written here because the node's poller does
+// the work in its own code: the Pylontech console (a short list of reading commands), the Voltronic text protocols (three reading commands) and a Modbus inverter read from a
+// register table. A driver touches no port and no clock; every byte it asks to send passes the gate (tester_gate.hpp) before it leaves.
+// NOT VERIFIED ON A UNIT: the replies of the tests are made from the public documents.
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "driver_bms.hpp"
+#include "driver_modbus.hpp"
+#include "driver_pylontech_rs485.hpp"
+#include "driver_vedirect.hpp"
+#include "modbus_table.hpp"
+#include "tester_faults.hpp"
+#include "tester_model.hpp"
+#include "voltronic_pi18.hpp"
+
+namespace armor::solarhmi::tester {
+
+using Rx = drivers::Rx;
+
+// ---- the console of a Pylontech battery --------------------------------------------------------------------------------------------------------------------
+
+// `pwr` (the table of the modules), then for each module that is there: `bat <n>` (its cells), `info <n>` (its identity), `stat <n>` (its history and the learned capacity), `data event
+// <newest>` (the newest entry of its event log) and `soh <n>` (the health of each cell). Only `pwr` is essential; the others are skipped when they are not answered. Never `login`.
+class ConsoleDriver final : public drivers::Driver {
+ public:
+  static constexpr std::size_t kMostText = 16384, kMostModules = 16;
+  bool inverter() const override { return false; }
+
+  std::vector<std::uint8_t> begin() override {
+    out_ = drivers::Out();
+    error_ = "";
+    modules_.clear();
+    buffer_.clear();
+    step_ = Step::kPwr;
+    at_ = 0;
+    command_ = "pwr";
+    return text("\rpwr\r");
+  }
+
+  Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
+    if (buffer_.size() >= kMostText) { buffer_.clear(); return bad("format"); }
+    buffer_ += static_cast<char>(byte);
+    if (byte != '>' || !pylontech::console_done(buffer_)) return Rx::kMore;
+    const std::string answer = buffer_;
+    buffer_.clear();
+    return take(answer, next);
+  }
+
+  Rx timeout(std::vector<std::uint8_t>& next) override {
+    buffer_.clear();
+    if (step_ == Step::kPwr) return bad("timeout");
+    return advance(next);
+  }
+
+ private:
+  enum class Step { kPwr, kBat, kInfo, kStat, kEvent, kSoh };
+
+  static std::vector<std::uint8_t> text(const std::string& s) { return std::vector<std::uint8_t>(s.begin(), s.end()); }
+  pylontech::Module& module() { return modules_[at_]; }
+
+  Rx take(const std::string& answer, std::vector<std::uint8_t>& next) {
+    switch (step_) {
+      case Step::kPwr:
+        if (pylontech::parse_pwr(answer, modules_) == 0) return bad("format");
+        if (modules_.size() > kMostModules) modules_.resize(kMostModules);
+        at_ = 0;
+        return first_module(next);
+      case Step::kBat: {
+        std::vector<double> cells;
+        double remaining = -1;
+        int balancing = 0;
+        std::vector<int> balancing_cells;
+        if (pylontech::parse_bat(answer, cells, &remaining, &balancing, &balancing_cells) > 0) {
+          module().cells_v = cells;
+          module().balancing = balancing;
+          module().cells_balancing = balancing_cells;
+          pylontech::parse_cell_flags(answer, module().cell_flags);
+          if (remaining >= 0 && module().capacity_ah < 0) module().capacity_ah = remaining;
+        }
+        break;
+      }
+      case Step::kInfo:
+      case Step::kStat:
+        pylontech::parse_info(answer, module());
+        break;
+      case Step::kEvent:
+        pylontech::parse_event(answer, module().last_event);
+        break;
+      case Step::kSoh:
+        pylontech::parse_soh(answer, module());
+        break;
+    }
+    return advance(next);
+  }
+
+  Rx first_module(std::vector<std::uint8_t>& next) {
+    while (at_ < modules_.size() && !module().present) ++at_;
+    if (at_ >= modules_.size()) return finish();
+    return ask(Step::kBat, next);
+  }
+
+  Rx advance(std::vector<std::uint8_t>& next) {
+    switch (step_) {
+      case Step::kBat: return ask(Step::kInfo, next);
+      case Step::kInfo: return ask(Step::kStat, next);
+      case Step::kStat: {
+        long long items = 0;
+        for (const auto& c : module().counters) if (c.first == "data_items") items = c.second;
+        if (items >= 1 && items <= 100000) return ask(Step::kEvent, next, static_cast<int>(items));
+        return ask(Step::kSoh, next);
+      }
+      case Step::kEvent: return ask(Step::kSoh, next);
+      default: {
+        ++at_;
+        return first_module(next);
+      }
+    }
+  }
+
+  Rx ask(Step step, std::vector<std::uint8_t>& next, int number = 0) {
+    step_ = step;
+    const std::string n = std::to_string(module().number);
+    std::string line;
+    switch (step) {
+      case Step::kBat: line = "bat " + n; break;
+      case Step::kInfo: line = "info " + n; break;
+      case Step::kStat: line = "stat " + n; break;
+      case Step::kEvent: line = "data event " + std::to_string(number); break;
+      default: line = "soh " + n; break;
+    }
+    command_ = step == Step::kBat ? "bat" : step == Step::kInfo ? "info" : step == Step::kStat ? "stat" : step == Step::kEvent ? "data event" : "soh";
+    buffer_.clear();
+    next = text(line + "\r");
+    return Rx::kNext;
+  }
+
+  Rx finish() {
+    out_.modules.clear();
+    for (const pylontech::Module& m : modules_) if (m.present) out_.modules.push_back(m);
+    return out_.modules.empty() ? bad("format") : Rx::kDone;
+  }
+
+  Step step_ = Step::kPwr;
+  std::size_t at_ = 0;
+  std::string buffer_;
+  std::vector<pylontech::Module> modules_;
+};
+
+// ---- Voltronic / Axpert / Easun / MPP Solar text protocols ------------------------------------------------------------------------------------------------
+
+// PI30: QPIGS (the readings), QMOD (the mode), QPIWS (warnings and faults). PI18: GS, MOD, FWS. Only the first is essential.
+class VoltronicDriver final : public drivers::Driver {
+ public:
+  explicit VoltronicDriver(bool pi18) : pi18_(pi18) {}
+  bool inverter() const override { return true; }
+
+  std::vector<std::uint8_t> begin() override {
+    out_ = drivers::Out();
+    error_ = "";
+    step_ = 0;
+    framer30_ = voltronic::ReplyFramer();
+    framer18_.clear();
+    return ask();
+  }
+
+  Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
+    std::vector<std::uint8_t> frame;
+    std::string payload;
+    if (pi18_) {
+      if (!framer18_.feed(byte, frame)) return Rx::kMore;
+      voltronic::pi18::Kind kind;
+      if (!voltronic::pi18::parse_reply(frame.data(), frame.size(), kind, payload)) return step_ == 0 ? bad("crc") : advance(next);
+      if (kind != voltronic::pi18::Kind::kData) return step_ == 0 ? bad("nak") : advance(next);
+    } else {
+      if (!framer30_.feed(byte, frame)) return Rx::kMore;
+      if (!voltronic::parse_reply(frame.data(), frame.size(), payload)) return step_ == 0 ? bad("crc") : advance(next);
+      if (payload == "NAK") return step_ == 0 ? bad("nak") : advance(next);
+    }
+    bool ok = false;
+    if (step_ == 0) ok = pi18_ ? voltronic::pi18::parse_gs(payload, out_.status) : voltronic::parse_qpigs(payload, out_.status);
+    else if (step_ == 1) ok = pi18_ ? voltronic::pi18::parse_mod(payload, out_.mode) : voltronic::parse_qmod(payload, out_.mode);
+    else {
+      ok = pi18_ ? voltronic::pi18::parse_fws(payload, out_.warnings) : voltronic::parse_qpiws(payload, out_.warnings);
+      out_.warnings_known = ok;
+    }
+    if (!ok && step_ == 0) return bad("format");
+    return advance(next);
+  }
+
+  Rx timeout(std::vector<std::uint8_t>& next) override { return step_ == 0 ? bad("timeout") : advance(next); }
+
+ private:
+  std::vector<std::uint8_t> ask() {
+    static const char* const k30[3] = {"QPIGS", "QMOD", "QPIWS"};
+    static const char* const k18[3] = {"GS", "MOD", "FWS"};
+    command_ = pi18_ ? k18[step_] : k30[step_];
+    std::vector<std::uint8_t> bytes;
+    if (pi18_) voltronic::pi18::build_command(command_, bytes);
+    else voltronic::build_command(command_, bytes);
+    return bytes;
+  }
+  Rx advance(std::vector<std::uint8_t>& next) {
+    if (++step_ >= 3) return Rx::kDone;
+    next = ask();
+    return Rx::kNext;
+  }
+
+  bool pi18_;
+  int step_ = 0;
+  voltronic::ReplyFramer framer30_;
+  voltronic::pi18::ReplyFramer framer18_;
+};
+
+// ---- an inverter read from a table of Modbus registers (function 0x03 or 0x04) --------------------------------------------------------------------------
+
+// A register the table names. `offset` is added after the scale (a temperature sent as 1000 + tenths of a degree is scale 0.1, offset -100).
+struct InverterField {
+  std::uint16_t reg;
+  drivers::RegisterType type;
+  double scale;
+  double offset;
+  const char* name;   // grid_v, grid_hz, out_v, out_hz, out_w, pv_v, pv_w, battery_v, battery_percent, battery_a_charge, battery_a_discharge, temp_c, fault_word, state
+};
+
+// The community map of Deye / Sunsynk hybrid inverters (function 0x03, slave 1). NOT the maker's document and NOT verified on an inverter: kept as a table so that it can be corrected
+// or replaced (Solis, Growatt and GoodWe maps are the same kind of table and are pending, see the design).
+constexpr InverterField kDeyeSunsynk[] = {
+    {63, drivers::RegisterType::kU16, 0.01, 0, "grid_hz"},      {90, drivers::RegisterType::kU16, 0.1, -100, "temp_c"},   {103, drivers::RegisterType::kU16, 1, 0, "fault_word"},
+    {104, drivers::RegisterType::kU16, 1, 0, "fault_word"},     {105, drivers::RegisterType::kU16, 1, 0, "fault_word"},   {106, drivers::RegisterType::kU16, 1, 0, "fault_word"},
+    {109, drivers::RegisterType::kU16, 0.1, 0, "pv_v"},         {150, drivers::RegisterType::kU16, 0.1, 0, "grid_v"},     {154, drivers::RegisterType::kU16, 0.1, 0, "out_v"},
+    {175, drivers::RegisterType::kS16, 1, 0, "out_w"},          {183, drivers::RegisterType::kU16, 0.01, 0, "battery_v"}, {184, drivers::RegisterType::kU16, 1, 0, "battery_percent"},
+    {186, drivers::RegisterType::kU16, 1, 0, "pv_w"},           {191, drivers::RegisterType::kS16, -0.01, 0, "battery_a_charge"},   // positive when discharging in the document: the sign is turned here
+    {500, drivers::RegisterType::kU16, 1, 0, "state"},
+};
+
+class TableInverterDriver final : public drivers::Driver {
+ public:
+  TableInverterDriver(const InverterField* fields, std::size_t count, std::uint8_t function = 0x03, std::uint8_t address = 1) : fields_(fields), count_(count), function_(function), address_(address) {
+    std::vector<drivers::TableField> plain;
+    for (std::size_t i = 0; i < count; ++i) plain.push_back({fields[i].reg, fields[i].type, 1.0, fields[i].name});
+    blocks_ = drivers::plan_reads(plain.data(), plain.size(), 16, 0);
+  }
+  bool inverter() const override { return true; }
+
+  static std::vector<std::uint8_t> request(std::uint8_t address, std::uint8_t function, std::uint16_t first, std::uint16_t count) {
+    std::vector<std::uint8_t> out{address, function, static_cast<std::uint8_t>(first >> 8), static_cast<std::uint8_t>(first), static_cast<std::uint8_t>(count >> 8), static_cast<std::uint8_t>(count)};
+    const std::uint16_t crc = drivers::crc16_modbus(out.data(), out.size());
+    out.push_back(static_cast<std::uint8_t>(crc));
+    out.push_back(static_cast<std::uint8_t>(crc >> 8));
+    return out;
+  }
+
+  std::vector<std::uint8_t> begin() override {
+    out_ = drivers::Out();
+    error_ = "";
+    at_ = 0;
+    got_ = 0;
+    length_ = 0;
+    return ask();
+  }
+
+  Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
+    if (length_ == 0 && byte != address_) return Rx::kMore;
+    if (length_ >= frame_.size()) { length_ = 0; return Rx::kMore; }
+    frame_[length_++] = byte;
+    if (length_ < 3) return Rx::kMore;
+    const bool refusal = (frame_[1] & 0x80) != 0;
+    if (!refusal && (frame_[1] != function_ || frame_[2] != blocks_[at_].count * 2)) { length_ = 0; return Rx::kMore; }
+    const std::size_t whole = refusal ? 5 : 5u + frame_[2];
+    if (length_ < whole) return Rx::kMore;
+    length_ = 0;
+    const std::uint16_t crc = drivers::crc16_modbus(frame_.data(), whole - 2);
+    if (frame_[whole - 2] != static_cast<std::uint8_t>(crc) || frame_[whole - 1] != static_cast<std::uint8_t>(crc >> 8)) return bad("crc");
+    if (refusal) return advance(next);   // a register this unit does not have: the block is left out
+    std::vector<drivers::TableValue> values;
+    std::vector<drivers::TableField> plain;
+    for (std::size_t i = 0; i < count_; ++i) plain.push_back({fields_[i].reg, fields_[i].type, fields_[i].scale, fields_[i].name});
+    if (!drivers::decode_block(blocks_[at_], frame_.data() + 3, frame_[2], plain.data(), plain.size(), values)) return bad("format");
+    // the fields that lie in this block, in the order of the table, give their offsets back
+    std::size_t v = 0;
+    for (std::size_t i = 0; i < count_ && v < values.size(); ++i) {
+      const InverterField& f = fields_[i];
+      if (f.reg < blocks_[at_].first || static_cast<std::uint32_t>(f.reg) + drivers::width_of(f.type) > static_cast<std::uint32_t>(blocks_[at_].first) + blocks_[at_].count) continue;
+      take(f, values[v++].value + f.offset);
+    }
+    ++got_;
+    return advance(next);
+  }
+
+  Rx timeout(std::vector<std::uint8_t>& next) override { length_ = 0; return advance(next); }
+
+ private:
+  std::vector<std::uint8_t> ask() {
+    length_ = 0;
+    command_ = "registers of the table";
+    return request(address_, function_, blocks_[at_].first, blocks_[at_].count);
+  }
+  Rx advance(std::vector<std::uint8_t>& next) {
+    if (++at_ >= blocks_.size()) {
+      if (got_ == 0) return bad("timeout");
+      out_.warnings_known = true;
+      return Rx::kDone;
+    }
+    next = ask();
+    return Rx::kNext;
+  }
+  void take(const InverterField& f, double value) {
+    const std::string_view name = f.name;
+    voltronic::Status& s = out_.status;
+    if (name == "grid_v") s.grid_v = value;
+    else if (name == "grid_hz") s.grid_hz = value;
+    else if (name == "out_v") s.out_v = value;
+    else if (name == "out_w") s.out_w = value < 0 ? -value : value;
+    else if (name == "pv_v") s.pv_v = value;
+    else if (name == "pv_w") { s.pv_w += value; s.has_pv_w = true; }
+    else if (name == "battery_v") s.battery_v = value;
+    else if (name == "battery_percent") s.battery_percent = value;
+    else if (name == "battery_a_charge") { s.battery_charge_a = value > 0 ? value : 0; s.battery_discharge_a = value < 0 ? -value : 0; }
+    else if (name == "temp_c") s.heatsink_c = value;
+    else if (name == "state") out_.mode = value == 4 ? 'F' : value == 0 ? 'S' : 0;
+    else if (name == "fault_word") {
+      const unsigned word = static_cast<unsigned>(value);
+      const unsigned base = (f.reg - 103u) * 16u;
+      for (unsigned bit = 0; bit < 16; ++bit) if ((word >> bit) & 1u) out_.warnings.push_back("fault_bit_" + std::to_string(base + bit));
+    }
+  }
+
+  const InverterField* fields_;
+  std::size_t count_;
+  std::uint8_t function_, address_;
+  std::vector<drivers::TableBlock> blocks_;
+  std::size_t at_ = 0, length_ = 0, got_ = 0;
+  std::array<std::uint8_t, 5 + 2 * 16> frame_{};
+};
+
+// ---- the driver of a protocol ------------------------------------------------------------------------------------------------------------------------
+
+inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::uint8_t address = 1) {
+  if (key == "pylontech-console") return std::make_unique<ConsoleDriver>();
+  if (key == "pylontech-rs485") return std::make_unique<drivers::PylontechRs485Driver>();
+  if (key == "daly" || key == "daly-rs485") return std::make_unique<drivers::DalyDriver>();
+  if (key == "jbd") return std::make_unique<drivers::JbdDriver>();
+  if (key == "jk") return std::make_unique<drivers::JkDriver>();
+  if (key == "voltronic-pi30") return std::make_unique<VoltronicDriver>(false);
+  if (key == "voltronic-pi18") return std::make_unique<VoltronicDriver>(true);
+  if (key == "modbus-smg2") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSmg2, address);
+  if (key == "modbus-srne") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSrneHybrid, address);
+  if (key == "modbus-table") return std::make_unique<TableInverterDriver>(kDeyeSunsynk, sizeof kDeyeSunsynk / sizeof kDeyeSunsynk[0], 0x03, address);
+  if (key == "vedirect-monitor") return std::make_unique<drivers::VedirectDriver>(drivers::VedirectUse::kMonitor);
+  if (key == "vedirect-inverter") return std::make_unique<drivers::VedirectDriver>(drivers::VedirectUse::kInverter);
+  return nullptr;
+}
+
+// ---- what a finished cycle becomes ---------------------------------------------------------------------------------------------------------------------
+
+inline InverterReading inverter_from(const drivers::Out& out, const char* protocol_key) {
+  InverterReading r;
+  const voltronic::Status& s = out.status;
+  r.protocol = protocol_key;
+  r.valid = true;
+  r.mode = out.mode == 0 ? "" : voltronic::mode_name(out.mode);
+  if (r.mode == "unknown") r.mode.clear();
+  r.grid_v = s.grid_v; r.grid_hz = s.grid_hz; r.out_v = s.out_v; r.out_hz = s.out_hz; r.out_w = s.out_w; r.out_va = s.out_va;
+  r.load_percent = s.load_percent; r.bus_v = s.bus_v;
+  r.pv_v = s.pv_v; r.pv_w = s.has_pv_w ? s.pv_w : kUnknown;
+  r.battery_v = s.battery_v; r.battery_a = s.battery_a(); r.battery_percent = static_cast<int>(s.battery_percent);
+  r.temp_c = s.heatsink_c;
+  for (const std::string& w : out.warnings) faults::inverter_word(w, r.faults);
+  if (out.mode == 'F') add_fault(r.faults, "inverter_fault", Severity::kFault, "mode: fault");
+  r.faults_read = out.warnings_known;
+  return r;
+}
+
+// One reading per module. `rx` is every byte received in the cycle (the fault words of Daly, JBD and JK are read from it).
+inline std::vector<BatteryReading> batteries_from(const drivers::Out& out, const char* protocol_key, const std::vector<std::uint8_t>& rx) {
+  std::vector<BatteryReading> list;
+  for (const pylontech::Module& m : out.modules) list.push_back(battery_from(m, protocol_key));
+  if (list.empty()) return list;
+  const std::string key = protocol_key;
+  if (key == "pylontech-console") {
+    for (std::size_t i = 0; i < list.size(); ++i) {
+      faults::console_module(out.modules[i], list[i]);
+      // `info` gives the rated capacity (the Specification line) and `stat` what the module has learned of it, in percent: that is the health of the module
+      const pylontech::Module& m = out.modules[i];
+      list[i].rated_ah = m.full_capacity_ah;
+      list[i].full_ah = m.health_percent >= 0 && m.full_capacity_ah > 0 ? m.full_capacity_ah * m.health_percent / 100.0 : -1;
+      list[i].soh_percent = -1;
+    }
+  } else if (key == "daly" || key == "daly-rs485") {
+    faults::scan_daly(rx, list[0]);
+  } else if (key == "jbd") {
+    faults::scan_jbd(rx, list[0]);
+  } else if (key == "jk") {
+    faults::scan_jk(rx, list[0]);
+  }
+  list[0].modules = static_cast<int>(list.size());
+  return list;
+}
+
+}  // namespace armor::solarhmi::tester

@@ -1,0 +1,436 @@
+// ARMOR-NODE-SOLAR-HMI host tests - the checker of batteries and inverters from the first byte to the verdict, against simulated units (and real console captures) on a simulated port.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include <map>
+#include <string>
+#include <vector>
+
+#include "check.hpp"
+#include "pylontech_logs_real.hpp"
+#include "pylontech_us2000_real.hpp"
+#include "tester_eval.hpp"
+#include "tester_report.hpp"
+#include "tester_session.hpp"
+#include "tester_sim.hpp"
+
+using namespace armor::solarhmi::tester;
+namespace json = armor::json;
+using armor::solarhmi::tester::sim::Bytes;
+using armor::solarhmi::tester::sim::SimLine;
+
+namespace {
+// Runs the session in steps of 20 ms of simulated time until it ends or `limit_ms` pass; returns the time at which it ended.
+std::uint64_t run(Session& s, std::uint64_t limit_ms = 120000, std::uint64_t start_ms = 0) {
+  std::uint64_t now = start_ms;
+  while (s.state() == State::kRunning && now < start_ms + limit_ms) { now += 20; s.step(now); }
+  return now;
+}
+SessionConfig config(const char* protocol) { SessionConfig c; c.protocol = protocol; return c; }
+bool has_fault(const BatteryReading& r, const char* key) { for (const Fault& f : r.faults) if (f.key == key) return true; return false; }
+bool nothing_forbidden_was_sent(const SimLine& line, const char* protocol) {
+  for (const Bytes& b : line.sent) {
+    if (!gate::allowed(protocol, b.data(), b.size())) return false;
+    const std::string text(b.begin(), b.end());
+    if (text.find("login") != std::string::npos) return false;
+  }
+  return true;
+}
+std::string crlf(const char* raw) {   // the captures are stored with LF; a console sends CR LF
+  std::string out;
+  for (const char* p = raw; *p; ++p) { if (*p == '\n') out += '\r'; out += *p; }
+  return out;
+}
+}  // namespace
+
+int main() {
+  const Thresholds lfp;
+
+  // ---- the rules of the session ----
+  {
+    Session s;
+    SimLine line;
+    line.responder = sim::daly(sim::good_pack());
+    CHECK(!s.start(line, config("daly"), 0) && s.error() == "not_armed" && s.state() == State::kFailed && line.sent.empty() && line.opens == 0);   // switched off by default
+    s.arm(true);
+    CHECK(!s.start(line, config("no-such-protocol"), 0) && s.error() == "unknown_protocol");
+    SimLine nothing;
+    nothing.port_ok = false;
+    CHECK(!s.start(nothing, config("daly"), 0) && s.error() == "port_unavailable");
+    CHECK(s.start(line, config("daly"), 0) && s.state() == State::kRunning);
+    s.stop();
+    CHECK(s.state() == State::kStopped && !line.is_open);
+    CHECK(s.step(100) == State::kStopped);   // a stopped session reads nothing more
+    // the configuration is held within its limits
+    SessionConfig wild = config("daly");
+    wild.request_timeout_ms = 1; wild.retries = 99; wild.total_timeout_ms = 99999999; wild.can_listen_ms = 0;
+    const SessionConfig c = clamped(wild);
+    CHECK(c.request_timeout_ms == 200 && c.retries == 3 && c.total_timeout_ms == 300000 && c.can_listen_ms == 2000);
+  }
+
+  // ---- Daly ----
+  {
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::daly(sim::good_pack());
+    CHECK(s.start(line, config("daly"), 0));
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 1 && !s.has_inverter());
+    const BatteryReading& r = s.batteries()[0];
+    CHECK(r.valid && r.cells_v.size() == 16 && r.temps_c.size() == 4 && r.soc_percent == 76 && r.cycles == 412 && r.faults_read && r.faults.empty());
+    CHECK(r.pack_v > 52.7 && r.pack_v < 52.9 && r.current_a < -4.9 && r.current_a > -5.1);
+    CHECK(evaluate(r, lfp).verdict == Verdict::kGood);
+    CHECK(nothing_forbidden_was_sent(line, "daly") && !line.sent.empty() && line.baud == 9600 && line.opened == Port::kTtl);
+    CHECK(!line.is_open);   // the port is closed when the check ends
+  }
+  {
+    sim::Pack p = sim::good_pack();
+    p.daly_fault = {0x02, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00};   // cell voltage high level 2 (a protection), a charge mos sensor fault
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::daly(p);
+    s.start(line, config("daly-rs485"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && has_fault(s.batteries()[0], "cell_over_voltage") && has_fault(s.batteries()[0], "sensor_fault"));
+    CHECK(evaluate(s.batteries()[0], lfp).verdict == Verdict::kBad && line.opened == Port::kRs485);
+  }
+  {
+    // the line is bad: a checksum that fails, no answer, an answer cut short, noise before it
+    for (int variant = 0; variant < 3; ++variant) {
+      Session s;
+      s.arm(true);
+      SimLine line;
+      line.responder = sim::daly(sim::good_pack());
+      line.flip_checksum = variant == 0;
+      line.silent = variant == 1;
+      line.cut_short = variant == 2;
+      SessionConfig c = config("daly");
+      c.retries = 2;
+      s.start(line, c, 0);
+      const std::uint64_t ended = run(s);
+      CHECK(s.state() == State::kFailed && s.batteries().empty() && s.attempt() == 2);
+      CHECK(!s.error().empty());
+      CHECK(ended < c.total_timeout_ms);                       // it gave up by itself, not by the total limit
+      CHECK(variant != 1 || s.requests_sent() == 3);          // one try and two more, no more
+      CHECK(!line.is_open);
+    }
+    Session s;
+    s.arm(true);
+    SimLine noisy;
+    noisy.responder = sim::daly(sim::good_pack());
+    noisy.noise_first = true;
+    noisy.chunk = 3;   // the bytes come three at a time
+    s.start(noisy, config("daly"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries()[0].cells_v.size() == 16);
+    // the total time is a limit too
+    Session slow;
+    slow.arm(true);
+    SimLine quiet;
+    quiet.silent = true;
+    SessionConfig c = config("daly");
+    c.retries = 3; c.request_timeout_ms = 5000; c.total_timeout_ms = 5000;
+    slow.start(quiet, c, 0);
+    run(slow);
+    CHECK(slow.state() == State::kFailed && slow.error() == "total_timeout");
+  }
+
+  // ---- JBD and JK ----
+  {
+    sim::Pack p = sim::good_pack();
+    p.jbd_protection = 0x0001 | 0x0400;   // cell over voltage and short circuit
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::jbd(p);
+    s.start(line, config("jbd"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].firmware.empty());
+    CHECK(has_fault(s.batteries()[0], "cell_over_voltage") && has_fault(s.batteries()[0], "short_circuit") && evaluate(s.batteries()[0], lfp).verdict == Verdict::kBad);
+    CHECK(nothing_forbidden_was_sent(line, "jbd"));
+    Session good;
+    good.arm(true);
+    SimLine line2;
+    line2.responder = sim::jbd(sim::good_pack());
+    good.start(line2, config("jbd"), 0);
+    run(good);
+    CHECK(good.state() == State::kDone && good.batteries()[0].faults.empty() && good.batteries()[0].faults_read && evaluate(good.batteries()[0], lfp).verdict == Verdict::kGood);
+    CHECK(good.batteries()[0].soc_percent == 76 && good.batteries()[0].temps_c.size() == 4);
+  }
+  {
+    sim::Pack p = sim::good_pack();
+    p.jk_warning = 0x0080 | 0x0400;   // cell voltage difference, cell over voltage
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::jk(p);
+    s.start(line, config("jk"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 1);
+    const BatteryReading& r = s.batteries()[0];
+    CHECK(r.cells_v.size() == 16 && r.soc_percent == 76 && r.cycles == 412 && r.pack_v > 52.7 && r.current_a < -4.9 && r.current_a > -5.1);
+    CHECK(has_fault(r, "cell_diff_high") && has_fault(r, "cell_over_voltage") && r.faults_read);
+    CHECK(line.baud == 115200 && line.opened == Port::kRs485 && line.sent.size() == 1 && nothing_forbidden_was_sent(line, "jk"));
+    Session bad;
+    bad.arm(true);
+    SimLine cut;
+    cut.responder = sim::jk(sim::good_pack());
+    cut.cut_short = true;
+    bad.start(cut, config("jk"), 0);
+    run(bad);
+    CHECK(bad.state() == State::kFailed);
+    Session flipped;
+    flipped.arm(true);
+    SimLine crc;
+    crc.responder = sim::jk(sim::good_pack());
+    crc.flip_checksum = true;
+    flipped.start(crc, config("jk"), 0);
+    run(flipped);
+    CHECK(flipped.state() == State::kFailed && flipped.error() == "crc");
+  }
+
+  // ---- the console of a Pylontech battery, from real captures ----
+  {
+    std::map<std::string, std::string> answers;
+    answers["pwr"] = crlf(kUs2000Pwr);
+    answers["bat 1"] = crlf(kUs2000Bat);
+    answers["bat 2"] = crlf(kUs2000Bat);
+    answers["info 1"] = crlf(kUs2000Info);
+    answers["info 2"] = crlf(kUs2000Info);
+    answers["stat 1"] = crlf(kRealStatWorn);
+    answers["soh 1"] = crlf(kUs2000Soh);
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::console(answers);
+    CHECK(s.start(line, config("pylontech-console"), 0));
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 2 && line.opened == Port::kRs232 && line.baud == 115200);
+    const BatteryReading& m1 = s.batteries()[0];
+    CHECK(m1.cells_v.size() == 15 && m1.model == "US2000" && m1.rated_ah == 50 && m1.faults_read && m1.history_events > 100);
+    CHECK(has_fault(m1, "pack_over_voltage"));   // the console says OV in its voltage state
+    bool abnormal_cell = false;
+    for (const Fault& f : m1.faults) if (f.raw.find("soh") != std::string::npos) abnormal_cell = true;
+    CHECK(abnormal_cell);
+    CHECK(evaluate(m1, lfp).verdict == Verdict::kBad);   // an over voltage state and a worn history
+    CHECK(nothing_forbidden_was_sent(line, "pylontech-console"));
+    bool saw_pwr = false, saw_bat = false;
+    for (const Bytes& b : line.sent) { const std::string t(b.begin(), b.end()); saw_pwr = saw_pwr || t.find("pwr") != std::string::npos; saw_bat = saw_bat || t.find("bat 1") != std::string::npos; }
+    CHECK(saw_pwr && saw_bat);
+    const Words words = [](const char* key) { return std::string("<") + key + ">"; };
+    const std::string report = report_text(m1, evaluate(m1, lfp), "now", words);
+    CHECK(report.find("US2000") != std::string::npos && report.find("<vd_bad>") != std::string::npos);
+    // a console that never answers is a failure, with the retries counted
+    Session dead;
+    dead.arm(true);
+    SimLine mute;
+    mute.silent = true;
+    dead.start(mute, config("pylontech-console"), 0);
+    run(dead);
+    CHECK(dead.state() == State::kFailed && dead.error() == "timeout" && dead.requests_sent() == 3);
+    // a console that answers something else (not found) is not read as a battery
+    Session odd;
+    odd.arm(true);
+    SimLine other;
+    other.responder = sim::console({});
+    odd.start(other, config("pylontech-console"), 0);
+    run(odd);
+    CHECK(odd.state() == State::kFailed && odd.error() == "format");
+    // the optional commands may be left unanswered: only `pwr` and `bat` known
+    std::map<std::string, std::string> few;
+    few["pwr"] = crlf(kUs2000Pwr);
+    few["bat 1"] = crlf(kUs2000Bat);
+    few["bat 2"] = crlf(kUs2000Bat);
+    Session partial;
+    partial.arm(true);
+    SimLine thin;
+    thin.responder = sim::console(few);
+    partial.start(thin, config("pylontech-console"), 0);
+    run(partial);
+    CHECK(partial.state() == State::kDone && partial.batteries().size() == 2 && partial.batteries()[0].model.empty());
+  }
+
+  // ---- Pylontech over RS485 ----
+  {
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::pylontech_rs485(sim::good_pack(), 2);
+    s.start(line, config("pylontech-rs485"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 2 && line.opened == Port::kRs485);
+    CHECK(s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].cycles == 412 && s.batteries()[0].full_ah > 99 && !s.batteries()[0].faults_read);
+    CHECK(nothing_forbidden_was_sent(line, "pylontech-rs485") && line.sent.size() == 2);
+    CHECK(evaluate(s.batteries()[0], lfp).verdict == Verdict::kGood);   // no fault list over this protocol is said, not hidden
+    Session bad;
+    bad.arm(true);
+    SimLine flipped;
+    flipped.responder = sim::pylontech_rs485(sim::good_pack(), 1);
+    flipped.flip_checksum = true;
+    bad.start(flipped, config("pylontech-rs485"), 0);
+    run(bad);
+    CHECK(bad.state() == State::kFailed && bad.error() == "crc");
+  }
+
+  // ---- CAN: listen only ----
+  {
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.can = sim::pylontech_can(53.2, -8.0, 64, 96, 27.0);
+    CHECK(s.start(line, config("pylontech-can"), 0) && line.opened == Port::kCan && line.baud == 500);
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 1 && s.batteries()[0].soc_percent == 64 && line.sent.empty());   // nothing was ever transmitted
+    CHECK(evaluate(s.batteries()[0], lfp).verdict == Verdict::kGood);
+    Session silent;
+    silent.arm(true);
+    SimLine nobody;
+    silent.start(nobody, config("pylontech-can"), 0);
+    const std::uint64_t ended = run(silent);
+    CHECK(silent.state() == State::kFailed && silent.error() == "no_frames" && ended >= 8000 && ended < 9000 && nobody.sent.empty());
+    Session half;
+    half.arm(true);
+    SimLine partial;
+    partial.can = sim::pylontech_can(53.2, -8.0, 64, 96, 27.0);
+    partial.can.erase(partial.can.begin() + 2);   // the frame with the voltage never comes
+    half.start(partial, config("pylontech-can"), 0);
+    run(half);
+    CHECK(half.state() == State::kFailed);
+  }
+
+  // ---- inverters ----
+  {
+    sim::VoltronicUnit unit;
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::voltronic_pi30(unit);
+    s.start(line, config("voltronic-pi30"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.has_inverter() && s.batteries().empty());
+    const InverterReading& r = s.inverter();
+    CHECK(r.mode == "battery" && r.out_v > 229 && r.out_v < 231 && r.battery_v > 57 && r.battery_v < 58 && r.faults_read && r.faults.empty());
+    CHECK(evaluate(r, lfp).verdict == Verdict::kGood);
+    CHECK(line.opened == Port::kRs232 && line.baud == 2400 && line.sent.size() == 3 && nothing_forbidden_was_sent(line, "voltronic-pi30"));
+    unit.qpiws = "010000000000000000000000000000000000";   // the second flag: an inverter fault
+    unit.qmod = "F";
+    Session f;
+    f.arm(true);
+    SimLine line2;
+    line2.responder = sim::voltronic_pi30(unit);
+    f.start(line2, config("voltronic-pi30"), 0);
+    run(f);
+    CHECK(f.state() == State::kDone && f.inverter().mode == "fault");
+    bool inverter_fault = false;
+    for (const Fault& x : f.inverter().faults) if (x.key == "inverter_fault" && x.severity == Severity::kFault) inverter_fault = true;
+    CHECK(inverter_fault && evaluate(f.inverter(), lfp).verdict == Verdict::kBad);
+    Session nak;
+    nak.arm(true);
+    SimLine refuses;
+    refuses.responder = [](const Bytes&) { return sim::voltronic_reply("NAK"); };
+    nak.start(refuses, config("voltronic-pi30"), 0);
+    run(nak);
+    CHECK(nak.state() == State::kFailed && nak.error() == "nak");
+    Session crc;
+    crc.arm(true);
+    SimLine damaged;
+    damaged.responder = sim::voltronic_pi30(sim::VoltronicUnit());
+    damaged.flip_checksum = true;
+    crc.start(damaged, config("voltronic-pi30"), 0);
+    run(crc);
+    CHECK(crc.state() == State::kFailed && crc.error() == "crc");
+  }
+  {
+    // Modbus from a table (the community map of Deye / Sunsynk): only function 0x03 reads go out
+    std::map<std::uint16_t, std::uint16_t> regs = {{63, 5000}, {90, 1450}, {103, 0}, {104, 0x0002}, {105, 0}, {106, 0}, {109, 2900}, {150, 2305}, {154, 2300}, {175, 850},
+                                                    {183, 5120}, {184, 83}, {186, 1200}, {191, 100}, {500, 2}};
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::modbus(regs);
+    s.start(line, config("modbus-table"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.has_inverter());
+    const InverterReading& r = s.inverter();
+    CHECK(r.grid_v > 230 && r.grid_v < 231 && r.grid_hz > 49.9 && r.grid_hz < 50.1 && r.out_w == 850 && r.battery_percent == 83 && r.pv_w == 1200 && r.battery_v > 51 && r.battery_v < 51.3);
+    CHECK(r.temp_c > 44.9 && r.temp_c < 45.1);        // 1450 tenths less 100 degrees
+    CHECK(r.battery_a < -0.9 && r.battery_a > -1.1);  // the document says positive is discharge: turned here so that charging is positive
+    bool fault_bit = false;
+    for (const Fault& f : r.faults) if (f.raw == "fault_bit_17") fault_bit = true;   // bit 1 of the word at 104
+    CHECK(fault_bit && nothing_forbidden_was_sent(line, "modbus-table"));
+    for (const Bytes& b : line.sent) CHECK(b.size() == 8 && b[1] == 0x03);
+    // a unit that has not some of the registers is still read from the others
+    regs.erase(186);
+    regs.erase(500);
+    Session partial;
+    partial.arm(true);
+    SimLine thin;
+    thin.responder = sim::modbus(regs);
+    partial.start(thin, config("modbus-table"), 0);
+    run(partial);
+    CHECK(partial.state() == State::kDone && partial.inverter().grid_v > 230 && !known(partial.inverter().pv_w));
+    // nothing answers
+    Session dead;
+    dead.arm(true);
+    SimLine mute;
+    mute.silent = true;
+    dead.start(mute, config("modbus-table"), 0);
+    run(dead);
+    CHECK(dead.state() == State::kFailed);
+    // the address of the unit is the one of the configuration
+    Session other;
+    other.arm(true);
+    SimLine addressed;
+    SessionConfig c = config("modbus-table");
+    c.address = 7;
+    addressed.responder = sim::modbus(regs, 7);
+    other.start(addressed, c, 0);
+    run(other);
+    CHECK(other.state() == State::kDone && addressed.sent[0][0] == 7);
+  }
+  {
+    // Easun / SMG II
+    std::map<std::uint16_t, std::uint16_t> regs;
+    for (std::uint16_t r = 201; r <= 234; ++r) regs[r] = 0;
+    regs[201] = 3; regs[202] = 2300; regs[203] = 5000; regs[210] = 2300; regs[212] = 5000; regs[213] = 640; regs[214] = 700; regs[215] = 512; regs[225] = 21; regs[229] = 80;
+    regs[100] = 0; regs[101] = 0; regs[108] = 0; regs[109] = 0x0200;   // the warning "battery low"... bit 9 of the second word is bit 9 of the 32 bits: battery open
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::modbus(regs);
+    s.start(line, config("modbus-smg2"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.inverter().out_v > 229 && s.inverter().load_percent == 21 && s.inverter().battery_v > 51 && s.inverter().faults_read);
+    CHECK(nothing_forbidden_was_sent(line, "modbus-smg2"));
+  }
+
+  // ---- Victron VE.Direct: only listened to ----
+  {
+    const Bytes block = sim::vedirect_block({{"PID", "0xA389"}, {"V", "26201"}, {"I", "-1500"}, {"SOC", "932"}, {"T", "22"}});
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.stream = block;
+    line.stream.insert(line.stream.end(), block.begin(), block.end());
+    s.start(line, config("vedirect-monitor"), 0);
+    run(s);
+    CHECK(s.state() == State::kDone && s.batteries().size() == 1 && s.batteries()[0].pack_v > 26.1 && s.batteries()[0].pack_v < 26.3 && s.batteries()[0].soc_percent == 93 && line.sent.empty());
+    CHECK(line.opened == Port::kTtl && line.baud == 19200);
+  }
+
+  // ---- the port is always closed, and nothing is sent on a second try ----
+  {
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::daly(sim::good_pack());
+    s.start(line, config("daly"), 0);
+    run(s);
+    const std::size_t first = line.sent.size();
+    CHECK(s.start(line, config("daly"), 1000000));   // a second check on the same port
+    run(s, 100000, 1000000);
+    CHECK(s.state() == State::kDone && line.sent.size() == first * 2 && line.opens == 2);
+  }
+
+  FINISH("test_tester_session");
+}
