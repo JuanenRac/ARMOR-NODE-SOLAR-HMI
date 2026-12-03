@@ -1739,7 +1739,7 @@ void tick(lv_timer_t*) {
   // the page of charts keeps reading the history while it is open, and is drawn again when a new reading or a failure arrives
   if (g_page == Page::kHistory) {
     if (take_history()) g_history_dirty = true;   // kept until the page is drawn: a finger on the screen delays the drawing, not the news
-    if (lv_tick_elapsed(g_history_asked_ms) >= kPollHistoryMs) ask_history_now();
+    if (lv_tick_elaps(g_history_asked_ms) >= kPollHistoryMs) ask_history_now();
   }
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up

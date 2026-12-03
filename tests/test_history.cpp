@@ -88,7 +88,7 @@ int main() {
   CHECK(read_history(R"({"node_id":"n","device":"d"})", bad) == HistoryError::kShape && bad.empty());
   CHECK(read_history(R"({"samples":{}})", bad) == HistoryError::kShape);
   CHECK(read_history("[]", bad) == HistoryError::kShape);
-  CHECK(read_history(std::string(json::kMaxText + 1, ' '), bad) == HistoryError::kTooBig && bad.empty());
+  CHECK(read_history(std::string(armor::json::kMaxText + 1, ' '), bad) == HistoryError::kTooBig && bad.empty());
   // an empty history is a history with nothing in it, not an error
   CHECK(read_history(R"({"node_id":"n","device":"d","minutes":60,"samples":[]})", bad) == HistoryError::kNone && bad.empty());
 
