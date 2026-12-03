@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ant_bms.hpp"
 #include "driver_modbus.hpp"
 #include "tester_model.hpp"
 #include "voltronic_pi18.hpp"
@@ -106,6 +107,22 @@ inline bool pi30(const std::uint8_t* data, std::size_t n) {
   return false;
 }
 
+// PI00 asks the same reading words with no CRC: only these three.
+inline bool pi00(const std::uint8_t* data, std::size_t n) {
+  if (n < 5 || data[n - 1] != 0x0D) return false;
+  const std::string_view command(reinterpret_cast<const char*>(data), n - 1);
+  return command == "QPIGS" || command == "QMOD" || command == "QPIWS";
+}
+
+// The two "send me your readings" requests of an ANT-BMS, and nothing else.
+inline bool ant(const std::uint8_t* data, std::size_t n) {
+  for (const auto protocol : {::armor::solar::ant::Protocol::kOld, ::armor::solar::ant::Protocol::kNew}) {
+    const std::vector<std::uint8_t> read = ::armor::solar::ant::request(protocol);
+    if (read.size() == n && std::equal(read.begin(), read.end(), data)) return true;
+  }
+  return false;
+}
+
 inline bool pi18(const std::uint8_t* data, std::size_t n) {
   if (n < 9 || data[0] != '^' || data[1] != 'P' || data[n - 1] != '\r') return false;
   const std::string_view command(reinterpret_cast<const char*>(data) + 5, n - 8);
@@ -127,6 +144,9 @@ inline bool allowed(std::string_view protocol_key, const std::uint8_t* data, std
   if (protocol_key == "daly" || protocol_key == "daly-rs485") return detail::daly(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "jbd") return detail::jbd(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "jk") return detail::jk(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "ant") return detail::ant(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "voltronic-pi00") return detail::pi00(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "voltronic-pi41" || protocol_key == "voltronic-pi34" || protocol_key == "voltronic-revo") return detail::pi30(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi30") return detail::pi30(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi18") return detail::pi18(data, n) ? true : no("not_a_reading_command");
   if (protocol_key.rfind("modbus-", 0) == 0) return detail::modbus(data, n) ? true : no("not_a_reading_command");

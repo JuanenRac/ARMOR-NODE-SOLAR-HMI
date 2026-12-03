@@ -10,6 +10,7 @@
 #include "tester_gate.hpp"
 #include "tester_report.hpp"
 #include "screen_text.hpp"
+#include "tester_catalog.hpp"
 #include "tester_sim.hpp"
 
 using namespace armor::solarhmi::tester;
@@ -406,6 +407,32 @@ int main() {
       for (const Reason& r : evaluate(from_pack(p), lfp).reasons) CHECK(r.key == "fault" || known_key("rs_" + r.key));
     // the protocols are told by their names, and the names are plain (the screen draws them in every language)
     for (const ProtocolInfo& p : kProtocols) { CHECK(std::string(p.name).size() > 3); CHECK(protocol(p.key) == &p); }
+  }
+
+  // ---- the makes and models ----
+  {
+    for (const Equipment& e : kEquipment) {
+      CHECK(protocol(e.protocol) != nullptr && std::string(e.brand).size() > 1 && std::string(e.model).size() > 1);
+    }
+    CHECK(equipment_count(Kind::kBattery) + equipment_count(Kind::kInverter) == kEquipmentCount);
+    CHECK(equipment_count(Kind::kBattery) >= 12 && equipment_count(Kind::kInverter) >= 12);
+    for (std::size_t n = 0; n < equipment_count(Kind::kInverter); ++n) CHECK(protocol(kEquipment[equipment_index(Kind::kInverter, n)].protocol)->kind == Kind::kInverter);
+    CHECK(equipment_index(Kind::kBattery, 999) == kEquipmentCount);
+    // every protocol can be chosen by some make
+    for (const ProtocolInfo& p : kProtocols) {
+      bool listed = false;
+      for (const Equipment& e : kEquipment) listed = listed || std::string(e.protocol) == p.key;
+      CHECK(listed || std::string(p.key) == "modbus-table");
+    }
+    for (const char* key : {"tester_entry_battery", "tester_entry_inverter", "tester_brand", "tester_community", "tester_documented"}) CHECK(armor::solarhmi::text::known_key(key));
+    // the new requests of the gate, and what stays out
+    namespace ant = ::armor::solar::ant;
+    CHECK(ok("ant", ant::request(ant::Protocol::kOld)) && ok("ant", ant::request(ant::Protocol::kNew)));
+    CHECK(!ok("ant", Bytes{0xAA, 0x55, 0x90, 0x00, 0x00, 0x90}) && !ok("ant", Bytes{0x5A, 0x5A, 0x00, 0x00, 0x01, 0x02}));
+    CHECK(ok("voltronic-pi00", text(std::string("QPIGS") + static_cast<char>(13))) && !ok("voltronic-pi00", text(std::string("POP02") + static_cast<char>(13))));
+    Bytes q;
+    voltronic::build_command("QPIGS", q);
+    CHECK(ok("voltronic-pi41", q) && ok("voltronic-pi34", q) && ok("voltronic-revo", q) && !ok("voltronic-pi00", q));
   }
 
   FINISH("test_tester_core");

@@ -25,8 +25,9 @@ struct Context {
   bool simulated = false;                                  // the port is a simulated one (the screen simulator): the screen says so
 };
 
-// Shows the checker (the warning first) and runs it. `language` is one of the eight.
-void show(Context context, const std::string& language);
+// Shows the checker (the warning first) and runs it: the one of batteries and BMS, or the one of inverters. `language` is one of the eight. The screen is built now and destroyed (with
+// everything it holds) when it is left.
+void show(Context context, const std::string& language, tester::Kind kind);
 // Stops any reading, closes the port and shows again the screen there was before. Not to be called from one of its own events.
 void close();
 // Which stage is shown ("warning", "setup", "running", "result", "failed", "report"), and the two touches a test or the screen simulator makes without a finger: the one that arms the

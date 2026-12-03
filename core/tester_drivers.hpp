@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "ant_bms.hpp"
 #include "driver_bms.hpp"
 #include "driver_modbus.hpp"
 #include "driver_pylontech_rs485.hpp"
@@ -158,10 +159,13 @@ class ConsoleDriver final : public drivers::Driver {
 
 // ---- Voltronic / Axpert / Easun / MPP Solar text protocols ------------------------------------------------------------------------------------------------
 
-// PI30: QPIGS (the readings), QMOD (the mode), QPIWS (warnings and faults). PI18: GS, MOD, FWS. Only the first is essential.
+// PI30: QPIGS (the readings), QMOD (the mode), QPIWS (warnings and faults). PI18: GS, MOD, FWS. PI41 and PI00 ask the same three words (PI00 without a CRC); PI34 (a charge controller)
+// only QPIGS; REVO QPIGS and QMOD, with its own reply check. Only the first question is essential. The readers are those of the solar node (core/voltronic*.hpp).
+enum class VoltronicDialect : std::uint8_t { kPi30, kPi18, kPi41, kPi34, kPi00, kRevo };
+
 class VoltronicDriver final : public drivers::Driver {
  public:
-  explicit VoltronicDriver(bool pi18) : pi18_(pi18) {}
+  explicit VoltronicDriver(VoltronicDialect dialect) : dialect_(dialect) {}
   bool inverter() const override { return true; }
 
   std::vector<std::uint8_t> begin() override {
@@ -169,6 +173,7 @@ class VoltronicDriver final : public drivers::Driver {
     error_ = "";
     step_ = 0;
     framer30_ = voltronic::ReplyFramer();
+    framer30_.set_revo(dialect_ == VoltronicDialect::kRevo);
     framer18_.clear();
     return ask();
   }
@@ -176,23 +181,20 @@ class VoltronicDriver final : public drivers::Driver {
   Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
     std::vector<std::uint8_t> frame;
     std::string payload;
-    if (pi18_) {
+    if (dialect_ == VoltronicDialect::kPi18) {
       if (!framer18_.feed(byte, frame)) return Rx::kMore;
       voltronic::pi18::Kind kind;
       if (!voltronic::pi18::parse_reply(frame.data(), frame.size(), kind, payload)) return step_ == 0 ? bad("crc") : advance(next);
       if (kind != voltronic::pi18::Kind::kData) return step_ == 0 ? bad("nak") : advance(next);
     } else {
       if (!framer30_.feed(byte, frame)) return Rx::kMore;
-      if (!voltronic::parse_reply(frame.data(), frame.size(), payload)) return step_ == 0 ? bad("crc") : advance(next);
+      const bool good = dialect_ == VoltronicDialect::kPi00   ? voltronic::parse_reply_plain(frame.data(), frame.size(), payload)
+                        : dialect_ == VoltronicDialect::kRevo ? voltronic::parse_reply_revo(frame.data(), frame.size(), payload)
+                                                              : voltronic::parse_reply(frame.data(), frame.size(), payload);
+      if (!good) return step_ == 0 ? bad("crc") : advance(next);
       if (payload == "NAK") return step_ == 0 ? bad("nak") : advance(next);
     }
-    bool ok = false;
-    if (step_ == 0) ok = pi18_ ? voltronic::pi18::parse_gs(payload, out_.status) : voltronic::parse_qpigs(payload, out_.status);
-    else if (step_ == 1) ok = pi18_ ? voltronic::pi18::parse_mod(payload, out_.mode) : voltronic::parse_qmod(payload, out_.mode);
-    else {
-      ok = pi18_ ? voltronic::pi18::parse_fws(payload, out_.warnings) : voltronic::parse_qpiws(payload, out_.warnings);
-      out_.warnings_known = ok;
-    }
+    const bool ok = take(payload);
     if (!ok && step_ == 0) return bad("format");
     return advance(next);
   }
@@ -200,25 +202,91 @@ class VoltronicDriver final : public drivers::Driver {
   Rx timeout(std::vector<std::uint8_t>& next) override { return step_ == 0 ? bad("timeout") : advance(next); }
 
  private:
+  bool take(const std::string& payload) {
+    if (step_ == 0) {
+      switch (dialect_) {
+        case VoltronicDialect::kPi18: return voltronic::pi18::parse_gs(payload, out_.status);
+        case VoltronicDialect::kPi41: return voltronic::parse_qpigs_pi41(payload, out_.status);
+        case VoltronicDialect::kPi34: return voltronic::parse_qpigs_pi34(payload, out_.status);
+        case VoltronicDialect::kPi00: return voltronic::parse_qpigs_pi00(payload, out_.status);
+        case VoltronicDialect::kRevo: return voltronic::parse_qpigs_revo(payload, out_.status);
+        case VoltronicDialect::kPi30: break;
+      }
+      return voltronic::parse_qpigs(payload, out_.status);
+    }
+    if (step_ == 1) {
+      if (dialect_ == VoltronicDialect::kPi18) return voltronic::pi18::parse_mod(payload, out_.mode);
+      return dialect_ == VoltronicDialect::kPi00 ? voltronic::parse_qmod_pi00(payload, out_.mode) : voltronic::parse_qmod(payload, out_.mode);
+    }
+    const bool ok = dialect_ == VoltronicDialect::kPi18   ? voltronic::pi18::parse_fws(payload, out_.warnings)
+                    : dialect_ == VoltronicDialect::kPi00 ? voltronic::parse_qpiws_pi00(payload, out_.warnings)
+                                                          : voltronic::parse_qpiws(payload, out_.warnings);
+    out_.warnings_known = ok;
+    return ok;
+  }
+  int steps() const { return dialect_ == VoltronicDialect::kPi34 ? 1 : dialect_ == VoltronicDialect::kRevo ? 2 : 3; }
   std::vector<std::uint8_t> ask() {
     static const char* const k30[3] = {"QPIGS", "QMOD", "QPIWS"};
     static const char* const k18[3] = {"GS", "MOD", "FWS"};
-    command_ = pi18_ ? k18[step_] : k30[step_];
     std::vector<std::uint8_t> bytes;
-    if (pi18_) voltronic::pi18::build_command(command_, bytes);
-    else voltronic::build_command(command_, bytes);
+    if (dialect_ == VoltronicDialect::kPi18) {
+      command_ = k18[step_];
+      voltronic::pi18::build_command(command_, bytes);
+    } else {
+      command_ = k30[step_];
+      if (dialect_ == VoltronicDialect::kPi00) voltronic::build_plain_command(command_, bytes);
+      else voltronic::build_command(command_, bytes);
+    }
     return bytes;
   }
   Rx advance(std::vector<std::uint8_t>& next) {
-    if (++step_ >= 3) return Rx::kDone;
+    if (++step_ >= steps()) return Rx::kDone;
     next = ask();
     return Rx::kNext;
   }
 
-  bool pi18_;
+  VoltronicDialect dialect_;
   int step_ = 0;
   voltronic::ReplyFramer framer30_;
   voltronic::pi18::ReplyFramer framer18_;
+};
+
+// ---- ANT-BMS --------------------------------------------------------------------------------------------------------------------------------------------
+
+// One request, one whole frame back (the reader of the solar node, core/ant_bms.hpp, checked there against captured frames). A unit speaks the old or the new protocol: the first try
+// asks in the old one, and each try that gets nothing turns to the other.
+class AntDriver final : public drivers::Driver {
+ public:
+  bool inverter() const override { return false; }
+
+  std::vector<std::uint8_t> begin() override {
+    out_ = drivers::Out();
+    error_ = "";
+    framer_.clear();
+    command_ = new_ ? "readings (new protocol)" : "readings (old protocol)";
+    return ::armor::solar::ant::request(new_ ? ::armor::solar::ant::Protocol::kNew : ::armor::solar::ant::Protocol::kOld);
+  }
+
+  Rx feed(std::uint8_t byte, std::vector<std::uint8_t>&) override {
+    std::vector<std::uint8_t> frame;
+    ::armor::solar::ant::Protocol protocol = ::armor::solar::ant::Protocol::kOld;
+    if (!framer_.feed(byte, frame, protocol)) return Rx::kMore;
+    ::armor::solar::ant::Reading reading;
+    const bool ok = protocol == ::armor::solar::ant::Protocol::kOld ? ::armor::solar::ant::decode_old(frame.data(), frame.size(), reading)
+                                                                     : ::armor::solar::ant::decode_new(frame.data(), frame.size(), reading);
+    if (!ok) { new_ = !new_; return bad("crc"); }
+    out_.modules.assign(1, reading.module);
+    return Rx::kDone;
+  }
+
+  Rx timeout(std::vector<std::uint8_t>&) override {
+    new_ = !new_;
+    return bad("timeout");
+  }
+
+ private:
+  bool new_ = false;
+  ::armor::solar::ant::Framer framer_;
 };
 
 // ---- an inverter read from a table of Modbus registers (function 0x03 or 0x04) --------------------------------------------------------------------------
@@ -447,8 +515,15 @@ inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::u
   if (key == "daly" || key == "daly-rs485") return std::make_unique<drivers::DalyDriver>();
   if (key == "jbd") return std::make_unique<drivers::JbdDriver>();
   if (key == "jk") return std::make_unique<drivers::JkDriver>();
-  if (key == "voltronic-pi30") return std::make_unique<VoltronicDriver>(false);
-  if (key == "voltronic-pi18") return std::make_unique<VoltronicDriver>(true);
+  if (key == "ant") return std::make_unique<AntDriver>();
+  if (key == "voltronic-pi30") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi30);
+  if (key == "voltronic-pi18") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi18);
+  if (key == "voltronic-pi41") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi41);
+  if (key == "voltronic-pi34") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi34);
+  if (key == "voltronic-pi00") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi00);
+  if (key == "voltronic-revo") return std::make_unique<VoltronicDriver>(VoltronicDialect::kRevo);
+  if (key == "modbus-srne-mppt") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSrneMppt, address);
+  if (key == "vedirect-mppt") return std::make_unique<drivers::VedirectDriver>(drivers::VedirectUse::kCharger);
   if (key == "modbus-smg2") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSmg2, address);
   if (key == "modbus-srne") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSrneHybrid, address);
   if (key == "modbus-table") return std::make_unique<TableInverterDriver>(kDeyeSunsynk, sizeof kDeyeSunsynk / sizeof kDeyeSunsynk[0], 0x03, address);
@@ -492,6 +567,13 @@ inline std::vector<BatteryReading> batteries_from(const drivers::Out& out, const
       list[i].full_ah = m.health_percent >= 0 && m.full_capacity_ah > 0 ? m.full_capacity_ah * m.health_percent / 100.0 : -1;
       list[i].soh_percent = -1;
     }
+  } else if (key == "ant") {
+    // the status codes of the two MOSFETs: 1 is on; a protection is told by the reader (core/ant_bms.hpp)
+    const pylontech::Module& m = out.modules[0];
+    list[0].charge_mos = m.charge_mos == 1 ? 1 : 0;
+    list[0].discharge_mos = m.discharge_mos == 1 ? 1 : 0;
+    if (m.protecting) add_fault(list[0].faults, "other", Severity::kFault, "MOSFET status " + std::to_string(m.charge_mos) + " / " + std::to_string(m.discharge_mos));
+    list[0].faults_read = true;
   } else if (key == "pylontech-system") {
     faults::scan_pylontech_system(rx, list[0]);
   } else if (key == "daly" || key == "daly-rs485") {
