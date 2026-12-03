@@ -72,6 +72,7 @@ const TEXT = {
   watchdog_guard: ['Restart if the screen freezes', 'Reiniciar si la pantalla se congela', 'Neustart bei Bildschirmstillstand', 'Redémarrer si l\'écran se fige', 'Riavvia se lo schermo si blocca', '画面が止まったら再起動', '屏幕停止时重启', 'Reiniciar se o ecrã bloquear'],
   watchdog_seconds: ['Seconds before the restart', 'Segundos antes del reinicio', 'Sekunden bis zum Neustart', 'Secondes avant le redémarrage', 'Secondi prima del riavvio', '再起動までの秒数', '重启前的秒数', 'Segundos antes do reinício'],
   rescue_network: ['Rescue network if the address is wrong', 'Red de rescate si la dirección falla', 'Rettungsnetz bei falscher Adresse', 'Réseau de secours si l\'adresse est fausse', 'Rete di soccorso se l\'indirizzo è errato', 'アドレスが誤っているときの救助ネットワーク', '地址错误时开启救援网络', 'Rede de recuperação se o endereço falhar'],
+  web_http: ['Also over plain HTTP (port 80)', 'También por HTTP simple (puerto 80)', 'Auch über einfaches HTTP (Port 80)', 'Aussi en HTTP simple (port 80)', 'Anche in HTTP semplice (porta 80)', '通常の HTTP でも提供 (ポート 80)', '同时提供普通 HTTP (端口 80)', 'Também por HTTP simples (porta 80)'],
   allowed: ['Allowed addresses', 'Direcciones permitidas', 'Erlaubte Adressen', 'Adresses autorisées', 'Indirizzi ammessi', '許可するアドレス', '允许的地址', 'Endereços permitidos'],
   private_only: ['Private networks only', 'Solo redes privadas', 'Nur private Netze', 'Réseaux privés seulement', 'Solo reti private', 'プライベートネットワークのみ', '仅限专用网络', 'Apenas redes privadas'],
   version: ['Version', 'Versión', 'Version', 'Version', 'Versione', 'バージョン', '版本', 'Versão'],
