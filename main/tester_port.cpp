@@ -3,6 +3,7 @@
 #include "tester_port.hpp"
 
 #include "driver/uart.h"
+#include "freertos/FreeRTOS.h"
 #include "esp_log.h"
 #include "sdkconfig.h"
 
