@@ -39,8 +39,9 @@ inline std::string token_of(std::string_view cookies) {
   return "";
 }
 
-inline std::string cookie_value(std::string_view token, int max_age) {
-  return std::string(kCookie) + "=" + std::string(token) + "; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=" + std::to_string(max_age);
+// `secure` is false only for a request that came over plain HTTP: a browser does not keep a `Secure` cookie from an address that is not HTTPS, so nobody could sign in.
+inline std::string cookie_value(std::string_view token, int max_age, bool secure = true) {
+  return std::string(kCookie) + "=" + std::string(token) + "; Path=/; HttpOnly; SameSite=Strict;" + (secure ? " Secure;" : "") + " Max-Age=" + std::to_string(max_age);
 }
 
 struct LoginAnswer {
