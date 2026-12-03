@@ -151,6 +151,56 @@ inline std::vector<AlarmItem> alarms_of(const Snapshot& snapshot, const Threshol
   return out;
 }
 
+// ---- the counters of a battery, as Studio lists them in the detail of a module ----
+// A counter of protections and errors: a value above zero is worth a look (the same list the server tells a rise of).
+inline bool severe_counter(const std::string& name) {
+  static const char* const kSevere[] = {"lifealarm_times", "bat_ov_times", "bat_hv_times", "bat_uv_times", "input_ov_times", "pwr_ov_times", "pwr_hv_times", "pwr_uv_times",
+                                        "coc_times", "coc2_times", "doc_times", "doc2_times", "sc_times", "cot_times", "dot_times", "bmicerr_times", "system_error_times"};
+  for (const char* known : kSevere)
+    if (name == known) return true;
+  return false;
+}
+
+struct CounterLine {
+  std::string name, label;   // the name as the battery sends it, and as its console prints it ("Bat OV Times")
+  double value = 0;
+  bool severe = false;       // one of the counters of protections and errors
+  bool raised = false;       // severe and above zero
+};
+
+// "bat_ov_times" as "Bat OV Times": the words of the console, with the abbreviations of the makers in capitals.
+inline std::string counter_label(const std::string& name) {
+  static const char* const kAcronyms[] = {"ov", "hv", "lv", "uv", "coc", "coc2", "doc", "doc2", "sc", "coca", "doca", "cot", "cut", "dot", "dut", "cht", "clt", "dht", "dlt", "ht", "lt", "slp", "rv", "bmicerr"};
+  std::string out, word;
+  const auto flush = [&] {
+    if (word.empty()) return;
+    bool acronym = false;
+    for (const char* known : kAcronyms)
+      if (word == known) acronym = true;
+    for (char& c : word) c = acronym ? static_cast<char>(c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c) : c;
+    if (!acronym && word[0] >= 'a' && word[0] <= 'z') word[0] = static_cast<char>(word[0] - 'a' + 'A');
+    out += (out.empty() ? "" : " ") + word;
+    word.clear();
+  };
+  for (const char c : name) {
+    if (c == '_') flush();
+    else word += c;
+  }
+  flush();
+  return out;
+}
+
+// The counters of a module, the severe ones first and then by name, as Studio lists them.
+inline std::vector<CounterLine> counter_lines(const std::vector<std::pair<std::string, double>>& counters) {
+  std::vector<CounterLine> out;
+  for (const auto& counter : counters) {
+    const bool severe = severe_counter(counter.first);
+    out.push_back({counter.first, counter_label(counter.first), counter.second, severe, severe && counter.second > 0});
+  }
+  std::stable_sort(out.begin(), out.end(), [](const CounterLine& a, const CounterLine& b) { return a.severe != b.severe ? a.severe : a.name < b.name; });
+  return out;
+}
+
 // How high the bar of a cell is drawn, from 0 to 1, between the two voltages of the scale.
 inline double cell_bar(double volts, double lowest = 2.80, double highest = 3.70) {
   const double share = (volts - lowest) / (highest - lowest);

@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "chart_model.hpp"
 #include "lvgl.h"
 #include "screen_model.hpp"
 #include "panel_console.hpp"
@@ -189,6 +190,156 @@ void on_module(lv_event_t* event) {
   const auto data = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event));
   g_battery = static_cast<std::size_t>(data / 100);
   g_module = static_cast<int>(data % 100);
+  g_page = Page::kCells;
+  later();
+}
+
+// ---- the charts page: the history of one stack, read from the server (GET /api/v1/panel/solar/history) ----
+constexpr int kChartX = 84, kChartY = 118, kChartW = 916, kChartH = 236;   // where the chart is drawn on the page
+constexpr std::uint32_t kPollHistoryMs = 30000;                            // how often a page that stays open reads the history again
+
+ChartId g_chart = ChartId::kVoltage;
+std::size_t g_range = 0;           // index into kRangeMinutes
+ZoomState g_zoom;
+History g_history;                 // the last history read, for the stack and range it says
+std::uint32_t g_history_known = 0; // its generation, as the link numbered it
+bool g_history_loading = false, g_history_failed = false;
+LinkResult g_history_result = LinkResult::kOk;
+std::uint32_t g_history_asked_ms = 0;
+Plot g_plot;                       // what is drawn now, for the finger that reads a point
+double g_cursor_fraction = -1;     // where the finger is on the chart, 0 to 1; -1: nowhere
+lv_obj_t* g_chart_object = nullptr;
+lv_obj_t* g_cursor_mark = nullptr;
+lv_obj_t* g_cursor_label = nullptr;
+bool g_history_dirty = false;      // a new reading or a failure came and the page has not been drawn since
+
+int range_minutes() { return kRangeMinutes[g_range < kRangeMinutes.size() ? g_range : 0]; }
+
+void ask_history_now() {
+  if (!g_actions.history_ask || g_battery >= g_state.snapshot.batteries.size()) return;
+  const Battery& battery = g_state.snapshot.batteries[g_battery];
+  g_actions.history_ask(battery.node, battery.device, range_minutes());
+  g_history_asked_ms = lv_tick_get();
+  g_history_loading = true;
+}
+
+// Whether what is held is the history of the stack and range on the page: another stack or range is not shown under this title.
+bool history_is_current() {
+  if (g_battery >= g_state.snapshot.batteries.size()) return false;
+  const Battery& battery = g_state.snapshot.batteries[g_battery];
+  return g_history.node == battery.node && g_history.device == battery.device && g_history.minutes == range_minutes();
+}
+
+// Takes what the link has read since the last time; true when the page has to be drawn again.
+bool take_history() {
+  if (!g_actions.history_take) return false;
+  HistoryReply reply = g_actions.history_take(g_history_known);
+  bool changed = reply.loading != g_history_loading || reply.failed != g_history_failed || reply.result != g_history_result;
+  g_history_loading = reply.loading;
+  g_history_failed = reply.failed;
+  g_history_result = reply.result;
+  if (!reply.kept && reply.generation != g_history_known) {
+    g_history = std::move(reply.history);
+    g_history_known = reply.generation;
+    changed = true;
+  }
+  return changed;
+}
+
+const char* history_error_key(LinkResult result) {
+  switch (result) {
+    case LinkResult::kNoServer: return "link_stale";
+    case LinkResult::kSignIn: return "history_sign_in";
+    case LinkResult::kNotAllowed: return "history_not_allowed";
+    default: return "history_refused";
+  }
+}
+
+std::string chart_value(const Reading& value, const ChartDef& def) { return value ? format_axis(*value, def.decimals) + " " + def.unit : std::string("--"); }
+
+// What the finger reads: the time before the end of the window and the value of each series there. Moves the line over the chart without drawing the page again.
+void show_cursor() {
+  if (g_chart_object == nullptr || g_cursor_label == nullptr || g_cursor_mark == nullptr || g_cursor_fraction < 0) return;
+  const ChartDef& def = chart_def(g_chart);
+  const Cursor cursor = cursor_at(g_plot, g_cursor_fraction);
+  std::string text = age_text(cursor.age_ms, word("chart_now")) + ":";
+  for (std::size_t s = 0; s < def.series_count; ++s) text += "   " + word(def.series[s].word) + " " + chart_value(cursor.value[s], def);
+  lv_label_set_text(g_cursor_label, text.c_str());
+  lv_obj_set_x(g_cursor_mark, kChartX + static_cast<int>(g_cursor_fraction * (kChartW - 2)));
+  lv_obj_remove_flag(g_cursor_mark, LV_OBJ_FLAG_HIDDEN);
+}
+
+void on_open_history(lv_event_t* event) {
+  touched();
+  g_battery = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_page = Page::kHistory;
+  g_zoom = ZoomState{};
+  g_cursor_fraction = -1;
+  ask_history_now();
+  later();
+}
+
+void on_open_history_of_module(lv_event_t*) {   // from the cells page: the stack that module belongs to
+  touched();
+  g_page = Page::kHistory;
+  g_zoom = ZoomState{};
+  g_cursor_fraction = -1;
+  ask_history_now();
+  later();
+}
+
+void on_chart_pick(lv_event_t* event) {
+  touched();
+  g_chart = static_cast<ChartId>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_cursor_fraction = -1;
+  later();
+}
+
+void on_range(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_range = index < kRangeMinutes.size() ? index : 0;
+  g_zoom = ZoomState{};
+  g_cursor_fraction = -1;
+  ask_history_now();
+  later();
+}
+
+void on_zoom(lv_event_t* event) {
+  touched();
+  switch (reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event))) {
+    case 0: g_zoom = zoom_in(g_zoom); break;
+    case 1: g_zoom = zoom_out(g_zoom); break;
+    case 2: g_zoom = pan_older(g_zoom); break;
+    default: g_zoom = pan_newer(g_zoom); break;
+  }
+  g_cursor_fraction = -1;
+  later();
+}
+
+void on_chart_touch(lv_event_t*) {
+  touched();
+  lv_indev_t* indev = lv_indev_active();
+  if (indev == nullptr || g_chart_object == nullptr) return;
+  lv_point_t point;
+  lv_indev_get_point(indev, &point);
+  lv_area_t area;
+  lv_obj_get_coords(g_chart_object, &area);
+  const int width = area.x2 - area.x1;
+  if (width <= 0) return;
+  const double fraction = static_cast<double>(point.x - area.x1) / static_cast<double>(width);
+  g_cursor_fraction = fraction < 0 ? 0 : fraction > 1 ? 1 : fraction;
+  show_cursor();
+}
+
+void on_open_detail(lv_event_t*) {
+  touched();
+  g_page = Page::kDetail;
+  later();
+}
+
+void on_back_detail(lv_event_t*) {
+  touched();
   g_page = Page::kCells;
   later();
 }
@@ -855,8 +1006,9 @@ void page_batteries() {
     if (battery.stack_health_percent) line += (line.empty() ? "" : "   ") + word("stack_health") + ": " + format_percent(battery.stack_health_percent);
     line += (line.empty() ? "" : "   ") + word("modules") + ": " + std::to_string(present > 0 ? present : static_cast<int>(battery.stack.size()));
     label(head, 18, 182, 964, line, Size::kSmall, kSoft);
-    if (battery.stale) label(head, 18, 212, 964, word("device_old"), Size::kSmall, kWarn);
-    else if (battery.alarm || battery.protecting) label(head, 18, 212, 964, word(battery.alarm ? "battery_alarm" : "bms_protect"), Size::kSmall, battery.alarm ? kAlarm : kWarn);
+    if (battery.stale) label(head, 18, 212, 780, word("device_old"), Size::kSmall, kWarn);
+    else if (battery.alarm || battery.protecting) label(head, 18, 212, 780, word(battery.alarm ? "battery_alarm" : "bms_protect"), Size::kSmall, battery.alarm ? kAlarm : kWarn);
+    button(head, 812, 206, 170, 40, word("charts"), kPanelHigh, on_open_history, static_cast<std::intptr_t>(b), Size::kSmall);
     y += 264;
 
     // the modules, a touch opens its cells
@@ -963,11 +1115,223 @@ void page_cells() {
     // many batteries (every Pylontech) do not say it: the line stays, so that its absence is not taken for a fault of the screen
     label(g_content, 16, 342, 990, word("balancing") + ": " + word("balancing_unknown"), Size::kSmall, kSoft);
   }
-  button(g_content, 12, 374, 300, 70, word("check"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kCheck));
-  button(g_content, 326, 374, 300, 70, word("reset_counters"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kResetCounters));
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 374, 240, 70, word("check"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kCheck));
+  button(g_content, 260, 374, 240, 70, word("reset_counters"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kResetCounters));
+  button(g_content, 508, 374, 240, 70, word("details"), kPanelHigh, on_open_detail, 0);
+  button(g_content, 756, 374, 256, 70, word("charts"), kPanelHigh, on_open_history_of_module, 0);
   const WriteBlock block = first_block(write_context(Operation::kResetCounters));
-  if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 640, 380, 372, word(block_key(block)), Size::kSmall, kSoft);
-  if (g_state.pin_session) button(g_content, 660, 374, 352, 70, word("lock_now"), kPanelHigh, on_lock, 0);
+  if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 12, 458, 700, word(block_key(block)), Size::kSmall, kSoft);
+  if (g_state.pin_session) button(g_content, 724, 454, 288, 52, word("lock_now"), kPanelHigh, on_lock, 0);
+}
+
+// The chart itself: a line chart of LVGL with the grid of points the model worked out (a gap in the readings is a gap in the line), the levels as flat lines of their own colour and the
+// ticks of both axes written beside it. Nothing is drawn that the readings do not say.
+void draw_chart(const Plot& plot, const ChartDef& def) {
+  lv_obj_t* chart = lv_chart_create(g_content);
+  g_chart_object = chart;
+  lv_obj_set_pos(chart, kChartX, kChartY);
+  lv_obj_set_size(chart, kChartW, kChartH);
+  lv_obj_set_style_bg_color(chart, lv_color_hex(kPanel), 0);
+  lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(chart, 1, 0);
+  lv_obj_set_style_border_color(chart, lv_color_hex(kOutline), 0);
+  lv_obj_set_style_radius(chart, 8, 0);
+  lv_obj_set_style_pad_all(chart, 0, 0);
+  lv_obj_set_style_line_color(chart, lv_color_hex(kOutline), LV_PART_MAIN);
+  lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
+  lv_obj_set_style_line_width(chart, 3, LV_PART_ITEMS);
+  lv_obj_set_style_width(chart, 0, LV_PART_INDICATOR);   // a line without a dot at each point
+  lv_obj_set_style_height(chart, 0, LV_PART_INDICATOR);
+  lv_obj_add_flag(chart, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(chart, on_chart_touch, LV_EVENT_PRESSED, nullptr);
+  lv_obj_add_event_cb(chart, on_chart_touch, LV_EVENT_PRESSING, nullptr);
+  lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
+  lv_chart_set_point_count(chart, static_cast<uint32_t>(kBins));
+  const int steps = std::clamp(static_cast<int>(std::lround((plot.scale.high - plot.scale.low) / plot.scale.step)), 1, 12);
+  lv_chart_set_div_line_count(chart, static_cast<uint8_t>(steps - 1), 3);
+  int factor = 1;
+  for (int i = 0; i < def.decimals; ++i) factor *= 10;
+  lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, static_cast<int32_t>(std::lround(plot.scale.low * factor)), static_cast<int32_t>(std::lround(plot.scale.high * factor)));
+
+  // the levels first, so that the readings are drawn over them
+  for (const LevelLine& line : plot.lines) {
+    lv_chart_series_t* flat = lv_chart_add_series(chart, lv_color_hex(line.bad ? 0xB91C1C : 0xB7791F), LV_CHART_AXIS_PRIMARY_Y);
+    lv_chart_set_all_values(chart, flat, static_cast<int32_t>(std::lround(line.value * factor)));
+  }
+  for (std::size_t s = 0; s < def.series_count; ++s) {
+    lv_chart_series_t* series = lv_chart_add_series(chart, lv_color_hex(def.series[s].colour), LV_CHART_AXIS_PRIMARY_Y);
+    for (std::size_t bin = 0; bin < kBins; ++bin) {
+      const Reading& value = plot.bins[s][bin];
+      lv_chart_set_series_value_by_id(chart, series, static_cast<uint32_t>(bin), value ? static_cast<int32_t>(std::lround(*value * factor)) : LV_CHART_POINT_NONE);
+    }
+  }
+  lv_chart_refresh(chart);
+
+  // the ticks of the vertical axis, on the lines of the grid
+  for (int i = 0; i <= steps; ++i) {
+    const double value = plot.scale.low + (plot.scale.high - plot.scale.low) * i / steps;
+    const int y = kChartY + kChartH - (kChartH * i) / steps;
+    label(g_content, 2, y - 10, kChartX - 8, format_axis(value, def.decimals), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  }
+  // the levels, named by their value at the right edge
+  for (const LevelLine& line : plot.lines) {
+    const double share = (line.value - plot.scale.low) / (plot.scale.high - plot.scale.low);
+    if (share < 0 || share > 1) continue;
+    const int y = kChartY + kChartH - static_cast<int>(share * kChartH);
+    label(g_content, kChartX + kChartW - 120, y - 22, 112, format_axis(line.value, def.decimals) + " " + def.unit, Size::kSmall, line.bad ? 0xFCA5A5 : 0xFCD34D, LV_TEXT_ALIGN_RIGHT);
+  }
+  // the ticks of the time axis: how long before the newest reading
+  for (int i = 0; i <= 4; ++i) {
+    const double share = i / 4.0;
+    const std::int64_t age = static_cast<std::int64_t>((1.0 - share) * static_cast<double>(plot.window.span()));
+    int x = kChartX + static_cast<int>(share * kChartW) - 50;
+    x = std::clamp(x, 0, kWidth - 100);
+    label(g_content, x, kChartY + kChartH + 6, 100, age_text(age, word("chart_now")), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  }
+}
+
+void page_history() {
+  if (g_battery >= g_state.snapshot.batteries.size()) return page_batteries();
+  const Battery& battery = g_state.snapshot.batteries[g_battery];
+  const ChartDef& def = chart_def(g_chart);
+
+  button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, on_back, 0);
+  label(g_content, 156, 12, 540, word("charts") + " - " + battery.node + " / " + battery.device, Size::kNormal);
+  for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {
+    const bool here = i == g_range;
+    button(g_content, 700 + static_cast<int>(i) * 104, 6, 96, 48, text::fill(word("range_hours"), std::to_string(kRangeMinutes[i] / 60)), here ? kAccent : kPanel, on_range, static_cast<std::intptr_t>(i), Size::kSmall,
+           here ? kBack : kInk);
+  }
+  for (std::size_t i = 0; i < kChartCount; ++i) {
+    const bool here = i == static_cast<std::size_t>(g_chart);
+    lv_obj_t* tab = button(g_content, 8 + static_cast<int>(i) * 144, 62, 140, 44, word(chart_defs()[i].word), here ? kAccent : kPanel, on_chart_pick, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+    lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
+    lv_obj_set_style_border_color(tab, lv_color_hex(kOutline), 0);
+  }
+
+  const bool have = history_is_current() && !g_history.empty();
+  g_plot = have ? make_plot(g_history, g_chart, range_minutes(), g_zoom, g_state.limits) : Plot{};
+  if (!have || !g_plot.any) {
+    // nothing to draw: say why, in the place of the chart
+    box(g_content, kChartX, kChartY, kChartW, kChartH, kPanel, 8);
+    const bool waiting = g_history_loading && !g_history_failed;
+    const char* key = !g_actions.history_take ? "history_refused" : g_history_failed ? history_error_key(g_history_result) : waiting || !history_is_current() ? "history_loading" : "history_empty";
+    paragraph(g_content, kChartX + 40, kChartY + 90, kChartW - 80, word(key), Size::kNormal, g_history_failed ? kWarn : kSoft);
+  } else {
+    draw_chart(g_plot, def);
+    // the stretch of a zoom that holds no reading is told, not left blank
+    g_cursor_mark = box(g_content, kChartX, kChartY, 2, kChartH, kInk, 0);
+    lv_obj_add_flag(g_cursor_mark, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(g_cursor_mark, LV_OBJ_FLAG_CLICKABLE);
+  }
+
+  // the legend: the colour of each series with its last, lowest and highest value in the window shown
+  for (std::size_t s = 0; s < def.series_count; ++s) {
+    const int y = 398 + static_cast<int>(s) * 28;
+    box(g_content, 12, y + 4, 14, 14, def.series[s].colour, 3);
+    const Stats& stats = g_plot.stats[s];
+    std::string line = word(def.series[s].word);
+    if (stats.any)
+      line += "   " + word("last") + " " + format_axis(stats.last, def.decimals) + "   " + word("min") + " " + format_axis(stats.min, def.decimals) + "   " + word("max") + " " + format_axis(stats.max, def.decimals) + " " + def.unit;
+    label(g_content, 36, y, 660, line, Size::kSmall, kInk);
+  }
+  // the zoom: more, less, towards the past, towards now (symbols, so that they read the same in every language)
+  static const char* const symbols[] = {LV_SYMBOL_PLUS, LV_SYMBOL_MINUS, LV_SYMBOL_LEFT, LV_SYMBOL_RIGHT};
+  const bool can_in = g_zoom.level < kMaxZoom, can_out = g_zoom.level > 0, can_older = g_zoom.pan < max_pan(g_zoom.level), can_newer = g_zoom.pan > 0;
+  const bool enabled[] = {can_in, can_out, can_older, can_newer};
+  for (int i = 0; i < 4; ++i) {
+    lv_obj_t* zoom = button(g_content, 712 + i * 76, 392, 68, 52, "", enabled[i] ? kPanelHigh : kPanel, on_zoom, static_cast<std::intptr_t>(i));
+    if (!enabled[i]) lv_obj_remove_flag(zoom, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t* icon = lv_label_create(zoom);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(enabled[i] ? kInk : kOutline), 0);
+    lv_label_set_text(icon, symbols[i]);
+    lv_obj_center(icon);
+  }
+  // the line at the bottom: what the finger reads, or why the chart is old or missing, or the hint
+  std::string note = word("touch_hint");
+  std::uint32_t note_colour = kSoft;
+  if (g_history_failed && have) {
+    note = word(history_error_key(g_history_result));
+    note_colour = kWarn;
+  }
+  g_cursor_label = label(g_content, 12, 446, 1000, note, Size::kSmall, note_colour);
+  if (have && g_plot.any && g_cursor_fraction >= 0) {
+    lv_obj_set_style_text_color(g_cursor_label, lv_color_hex(kInk), 0);
+    show_cursor();
+  }
+}
+
+void page_detail() {
+  if (g_battery >= g_state.snapshot.batteries.size()) return page_batteries();
+  const Battery& battery = g_state.snapshot.batteries[g_battery];
+  const Module* module = nullptr;
+  for (const Module& candidate : battery.stack)
+    if (candidate.n == g_module) module = &candidate;
+  if (module == nullptr) return page_batteries();
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+
+  const Level level = battery.stale ? Level::kWarn : module_level(*module, g_state.limits);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_detail, 0);
+  label(g_content, 160, 8, 470, word("details") + " - " + word("module") + " " + std::to_string(module->n) + " - " + battery.node + " / " + battery.device, Size::kNormal);
+  std::string who = maker_text(module->maker.name.empty() ? stack_maker(battery) : module->maker, word("deduced"));
+  if (!module->model.empty()) who += (who.empty() ? "" : " - ") + module->model;
+  if (!module->state.empty()) who += (who.empty() ? "" : " - ") + module->state;
+  label(g_content, 160, 40, 470, who, Size::kSmall, kSoft);
+  mark(g_content, 640, 22, 170, level);
+
+  // the facts, as the detail of a battery in Studio gives them
+  const int w = 152;
+  const std::optional<CellStats> stats = cell_stats(module->cells_v, module->cells_unread);
+  const auto at = [&](int column) { return 12 + column * (w + 8); };
+  stat(g_content, at(0), 72, w, word("soc"), format_percent(module->soc_percent));
+  stat(g_content, at(1), 72, w, word("voltage"), format_value(module->voltage_v, 2, "V"));
+  stat(g_content, at(2), 72, w, word("current"), format_value(module->current_a, 2, "A"));
+  stat(g_content, at(3), 72, w, word("temperature"), format_value(module->temperature_c, 1, "\xC2\xB0" "C"));
+  stat(g_content, at(4), 72, w, word("spread"), stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--"), stats && stats->delta_mv >= g_state.limits.spread_warn_mv ? kWarn : kInk);
+  stat(g_content, at(5), 72, w, word("health"), format_percent(module->health_percent));
+  std::string capacity = format_value(module->capacity_ah, 1, "Ah");
+  if (module->full_capacity_ah) capacity += " / " + format_value(module->full_capacity_ah, 0, "Ah");
+  stat(g_content, at(0), 142, w * 2 + 8, word("capacity"), capacity);
+  stat(g_content, at(2), 142, w, word("cycles"), module->cycles ? format_number(*module->cycles, 0) : std::string("--"));
+  stat(g_content, at(3), 142, w * 2 + 8, word("cells"), stats ? format_number(stats->min_v, 3) + " - " + format_number(stats->max_v, 3) + " V" : std::string("--"));
+  stat(g_content, at(5), 142, w, word("modules"), std::to_string(battery.stack.size()));
+  int y = 214;
+  if (!module->temperatures_c.empty()) {
+    std::string sensors;
+    for (std::size_t i = 0; i < module->temperatures_c.size(); ++i) sensors += (i == 0 ? "" : "   ") + std::to_string(i + 1) + ": " + format_value(module->temperatures_c[i], 1, "\xC2\xB0" "C");
+    label(g_content, 16, y, 990, word("temperature") + "   " + sensors, Size::kSmall, kSoft);
+    y += 32;
+  }
+  // what the battery says is not normal
+  for (const BatteryState& state : module->states) {
+    const Level own = state_level(state);
+    mark(g_content, 16, y, 40, own, false);
+    label(g_content, 60, y + 2, 940, std::string(word(own == Level::kFault ? "bms_fault" : own == Level::kAlarm ? "bms_protect" : "bms_notice")) + ": " + state.column + " " + state.word + (state.cell >= 0 ? " (" + word("cells") + " " + std::to_string(state.cell + 1) + ")" : std::string()), Size::kSmall, colour_of(own));
+    y += 34;
+  }
+
+  // the counters of protections and errors, the severe ones first; one above zero is marked with an icon as well as a colour
+  y += 6;
+  label(g_content, 16, y, 400, word("counters"), Size::kNormal, kSoft);
+  y += 38;
+  const std::vector<CounterLine> lines = counter_lines(module->counters);
+  if (lines.empty()) {
+    paragraph(g_content, 112, y + 10, 800, word("no_counters"), Size::kNormal, kSoft);
+    y += 70;
+  }
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    const int x = 12 + static_cast<int>(i % 3) * 336, row_y = y + static_cast<int>(i / 3) * 42;
+    lv_obj_t* row = box(g_content, x, row_y, 328, 36, kPanelHigh, 8);
+    if (lines[i].raised) mark(row, 4, 4, 34, Level::kWarn, false);
+    label(row, lines[i].raised ? 40 : 12, 7, 200, lines[i].label, Size::kSmall, lines[i].raised ? kWarn : kInk);
+    label(row, 236, 7, 82, format_number(lines[i].value, 0), Size::kSmall, lines[i].raised ? kWarn : kSoft, LV_TEXT_ALIGN_RIGHT);
+  }
+  if (!lines.empty()) y += static_cast<int>((lines.size() + 2) / 3) * 42;
+  box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last row, so that it can be scrolled clear of the navigation bar
 }
 
 void page_inverters() {
@@ -1135,7 +1499,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kCells && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kHistory || g_page == Page::kDetail) && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -1167,6 +1531,7 @@ void rebuild() {
   last_module = g_module;
   draw_header();
   lv_obj_clean(g_content);
+  g_chart_object = g_cursor_mark = g_cursor_label = nullptr;   // the objects of the charts page went with the page
   lv_obj_scroll_to_y(g_content, 0, LV_ANIM_OFF);
   lv_obj_remove_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   switch (g_page) {
@@ -1181,6 +1546,8 @@ void rebuild() {
     case Page::kNetwork: page_network(); break;
     case Page::kSystem: page_system(); break;
     case Page::kWeb: page_web(); break;
+    case Page::kHistory: page_history(); break;
+    case Page::kDetail: page_detail(); break;
   }
   if (keep_scroll > 0) {   // back where the person had scrolled it
     lv_obj_update_layout(g_content);
@@ -1369,10 +1736,16 @@ void tick(lv_timer_t*) {
     if (time != lv_label_get_text(g_clock)) lv_label_set_text(g_clock, time.c_str());
   }
   const std::string now = signature(g_state);
+  // the page of charts keeps reading the history while it is open, and is drawn again when a new reading or a failure arrives
+  if (g_page == Page::kHistory) {
+    if (take_history()) g_history_dirty = true;   // kept until the page is drawn: a finger on the screen delays the drawing, not the news
+    if (lv_tick_elapsed(g_history_asked_ms) >= kPollHistoryMs) ask_history_now();
+  }
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
-  if (now != g_drawn_signature || g_state.generation != g_drawn_generation) {
+  if (now != g_drawn_signature || g_state.generation != g_drawn_generation || g_history_dirty) {
+    g_history_dirty = false;
     if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
     if (!g_state.pin_session && g_overlay == Overlay::kAsk) g_overlay = Overlay::kNone;   // the session ended while the question was open
     g_drawn_signature = now;
@@ -1442,9 +1815,17 @@ bool start(std::function<State()> state, Actions actions) {
   return true;
 }
 
+void choose_chart(int chart, int range, int zoom_level) {
+  g_chart = static_cast<ChartId>(chart < 0 ? 0 : chart >= static_cast<int>(kChartCount) ? static_cast<int>(kChartCount) - 1 : chart);
+  g_range = static_cast<std::size_t>(range < 0 ? 0 : range >= static_cast<int>(kRangeMinutes.size()) ? static_cast<int>(kRangeMinutes.size()) - 1 : range);
+  g_zoom = clamped(ZoomState{zoom_level, 0});
+  g_cursor_fraction = -1;
+}
+
 void refresh() {
   if (!g_source) return;
   take_state();
+  if (g_page == Page::kHistory) take_history();
   g_drawn_signature = signature(g_state);
   g_drawn_generation = g_state.generation;
   rebuild();

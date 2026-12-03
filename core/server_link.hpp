@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "history_data.hpp"
 #include "solar_view.hpp"
 
 namespace armor::solarhmi {
@@ -43,6 +44,21 @@ inline bool safe_name(const std::string& name) {
 
 inline std::string device_path(const std::string& node, const std::string& device) { return std::string(kPanelSolarPath) + "/devices/" + node + "/" + device; }
 
+constexpr const char* kPanelHistoryPath = "/api/v1/panel/solar/history";
+
+// The names the server's route for a history takes: a letter or a digit first, then letters, digits, "_" and "-" (the device at most 32 long, the node 64), so a bad name is never asked.
+inline bool history_name_ok(const std::string& name, std::size_t longest) {
+  if (!safe_name(name) || name.size() > longest) return false;
+  return name.front() != '_' && name.front() != '-';
+}
+
+// The path of the history of one device for the last `minutes` (a day at most: the server gives a wall screen no more). Empty when a name cannot be asked.
+inline std::string history_path(const std::string& node, const std::string& device, int minutes) {
+  if (!history_name_ok(node, 64) || !history_name_ok(device, 32)) return "";
+  const int asked = minutes < 1 ? 1 : minutes > kMaxHistoryMinutes ? kMaxHistoryMinutes : minutes;
+  return std::string(kPanelHistoryPath) + "?node=" + node + "&device=" + device + "&minutes=" + std::to_string(asked);
+}
+
 inline LinkResult result_of(int status) {
   if (status == 200) return LinkResult::kOk;
   if (status == 0) return LinkResult::kNoServer;
@@ -50,6 +66,33 @@ inline LinkResult result_of(int status) {
   if (status == 403) return LinkResult::kNotAllowed;
   return LinkResult::kRefused;
 }
+
+// One reading of the history of a device. `out` is only filled when the result is kOk; an answer about another device, or one that cannot be read, is never taken for this one.
+inline LinkResult fetch_history(const Transport& transport, const std::string& node, const std::string& device, int minutes, History& out) {
+  out = History{};
+  const std::string path = history_path(node, device, minutes);
+  if (path.empty()) return LinkResult::kRefused;
+  const HttpAnswer answer = transport(path);
+  const LinkResult result = result_of(answer.status);
+  if (result != LinkResult::kOk) return result;
+  History read;
+  if (read_history(answer.body, read) != HistoryError::kNone) return LinkResult::kBadAnswer;
+  if (read.node != node || read.device != device) return LinkResult::kBadAnswer;
+  read.minutes = minutes < 1 ? 1 : minutes > kMaxHistoryMinutes ? kMaxHistoryMinutes : minutes;
+  out = std::move(read);
+  return LinkResult::kOk;
+}
+
+// What the page of charts is given: the last history read for the stack it asked for, and how the last attempt went. The page keeps what it was given, so while the same generation is
+// still current `history` is left empty (`kept`) and nothing is copied.
+struct HistoryReply {
+  History history;
+  std::uint32_t generation = 0;        // goes up with every history read
+  bool kept = false;                   // the caller already holds this generation
+  bool loading = false;                // an ask is waiting for its answer
+  bool failed = false;                 // the last ask ended with `result` other than kOk
+  LinkResult result = LinkResult::kOk;
+};
 
 class ServerLink {
  public:

@@ -1,0 +1,198 @@
+{
+  "about": "Every file of ARMOR-STUDIO about batteries, energy and the solar equipment, grouped by what it does, and where that stands on the solar screen. tools/check_studio_parity.py fails when Studio (main) has a file of that scope that no row lists.",
+  "statuses": [
+    "HECHO",
+    "PARCIAL",
+    "PENDIENTE",
+    "NO-HACER"
+  ],
+  "scope_pattern": "^src/(api/(solar|battery|energy)\\.ts|solarDesign/[^/]+\\.(ts|tsx|json)|(Battery|Energy|Solar)[A-Za-z]*\\.tsx|(battery|energy|solar)[A-Za-z]*\\.tsx?)$",
+  "items": [
+    {
+      "id": "P01",
+      "what": "Bank figures: sockets, batteries, cells, charge, capacity, energy, current, power, lowest and highest cell, spread, temperatures",
+      "status": "PARCIAL",
+      "route": "GET /api/v1/panel/solar",
+      "reason": "The battery card shows charge, voltage, current, power, temperature, cells and spread; the time to full or empty, the sockets count and where the lowest and highest cell are come with the next round.",
+      "studio_files": [
+        "src/BatteryBank.tsx",
+        "src/solarTotals.ts",
+        "src/batteryModel.ts"
+      ]
+    },
+    {
+      "id": "P02",
+      "what": "What is wrong now: faults and warnings with place, value and level",
+      "status": "HECHO",
+      "route": "GET /api/v1/panel/solar",
+      "reason": "Alarms page and the marks of every battery, module and cell, with the same levels.",
+      "studio_files": [
+        "src/solarFaults.ts",
+        "src/solarThresholds.ts"
+      ]
+    },
+    {
+      "id": "P03",
+      "what": "History charts of a stack: voltage, current, power, charge, temperature, cells high and low, spread, with levels, legend, ranges and zoom",
+      "status": "PARCIAL",
+      "route": "GET /api/v1/panel/solar/history",
+      "reason": "Done for a stack with 1 h, 6 h and 24 h, touch readout and zoom. Pending: the bank and the battery and cell scopes (the server gives a wall screen only the stack history), 7 and 30 days, CSV.",
+      "studio_files": [
+        "src/BatteryCharts.tsx",
+        "src/solarCharts.tsx",
+        "src/solarChartData.ts",
+        "src/solarGraphics.tsx"
+      ]
+    },
+    {
+      "id": "P04",
+      "what": "One small chart per cell",
+      "status": "PENDIENTE",
+      "route": "GET /api/v1/solar/history?module=",
+      "reason": "Needs the per-module history on a panel route of ARMOR-SERVER (the panel account cannot read the route Studio uses).",
+      "studio_files": [
+        "src/solarCellMultiples.tsx"
+      ]
+    },
+    {
+      "id": "P05",
+      "what": "Detail of a battery: model, state, capacity, cycles, health, sensors, counters, states",
+      "status": "PARCIAL",
+      "route": "GET /api/v1/panel/solar/devices/{node}/{device}",
+      "reason": "Detail page done with what the panel route sends. Versions, board and the event log are not sent to a wall screen.",
+      "studio_files": [
+        "src/solarModel.ts",
+        "src/SolarExtras.tsx"
+      ]
+    },
+    {
+      "id": "P06",
+      "what": "Batteries by serial number, CSV",
+      "status": "PENDIENTE",
+      "route": "GET /api/v1/solar",
+      "reason": "The serial number is private and the panel route leaves it out: a decision of the owner, not code.",
+      "studio_files": [
+        "src/BatterySerials.tsx",
+        "src/solarSerials.ts"
+      ]
+    },
+    {
+      "id": "P07",
+      "what": "Verify a figure: read again, clear what the maker documents",
+      "status": "PARCIAL",
+      "route": "POST /api/v1/panel/solar/battery-ops",
+      "reason": "Check again and reset counters exist (PIN and server switch). The rest of Studio's operations are not allowed to a wall screen by the server.",
+      "studio_files": [
+        "src/BatteryVerify.tsx",
+        "src/solarVerify.ts"
+      ]
+    },
+    {
+      "id": "P08",
+      "what": "Notices and silencing of a battery",
+      "status": "PENDIENTE",
+      "route": "GET /api/v1/solar/battery-notices",
+      "reason": "Not on a panel route of the server.",
+      "studio_files": [
+        "src/BatteryNotices.tsx"
+      ]
+    },
+    {
+      "id": "P09",
+      "what": "Battery maintenance and firmware campaigns",
+      "status": "NO-HACER",
+      "route": "/api/v1/solar/battery-ops, battery-campaigns",
+      "reason": "Administrator work with the serial typed in; the server refuses it to a wall screen.",
+      "studio_files": [
+        "src/BatteryMaintenance.tsx",
+        "src/BatteryCampaign.tsx"
+      ]
+    },
+    {
+      "id": "P10",
+      "what": "Declare equipment and solar nodes",
+      "status": "NO-HACER",
+      "route": "/api/v1/solar/devices",
+      "reason": "Set-up work for Studio, not for a wall screen.",
+      "studio_files": [
+        "src/SolarEquipment.tsx",
+        "src/SolarNodes.tsx"
+      ]
+    },
+    {
+      "id": "P11",
+      "what": "Solar designer and estimate",
+      "status": "NO-HACER",
+      "route": "/api/v1/solar/design",
+      "reason": "An editor; a wall screen only shows live data.",
+      "studio_files": [
+        "src/SolarDesigner.tsx",
+        "src/solarDesignerText.ts",
+        "src/solarEstimateText.ts",
+        "src/solarDesign/EstimatePanel.tsx",
+        "src/solarDesign/analysis.ts",
+        "src/solarDesign/assumptions.json",
+        "src/solarDesign/calibrate.ts",
+        "src/solarDesign/links.ts",
+        "src/solarDesign/model.ts",
+        "src/solarDesign/ops.ts",
+        "src/solarDesign/presets.ts",
+        "src/solarDesign/simulate.ts",
+        "src/solarDesign/siteSun.ts",
+        "src/solarDesign/symbols.tsx",
+        "src/solarDesign/sync.ts",
+        "src/solarDesign/useSolarSync.ts"
+      ]
+    },
+    {
+      "id": "P12",
+      "what": "Energy accounting: what each module, stack, inverter or meter took and gave, per day or hour",
+      "status": "PENDIENTE",
+      "route": "GET /api/v1/energy/history",
+      "reason": "Needs a panel route in ARMOR-SERVER and a bars chart.",
+      "studio_files": [
+        "src/EnergyAccounting.tsx",
+        "src/energyAccounting.ts",
+        "src/energyHistoryText.ts",
+        "src/energyText.ts"
+      ]
+    },
+    {
+      "id": "P13",
+      "what": "Installation topology of the energy accounting",
+      "status": "PENDIENTE",
+      "route": "GET /api/v1/energy/topology",
+      "reason": "Needs a panel route in ARMOR-SERVER; editing it stays in Studio.",
+      "studio_files": [
+        "src/EnergyInstallation.tsx",
+        "src/energyTopology.ts",
+        "src/energyInstallationText.ts"
+      ]
+    },
+    {
+      "id": "P14",
+      "what": "API clients of solar, battery and energy",
+      "status": "PARCIAL",
+      "route": "see the routes of each row",
+      "reason": "The screen has its own link (core/server_link.hpp) for the panel routes only.",
+      "studio_files": [
+        "src/api/solar.ts",
+        "src/api/battery.ts",
+        "src/api/energy.ts"
+      ]
+    },
+    {
+      "id": "P15",
+      "what": "Words and protocols of the equipment",
+      "status": "HECHO",
+      "route": "-",
+      "reason": "The words are in the table of the screen in eight languages.",
+      "studio_files": [
+        "src/batteryText.ts",
+        "src/solarText.ts",
+        "src/solarProText.ts",
+        "src/solarProtocols.ts"
+      ]
+    }
+  ]
+}
