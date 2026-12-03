@@ -87,6 +87,36 @@ int main() {
   CHECK(cell_bar(4.0) == 1.0);
   CHECK(cell_bar(3.25) > 0.49 && cell_bar(3.25) < 0.51);
 
+  // the counters of a module, as Studio lists them: the console's words, the severe ones first, a severe one above zero raised
+  CHECK(counter_label("bat_ov_times") == "Bat OV Times" && counter_label("coc_times") == "COC Times" && counter_label("charge_cnt") == "Charge Cnt" && counter_label("bmicerr_times") == "BMICERR Times");
+  CHECK(counter_label("") == "" && counter_label("_x_") == "X" && counter_label("soh") == "Soh");
+  CHECK(severe_counter("bat_ov_times") && severe_counter("system_error_times") && !severe_counter("charge_cnt") && !severe_counter(""));
+  {
+    const std::vector<CounterLine> lines = counter_lines({{"discharge_cnt", 7}, {"bat_uv_times", 2}, {"charge_cnt", 9}, {"coc_times", 0}});
+    CHECK(lines.size() == 4);
+    if (lines.size() == 4) {
+      CHECK(lines[0].name == "bat_uv_times" && lines[0].severe && lines[0].raised && lines[0].value == 2);    // severe first, by name
+      CHECK(lines[1].name == "coc_times" && lines[1].severe && !lines[1].raised);                           // severe but zero: not raised
+      CHECK(lines[2].name == "charge_cnt" && !lines[2].severe && !lines[2].raised && lines[3].name == "discharge_cnt");
+    }
+    CHECK(counter_lines({}).empty());
+  }
+  // the detail of the made-up battery: the module that the electronics fail on has a raised counter
+  {
+    Snapshot snapshot;
+    CHECK(read_snapshot(sim::server_answer(sim::Scenario::kBmsFault), snapshot) == ReadError::kNone && snapshot.batteries.size() == 1 && snapshot.batteries[0].stack.size() == 4);
+    if (snapshot.batteries.size() == 1 && snapshot.batteries[0].stack.size() == 4) {
+      const Module& bad = snapshot.batteries[0].stack[2];
+      CHECK(bad.model == "US2000C" && bad.cycles && *bad.cycles == 326 && bad.health_percent && *bad.health_percent == 94 && bad.temperatures_c.size() == 3);
+      bool raised = false;
+      for (const CounterLine& line : counter_lines(bad.counters)) raised = raised || line.raised;
+      CHECK(raised);
+      raised = false;
+      for (const CounterLine& line : counter_lines(snapshot.batteries[0].stack[0].counters)) raised = raised || line.raised;
+      CHECK(!raised);
+    }
+  }
+
   // no pin of the board is used twice
   const int pins[] = {SOLAR_PIN_I2C_SDA,     SOLAR_PIN_I2C_SCL,     SOLAR_PIN_ETH_MDC,   SOLAR_PIN_ETH_MDIO,   SOLAR_PIN_ETH_PHY_RST, SOLAR_PIN_ETH_REF_CLK, SOLAR_PIN_ETH_TXD0,
                       SOLAR_PIN_ETH_TXD1,    SOLAR_PIN_ETH_TX_EN,   SOLAR_PIN_ETH_RXD0,  SOLAR_PIN_ETH_RXD1,   SOLAR_PIN_ETH_CRS_DV,  SOLAR_PIN_C6_CLK,      SOLAR_PIN_C6_CMD,

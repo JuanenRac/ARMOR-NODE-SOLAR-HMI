@@ -110,6 +110,32 @@
           }
         },
         {
+          "name": "history_data.hpp",
+          "desc": {
+            "en": "history of a stack from the server",
+            "es": "histórico de un conjunto del servidor",
+            "de": "Verlauf eines Stapels vom Server",
+            "fr": "historique d'une pile du serveur",
+            "it": "storico di un pacco dal server",
+            "ja": "サーバーからの履歴",
+            "zh": "来自服务器的历史数据",
+            "pt": "histórico de um conjunto do servidor"
+          }
+        },
+        {
+          "name": "chart_model.hpp",
+          "desc": {
+            "en": "charts: scale, zoom, points",
+            "es": "gráficas: escala, zoom, puntos",
+            "de": "Diagramme: Skala, Zoom, Punkte",
+            "fr": "graphiques : échelle, zoom, points",
+            "it": "grafici: scala, zoom, punti",
+            "ja": "グラフ：目盛り、ズーム、点",
+            "zh": "图表：刻度、缩放、点",
+            "pt": "gráficos: escala, zoom, pontos"
+          }
+        },
+        {
           "name": "panel_*.hpp",
           "desc": {
             "en": "settings, console, session",

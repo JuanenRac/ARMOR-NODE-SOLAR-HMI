@@ -2,6 +2,7 @@
 // The same scenario and step give the same text on every computer. No real equipment is behind any of these figures.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -116,6 +117,15 @@ inline std::string server_answer(Scenario scenario, std::uint32_t step = 0) {
       out.end_array();
     }
     if (scenario == Scenario::kBmsFault && m == 3) out.key("left_out").begin_array().string("current").end_array();
+    // what the detail page tells of a module (the fields a wall screen is given besides its cells)
+    out.field("model", "US2000C");
+    out.key("capacity_ah").number(kModuleAh * soc / 100.0, 1).key("full_capacity_ah").number(kModuleAh, 1);
+    out.field("cycles", 312 + 7 * m).field("health_percent", 96 - m);
+    out.key("temperatures_c").begin_array().number(21.0 + m, 1).number(22.0 + m, 1).number(21.5 + m, 1).end_array();
+    out.key("counters").begin_object();
+    out.field("bat_ov_times", 0).field("bat_uv_times", scenario == Scenario::kBmsFault && m == 2 ? 2 : 0).field("coc_times", 0).field("doc_times", 0);
+    out.field("charge_cnt", 4180 + m).field("discharge_cnt", 4175 + m);
+    out.end_object();
     out.end_object();
   }
   out.end_array().end_object().end_object();
@@ -129,6 +139,33 @@ inline std::string server_answer(Scenario scenario, std::uint32_t step = 0) {
     out.key("battery_w").number(stack_v * current, 0).field("soc_percent", soc).key("energy_kwh").number(energy, 2);
   }
   out.end_object().end_object();
+  return out.str();
+}
+
+// The answer of GET /api/v1/panel/solar/history for the stack of the made-up installation: `points` samples evenly spread over the last `minutes`, the newest at `end_ms`, as a day of
+// charging in the sun and discharging at night. The scenario "node-silent" leaves a stretch of the middle without samples, as a node that was off would.
+constexpr std::int64_t kHistoryEndMs = 1800000000000LL;   // the made-up "now"
+
+inline std::string history_answer(Scenario scenario, int minutes, std::uint32_t points = 96, std::int64_t end_ms = kHistoryEndMs) {
+  const double pi = 3.14159265358979323846;
+  json::Writer out;
+  out.begin_object().field("node_id", "solar-sim").field("device", "stack-1").field("kind", "battery").field("minutes", minutes).key("samples").begin_array();
+  for (std::uint32_t i = 0; i < points; ++i) {
+    if (scenario == Scenario::kNodeSilent && i >= points * 4 / 10 && i < points * 6 / 10) continue;
+    const double frac = points > 1 ? static_cast<double>(i) / static_cast<double>(points - 1) : 1.0;
+    const double soc = scenario == Scenario::kLowCharge ? 12.0 + 6.0 * std::sin(pi * frac) : 40.0 + 45.0 * std::sin(pi * frac);
+    const double current = 28.0 * std::cos(2.0 * pi * frac) - (scenario == Scenario::kLowCharge ? 14.0 : 0.0);
+    const double volts = 49.4 + soc * 0.04 + current * 0.01;
+    const double average = volts / kCells;
+    const double high = average + 0.008 + 0.0004 * jitter(i * 31u), low = average - 0.012 + 0.0004 * jitter(i * 17u);
+    const long long t = end_ms - static_cast<long long>((1.0 - frac) * minutes * 60000.0);
+    out.begin_object().field("t", t).field("modules", kModules);
+    out.key("soc_percent").number(soc, 0).key("voltage_v").number(volts, 2).key("current_a").number(current, 1);
+    out.key("temperature_max_c").number(23.0 + 3.0 * std::sin(pi * frac), 1);
+    out.key("cell_min_v").number(low, 3).key("cell_max_v").number(high, 3);
+    out.end_object();
+  }
+  out.end_array().end_object();
   return out.str();
 }
 

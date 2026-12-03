@@ -1,0 +1,43 @@
+# =============================================================================
+# A.R.M.O.R. - The solar screen follows ARMOR-STUDIO
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D)
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
+# Fails when ARMOR-STUDIO (branch main) has a file about batteries, energy or solar equipment that docs/parity_studio.json does not list. The list of files is read with the
+# token of the run, which needs no secret for a public repository. It also runs every week, so that a change in Studio shows here without waiting for a change in this repository.
+
+name: Studio parity
+
+on:
+  pull_request:
+    paths: ["docs/parity_studio.json", "tools/check_studio_parity.py", ".github/workflows/studio-parity.yml"]
+  push:
+    branches: [main]
+    paths: ["docs/parity_studio.json", "tools/check_studio_parity.py", ".github/workflows/studio-parity.yml"]
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: studio-parity-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  parity:
+    name: Every Studio file of the scope has a row
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare the files of Studio with the list
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check_studio_parity.py
