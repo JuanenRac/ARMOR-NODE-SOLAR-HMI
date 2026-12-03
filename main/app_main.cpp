@@ -536,6 +536,9 @@ void start_screen() {
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   actions.clock = clock_text;
+  // the charts page reads the history of a stack from the server through the same link (and the same session) as the lists
+  actions.history_ask = [](const std::string& node, const std::string& device, int minutes) { armor::solarhmi::net::ask_history(node, device, minutes); };
+  actions.history_take = [](std::uint32_t known) { return armor::solarhmi::net::history_reply(known); };
 #if CONFIG_SOLAR_WIFI
   actions.wifi_scan = [] { return search_networks(); };
   if (g_config.watchdog_guard) {   // the radio never holds the drawing task: the search runs in a task of its own

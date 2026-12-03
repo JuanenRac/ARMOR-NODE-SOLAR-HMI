@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "pin_gate.hpp"
+#include "server_link.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
 #include "update_progress.hpp"
@@ -74,9 +75,13 @@ struct Actions {
   std::function<bool()> update_install;
   // The time for the header as "14:05", or "--:--" while the clock has not been set. Absent: no clock.
   std::function<std::string()> clock;
+  // The history of one battery stack for the charts page (GET /api/v1/panel/solar/history): `history_ask` says which stack and how many minutes (the link reads it with its next turn);
+  // `history_take` gives what was read, and nothing is copied when the generation it is given is still the current one. Absent: the page offers no charts.
+  std::function<void(const std::string& node, const std::string& device, int minutes)> history_ask;
+  std::function<HistoryReply(std::uint32_t known_generation)> history_take;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail };
 
 // The start-up picture: the name of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
@@ -85,6 +90,8 @@ void splash(int milliseconds = 3200);
 bool start(std::function<State()> state, Actions actions);
 // Goes to a page; `battery` is the index of a stack and `module` the number of a battery in it (the cells page).
 void show(Page page, std::size_t battery = 0, int module = 1);
+// Picks the chart of the charts page (0: voltage ... 6: spread, the order of its tabs), the range (0: 1 h, 1: 6 h, 2: 24 h) and how far it is zoomed in (0 to 3); call before `show(Page::kHistory, battery)`.
+void choose_chart(int chart, int range, int zoom_level = 0);
 void open_pin();
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page

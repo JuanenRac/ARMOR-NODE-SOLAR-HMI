@@ -342,6 +342,22 @@ constexpr Row kRows[] = {
     {"ft_parallel_fault", {"Parallel operation fault", "Fallo en funcionamiento paralelo", "Fehler im Parallelbetrieb", "Défaut en fonctionnement parallèle", "Guasto nel funzionamento in parallelo", "並列運転の故障", "并机运行故障", "Falha em funcionamento paralelo"}},
     {"ft_other", {"Other fault (see the code)", "Otro fallo (vea el código)", "Anderer Fehler (siehe Code)", "Autre défaut (voir le code)", "Altro guasto (vedere il codice)", "その他の故障（コード参照）", "其他故障（见代码）", "Outra falha (veja o código)"}},
     {"rp_faults", {"Faults the unit lists", "Fallos que lista la unidad", "Vom Gerät gemeldete Fehler", "Défauts listés par l'appareil", "Guasti elencati dall'unità", "機器が報告する故障", "设备列出的故障", "Falhas que a unidade lista"}},
+    {"charts", {"Charts", "Gráficas", "Diagramme", "Graphiques", "Grafici", "グラフ", "统计", "Gráficos"}},
+    {"chart_power", {"Power", "Potencia", "Leistung", "Puissance", "Potenza", "電力", "电池输出", "Potência"}},
+    {"chart_now", {"now", "ahora", "jetzt", "maintenant", "ora", "今", "现在", "agora"}},
+    {"range_hours", {"{} h", "{} h", "{} h", "{} h", "{} h", "{}時間", "{}小时", "{} h"}},
+    {"last", {"Last", "Último", "Zuletzt", "Dernier", "Ultimo", "最新", "最新", "Último"}},
+    {"touch_hint", {"Touch the chart to read a value", "Toca la gráfica para leer un valor", "Diagramm berühren, um einen Wert zu lesen", "Touchez le graphique pour lire une valeur", "Tocca il grafico per leggere un valore", "グラフをタッチすると値を読めます", "点按以读取数值", "Toque no gráfico para ler um valor"}},
+    {"history_loading", {"Reading the history...", "Leyendo el histórico...", "Verlauf wird gelesen ...", "Lecture de l'historique...", "Lettura dello storico...", "データを読んでいます...", "正在读取数据...", "A ler o histórico..."}},
+    {"history_empty", {"The server has no readings of this battery yet", "El servidor aún no tiene lecturas de esta batería", "Der Server hat noch keine Werte dieser Batterie", "Le serveur n'a pas encore de mesures de cette batterie", "Il server non ha ancora letture di questa batteria", "この電池のデータはまだありません", "尚无该电池的数据", "O servidor ainda não tem leituras desta bateria"}},
+    {"history_sign_in", {"Sign-in refused: check the account", "Acceso rechazado: revisa la cuenta", "Anmeldung abgelehnt: Konto prüfen", "Connexion refusée : vérifiez le compte", "Accesso rifiutato: controlla l'account", "アカウントを確認してください", "请检查账户", "Acesso recusado: verifique a conta"}},
+    {"history_not_allowed", {"Not allowed: is panel.solar on in the server?", "No permitido: ¿está panel.solar activado en el servidor?", "Nicht erlaubt: ist panel.solar im Server an?", "Non autorisé : panel.solar est-il activé sur le serveur ?", "Non consentito: panel.solar è attivo nel server?", "許可されていません (panel.solar)", "无权访问 (panel.solar)", "Não permitido: panel.solar está ligado no servidor?"}},
+    {"history_refused", {"The server did not give the history", "El servidor no dio el histórico", "Der Server lieferte keinen Verlauf", "Le serveur n'a pas donné l'historique", "Il server non ha dato lo storico", "サーバーがデータを返しません", "服务器未返回数据", "O servidor não deu o histórico"}},
+    {"details", {"Details", "Detalles", "Details", "Détails", "Dettagli", "状態", "状态", "Detalhes"}},
+    {"cycles", {"Cycles", "Ciclos", "Zyklen", "Cycles", "Cicli", "サイクル", "充放电次数", "Ciclos"}},
+    {"health", {"Health", "Salud", "Zustand", "Santé", "Salute", "劣化状態", "健康度", "Saúde"}},
+    {"counters", {"Counters", "Contadores", "Zähler", "Compteurs", "Contatori", "カウンタ", "计数器", "Contadores"}},
+    {"no_counters", {"This battery sends no counters", "Esta batería no envía contadores", "Diese Batterie sendet keine Zähler", "Cette batterie n'envoie pas de compteurs", "Questa batteria non invia contatori", "この電池はカウンタを返しません", "该电池未提供计数器", "Esta bateria não envia contadores"}},
 };
 // clang-format on
 
