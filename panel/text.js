@@ -70,6 +70,7 @@ const TEXT = {
   allowed: ['Allowed addresses', 'Direcciones permitidas', 'Erlaubte Adressen', 'Adresses autorisées', 'Indirizzi ammessi', '許可するアドレス', '允许的地址', 'Endereços permitidos'],
   private_only: ['Private networks only', 'Solo redes privadas', 'Nur private Netze', 'Réseaux privés seulement', 'Solo reti private', 'プライベートネットワークのみ', '仅限专用网络', 'Apenas redes privadas'],
   version: ['Version', 'Versión', 'Version', 'Version', 'Versione', 'バージョン', '版本', 'Versão'],
+  last_look: ['Last look at GitHub', 'Última consulta a GitHub', 'Letzte Prüfung von GitHub', 'Dernière consultation de GitHub', 'Ultimo controllo di GitHub', 'GitHub の最後の確認', '最近一次检查 GitHub', 'Última consulta ao GitHub'],
   newer: ['Newer version', 'Versión más nueva', 'Neuere Version', 'Version plus récente', 'Versione più recente', '新しいバージョン', '新版本', 'Versão mais recente'],
   none: ['None', 'Ninguna', 'Keine', 'Aucune', 'Nessuna', 'なし', '无', 'Nenhuma'],
   install_on_screen: ['An update is installed from the screen.', 'Las actualizaciones se instalan desde la pantalla.', 'Ein Update wird am Bildschirm installiert.', 'Une mise à jour s’installe depuis l’écran.', 'Gli aggiornamenti si installano dallo schermo.', '更新は画面からインストールします。', '更新需在屏幕上安装。', 'As atualizações instalam-se no ecrã.'],

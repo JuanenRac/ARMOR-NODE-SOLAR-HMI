@@ -35,6 +35,17 @@ std::mutex g_lock;
 View g_view;                              // under g_lock
 std::int64_t g_last_answer_ms = -1;       // under g_lock
 std::atomic<const char*> g_result{"off"};
+// the history the page of charts asked for; all of it under g_lock
+struct HistoryAsk {
+  std::string node, device;
+  int minutes = 0;
+  bool pending = false;
+};
+HistoryAsk g_ask;
+History g_history;
+std::uint32_t g_history_generation = 0;
+LinkResult g_history_result = LinkResult::kOk;
+bool g_history_loading = false;
 PanelConfig g_config;                     // written once, before the task starts
 server_pin::PinContext g_pin;
 bool (*g_online)() = nullptr;             // written once, before the task starts
@@ -157,6 +168,28 @@ void task(void*) {
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
+    // the page of charts asked for a history: it is read first, over the same session, so the chart does not wait for a whole turn of every battery
+    HistoryAsk ask;
+    {
+      std::lock_guard<std::mutex> guard(g_lock);
+      if (g_ask.pending) {
+        ask = g_ask;
+        g_ask.pending = false;
+        g_history_loading = true;
+      }
+    }
+    if (ask.pending) {
+      History fetched;
+      const LinkResult read = fetch_history([&session](const std::string& path) { return session.get(path, now_ms()); }, ask.node, ask.device, ask.minutes, fetched);
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_history_loading = g_ask.pending;   // a newer ask arrived meanwhile: it is still waiting
+      g_history_result = read;
+      if (read == LinkResult::kOk) {
+        g_history = std::move(fetched);
+        ++g_history_generation;
+      }
+      if (read != LinkResult::kOk) ESP_LOGW(TAG, "history of %s/%s: %s", ask.node.c_str(), ask.device.c_str(), name_of(read));
+    }
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
     if (name_of(result) != g_result.load()) ESP_LOGI(TAG, "%s", name_of(result));
@@ -189,6 +222,25 @@ View view(std::uint32_t known_generation) {
   if (known_generation == g_view.generation) { out.generation = g_view.generation; out.snapshot_kept = true; }
   else out = g_view;
   out.link = link_of(g_last_answer_ms < 0 ? std::optional<std::int64_t>() : std::optional<std::int64_t>(g_last_answer_ms), now_ms());
+  return out;
+}
+
+void ask_history(const std::string& node, const std::string& device, int minutes) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_ask = HistoryAsk{node, device, minutes, true};
+  g_history_loading = true;
+}
+
+HistoryReply history_reply(std::uint32_t known_generation) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  HistoryReply out;
+  out.generation = g_history_generation;
+  out.loading = g_history_loading;
+  out.result = g_history_result;
+  out.failed = g_history_result != LinkResult::kOk;
+  // the screen asks twice a second: the points are copied only when a new reading came
+  if (known_generation == g_history_generation) out.kept = true;
+  else out.history = g_history;
   return out;
 }
 

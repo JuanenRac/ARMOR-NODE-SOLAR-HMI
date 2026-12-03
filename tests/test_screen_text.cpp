@@ -31,5 +31,38 @@ int main() {
   CHECK(text::known_key(flow_key(std::nullopt)));
   for (const Level level : {Level::kOk, Level::kWarn, Level::kAlarm, Level::kFault}) CHECK(text::known_key(mark_of(level).word));
   for (const char* key : {"bms_fault", "bms_protect", "bms_notice", "left_out", "deduced"}) CHECK(text::known_key(key));
+
+  // the reasons an update or a look failed are told in every language, and a code with no text is still shown as the code
+  for (const char* code : {"no_answer", "low_memory", "hash_missing", "sig_missing", "image_missing", "no_published_hash", "bad_answer"}) {
+    CHECK(text::known_key(std::string("reason_") + code));
+    for (const std::string_view language : text::kLanguages) CHECK(text::reason_text(code, language) != code);
+  }
+  CHECK(text::reason_text("hash_differs", "es") == "hash_differs");
+  CHECK(text::reason_text("http_403", "de") == "http_403");
+  CHECK(text::reason_text("no_answer", "es") == "GitHub no responde");
+  CHECK(text::reason_text("hash_missing", "en") == "hash file missing");
+  CHECK(text::reason_text("low_memory", "en") != text::reason_text("no_answer", "en"));   // not told as one another
+  // filling the values of a text
+  CHECK(text::fill("a {} b", "X") == "a X b");
+  CHECK(text::fill("{} then {}", "1", "2") == "1 then 2");
+  CHECK(text::fill("{} then {}", "1").empty() == false && text::fill("{} then {}", "1") == "1 then ");
+  CHECK(text::fill("no value", "X") == "no value");
+  CHECK(text::fill("{", "X") == "{" && text::fill("a{b}", "X") == "a{b}");
+  // the line about the last look
+  CHECK(text::look_sentence(-1, "", "en") == "Has not looked at GitHub yet");
+  CHECK(text::look_sentence(-1, "no_answer", "en") == "Has not looked at GitHub yet");
+  CHECK(text::look_sentence(720, "", "en") == "Looked at GitHub 12 min ago");
+  CHECK(text::look_sentence(720, "no_answer", "en") == "Look at GitHub failed 12 min ago: no answer from GitHub");
+  CHECK(text::look_sentence(45, "low_memory", "es") == "La consulta a GitHub falló hace 45 s: falta memoria libre");
+  CHECK(text::look_sentence(7200, "http_403", "en") == "Look at GitHub failed 2 h ago: http_403");
+  for (const std::string_view language : text::kLanguages) {
+    for (const long age : {0L, 100L, 5000L, 200000L}) {
+      const std::string ok = text::look_sentence(age, "", language), bad = text::look_sentence(age, "low_memory", language);
+      CHECK(!ok.empty() && !bad.empty() && ok != bad);
+      CHECK(ok.find('{') == std::string::npos && bad.find('{') == std::string::npos);   // every value was filled in
+      CHECK(bad.find(text::reason_text("low_memory", language)) != std::string::npos);
+    }
+    CHECK(!text::look_sentence(-1, "", language).empty());
+  }
   FINISH("test_screen_text");
 }

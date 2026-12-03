@@ -261,6 +261,11 @@ armor::solarhmi::web::Sources web_sources() {
     facts.link_result = armor::solarhmi::net::last_result();
     facts.update_available = armor::solarhmi::update_check::available();
     facts.update_state = armor::solarhmi::update_check::state();
+    {
+      const armor::solarhmi::update_check::Look look = armor::solarhmi::update_check::last_look();
+      facts.update_look_age_s = look.age_s;
+      facts.update_look_reason = look.reason;
+    }
     facts.progress = armor::solarhmi::ota::progress();
     facts.about = about_facts();
     return facts;
@@ -282,6 +287,11 @@ armor::solarhmi::ui::State screen_state() {
   state.configured = g_config.server_ready();
   state.update_available = armor::solarhmi::update_check::available();
   state.update_state = armor::solarhmi::update_check::state();
+  {
+    const armor::solarhmi::update_check::Look look = armor::solarhmi::update_check::last_look();
+    state.update_look_age_s = look.age_s;
+    state.update_look_reason = look.reason;
+  }
   state.update_progress_now = armor::solarhmi::ota::progress();
   char address[20];
   board_ethernet_address(address, sizeof address);
@@ -297,7 +307,7 @@ armor::solarhmi::ui::State screen_state() {
   state.link = view.link;
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
-  const std::string update_now = state.update_available + "|" + state.update_state;
+  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked");
   if (state.address != last_address || view.generation != last_answer || update_now != last_update) {
     last_address = state.address;
     last_answer = view.generation;
@@ -495,6 +505,9 @@ void start_screen() {
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   actions.clock = clock_text;
+  // the charts page reads the history of a stack from the server through the same link (and the same session) as the lists
+  actions.history_ask = [](const std::string& node, const std::string& device, int minutes) { armor::solarhmi::net::ask_history(node, device, minutes); };
+  actions.history_take = [](std::uint32_t known) { return armor::solarhmi::net::history_reply(known); };
 #if CONFIG_SOLAR_WIFI
   actions.wifi_scan = [] { return search_networks(); };
   if (g_config.watchdog_guard) {   // the radio never holds the drawing task: the search runs in a task of its own

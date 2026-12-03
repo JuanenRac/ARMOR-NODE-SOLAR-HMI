@@ -39,5 +39,56 @@ int main() {
   CHECK(!release_check::redirect_allowed("https://github.com:8443/a"));
   CHECK(!release_check::redirect_allowed("https://githubusercontent.com/a"));
   CHECK(!release_check::redirect_allowed(""));
+
+  // a file that could not be read is told as what it was: no answer, little memory, or not there; never as "no hash"
+  CHECK(release_check::fetch_failure(false, false, 0, true) == "low_memory");     // no client made, memory short
+  CHECK(release_check::fetch_failure(false, false, 0, false) == "no_answer");
+  CHECK(release_check::fetch_failure(true, false, 0, true) == "low_memory");      // the connection did not open, memory short
+  CHECK(release_check::fetch_failure(true, false, 0, false) == "no_answer");      // the connection did not open: no answer from GitHub
+  CHECK(release_check::fetch_failure(true, true, 404, false) == "missing");
+  CHECK(release_check::fetch_failure(true, true, 410, false) == "missing");
+  CHECK(release_check::fetch_failure(true, true, 500, false) == "no_answer");
+  CHECK(release_check::fetch_failure(true, true, 302, true) == "no_answer");      // a redirect that was refused
+  CHECK(release_check::asset_reason("missing", "hash") == "hash_missing");
+  CHECK(release_check::asset_reason("missing", "sig") == "sig_missing");
+  CHECK(release_check::asset_reason("missing", "image") == "image_missing");
+  CHECK(release_check::asset_reason("no_answer", "hash") == "no_answer");
+  CHECK(release_check::asset_reason("low_memory", "sig") == "low_memory");
+  CHECK(release_check::http_reason(403) == "http_403");
+  // only a fault of the connection is tried again
+  CHECK(release_check::worth_retrying("no_answer") && release_check::worth_retrying("low_memory"));
+  CHECK(!release_check::worth_retrying("missing") && !release_check::worth_retrying("hash_missing") && !release_check::worth_retrying(""));
+  CHECK(release_check::kFetchAttempts >= 2);
+  for (int attempt = 0; attempt < 6; ++attempt) CHECK(release_check::retry_wait_ms(attempt) > 0 && release_check::retry_wait_ms(attempt) <= 15000);
+  CHECK(release_check::retry_wait_ms(1) > release_check::retry_wait_ms(0));
+  // memory: short when either the total or the largest block is under the line
+  CHECK(!release_check::memory_low(release_check::kMinFreeInternal, release_check::kMinLargestBlock));
+  CHECK(release_check::memory_low(release_check::kMinFreeInternal - 1, release_check::kMinLargestBlock));
+  CHECK(release_check::memory_low(release_check::kMinFreeInternal * 4, release_check::kMinLargestBlock - 1));
+  CHECK(release_check::memory_low(0, 0));
+  // the stack of the look is what a TLS connection needs: not below the 8 KB of the IDF minimum, and not below the install task that also downloads over TLS
+  static_assert(release_check::kLookStackBytes >= 8 * 1024, "the task that looks for a release needs the room of a TLS connection");
+  static_assert(release_check::kLookStackBytes >= release_check::kInstallStackBytes, "the look is not smaller than the install");
+  // the buffers of the client: the redirect address of GitHub (about a thousand characters) must fit the request buffer
+  static_assert(release_check::kRequestBuffer >= 2048, "the long address of a redirect of GitHub fits");
+  CHECK(release_check::header_buffer_size(0) == release_check::kHeaderBufferInternal);
+  CHECK(release_check::header_buffer_size(2 * release_check::kHeaderBufferExternal - 1) == release_check::kHeaderBufferInternal);
+  CHECK(release_check::header_buffer_size(2 * release_check::kHeaderBufferExternal) == release_check::kHeaderBufferExternal);
+  CHECK(release_check::kHeaderBufferInternal > 512 && release_check::kHeaderBufferInternal < release_check::kHeaderBufferExternal);
+  // a look that failed is repeated soon at first, then every ten minutes; one that worked, once a day
+  CHECK(release_check::look_wait_ms(0) == 24 * 60 * 60 * 1000);
+  CHECK(release_check::look_wait_ms(1) == 30 * 1000 && release_check::look_wait_ms(2) == 60 * 1000 && release_check::look_wait_ms(3) == 120 * 1000);
+  CHECK(release_check::look_wait_ms(4) == 300 * 1000 && release_check::look_wait_ms(5) == 600 * 1000 && release_check::look_wait_ms(500) == 600 * 1000);
+  for (int failures = 1; failures < 10; ++failures) CHECK(release_check::look_wait_ms(failures) >= release_check::look_wait_ms(failures - 1) || failures == 1);
+  // how long ago the last look was
+  CHECK(release_check::age_text(-1).empty());
+  CHECK(release_check::age_text(0) == "0 s" && release_check::age_text(59) == "59 s");
+  CHECK(release_check::age_text(60) == "1 min" && release_check::age_text(3599) == "59 min");
+  CHECK(release_check::age_text(3600) == "1 h" && release_check::age_text(86399) == "23 h");
+  CHECK(release_check::age_text(86400) == "1 d" && release_check::age_text(86400 * 12) == "12 d");
+  CHECK(release_check::look_line(-1, "") == release_check::LookLine::kNever);
+  CHECK(release_check::look_line(-1, "no_answer") == release_check::LookLine::kNever);
+  CHECK(release_check::look_line(30, "") == release_check::LookLine::kOk);
+  CHECK(release_check::look_line(30, "low_memory") == release_check::LookLine::kFailed);
   FINISH("release_check");
 }

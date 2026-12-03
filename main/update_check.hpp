@@ -16,6 +16,13 @@ std::string available();
 // "" , "installing", "restarting" or "failed:<reason>".
 std::string state();
 
+// The last look at GitHub: how many seconds ago it was (-1 when there has been none yet) and why it failed ("" when it worked): "no_answer", "low_memory", "http_403", "bad_answer".
+struct Look {
+  long age_s = -1;
+  std::string reason;
+};
+Look last_look();
+
 // Starts the installation of the release that `available()` names, in a task of its own; the screen restarts by itself when the new image is set to start. False when there is nothing to install or
 // an installation is under way.
 bool install();

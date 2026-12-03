@@ -8,6 +8,13 @@
 
 namespace armor::solarhmi::ota {
 
+// True when the internal memory is below what a TLS connection needs (core/release_check.hpp: memory_low). May be asked from any task.
+bool memory_low();
+
+// Waits, up to kMemoryWaits times kMemoryWaitMs, for the internal memory to come back above that line; true when it is. It never refuses to go on: a connection that is made anyway may
+// well work, and if it does not, the reason says "low memory".
+bool wait_for_memory();
+
 // Blocks for as long as the download takes. "" when the new image is set to start at the next restart; otherwise a short reason.
 std::string install(const std::string& url);
 

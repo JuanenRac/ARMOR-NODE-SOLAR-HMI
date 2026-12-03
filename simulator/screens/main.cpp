@@ -49,6 +49,19 @@ void load(sim::Scenario scenario) {
   ++g_state.generation;
 }
 
+// The history the server would give the charts page for the stack of the made-up installation (the text of simulator/plant.hpp, read by the reader of the firmware).
+History g_sim_history;
+std::uint32_t g_sim_history_generation = 0;
+
+void load_history(sim::Scenario scenario, int minutes) {
+  if (read_history(sim::history_answer(scenario, minutes), g_sim_history) != HistoryError::kNone) {
+    std::fprintf(stderr, "the simulator's history could not be read\n");
+    ++g_failures;
+  }
+  g_sim_history.minutes = minutes;
+  ++g_sim_history_generation;
+}
+
 void save(const std::string& directory, const std::string& language, const char* scene) {
   // at the start of the lit half of a blink, so that the picture is taken with the marks of an alarm lit
   advance(100);
@@ -135,6 +148,23 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::show(ui::Page::kCells, 0, 3);
   save(directory, language, "bms_fault");
 
+  // the detail of a battery and the charts of its stack, read from the server
+  ui::show(ui::Page::kDetail, 0, 3);
+  save(directory, language, "detail");
+  load(sim::Scenario::kNormal);
+  load_history(sim::Scenario::kNormal, 60);
+  ui::choose_chart(0, 0);
+  ui::show(ui::Page::kHistory, 0, 1);
+  save(directory, language, "history");
+  load_history(sim::Scenario::kNormal, 360);
+  ui::choose_chart(5, 1, 1);
+  ui::show(ui::Page::kHistory, 0, 1);
+  save(directory, language, "history_cells");
+  load_history(sim::Scenario::kNodeSilent, 1440);
+  ui::choose_chart(2, 2);
+  ui::show(ui::Page::kHistory, 0, 1);
+  save(directory, language, "history_gap");
+
   // the operations: offered here as a server that allows them would
   load(sim::Scenario::kNormal);
   g_state.server_allows = true;
@@ -171,6 +201,14 @@ ui::Actions setup_actions() {
   actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
+  actions.history_ask = [](const std::string&, const std::string&, int) {};
+  actions.history_take = [](std::uint32_t known) {
+    HistoryReply reply;
+    reply.generation = g_sim_history_generation;
+    if (known == g_sim_history_generation) reply.kept = true;
+    else reply.history = g_sim_history;
+    return reply;
+  };
   return actions;
 }
 }  // namespace
