@@ -48,8 +48,10 @@ CONFIG_LV_COLOR_DEPTH_16=y
 CONFIG_LV_USE_CUSTOM_MALLOC=y
 # internal RAM kept for the radio and the transfers: lwIP and Wi-Fi take external RAM first, and more of the internal one is held back from ordinary allocations
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
-# a request above 4096 bytes goes to the external RAM first (the stock limit is 16384), as on the panel node of the family
-CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+# A request above 128 bytes goes to the external RAM first (the stock limit is 16384; it was 4096). The data of the screen (what is read of the server and its copies) is many blocks of a
+# few hundred to a few thousand bytes: with 4096 they stayed in the internal RAM and the radio and the TLS of the link ran out of it. Stacks and DMA buffers ask for internal memory by name
+# and are not moved by this. tests/test_memory_budget.cpp holds the budget.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=128
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=65536
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_24=y
