@@ -260,8 +260,8 @@ int main() {
     s.start(line, config("pylontech-rs485"), 0);
     run(s);
     CHECK(s.state() == State::kDone && s.batteries().size() == 2 && line.opened == Port::kRs485);
-    CHECK(s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].cycles == 412 && s.batteries()[0].full_ah > 99 && !s.batteries()[0].faults_read);
-    CHECK(nothing_forbidden_was_sent(line, "pylontech-rs485") && line.sent.size() == 2);
+    CHECK(s.batteries()[0].cells_v.size() == 16 && s.batteries()[0].cycles == 412 && s.batteries()[0].full_ah > 99 && s.batteries()[0].faults_read && s.batteries()[0].faults.empty() && s.batteries()[0].charge_mos == 1);
+    CHECK(nothing_forbidden_was_sent(line, "pylontech-rs485") && line.sent.size() == 3);
     CHECK(evaluate(s.batteries()[0], lfp).verdict == Verdict::kGood);   // no fault list over this protocol is said, not hidden
     // the manual of the batteries asks for a pause of one second between two commands on the RS485
     Session paced;
@@ -270,7 +270,7 @@ int main() {
     slow.responder = sim::pylontech_rs485(sim::good_pack(), 1);
     paced.start(slow, config("pylontech-rs485"), 0);
     const std::uint64_t took = run(paced);
-    CHECK(paced.state() == State::kDone && took >= 1000 && took < 1200);
+    CHECK(paced.state() == State::kDone && took >= 2000 && took < 2300);
     Session bad;
     bad.arm(true);
     SimLine flipped;

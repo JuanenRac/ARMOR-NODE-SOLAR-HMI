@@ -435,5 +435,20 @@ int main() {
     CHECK(ok("voltronic-pi41", q) && ok("voltronic-pi34", q) && ok("voltronic-revo", q) && !ok("voltronic-pi00", q));
   }
 
+  // ---- Pylontech 0x44, the layout of the maker's V3.3 document ----
+  {
+    // flag, command, 15 cells (cell 2 below, cell 3 above), 5 temperatures (the first above), charge current, module voltage (below), discharge current, status 1..5
+    const std::string info = std::string("0002") + "0F" + "000102" + std::string(24, '0') + "05" + "02" + std::string(8, '0') + "00" + "01" + "00" + "10" + "06" + "00" + "00" + "80";
+    BatteryReading r;
+    CHECK(faults::pylontech_alarm_info(info, r) && r.faults_read && r.charge_mos == 1 && r.discharge_mos == 1);
+    CHECK(has_fault(r, "cell_under_voltage") && has_fault(r, "cell_over_voltage") && has_fault(r, "charge_over_temp") && has_fault(r, "pack_under_voltage") && has_fault(r, "discharge_over_current"));
+    bool cell16 = false;
+    for (const Fault& f : r.faults) cell16 = cell16 || f.raw == "cell 16 judged abnormal";
+    CHECK(cell16);
+    BatteryReading untouched;
+    CHECK(!faults::pylontech_alarm_info(info.substr(0, info.size() - 2), untouched) && !faults::pylontech_alarm_info(info + "00", untouched) && !untouched.faults_read);
+    CHECK(!faults::pylontech_alarm_info("00020199", untouched));
+  }
+
   FINISH("test_tester_core");
 }

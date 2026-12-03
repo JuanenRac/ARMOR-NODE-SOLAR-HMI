@@ -506,11 +506,61 @@ class PylontechSystemDriver final : public drivers::Driver {
   std::string text_, sent_;
 };
 
+// ---- Pylontech RS485 with the alarm information of the master module ------------------------------------------------------------------------------------
+// The reader of the solar node (0x42 analogue values, 0x92 limits), then one more reading question, 0x44 of the maker's V3.3 document: the INFO is the command value, which must be
+// the same as the address (the master is 2). An extra: without an answer the reading goes out and says it has no fault list.
+class PylontechRs485AlarmDriver final : public drivers::Driver {
+ public:
+  bool inverter() const override { return false; }
+
+  std::vector<std::uint8_t> begin() override {
+    out_ = drivers::Out();
+    error_ = "";
+    alarm_ = false;
+    text_.clear();
+    const std::vector<std::uint8_t> first = inner_.begin();
+    command_ = inner_.command();
+    return first;
+  }
+
+  Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
+    if (!alarm_) return after(inner_.feed(byte, next), next);
+    if (byte == '~') text_.clear();
+    else if (text_.empty()) return Rx::kMore;
+    text_ += static_cast<char>(byte);
+    if (byte != '\r') {
+      if (text_.size() >= 512) text_.clear();
+      return Rx::kMore;
+    }
+    if (text_ == sent_) { text_.clear(); return Rx::kMore; }
+    return Rx::kDone;
+  }
+
+  Rx timeout(std::vector<std::uint8_t>& next) override { return alarm_ ? Rx::kDone : after(inner_.timeout(next), next); }
+
+ private:
+  Rx after(Rx result, std::vector<std::uint8_t>& next) {
+    if (result == Rx::kNext) command_ = inner_.command();
+    if (result == Rx::kBad) return bad(inner_.error());
+    if (result != Rx::kDone) return result;
+    out_ = inner_.out();
+    alarm_ = true;
+    command_ = "RS485 alarm information (0x44)";
+    sent_ = pylontech::build_frame(0x20, 2, 0x46, 0x44, "02");
+    next.assign(sent_.begin(), sent_.end());
+    return Rx::kNext;
+  }
+
+  drivers::PylontechRs485Driver inner_;
+  bool alarm_ = false;
+  std::string text_, sent_;
+};
+
 // ---- the driver of a protocol ------------------------------------------------------------------------------------------------------------------------
 
 inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::uint8_t address = 1) {
   if (key == "pylontech-console") return std::make_unique<ConsoleDriver>();
-  if (key == "pylontech-rs485") return std::make_unique<drivers::PylontechRs485Driver>();
+  if (key == "pylontech-rs485") return std::make_unique<PylontechRs485AlarmDriver>();
   if (key == "pylontech-system") return std::make_unique<PylontechSystemDriver>();
   if (key == "daly" || key == "daly-rs485") return std::make_unique<drivers::DalyDriver>();
   if (key == "jbd") return std::make_unique<drivers::JbdDriver>();
@@ -574,6 +624,8 @@ inline std::vector<BatteryReading> batteries_from(const drivers::Out& out, const
     list[0].discharge_mos = m.discharge_mos == 1 ? 1 : 0;
     if (m.protecting) add_fault(list[0].faults, "other", Severity::kFault, "MOSFET status " + std::to_string(m.charge_mos) + " / " + std::to_string(m.discharge_mos));
     list[0].faults_read = true;
+  } else if (key == "pylontech-rs485") {
+    faults::scan_pylontech_alarm(rx, list[0]);
   } else if (key == "pylontech-system") {
     faults::scan_pylontech_system(rx, list[0]);
   } else if (key == "daly" || key == "daly-rs485") {

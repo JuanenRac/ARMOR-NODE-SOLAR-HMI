@@ -27,9 +27,9 @@ struct Equipment {
 constexpr Equipment kEquipment[] = {
     // batteries and battery management systems
     {"Pylontech", "US2000 / US3000 / US5000 (console)", "pylontech-console", Source::kCapture},
-    {"Pylontech", "US / UP series (RS485)", "pylontech-rs485", Source::kCommunity},
+    {"Pylontech", "US / UP series (RS485)", "pylontech-rs485", Source::kMaker},
     {"Pylontech", "low voltage series (CAN)", "pylontech-can", Source::kMaker},
-    {"Pylontech", "battery pack system (host)", "pylontech-system", Source::kCommunity},
+    {"Pylontech", "battery pack system (host)", "pylontech-system", Source::kMaker},
     {"Gobel Power", "RN series (RS485)", "pylontech-rs485", Source::kCommunity},
     {"Deye / Sol-Ark", "low voltage packs (Pylontech-like CAN)", "pylontech-can", Source::kCommunity},
     {"Seplos / BYD LV", "packs with Pylontech-like CAN", "pylontech-can", Source::kCommunity},

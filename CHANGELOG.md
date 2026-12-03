@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The Pylontech RS485 check also reads the alarm information of the master module (command 0x44):** per cell and per temperature limits, currents and voltage, the protection bits, which switches are on and the cells the battery judges abnormal, with the layout of the maker's public protocol document (low voltage, V3.3); it is one more reading question, and a battery that does not answer it is still read, saying it gave no fault list. This replaces the earlier note that no document with its layout had been found. Tested on a computer against made-up frames; not tried on a battery.
+
 - **Two checkers instead of one, chosen by make and model:** Settings has one button for batteries and BMS and another for inverters; each lists makes and models (seven to a page) with the port and speed, and marks with (?) the ones whose reader was written from a community description, which the screen says is not verified (every other entry is from the maker's documents or from captures, and none has been tried on a unit by the checker). New readers: ANT-BMS (old and new protocol, tested against frames captured on real units), the Voltronic dialects PI41, PI34, PI00 and REVO, the SRNE MPPT controller and the Victron VE.Direct charger. The screens are built when a checker is opened and destroyed on leaving, and everything a check held goes back to the heap; the list of makes is a table in flash. Tested on a computer; not tried on a board.
 
 ## [0.0.9] - Charts and detail of a battery from the server, a checker of batteries and inverters, and a check that keeps the screen in step with Studio

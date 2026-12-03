@@ -261,6 +261,9 @@ inline Responder pylontech_rs485(const Pack& p, int modules = 1) {
         info += hex(static_cast<unsigned long>(large ? 65535 : p.remaining_ah * 1000), 4) + (large ? "03" : "02") + hex(static_cast<unsigned long>(large ? 65535 : p.full_ah * 1000), 4) + hex(static_cast<unsigned long>(p.cycles), 4);
         if (large) info += hex(static_cast<unsigned long>(p.remaining_ah * 1000), 6) + hex(static_cast<unsigned long>(p.full_ah * 1000), 6);
       }
+    } else if (frame.cid2 == 0x44) {
+      // data flag, command value, 15 or 16 cells all normal, 5 temperatures, three currents/voltage, five status bytes (both switches on)
+      info = "0002" + hex(p.cells_mv.size(), 2) + std::string(p.cells_mv.size() * 2, '0') + "05" + std::string(10, '0') + "000000" + "00" + hex(0x06, 2) + "000000";
     } else if (frame.cid2 == 0x92) {
       info = "02" + hex(5400, 4) + hex(4500, 4) + hex(1000, 4) + hex(static_cast<unsigned long>(-1000) & 0xFFFF, 4) + "C0";
     } else {
