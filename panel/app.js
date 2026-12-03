@@ -3,8 +3,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'network', 'config', 'update', 'about'];
-const ICONS = { summary: '☀', network: '⇄', config: '⚙', update: '⇧', about: 'ⓘ' };
+const PAGES = ['summary', 'network', 'config', 'update', 'checker', 'about'];
+const ICONS = { summary: '☀', network: '⇄', config: '⚙', update: '⇧', checker: '✓', about: 'ⓘ' };
 const state = { language: 'en', session: null, page: 'summary', timer: 0, following: false };
 
 function t(key) {
@@ -123,12 +123,27 @@ function updatePage(data) {
     progressView(data), el('p', { class: 'muted' }, t('install_on_screen')))];
 }
 
+// The last report of the checker of batteries and inverters, as text and as a JSON file to keep. Read only: a check is started at the screen.
+function reportCard(title, report, file) {
+  if (!report || !report.text) return card(title, el('p', { class: 'muted' }, t('no_report')));
+  const parts = [el('pre', { class: 'report' }, report.text)];
+  if (report.report) {
+    const link = el('a', { download: file, href: URL.createObjectURL(new Blob([JSON.stringify(report.report, null, 2)], { type: 'application/json' })) }, t('download_json'));
+    parts.push(el('p', {}, link));
+  }
+  return card(title, ...parts);
+}
+
+function checkerPage(data) {
+  return [reportCard(t('checker_battery'), data.battery, 'battery-report.json'), reportCard(t('checker_inverter'), data.inverter, 'inverter-report.json')];
+}
+
 function aboutPage(data) {
   return [card('A.R.M.O.R.', el('p', { class: 'muted' }, 'JuanenRac (Electro Hobby 3D) · GPL-3.0-or-later'),
     list(data.facts.map((f) => [t(f.name), f.value])))];
 }
 
-const SOURCES = { summary: ['solar', summaryPage], network: ['network', networkPage], config: ['settings', configPage], update: ['about', updatePage], about: ['about', aboutPage] };
+const SOURCES = { summary: ['solar', summaryPage], network: ['network', networkPage], config: ['settings', configPage], update: ['about', updatePage], checker: ['checker', checkerPage], about: ['about', aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
 

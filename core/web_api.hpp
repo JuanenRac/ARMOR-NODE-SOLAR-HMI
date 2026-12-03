@@ -46,7 +46,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -59,6 +59,7 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/network") return Route::kNetwork;
   if (path == "/api/v1/settings") return Route::kSettings;
   if (path == "/api/v1/about") return Route::kAbout;
+  if (path == "/api/v1/checker") return Route::kChecker;
   return Route::kNotFound;
 }
 
@@ -75,6 +76,23 @@ inline int asset_of(std::string_view uri) {
 inline std::string error_json(std::string_view code) {
   json::Writer w;
   w.begin_object().field("error", code).end_object();
+  return w.str();
+}
+
+// The last report of the checker of batteries and inverters, of each kind, for somebody signed in: the text as the screen wrote it and the report as JSON (put in as it is when it is a
+// document, left out when it is not). "" for a kind that has no report. Read only: the web access cannot start a check.
+inline std::string checker_json(std::string_view battery_text, std::string_view battery_report, std::string_view inverter_text, std::string_view inverter_report) {
+  json::Writer w;
+  const auto kind = [&w](const char* name, std::string_view text, std::string_view report) {
+    w.key(name).begin_object().field("text", text);
+    json::Value parsed;
+    if (!report.empty() && json::parse(report, parsed) && parsed.is_object()) w.key("report").raw(report);
+    w.end_object();
+  };
+  w.begin_object();
+  kind("battery", battery_text, battery_report);
+  kind("inverter", inverter_text, inverter_report);
+  w.end_object();
   return w.str();
 }
 
