@@ -71,6 +71,17 @@ inline constexpr std::size_t kMinFreeInternal = 48 * 1024;
 inline constexpr std::size_t kMinLargestBlock = 16 * 1024;
 inline bool memory_low(std::size_t free_internal, std::size_t largest_block) { return free_internal < kMinFreeInternal || largest_block < kMinLargestBlock; }
 
+// The buffers of the HTTP client. Its defaults (512 bytes each way) are too small for GitHub: the address a download is redirected to is about a thousand characters long and does not
+// fit the request buffer ("Out of buffer"), so the hash file next to an image could never be read. A request above 4 KB goes to the external RAM first, so the roomy header buffer costs no
+// internal memory; a board with no external RAM free takes the smallest one that holds the headers.
+inline constexpr int kRequestBuffer = 4096;
+inline constexpr int kHeaderBufferExternal = 20480;
+inline constexpr int kHeaderBufferInternal = 6144;
+static_assert(kRequestBuffer >= 2048, "the request buffer must hold the long address GitHub redirects a download to");
+inline int header_buffer_size(std::size_t free_external_bytes) {
+  return free_external_bytes >= 2u * static_cast<std::size_t>(kHeaderBufferExternal) ? kHeaderBufferExternal : kHeaderBufferInternal;
+}
+
 // How long and how often a connection waits for the memory to come back before it tries anyway.
 inline constexpr int kMemoryWaitMs = 5000;
 inline constexpr int kMemoryWaits = 6;

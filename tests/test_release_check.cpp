@@ -69,6 +69,12 @@ int main() {
   // the stack of the look is what a TLS connection needs: not below the 8 KB of the IDF minimum, and not below the install task that also downloads over TLS
   static_assert(release_check::kLookStackBytes >= 8 * 1024, "the task that looks for a release needs the room of a TLS connection");
   static_assert(release_check::kLookStackBytes >= release_check::kInstallStackBytes, "the look is not smaller than the install");
+  // the buffers of the client: the redirect address of GitHub (about a thousand characters) must fit the request buffer
+  static_assert(release_check::kRequestBuffer >= 2048, "the long address of a redirect of GitHub fits");
+  CHECK(release_check::header_buffer_size(0) == release_check::kHeaderBufferInternal);
+  CHECK(release_check::header_buffer_size(2 * release_check::kHeaderBufferExternal - 1) == release_check::kHeaderBufferInternal);
+  CHECK(release_check::header_buffer_size(2 * release_check::kHeaderBufferExternal) == release_check::kHeaderBufferExternal);
+  CHECK(release_check::kHeaderBufferInternal > 512 && release_check::kHeaderBufferInternal < release_check::kHeaderBufferExternal);
   // a look that failed is repeated soon at first, then every ten minutes; one that worked, once a day
   CHECK(release_check::look_wait_ms(0) == 24 * 60 * 60 * 1000);
   CHECK(release_check::look_wait_ms(1) == 30 * 1000 && release_check::look_wait_ms(2) == 60 * 1000 && release_check::look_wait_ms(3) == 120 * 1000);

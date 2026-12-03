@@ -147,6 +147,8 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length, st
     config.timeout_ms = 15000;
     config.crt_bundle_attach = esp_crt_bundle_attach;
     config.disable_auto_redirect = true;
+    config.buffer_size = release_check::header_buffer_size(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    config.buffer_size_tx = release_check::kRequestBuffer;   // the address of a redirect of GitHub does not fit the default 512 bytes
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client == nullptr) {
       failure = release_check::fetch_failure(false, false, 0, memory_low());

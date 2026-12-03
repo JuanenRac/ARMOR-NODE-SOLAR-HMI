@@ -46,6 +46,8 @@ Answer fetch_latest() {
   config.url = release_check::kLatestUrl;
   config.timeout_ms = 15000;
   config.crt_bundle_attach = esp_crt_bundle_attach;
+  config.buffer_size = release_check::header_buffer_size(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  config.buffer_size_tx = release_check::kRequestBuffer;
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (client == nullptr) {
     answer.failure = release_check::fetch_failure(false, false, 0, ota::memory_low());
@@ -55,8 +57,9 @@ Answer fetch_latest() {
   esp_http_client_set_header(client, "User-Agent", "ARMOR-NODE-SOLAR-HMI");
   esp_http_client_set_header(client, "Accept", "application/vnd.github+json");
   if (esp_http_client_open(client, 0) == ESP_OK) {
-    esp_http_client_fetch_headers(client);
+    const auto headers = esp_http_client_fetch_headers(client);
     const int status = esp_http_client_get_status_code(client);
+    if (status != 200) ESP_LOGW(TAG, "GitHub answered %d (headers: %d)", status, static_cast<int>(headers));
     if (status == 200) {
       char chunk[1024];
       while (answer.body.size() < static_cast<std::size_t>(kMaxAnswer)) {
