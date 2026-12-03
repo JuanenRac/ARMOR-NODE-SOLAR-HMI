@@ -28,6 +28,7 @@
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/platform.h"
 #include "store.hpp"
+#include "tester_store.hpp"
 #include "tls_cert.hpp"
 #include "web_api.hpp"
 #include "web_auth.hpp"
@@ -223,6 +224,9 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
     body = network_json(g_pages.settings(), g_pages.facts());
   } else if (route == Route::kSettings) {
     body = settings_json(g_pages.settings(), g_pages.facts());
+  } else if (route == Route::kChecker) {
+    namespace checker = tester::store;
+    body = checker_json(checker::load_report_text("battery"), checker::load_report_json("battery"), checker::load_report_text("inverter"), checker::load_report_json("inverter"));
   } else {
     body = about_json(g_pages.facts());
   }
@@ -257,6 +261,7 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kNetwork:
     case Route::kSettings:
     case Route::kAbout:
+    case Route::kChecker:
       return send_data(request, route_of(request->uri));
     default:
       return send_json(request, "404 Not Found", error_json("not_found"));

@@ -15,10 +15,14 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT.parent / "ARMOR-COMMON" / "firmware_base"
 SHARED = ("core/json.hpp", "core/hmac_sha256.hpp", "core/secret_seal.hpp", "core/fw_trust.hpp", "core/ed25519_verify.hpp", "core/semver.hpp", "core/auth.hpp", "core/admin_sources.hpp",
           "main/tls_cert.cpp", "main/tls_cert.hpp", "panel/index.html", "panel/style.css")
+# the readers of the solar node that the battery and inverter checker uses as they are (core/tester_drivers.hpp): the same files as ARMOR-NODE-SOLAR/core, byte for byte
+NODE = ROOT.parent / "ARMOR-NODE-SOLAR" / "core"
+NODE_COPIES = ("pylontech.hpp", "battery_info.hpp", "voltronic.hpp", "voltronic_pi18.hpp", "equipment_driver.hpp", "driver_bms.hpp", "driver_modbus.hpp", "modbus_table.hpp",
+               "driver_pylontech_rs485.hpp", "driver_vedirect.hpp")
 NAMES = {"@PROJECT@": "ARMOR-NODE-SOLAR-HMI", "@project-@": "armor-solar-hmi", "@project_@": "armor_solar_hmi", "@kind@": "solar-hmi"}
 
 
-def main() -> int:
+def base_copies() -> int:
     if not BASE.is_dir():
         if os.environ.get("ARMOR_REQUIRE_SIBLINGS", "") not in ("", "0"):
             print("SHARED_FILES=FAIL ARMOR-COMMON is not next to this repository", file=sys.stderr)
@@ -37,6 +41,24 @@ def main() -> int:
         return 1
     print(f"SHARED_FILES=PASS {len(SHARED)} files")
     return 0
+
+
+def node_copies() -> int:
+    # Compared whenever the solar node is next to this repository. The workflow of this repository comes from the template of ARMOR-COMMON, which does not fetch that node, so in
+    # the run it is skipped (also when a skip is a failure for the other siblings): the readers are held equal by hand with the node.
+    if not NODE.is_dir():
+        print("NODE_COPIES=SKIPPED ARMOR-NODE-SOLAR is not next to this repository")
+        return 0
+    changed = [name for name in NODE_COPIES if (ROOT / "core" / name).read_text(encoding="utf-8") != (NODE / name).read_text(encoding="utf-8")]
+    if changed:
+        print(f"NODE_COPIES=FAIL differs from ARMOR-NODE-SOLAR/core: {', '.join(changed)}", file=sys.stderr)
+        return 1
+    print(f"NODE_COPIES=PASS {len(NODE_COPIES)} files")
+    return 0
+
+
+def main() -> int:
+    return max(base_copies(), node_copies())
 
 
 if __name__ == "__main__":
