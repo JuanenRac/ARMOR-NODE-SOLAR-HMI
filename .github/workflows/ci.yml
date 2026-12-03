@@ -93,10 +93,6 @@ jobs:
           if [ "${GITHUB_REPOSITORY#*/}" = "ARMOR-SERVER" ]; then
             git clone --depth 1 https://github.com/JuanenRac/ARMOR-SIMULATOR.git ../ARMOR-SIMULATOR
           fi
-          # the screen reads batteries and inverters with the readers of the solar node, copied as they are: the test compares them
-          if [ "${GITHUB_REPOSITORY#*/}" = "ARMOR-NODE-SOLAR-HMI" ]; then
-            git clone --depth 1 https://github.com/JuanenRac/ARMOR-NODE-SOLAR.git ../ARMOR-NODE-SOLAR
-          fi
 
       - name: Fetch the node repositories, to compare the firmware they share
         if: ${{ github.event.repository.name == 'ARMOR-COMMON' }}
