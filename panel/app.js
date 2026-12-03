@@ -109,9 +109,17 @@ function progressView(data) {
   return el('div', {}, el('p', {}, said), el('div', { class: 'progress' }, fill));
 }
 
+// How long ago GitHub was last asked and, if that failed, why (the code the console prints too): "12 min ago: low_memory".
+function lookText(data) {
+  const s = data.look_age_s;
+  if (s === undefined || s < 0) return t('none');
+  const age = s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d';
+  return age + (data.look_reason ? ' · ' + data.look_reason : '');
+}
+
 function updatePage(data) {
   const version = data.facts.find((f) => f.name === 'about_version');
-  return [card(t('update'), list([[t('version'), version ? version.value : ''], [t('newer'), data.update_available || t('none')], [t('state'), data.update_state]]),
+  return [card(t('update'), list([[t('version'), version ? version.value : ''], [t('newer'), data.update_available || t('none')], [t('last_look'), lookText(data)], [t('state'), data.update_state]]),
     progressView(data), el('p', { class: 'muted' }, t('install_on_screen')))];
 }
 

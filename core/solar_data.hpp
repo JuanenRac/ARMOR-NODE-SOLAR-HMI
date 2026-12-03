@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "json.hpp"
@@ -21,6 +22,8 @@ constexpr std::size_t kMaxCells = 32;
 constexpr std::size_t kMaxWarnings = 32;
 constexpr std::size_t kMaxStates = 48;
 constexpr std::size_t kMaxLeftOut = 12;
+constexpr std::size_t kMaxTemperatures = 8;
+constexpr std::size_t kMaxCounters = 48;
 
 // Who made it, as the node told the server; `deduced` when its protocol or model tells it and the equipment did not say it. Empty: not known, and never made up.
 struct Maker {
@@ -45,6 +48,11 @@ struct Module {
   std::vector<int> cells_balancing;    // positions (from 0) of the cells the BMS is balancing now; only meaningful when `balancing_known`
   bool balancing_known = false;        // the module said which cells (an empty list is "none"); false: it does not say
   std::vector<std::string> left_out;   // figures the node read as impossible and did not send
+  // What the detail page of a battery tells besides its cells (the same facts Studio gives for a module; the serial number and the versions are not sent to a wall screen).
+  std::string model, state;                                   // as the battery says it ("US5000", "Charge"); empty: not said
+  Reading capacity_ah, full_capacity_ah, health_percent, cycles;
+  std::vector<double> temperatures_c;                         // each sensor of the battery, when it says them one by one
+  std::vector<std::pair<std::string, double>> counters;       // the counters of protections and errors, with the names the battery's console prints
 };
 
 struct Battery {
@@ -143,6 +151,29 @@ inline Module module_of(const json::Value& value) {
     for (const json::Value& entry : left_out->items) {
       if (module.left_out.size() == kMaxLeftOut) break;
       if (entry.is_string() && entry.text.size() <= 16) module.left_out.push_back(entry.text);
+    }
+  }
+  module.model = value.string_or("model", "");
+  if (module.model.size() > 32) module.model.clear();
+  module.state = value.string_or("state", "");
+  if (module.state.size() > 24) module.state.clear();
+  module.capacity_ah = number_in(value, "capacity_ah", 0, 100000);
+  module.full_capacity_ah = number_in(value, "full_capacity_ah", 0, 100000);
+  module.health_percent = number_in(value, "health_percent", 0, 100);
+  module.cycles = number_in(value, "cycles", 0, 1000000);
+  const json::Value* temperatures = value.get("temperatures_c");
+  if (temperatures != nullptr && temperatures->is_array() && temperatures->items.size() <= kMaxTemperatures) {
+    for (const json::Value& entry : temperatures->items) {
+      if (!entry.is_number() || entry.number < -50 || entry.number > 200) { module.temperatures_c.clear(); break; }   // the position is the sensor: one bad value drops the list
+      module.temperatures_c.push_back(entry.number);
+    }
+  }
+  const json::Value* counters = value.get("counters");
+  if (counters != nullptr && counters->is_object()) {
+    for (std::size_t i = 0; i < counters->items.size() && module.counters.size() < kMaxCounters; ++i) {
+      const json::Value& count = counters->items[i];
+      const std::string& name = counters->names[i];
+      if (count.is_number() && count.number >= 0 && count.number <= 9999999999.0 && !name.empty() && name.size() <= 32) module.counters.emplace_back(name, count.number);
     }
   }
   return module;

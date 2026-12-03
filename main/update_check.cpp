@@ -8,7 +8,9 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "ota.hpp"
@@ -19,58 +21,97 @@ namespace {
 
 constexpr const char* TAG = "solar-update";
 constexpr int kFirstLookMs = 90 * 1000;
-constexpr int kEveryMs = 24 * 60 * 60 * 1000;
-constexpr int kRetryMs = 10 * 60 * 1000;
 constexpr int kMaxAnswer = 16 * 1024;   // the tag is near the start of the answer of GitHub
 
 std::mutex g_lock;
 std::string g_available;
 std::string g_state;
 bool g_started = false;
+// The last look, for the System page and the web page: when (seconds since the start, -1 for none yet) and why it failed ("" when it worked).
+long g_look_s = -1;
+std::string g_look_reason;
+int g_look_failures = 0;
 
-// The start of the answer of GitHub for the latest release; "" when it could not be read.
-std::string fetch_latest() {
+long uptime_s() { return static_cast<long>(esp_timer_get_time() / 1000000); }
+
+struct Answer {
+  std::string body;      // the start of the answer of GitHub for the latest release
+  std::string failure;   // "" when the answer was read; otherwise why not ("no_answer", "low_memory", "http_403"...)
+};
+
+Answer fetch_latest() {
+  Answer answer;
+  ota::wait_for_memory();   // a look made with no memory left only fails; it waits a little and then tries anyway
   esp_http_client_config_t config{};
   config.url = release_check::kLatestUrl;
   config.timeout_ms = 15000;
   config.crt_bundle_attach = esp_crt_bundle_attach;
+  config.buffer_size = release_check::header_buffer_size(heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  config.buffer_size_tx = release_check::kRequestBuffer;
   esp_http_client_handle_t client = esp_http_client_init(&config);
-  if (client == nullptr) return "";
+  if (client == nullptr) {
+    answer.failure = release_check::fetch_failure(false, false, 0, ota::memory_low());
+    return answer;
+  }
   // GitHub asks every client for a name; this one carries no detail of the owner or the installation
   esp_http_client_set_header(client, "User-Agent", "ARMOR-NODE-SOLAR-HMI");
   esp_http_client_set_header(client, "Accept", "application/vnd.github+json");
-  std::string body;
   if (esp_http_client_open(client, 0) == ESP_OK) {
-    esp_http_client_fetch_headers(client);
-    if (esp_http_client_get_status_code(client) == 200) {
+    const auto headers = esp_http_client_fetch_headers(client);
+    const int status = esp_http_client_get_status_code(client);
+    if (status != 200) ESP_LOGW(TAG, "GitHub answered %d (headers: %d)", status, static_cast<int>(headers));
+    if (status == 200) {
       char chunk[1024];
-      while (body.size() < static_cast<std::size_t>(kMaxAnswer)) {
+      while (answer.body.size() < static_cast<std::size_t>(kMaxAnswer)) {
         const int got = esp_http_client_read(client, chunk, sizeof chunk);
         if (got <= 0) break;
-        body.append(chunk, static_cast<std::size_t>(got));
+        answer.body.append(chunk, static_cast<std::size_t>(got));
       }
+      if (answer.body.empty()) answer.failure = "no_answer";
+    } else {
+      answer.failure = release_check::http_reason(status);
     }
+  } else {
+    answer.failure = release_check::fetch_failure(true, false, 0, ota::memory_low());
   }
   esp_http_client_cleanup(client);
-  return body;
+  return answer;
+}
+
+// What the System page says about the last look: when it was and why it failed.
+void note_look(const std::string& failure) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_look_s = uptime_s();
+  g_look_reason = failure;
+  g_look_failures = failure.empty() ? 0 : g_look_failures + 1;
 }
 
 void look_task(void*) {
   vTaskDelay(pdMS_TO_TICKS(kFirstLookMs));
   for (;;) {
-    const std::string body = fetch_latest();
-    int wait = kRetryMs;
-    if (!body.empty()) {
-      const std::string tag = release_check::tag_of(body);
-      if (!tag.empty()) {
-        const std::string newer = release_check::newer_tag(body, esp_app_get_description()->version);
-        { std::lock_guard<std::mutex> guard(g_lock); g_available = newer; }
-        if (newer.empty()) ESP_LOGI(TAG, "the release %s is not newer than this one", tag.c_str());
-        else ESP_LOGI(TAG, "a newer release is out: %s", tag.c_str());
-        wait = kEveryMs;
-      }
+    const Answer answer = fetch_latest();
+    std::string failure = answer.failure;
+    std::string tag;
+    if (failure.empty()) {
+      tag = release_check::tag_of(answer.body);
+      if (tag.empty()) failure = "bad_answer";
     }
-    vTaskDelay(pdMS_TO_TICKS(wait));
+    if (failure.empty()) {
+      const std::string newer = release_check::newer_tag(answer.body, esp_app_get_description()->version);
+      { std::lock_guard<std::mutex> guard(g_lock); g_available = newer; }
+      if (newer.empty()) ESP_LOGI(TAG, "the release %s is not newer than this one", tag.c_str());
+      else ESP_LOGI(TAG, "a newer release is out: %s", tag.c_str());
+    } else {
+      ESP_LOGW(TAG, "the look at GitHub failed: %s (internal memory free %u, largest block %u)", failure.c_str(),
+               static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
+    }
+    note_look(failure);
+    int failures;
+    { std::lock_guard<std::mutex> guard(g_lock); failures = g_look_failures; }
+    // the room this task used: the high water mark says how much of its stack was never touched, to size it from what a board really needs
+    ESP_LOGI(TAG, "look done | stack left %u of %d | next look in %d s", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), release_check::kLookStackBytes,
+             release_check::look_wait_ms(failures) / 1000);
+    vTaskDelay(pdMS_TO_TICKS(release_check::look_wait_ms(failures)));
   }
 }
 
@@ -104,11 +145,19 @@ void start(bool enabled) {
   }
   if (!enabled || g_started) return;
   g_started = true;
-  xTaskCreate(look_task, "update-look", 6144, nullptr, 3, nullptr);
+  xTaskCreate(look_task, "update-look", release_check::kLookStackBytes, nullptr, 3, nullptr);
 }
 
 std::string available() { std::lock_guard<std::mutex> guard(g_lock); return g_available; }
 std::string state() { std::lock_guard<std::mutex> guard(g_lock); return g_state; }
+
+Look last_look() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  Look look;
+  look.age_s = g_look_s < 0 ? -1 : uptime_s() - g_look_s;
+  look.reason = g_look_reason;
+  return look;
+}
 
 bool install() {
   {
@@ -116,7 +165,7 @@ bool install() {
     if (g_available.empty() || g_state == "installing" || g_state == "restarting") return false;
     g_state = "installing";
   }
-  if (xTaskCreate(install_task, "update-install", 10240, nullptr, 3, nullptr) != pdPASS) {
+  if (xTaskCreate(install_task, "update-install", release_check::kInstallStackBytes, nullptr, 3, nullptr) != pdPASS) {
     std::lock_guard<std::mutex> guard(g_lock);
     g_state = "failed:no_task";
     return false;

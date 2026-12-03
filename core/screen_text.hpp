@@ -7,7 +7,10 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <string>
 #include <string_view>
+
+#include "release_check.hpp"
 
 namespace armor::solarhmi::text {
 
@@ -178,6 +181,16 @@ constexpr Row kRows[] = {
     {"update_installing", {"Installing the update: do not switch the screen off.", "Instalando la actualización: no apagues la pantalla.", "Update wird installiert: Bildschirm nicht ausschalten.", "Installation de la mise à jour : n'éteignez pas l'écran.", "Installazione in corso: non spegnere lo schermo.", "アップデートをインストール中：電源を切らないでください。", "正在安装更新：请勿关闭屏幕电源。", "A instalar a atualização: não desligue o ecrã."}},
     {"update_restarting", {"Update installed: restarting.", "Actualización instalada: reiniciando.", "Update installiert: Neustart.", "Mise à jour installée : redémarrage.", "Aggiornamento installato: riavvio.", "アップデート完了：再起動します。", "更新已安装：正在重启。", "Atualização instalada: a reiniciar."}},
     {"update_failed", {"The update was not installed:", "La actualización no se instaló:", "Das Update wurde nicht installiert:", "La mise à jour n'a pas été installée :", "L'aggiornamento non è stato installato:", "アップデートをインストールできませんでした：", "更新未能安装：", "A atualização não foi instalada:"}},
+    {"reason_no_answer", {"no answer from GitHub", "GitHub no responde", "keine Antwort von GitHub", "pas de réponse de GitHub", "nessuna risposta da GitHub", "GitHub から応答がありません", "GitHub 无应答", "sem resposta do GitHub"}},
+    {"reason_low_memory", {"not enough free memory", "falta memoria libre", "zu wenig freier Speicher", "mémoire libre insuffisante", "memoria libera insufficiente", "メモリ残量が低すぎます", "可用内存过低", "pouca memória livre"}},
+    {"reason_hash_missing", {"hash file missing", "falta el archivo del hash", "Hash-Datei fehlt", "fichier du hash absent", "file dell'hash mancante", "ハッシュがありません", "哈希不可用", "falta o ficheiro do hash"}},
+    {"reason_sig_missing", {"signature file missing", "falta el archivo de la firma", "Signaturdatei fehlt", "fichier de signature absent", "file della firma mancante", "署名がありません", "签名不可用", "falta o ficheiro da assinatura"}},
+    {"reason_image_missing", {"image file missing", "falta el archivo de la imagen", "Image-Datei fehlt", "fichier de l'image absent", "file dell'immagine mancante", "イメージがありません", "镜像不可用", "falta o ficheiro da imagem"}},
+    {"reason_no_published_hash", {"hash file unreadable", "archivo del hash ilegible", "Hash-Datei unlesbar", "fichier du hash illisible", "file dell'hash illeggibile", "ハッシュを読めません", "无法读取哈希", "ficheiro do hash ilegível"}},
+    {"reason_bad_answer", {"answer not understood", "respuesta ilegible", "Antwort nicht lesbar", "réponse illisible", "risposta illeggibile", "応答を読めません", "无法读取应答", "resposta ilegível"}},
+    {"update_look_ok", {"Looked at GitHub {} ago", "Consultó GitHub hace {}", "GitHub vor {} geprüft", "GitHub consulté il y a {}", "GitHub controllato {} fa", "GitHub の確認から {}", "已检查 GitHub：{} 前", "GitHub consultado há {}"}},
+    {"update_look_failed", {"Look at GitHub failed {} ago: {}", "La consulta a GitHub falló hace {}: {}", "Prüfung von GitHub vor {} fehlgeschlagen: {}", "La consultation de GitHub a échoué il y a {} : {}", "Controllo di GitHub fallito {} fa: {}", "GitHub の確認から {}：失敗 ({})", "无法检查 GitHub ({} 前)：{}", "A consulta ao GitHub falhou há {}: {}"}},
+    {"update_look_never", {"Has not looked at GitHub yet", "Aún no ha consultado GitHub", "GitHub noch nicht geprüft", "GitHub pas encore consulté", "GitHub non ancora controllato", "GitHub をまだ確認していません", "尚未检查 GitHub", "Ainda não consultou o GitHub"}},
     {"balancing_unknown", {"not reported by this battery", "esta batería no lo informa", "diese Batterie meldet es nicht", "cette batterie ne l'indique pas", "questa batteria non lo indica", "この電池は通知しません", "该电池未提供", "esta bateria não o indica"}},
     {"balancing_which", {"the BMS says how many, not which", "el BMS dice cuántas, no cuáles", "das BMS nennt die Anzahl, nicht welche", "le BMS donne le nombre, pas lesquelles", "il BMS dice quante, non quali", "BMS は数のみを通知します", "BMS 只给出数量，不说明是哪几节", "o BMS indica quantas, não quais"}},
     {"capacity", {"Capacity", "Capacidad", "Kapazität", "Capacité", "Capacità", "容量", "容量", "Capacidade"}},
@@ -209,6 +222,22 @@ constexpr Row kRows[] = {
     {"update_download", {"Downloading", "Descargando", "Wird heruntergeladen", "Téléchargement", "Download in corso", "ダウンロード中", "正在下载", "A transferir"}},
     {"update_verify", {"Checking the image", "Comprobando la imagen", "Image wird geprüft", "Vérification de l'image", "Verifica dell'immagine", "イメージを確認中", "正在校验镜像", "A verificar a imagem"}},
     {"update_stalled", {"The update stopped advancing. The screen restarts with the version it had.", "La actualización dejó de avanzar. La pantalla se reinicia con la versión que tenía.", "Das Update kam nicht mehr voran. Der Bildschirm startet mit der bisherigen Version neu.", "La mise à jour n'avançait plus. L'écran redémarre avec la version qu'il avait.", "L'aggiornamento non avanzava più. Lo schermo si riavvia con la versione che aveva.", "アップデートが進まなくなりました。元のバージョンで再起動します。", "更新已停止推进。屏幕将以原版本重启。", "A atualização deixou de avançar. O ecrã reinicia com a versão que tinha."}},
+    {"charts", {"Charts", "Gráficas", "Diagramme", "Graphiques", "Grafici", "グラフ", "统计", "Gráficos"}},
+    {"chart_power", {"Power", "Potencia", "Leistung", "Puissance", "Potenza", "電力", "电池输出", "Potência"}},
+    {"chart_now", {"now", "ahora", "jetzt", "maintenant", "ora", "今", "现在", "agora"}},
+    {"range_hours", {"{} h", "{} h", "{} h", "{} h", "{} h", "{}時間", "{}小时", "{} h"}},
+    {"last", {"Last", "Último", "Zuletzt", "Dernier", "Ultimo", "最新", "最新", "Último"}},
+    {"touch_hint", {"Touch the chart to read a value", "Toca la gráfica para leer un valor", "Diagramm berühren, um einen Wert zu lesen", "Touchez le graphique pour lire une valeur", "Tocca il grafico per leggere un valore", "グラフをタッチすると値を読めます", "点按以读取数值", "Toque no gráfico para ler um valor"}},
+    {"history_loading", {"Reading the history...", "Leyendo el histórico...", "Verlauf wird gelesen ...", "Lecture de l'historique...", "Lettura dello storico...", "データを読んでいます...", "正在读取数据...", "A ler o histórico..."}},
+    {"history_empty", {"The server has no readings of this battery yet", "El servidor aún no tiene lecturas de esta batería", "Der Server hat noch keine Werte dieser Batterie", "Le serveur n'a pas encore de mesures de cette batterie", "Il server non ha ancora letture di questa batteria", "この電池のデータはまだありません", "尚无该电池的数据", "O servidor ainda não tem leituras desta bateria"}},
+    {"history_sign_in", {"Sign-in refused: check the account", "Acceso rechazado: revisa la cuenta", "Anmeldung abgelehnt: Konto prüfen", "Connexion refusée : vérifiez le compte", "Accesso rifiutato: controlla l'account", "アカウントを確認してください", "请检查账户", "Acesso recusado: verifique a conta"}},
+    {"history_not_allowed", {"Not allowed: is panel.solar on in the server?", "No permitido: ¿está panel.solar activado en el servidor?", "Nicht erlaubt: ist panel.solar im Server an?", "Non autorisé : panel.solar est-il activé sur le serveur ?", "Non consentito: panel.solar è attivo nel server?", "許可されていません (panel.solar)", "无权访问 (panel.solar)", "Não permitido: panel.solar está ligado no servidor?"}},
+    {"history_refused", {"The server did not give the history", "El servidor no dio el histórico", "Der Server lieferte keinen Verlauf", "Le serveur n'a pas donné l'historique", "Il server non ha dato lo storico", "サーバーがデータを返しません", "服务器未返回数据", "O servidor não deu o histórico"}},
+    {"details", {"Details", "Detalles", "Details", "Détails", "Dettagli", "状態", "状态", "Detalhes"}},
+    {"cycles", {"Cycles", "Ciclos", "Zyklen", "Cycles", "Cicli", "サイクル", "充放电次数", "Ciclos"}},
+    {"health", {"Health", "Salud", "Zustand", "Santé", "Salute", "劣化状態", "健康度", "Saúde"}},
+    {"counters", {"Counters", "Contadores", "Zähler", "Compteurs", "Contatori", "カウンタ", "计数器", "Contadores"}},
+    {"no_counters", {"This battery sends no counters", "Esta batería no envía contadores", "Diese Batterie sendet keine Zähler", "Cette batterie n'envoie pas de compteurs", "Questa batteria non invia contatori", "この電池はカウンタを返しません", "该电池未提供计数器", "Esta bateria não envia contadores"}},
 };
 // clang-format on
 
@@ -234,6 +263,39 @@ inline bool known_key(std::string_view key) {
   for (const Row& row : kRows)
     if (row.key == key) return true;
   return false;
+}
+
+// A text with "{}" where a value goes, filled in order with the two values given (a "{}" with no value left is dropped).
+inline std::string fill(std::string_view text, std::string_view first, std::string_view second = {}) {
+  std::string out;
+  int used = 0;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '{' && i + 1 < text.size() && text[i + 1] == '}') {
+      out += used == 0 ? first : used == 1 ? second : std::string_view{};
+      ++used;
+      ++i;
+    } else {
+      out += text[i];
+    }
+  }
+  return out;
+}
+
+// The words for a reason an update did not go through ("no_answer"): its text when it has one, else the code as it is (a code a person can still search for).
+inline std::string reason_text(std::string_view code, std::string_view language) {
+  const std::string key = "reason_" + std::string(code);
+  if (known_key(key)) return std::string(word(key, language));
+  return std::string(code);
+}
+
+// The line of the System page about the last look at GitHub: when it was and, if it failed, why ("Look at GitHub failed 12 min ago: no answer from GitHub").
+inline std::string look_sentence(long age_s, std::string_view reason, std::string_view language) {
+  switch (release_check::look_line(age_s, reason)) {
+    case release_check::LookLine::kNever: return std::string(word("update_look_never", language));
+    case release_check::LookLine::kOk: return fill(word("update_look_ok", language), release_check::age_text(age_s));
+    case release_check::LookLine::kFailed: return fill(word("update_look_failed", language), release_check::age_text(age_s), reason_text(reason, language));
+  }
+  return "";
 }
 
 }  // namespace armor::solarhmi::text

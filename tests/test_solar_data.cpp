@@ -128,5 +128,31 @@ int main() {
       CHECK(counted.batteries[0].stack_health_percent && *counted.batteries[0].stack_health_percent == 97);
     }
   }
+  // the facts the detail page of a battery gives (the fields a wall screen is sent besides the cells)
+  {
+    Snapshot detail;
+    const std::string reading =
+        R"({"stack":[{"n":1,"present":true,"model":"US5000","state":"Charge","capacity_ah":48.5,"full_capacity_ah":74,"cycles":312,"health_percent":96,)"
+        R"("temperatures_c":[21.5,22,23.25],"counters":{"bat_ov_times":0,"coc_times":2,"charge_cnt":4180,"bad":-1,"huge":99999999999}},)"
+        R"({"n":2,"present":true,"model":"","cycles":-4,"health_percent":150,"capacity_ah":-1,"temperatures_c":[21,500],"state":"a state that is much too long to be one"},)"
+        R"({"n":3,"present":true}]})";
+    CHECK(read_snapshot(answer(battery_entry(reading)), detail) == ReadError::kNone && detail.batteries.size() == 1 && detail.batteries[0].stack.size() == 3);
+    if (detail.batteries.size() == 1 && detail.batteries[0].stack.size() == 3) {
+      const Module& full = detail.batteries[0].stack[0];
+      CHECK(full.model == "US5000" && full.state == "Charge");
+      CHECK(full.capacity_ah && *full.capacity_ah == 48.5 && full.full_capacity_ah && *full.full_capacity_ah == 74);
+      CHECK(full.cycles && *full.cycles == 312 && full.health_percent && *full.health_percent == 96);
+      CHECK(full.temperatures_c.size() == 3 && full.temperatures_c[2] == 23.25);
+      // the counters keep the order the battery sent them; one below zero or above the contract is not there
+      CHECK(full.counters.size() == 3 && full.counters[0].first == "bat_ov_times" && full.counters[0].second == 0 && full.counters[1].first == "coc_times" && full.counters[1].second == 2);
+      CHECK(full.counters[2].first == "charge_cnt" && full.counters[2].second == 4180);
+      // figures out of the contract, an empty model and a state too long are not there, and one bad temperature drops the list (the position is the sensor)
+      const Module& odd = detail.batteries[0].stack[1];
+      CHECK(odd.model.empty() && odd.state.empty() && !odd.cycles && !odd.health_percent && !odd.capacity_ah && odd.temperatures_c.empty());
+      // a module that says nothing more says nothing more: nothing is made up
+      const Module& plain = detail.batteries[0].stack[2];
+      CHECK(plain.model.empty() && !plain.cycles && !plain.health_percent && plain.temperatures_c.empty() && plain.counters.empty());
+    }
+  }
   FINISH("solar_data");
 }

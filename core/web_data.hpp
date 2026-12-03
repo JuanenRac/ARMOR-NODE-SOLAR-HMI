@@ -20,6 +20,8 @@ struct BoardFacts {
   std::string ethernet_address, wifi_address;   // "" while there is none
   std::string link_result;                      // what the reading of the server last came to
   std::string update_available, update_state;
+  long update_look_age_s = -1;                  // how long ago GitHub was last asked (-1: not yet)
+  std::string update_look_reason;               // why that look failed ("no_answer", "low_memory"...), "" when it worked
   update_progress::Progress progress;           // of an install under way
   std::vector<std::pair<std::string, std::string>> about;   // (name of the fact, value)
 };
@@ -98,7 +100,8 @@ inline std::string settings_json(const PanelConfig& config, const BoardFacts& fa
 
 inline std::string about_json(const BoardFacts& facts) {
   json::Writer w;
-  w.begin_object().field("update_available", facts.update_available).field("update_state", facts.update_state);
+  w.begin_object().field("update_available", facts.update_available).field("update_state", facts.update_state)
+      .field("look_age_s", static_cast<long long>(facts.update_look_age_s)).field("look_reason", facts.update_look_reason);
   const update_progress::Progress& p = facts.progress;
   w.key("progress").begin_object().field("active", p.phase != update_progress::Phase::kIdle)
       .field("phase", p.phase == update_progress::Phase::kDownload ? "download" : p.phase == update_progress::Phase::kVerify ? "verify" : "")
