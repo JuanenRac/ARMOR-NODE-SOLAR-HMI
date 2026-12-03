@@ -107,9 +107,51 @@ void pages() {
   CHECK(armor::json::parse(solar, document) && document.is_object());
 }
 
+// HTTP and HTTPS give the same access: one table of endpoints for both, the same paths and pages, HTTP/1.1 only in the handshake, and only the cookie differs.
+void http_and_https() {
+  // one GET and one POST of "/*": the two servers register exactly this table, so a path exists on both or on neither
+  CHECK(web::kEndpointCount == 2);
+  CHECK(web::kEndpoints[0].method == web::Method::kGet && std::string(web::kEndpoints[0].uri) == "/*");
+  CHECK(web::kEndpoints[1].method == web::Method::kPost && std::string(web::kEndpoints[1].uri) == "/*");
+  CHECK(web::kPort == 443 && web::kPlainPort == 80 && web::kPort != web::kPlainPort);
+  // what a path means does not depend on how the browser came: the routes and the files are decided by the path alone
+  const char* paths[] = {"/", "/index.html", "/app.js", "/text.js", "/style.css", "/api/v1/session", "/api/v1/status", "/api/v1/login", "/api/v1/logout",
+                         "/api/v1/solar", "/api/v1/network", "/api/v1/settings", "/api/v1/about", "/api/v1/nothing", "/../x"};
+  int files = 0, routes = 0;
+  for (const char* path : paths) {
+    if (web::asset_of(path) >= 0) ++files;
+    if (web::route_of(path) != web::Route::kNotFound) ++routes;
+  }
+  CHECK(files == 5 && routes == 8);   // the page, its program, its words and its look; and the eight API paths
+  // the TLS handshake offers HTTP/1.1 and nothing else: never h2
+  CHECK(web::alpn_is_http11_only());
+  CHECK(std::string(web::kAlpnProtocols[0]) == "http/1.1" && web::kAlpnProtocols[1] == nullptr);
+  for (const char* const* p = web::kAlpnProtocols; *p != nullptr; ++p) CHECK(std::string(*p).find("h2") == std::string::npos);
+  // the headers of an answer fit: the security ones, the cookie and the close
+  CHECK(web::kMaxResponseHeaders >= 8);
+  // the cookie: Secure over HTTPS only, because a browser does not keep it from a plain HTTP address
+  const std::string over_https = web::cookie_value("t", 60, true), over_http = web::cookie_value("t", 60, false);
+  CHECK(over_https.find("Secure") != std::string::npos);
+  CHECK(over_http.find("Secure") == std::string::npos);
+  CHECK(over_http.find("HttpOnly") != std::string::npos && over_http.find("SameSite=Strict") != std::string::npos && over_http.find("Max-Age=60") != std::string::npos);
+  CHECK(web::cookie_value("t", 60) == over_https);
+  // a session made over HTTP is the same session over HTTPS: the token is read from the cookie of either
+  CHECK(web::token_of(over_http.substr(0, over_http.find(';'))) == "t" && web::token_of(over_https.substr(0, over_https.find(';'))) == "t");
+  // the setting: on by default (with the access on), kept, switched by the console and shown
+  CHECK(PanelConfig{}.web_http);
+  CHECK(read_config("{}").web_http && !read_config("{\"web_http\":false}").web_http);
+  PanelConfig config;
+  CHECK(console_line(config, "set web.http off").action == ConsoleAction::kSave);
+  CHECK(!config.web_http && screen_value(config, "web.http") == "off");
+  CHECK(!read_config(config_json(config)).web_http);
+  CHECK(screen_set(config, "web.http", "on") && config.web_http);
+  CHECK(web::settings_json(config, web::BoardFacts{}).find("\"web_http\":true") != std::string::npos);
+}
+
 }  // namespace
 
 int main() {
+  http_and_https();
   // off by default, also for the settings of an older image
   CHECK(!PanelConfig{}.web_on);
   CHECK(!read_config("{\"host\":\"a\"}").web_on);

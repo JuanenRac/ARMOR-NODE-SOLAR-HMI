@@ -92,7 +92,7 @@ inline std::string settings_json(const PanelConfig& config, const BoardFacts& fa
   w.begin_object().field("host", config.host).field("port", config.port).field("tls", config.tls).field("fingerprint", config.fingerprint).field("user", config.user)
       .field("password_set", !config.password.empty()).field("link_on", config.link_on).field("link", facts.link_result).field("language", config.language)
       .field("time_zone", config.time_zone).field("ntp", config.ntp).field("screen_off_s", config.screen_off_s).field("update_check", config.update_check).field("watchdog_guard", config.watchdog_guard).field("watchdog_s", config.watchdog_s).field("rescue_on", config.rescue_on).field("rescue_s", config.rescue_s)
-      .field("web_sources", config.web_sources).end_object();
+      .field("web_http", config.web_http).field("web_sources", config.web_sources).end_object();
   return w.str();
 }
 

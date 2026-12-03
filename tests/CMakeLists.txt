@@ -81,5 +81,7 @@ add_test(NAME simulator_follows_the_contract COMMAND ${Python3_EXECUTABLE} "${CM
 add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_base_copies.py")
 # the web pages: every word in the eight languages and the scripts parse
 add_test(NAME web_pages_are_complete COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_panel.py")
+# the HTTPS and the HTTP server register the same table of endpoints and TLS offers HTTP/1.1 only
+add_test(NAME web_servers_are_the_same COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_web_servers.py")
 # the files of a release, from made-up images and a stand-in signer
 add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")

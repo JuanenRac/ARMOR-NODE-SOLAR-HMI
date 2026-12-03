@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the web access of the screen: what the paths are, what the answers say and when there is memory enough to serve. No hardware: main/web_panel.cpp applies it.
-// The access is off until it is switched on at the screen or on the serial console, and it is HTTPS only (a certificate the screen makes for itself), for the networks of the house or the
-// ones listed (core/admin_sources.hpp).
+// The access is off until it is switched on at the screen or on the serial console. It is served over HTTPS (a certificate the screen makes for itself) and, while `web.http` is on, also over plain
+// HTTP with the very same paths, pages and rules; only for the networks of the house or the ones listed (core/admin_sources.hpp).
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
@@ -12,7 +12,10 @@
 
 namespace armor::solarhmi::web {
 
-constexpr int kPort = 443;
+constexpr int kPort = 443;                            // HTTPS
+constexpr int kPlainPort = 80;                        // HTTP, while `web.http` is on
+constexpr std::uint32_t kPlainStackBytes = 12288;     // the stack of the plain server's task: no TLS handshake, but the same handlers (a password check)
+constexpr int kMaxResponseHeaders = 10;               // headers a handler may add: the security ones, the cookie and `Connection: close`
 constexpr int kConnections = 2;                       // browsers served at once; the one idle the longest gives its place to a new one
 constexpr std::uint32_t kStackBytes = 18432;          // the stack of the server's task (a TLS handshake and a password check need most of it)
 constexpr std::uint32_t kStartFloor = 64u * 1024u;    // free internal memory without which the server is not started
@@ -20,6 +23,28 @@ constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal b
 
 inline bool may_start(std::uint32_t internal_free) { return internal_free >= kStartFloor; }
 inline bool may_serve(std::uint32_t internal_largest) { return internal_largest >= kServeFloor; }
+
+// How a browser reaches the pages. Everything the server answers is decided by the path and the method, never by the scheme: the two servers register the same table (kEndpoints) with the
+// same handlers. The only differences a scheme makes are the `Secure` attribute of the cookie (a browser drops it over plain HTTP) and the certificate.
+enum class Scheme { kHttps, kHttp };
+enum class Method { kGet, kPost };
+struct Endpoint {
+  Method method;
+  const char* uri;
+};
+constexpr Endpoint kEndpoints[] = {{Method::kGet, "/*"}, {Method::kPost, "/*"}};   // one for every GET and one for every POST (the handlers sort the paths out)
+constexpr int kEndpointCount = static_cast<int>(sizeof(kEndpoints) / sizeof(kEndpoints[0]));
+
+// The application protocols offered in the TLS handshake: HTTP/1.1 only. The server cannot speak HTTP/2, so "h2" must never be on the list (a browser that was told "h2" would send frames the server
+// cannot read and show a blank page). The list ends with a null pointer, as esp_https_server wants it.
+constexpr const char* kAlpnProtocols[] = {"http/1.1", nullptr};
+inline bool alpn_is_http11_only() {
+  int count = 0;
+  for (const char* const* p = kAlpnProtocols; *p != nullptr; ++p, ++count) {
+    if (std::string_view(*p) != "http/1.1") return false;
+  }
+  return count == 1;
+}
 
 enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kNotFound };
 
