@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-17%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.9-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-22%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.0-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (17 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und nichts hier sendet einen Befehl an eine Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (22 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und nichts hier sendet einen Befehl an eine Batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.0.9` |
+| Version | `0.1.0` |
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 17 Host-Programme |
+| Tests | 22 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -208,7 +208,7 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Bekannte Grenzen heute**
 
-* **Was es tut**: Zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter von ARMOR-SERVER auf der Platine, mit dem Aussehen der Handy-App; speichert seine Einstellungen im Flash, verbindet sich mit dem WLAN (sucht die Netze in der Nähe), nimmt eine feste Adresse, zeigt die Uhrzeit in der gewählten Zone, wird nach einer Zeit dunkel, fragt nach einer PIN und sucht einmal am Tag ein signiertes Update, das eine Person per Fingertipp installiert.
+* **Was es tut**: Zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter von ARMOR-SERVER auf der Platine, mit dem Aussehen der Handy-App; speichert seine Einstellungen im Flash, verbindet sich mit dem WLAN (sucht die Netze in der Nähe), nimmt eine feste Adresse, zeigt die Uhrzeit in der gewählten Zone, wird nach einer Zeit dunkel, fragt nach einer PIN und sucht einmal am Tag ein signiertes Update, das eine Person per Fingertipp installiert. Ein Prüfer für Batterien und Wechselrichter (nur Lesen, aus, bis die Warnung gelesen ist) gibt ein Urteil mit den Gründen und den vom Gerät gemeldeten Fehlern, über den RS485 der Platine und mit einer Adapterplatine über RS232, einen TTL-UART und CAN; bisher nur mit simulierten Geräten getestet.
 * **Was es nicht tut**: Befehle an eine Batterie senden (keiner ist geschrieben), die WLAN-Funkprobleme schon lösen oder ein Update von allein installieren.
 
 **Als Nächstes**
@@ -217,6 +217,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Anmeldung, Leseanbindung, WLAN und ein Update auf der Platine erproben.
 * Die Einrichtung mit der Bildschirmtastatur auf der Platine erproben.
 * Die mit ARMOR-NODE-HMI gemeinsame Platinenschicht.
+* Den Prüfer mit echten Batterien und Wechselrichtern und der Adapterplatine erproben.
 
 ## 🌍 Sprachen
 

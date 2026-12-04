@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-17%20host%20programs-2ea44f.svg" alt="Pruebas">
-  <img src="https://img.shields.io/badge/Version-0.0.9-0f6cbd.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/Tests-22%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Version-0.1.0-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (17 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y nada de aquí envía órdenes a una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (22 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y nada de aquí envía órdenes a una batería.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versión | `0.0.9` |
+| Versión | `0.1.0` |
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 17 programas de host |
+| Pruebas | 22 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
 | En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
@@ -208,7 +208,7 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Límites conocidos hoy**
 
-* **Qué hace**: Muestra los totales, las baterías con sus celdas y los inversores de ARMOR-SERVER en la placa, con el aspecto de la app del móvil; guarda sus ajustes en flash, se une a la Wi-Fi (busca las redes de alrededor), admite una dirección fija, muestra la hora en la zona elegida, se apaga tras un tiempo, pide un PIN y busca una vez al día una actualización firmada que una persona instala con un toque.
+* **Qué hace**: Muestra los totales, las baterías con sus celdas y los inversores de ARMOR-SERVER en la placa, con el aspecto de la app del móvil; guarda sus ajustes en flash, se une a la Wi-Fi (busca las redes de alrededor), admite una dirección fija, muestra la hora en la zona elegida, se apaga tras un tiempo, pide un PIN y busca una vez al día una actualización firmada que una persona instala con un toque. Un comprobador de baterías e inversores (solo lectura, apagado hasta leer su aviso) da un veredicto con los motivos y los fallos que lista la unidad, por el RS485 de la placa y, con una placa de adaptación, RS232, un UART TTL y CAN; hasta ahora probado solo con unidades simuladas.
 * **Qué no hace**: Enviar órdenes a una batería (no hay ninguna escrita), resolver aún los problemas de la radio Wi-Fi ni instalar una actualización por sí sola.
 
 **Lo siguiente**
@@ -217,6 +217,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Probar en la placa el inicio de sesión, el enlace de lectura, la Wi-Fi y una actualización.
 * Probar en la placa la configuración con el teclado en pantalla.
 * La capa de placa compartida con ARMOR-NODE-HMI.
+* Probar el comprobador con baterías e inversores reales y la placa de adaptación.
 
 ## 🌍 Idiomas
 
