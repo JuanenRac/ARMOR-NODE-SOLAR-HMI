@@ -413,6 +413,8 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
     body = network_json(g_pages.settings(), g_pages.facts());
   } else if (route == Route::kSettings) {
     body = settings_json(g_pages.settings(), g_pages.facts());
+  } else if (route == Route::kChecker && net::demo()) {
+    body = checker_json("", "", "", "");   // real reports are not mixed with a demonstration
   } else if (route == Route::kChecker) {
     namespace checker = tester::store;
     body = checker_json(checker::load_report_text("battery"), checker::load_report_json("battery"), checker::load_report_text("inverter"), checker::load_report_json("inverter"));
@@ -450,7 +452,7 @@ esp_err_t on_get(httpd_req_t* request) {
   const std::string version = esp_app_get_description()->version;
   switch (route_of(request->uri)) {
     case Route::kSession:
-      return send_json(request, "200 OK", session_json(version, g_language, signed_in(request), !account_copy().empty()));
+      return send_json(request, "200 OK", session_json(version, g_language, signed_in(request), !account_copy().empty(), net::demo()));
     case Route::kStatus: {
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       Status status;

@@ -5,10 +5,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <ctime>
 #include <mutex>
 #include <optional>
 #include <string>
 
+#include "demo_plant.hpp"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -50,6 +52,7 @@ bool g_history_loading = false;
 order::BatteryOrder g_order;              // under g_lock
 std::atomic<bool> g_orders_allowed{false};
 std::atomic<bool> g_running{false};
+std::atomic<bool> g_demo{false};          // set once by start(); with it the task below never runs
 PanelConfig g_config;                     // written once, before the task starts
 server_pin::PinContext g_pin;
 bool (*g_online)() = nullptr;             // written once, before the task starts
@@ -231,7 +234,14 @@ void task(void*) {
 
 }  // namespace
 
+bool demo() { return g_demo.load(); }
+
 bool start(const PanelConfig& config, bool (*online)()) {
+  if (config.demo) {
+    g_demo.store(true);
+    g_result.store("demonstration: made-up readings, the server is not read");
+    return true;
+  }
   if (!config.link_on || !config.server_ready()) return false;
   g_config = config;
   g_online = online;
@@ -242,6 +252,15 @@ bool start(const PanelConfig& config, bool (*online)()) {
 }
 
 View view(std::uint32_t known_generation) {
+  if (g_demo.load()) {
+    const std::uint32_t seconds = static_cast<std::uint32_t>(now_ms() / 1000);
+    View made;
+    made.generation = seconds / armor::solarhmi::demo::kStepS + 1;
+    made.link = armor::solarhmi::demo::link_at(seconds);
+    if (known_generation == made.generation) made.snapshot_kept = true;
+    else armor::solarhmi::demo::snapshot(seconds, made.snapshot);
+    return made;
+  }
   std::lock_guard<std::mutex> guard(g_lock);
   View out;
   // The screen asks twice a second: the whole answer (every battery with its vectors) is copied only when it changed, so the internal memory is not shaken for nothing.
@@ -265,6 +284,17 @@ void ask_history(const std::string& node, const std::string& device, int minutes
 HistoryReply history_reply(std::uint32_t known_generation) {
   std::lock_guard<std::mutex> guard(g_lock);
   HistoryReply out;
+  if (g_demo.load()) {
+    if (g_ask.pending) {
+      g_ask.pending = false;
+      read_history(armor::solarhmi::demo::history_answer(g_ask.device, g_ask.minutes, static_cast<std::int64_t>(std::time(nullptr)) * 1000), g_history);
+      g_history.node = g_ask.node;
+      g_history.device = g_ask.device;
+      g_history.minutes = g_ask.minutes;
+      ++g_history_generation;
+      g_history_loading = false;
+    }
+  }
   out.generation = g_history_generation;
   out.loading = g_history_loading;
   out.result = g_history_result;

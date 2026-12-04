@@ -114,6 +114,7 @@ lv_obj_t* g_content = nullptr;
 lv_obj_t* g_nav = nullptr;
 lv_obj_t* g_layer = nullptr;
 lv_obj_t* g_clock = nullptr;   // the time in the header, drawn again every half second
+lv_obj_t* g_demo_badge = nullptr;   // DEMO, on the top layer so that no page, list or overlay covers it
 
 void rebuild();
 void page_batteries();    // the pages that others fall back to
@@ -858,6 +859,13 @@ void on_restart(lv_event_t*) {
   if (may_set_up() && g_actions.restart) g_actions.restart();
 }
 
+void on_demo(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.value || !g_actions.apply) return;
+  g_actions.apply("demo", g_actions.value("demo") == "on" ? "off" : "on");
+  later();
+}
+
 void page_setup() {
   if (!may_set_up()) {   // the PIN session ended
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
@@ -891,7 +899,12 @@ void page_setup() {
   const int next = cells + (g_actions.restart ? 1 : 0);
   const std::string where = g_state.web_running && !g_state.address.empty() ? ": " + std::string(web::https_up(g_state.web_state) ? "https://" : "http://") + g_state.address : std::string();
   button(g_content, 12 + (next % 2) * 504, 2 + (next / 2) * 48, 496, 44, word("web_button") + where, kPanelHigh, on_field, kWebCell, Size::kSmall, kAccent);
-  label(g_content, 12, 2 + (next / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  // the demonstration mode, in the next cell; like the rest of this page it takes effect at the restart
+  const int demo_cell = next + 1;
+  const bool demo_on = g_actions.value("demo") == "on";
+  button(g_content, 12 + (demo_cell % 2) * 504, 2 + (demo_cell / 2) * 48, 496, 44, word("demo_switch") + ": " + word(demo_on ? "value_on" : "value_off"), demo_on ? kPanelHigh : kPanel, on_demo, 0, Size::kSmall,
+         demo_on ? kWarn : kInk);
+  label(g_content, 12, 2 + (demo_cell / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // The addresses: the cable on the left, the radio on the right. DHCP, or the address, mask, gateway and DNS by hand. A fixed address that is not good as a whole is not used: DHCP is.
@@ -2109,17 +2122,30 @@ void draw_overlay() {
   }
 }
 
+// DEMO, fixed over every page while the readings are made up (the word is the same in the eight languages).
+void draw_demo_badge() {
+  if (g_state.demo && g_demo_badge == nullptr) {
+    g_demo_badge = box(lv_layer_top(), 236, 8, 120, 40, kAlarm, 8);
+    lv_obj_remove_flag(g_demo_badge, LV_OBJ_FLAG_CLICKABLE);
+    label(g_demo_badge, 0, 6, 120, "DEMO", Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
+  } else if (!g_state.demo && g_demo_badge != nullptr) {
+    lv_obj_delete(g_demo_badge);
+    g_demo_badge = nullptr;
+  }
+}
+
 void draw_header() {
+  draw_demo_badge();
   lv_obj_clean(g_header);
   label(g_header, 16, 14, 300, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
   const bool online = g_state.link == Link::kOnline;
   if (g_state.link == Link::kStale) {
-    lv_obj_t* banner = box(g_header, 310, 10, 360, 36, kWarn, 8);
-    label(banner, 8, 6, 344, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t* banner = box(g_header, g_state.demo ? 366 : 310, 10, g_state.demo ? 316 : 360, 36, kWarn, 8);
+    label(banner, 8, 6, g_state.demo ? 300 : 344, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
   }
   const Level level = online ? Level::kOk : Level::kWarn;
   mark(g_header, 690, 16, 30, level, false);
-  label(g_header, 726, 17, 170, word(online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  label(g_header, 726, 17, 170, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
   g_clock = label(g_header, 880, 12, 132, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
 }
 

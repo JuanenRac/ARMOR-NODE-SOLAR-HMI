@@ -38,6 +38,7 @@ struct State {
   bool pin_session = false;
   int pin_locked_s = 0;
   bool configured = false;         // a server was set up when the screen started
+  bool demo = false;               // a demonstration: made-up readings, DEMO is shown on every page
   std::string update_available;    // the tag of a newer release on GitHub ("v0.0.5"), or ""
   std::string update_state;        // "", "installing", "restarting" or "failed:<reason>"
   long update_look_age_s = -1;     // how long ago GitHub was last asked (-1: not yet)

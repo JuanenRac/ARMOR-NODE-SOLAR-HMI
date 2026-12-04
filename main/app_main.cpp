@@ -360,7 +360,8 @@ armor::solarhmi::ui::State screen_state() {
     state.orders_on = g_edited.battery_orders;
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   }
-  state.configured = g_config.server_ready();
+  state.demo = g_config.demo;
+  state.configured = state.demo || g_config.server_ready();
   state.update_available = armor::solarhmi::update_check::available();
   state.update_state = armor::solarhmi::update_check::state();
   {
@@ -384,6 +385,7 @@ armor::solarhmi::ui::State screen_state() {
   state.server_allows = view.orders_enabled;
   state.account_may = view.orders_may;
   state.battery_order = armor::solarhmi::net::order_view();
+  if (state.demo) state.orders_on = false;
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
   const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked");
@@ -570,7 +572,7 @@ void start_screen() {
   if (!lvgl_port_lock(0)) return;
   armor::solarhmi::ui::Actions actions;
   actions.diagnostics = show_check;
-  actions.tester = show_tester;
+  if (!g_config.demo) actions.tester = show_tester;   // the checker reads real units: not offered while the screen says DEMO
   actions.unlock = unlock;
   actions.lock = [] {
     std::lock_guard<std::mutex> guard(g_pin_lock);

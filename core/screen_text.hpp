@@ -38,6 +38,8 @@ constexpr Row kRows[] = {
     {"nav_inverters", {"Inverters", "Inversores", "Wechselrichter", "Onduleurs", "Inverter", "インバーター", "逆变器", "Inversores"}},
     {"nav_alarms", {"Alarms", "Alarmas", "Alarme", "Alarmes", "Allarmi", "警報", "警报", "Alarmes"}},
     {"nav_settings", {"Settings", "Ajustes", "Einstellungen", "Réglages", "Impostazioni", "設定", "设置", "Definições"}},
+    {"link_demo", {"Made-up data", "Datos inventados", "Erfundene Daten", "Données fictives", "Dati inventati", "見本データ", "示例数据", "Dados inventados"}},
+    {"demo_switch", {"Demonstration mode", "Modo demostración", "Demomodus", "Mode démonstration", "Modalità dimostrazione", "デモモード", "示例模式", "Modo de demonstração"}},
     {"link_online", {"Connected", "Conectado", "Verbunden", "Connecté", "Collegato", "接続中", "已连接", "Ligado"}},
     {"link_stale", {"No answer", "Sin respuesta", "Keine Antwort", "Sans réponse", "Nessuna risposta", "応答なし", "无应答", "Sem resposta"}},
     {"link_never", {"Not set up", "Sin configurar", "Nicht eingerichtet", "Non configuré", "Non configurato", "未設定", "尚未设置", "Por configurar"}},

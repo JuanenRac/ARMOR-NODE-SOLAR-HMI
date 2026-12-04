@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A demonstration mode, to look at the screen with no server and no Wi-Fi:** off by default, switched on the Configuration page of the screen or on the serial console (`set demo on`, then `restart`; `set demo off` and `restart` to leave). Two made-up battery stacks and one inverter change with time: charging, balancing, discharging, rest, a warning, an alarm and old data, on the summary, power flow, batteries, details, charts and inverter pages. **DEMO** stays on every page of the screen and of the web access. While it is on the link to the server is not started, no order can be sent, the checker is not offered and nothing of the made-up readings is stored or sent. Tested on a computer and drawn by the simulator; not tried on a board.
+
 ## [0.1.2] - Firmware slots by hand, a maintenance page, a new emblem and the power seen moving
 
 - The rule of which firmware slot may be started by hand is now the one of the shared firmware base (core/slot_trust.hpp, no change of behaviour), and the check of the shared copies also watches it and the emblem.

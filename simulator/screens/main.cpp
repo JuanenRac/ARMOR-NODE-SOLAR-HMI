@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "demo_plant.hpp"
 #include "diag_ui.hpp"
 #include "lvgl.h"
 #include "plant.hpp"
@@ -342,6 +343,17 @@ void take_language(const std::string& directory, const std::string& language) {
   load(sim::Scenario::kInverterFault);
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverter_fault");
+
+  // the demonstration mode: its own made-up installation (core/demo_plant.hpp) and DEMO on every page
+  g_state.demo = true;
+  if (!demo::snapshot(100, g_state.snapshot)) ++g_failures;   // the moment of the alarm
+  ++g_state.generation;
+  ui::show(ui::Page::kSummary);
+  save(directory, language, "demo_summary");
+  ui::show(ui::Page::kBatteries);
+  save(directory, language, "demo_batteries");
+  g_state.demo = false;
+  ui::show(ui::Page::kSummary);
 }
 // The setup page with made-up values; nothing is kept.
 ui::Actions setup_actions() {
