@@ -96,3 +96,17 @@ The ordinary images do not start the ESP32-C6, so that a radio chip with another
 2. On the board: the sign-in and the reading link, Wi-Fi and an update.
 3. Sending the one operation the server already offers a screen (reset the counters of a battery), and setting up from the screen.
 4. The board layer shared with ARMOR-NODE-HMI in the firmware base of ARMOR-COMMON.
+
+## Internal and external memory
+
+The internal memory (L2MEM) is what the radio, the cable, the transfers to the panel and every flash write need; the external RAM (PSRAM, 32 MB) is nearly empty. What is already out of the internal one: every allocation above 128 bytes, the memory and the draw buffers of LVGL, the frame buffer, TLS (`install_tls_memory`), Wi-Fi and lwIP where they can, and the stacks of the two tasks that never touch the flash (`solar-link`, `update-look`; `main/psram_task.hpp`).
+
+What stays, and why:
+
+| What | Why |
+| --- | --- |
+| Stacks of the drawing task, the main task, the console, both web servers, the install, the rescue network and the Wi-Fi search | they save settings or write the flash (or set up the radio): the external RAM cannot be read while the flash is busy |
+| DMA buffers (SDIO to the radio, Ethernet, UART rings, I2C, display commands), interrupt data and stacks, the kernel's objects | hardware or interrupts use them |
+| Static variables (`.data` and `.bss`, about 38.6 KB in the build) | `.data` cannot move; putting `.bss` outside needs a setting that makes a board whose external RAM does not answer stop at the start instead of saying so |
+
+`tests/check_task_stacks.py` fails when a task is added without a decision or a setting of the above is lost; `tools/build_firmware.sh` writes the size report of each image and fails above 48 KB of static data. The figures of the board are in its log (`memory after ...`); the gain of the two stacks has not been measured on one.

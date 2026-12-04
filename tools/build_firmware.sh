@@ -29,7 +29,7 @@ version="$(python -c 'import json; print(json.load(open("armor.project.json", en
 out="$PWD/out/armor-solar-hmi-$version-$name-complete.bin"
 (cd "$build" && python -m esptool --chip esp32p4 merge_bin -o "$out" @flash_args)
 cp "$build/armor_solar_hmi.bin" "out/armor-solar-hmi-$version-$name-app.bin"
-grep -E '^CONFIG_(SOLAR_|ESP32P4_SELECTS|ESP32P4_REV_MIN_FULL|SPIRAM_TRY_ALLOCATE|SPIRAM_MALLOC|LV_USE_CUSTOM_MALLOC|ESP_HOSTED_HOST_SDIO_|ESP_HOSTED_HOST_TRANSPORT)' "$build/sdkconfig" > "out/armor-solar-hmi-$version-$name-settings.txt"
+grep -E '^CONFIG_(SOLAR_|ESP32P4_SELECTS|ESP32P4_REV_MIN_FULL|SPIRAM_TRY_ALLOCATE|SPIRAM_MALLOC|FREERTOS_TASK_CREATE|CACHE_L2|LV_USE_CUSTOM_MALLOC|ESP_HOSTED_HOST_SDIO_|ESP_HOSTED_HOST_TRANSPORT)' "$build/sdkconfig" > "out/armor-solar-hmi-$version-$name-settings.txt"
 cat "out/armor-solar-hmi-$version-$name-settings.txt"
 # Where the static memory of the image goes (measured by the linker, not on a board): totals, per library, per file and the largest variables in the internal and external RAM.
 size_report="out/armor-solar-hmi-$version-$name-size.txt"
@@ -42,5 +42,9 @@ size_report="out/armor-solar-hmi-$version-$name-size.txt"
   head -n 120 "$build/variables.txt"
 } > "$size_report"
 cat "$size_report"
+# A budget for the static data in the internal memory (.data and .bss): about 38.6 KB when it was set. Raising it is a decision.
+static_bytes="$(riscv32-esp-elf-size -A "$build/armor_solar_hmi.elf" | awk '$1 == ".dram0.data" || $1 == ".dram0.bss" { sum += $2 } END { print sum + 0 }')"
+echo "static data in the internal memory: $static_bytes bytes (budget 49152)"
+[ "$static_bytes" -gt 0 ] && [ "$static_bytes" -le 49152 ] || { echo "STATIC_RAM=FAIL" >&2; exit 1; }
 (cd out && sha256sum ./*.bin > SHA256SUMS)
 echo "FIRMWARE=BUILT $name"

@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Two task stacks moved to the external RAM:** the task that reads the server and the task that asks for a newer release (22528 bytes of stack between them) no longer take internal memory; neither touches the flash. Without external RAM they are made as before. The memory lines of the log at each part of the start now say the free external RAM and the stacks that are in it, and each firmware build reports where its static memory goes and fails over a budget of 48 KB of static data in the internal memory. Checked by host tests and the firmware build; the gain has not been measured on a board.
 - **`tools/flash_screen.py` writes a built firmware over the serial port without erasing the settings:** it takes the artifact of the last green firmware build (or of a branch or run), picks the build by the revision of the chip and writes only the application image; `--complete` writes the whole image and erases the settings.
 
 ## [0.1.0] - Web access that configures the screen, two checkers chosen by make and model, and the data of the screen kept out of the internal memory

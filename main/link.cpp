@@ -14,6 +14,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "ota.hpp"
+#include "psram_task.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/sha256.h"
@@ -212,7 +213,7 @@ bool start(const PanelConfig& config, bool (*online)()) {
   g_config = config;
   g_online = online;
   g_result.store("starting");
-  return xTaskCreate(task, "solar-link", 12288, nullptr, 4, nullptr) == pdPASS;
+  return psram::start_task(task, "solar-link", 12288, nullptr, 4);   // no flash in this task: its stack is in the external RAM
 }
 
 View view(std::uint32_t known_generation) {
