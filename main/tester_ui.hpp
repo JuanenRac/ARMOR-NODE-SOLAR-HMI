@@ -21,6 +21,9 @@ struct Context {
   // Keeps the last report of a kind ("battery" or "inverter"); false when it could not be kept. Absent: the screen offers no saving.
   std::function<bool(const std::string& kind, const std::string& text, const std::string& json)> save;
   std::function<void()> closed;                            // the screen is left (the previous one is shown again by itself)
+  // The last make, model, protocol, port and speed chosen for a kind ("battery" or "inverter"), as one text. Absent: nothing is remembered.
+  std::function<std::string(const std::string& kind)> load_choice;
+  std::function<void(const std::string& kind, const std::string& value)> save_choice;
   bool adapter = false;                                    // the adapter board (RS232, TTL UART, CAN) is fitted: without it those protocols are shown greyed
   bool simulated = false;                                  // the port is a simulated one (the screen simulator): the screen says so
 };
@@ -35,5 +38,8 @@ void close();
 const char* stage_name();
 void arm_now();
 bool start_now(const std::string& protocol_key, int modbus_address);
+// The touches of the lists for the screen simulator: chooses the first model of a make, and opens one list (0 make, 1 model, 2 protocol, 3 port, 4 speed).
+void pick_brand(const std::string& brand);
+void open_list(int row);
 
 }  // namespace armor::solarhmi::tester_ui

@@ -258,6 +258,8 @@ void show_tester(bool inverters) {
   }
   armor::solarhmi::tester_ui::Context context;
   context.line = &armor::solarhmi::tester::board_line();
+  context.load_choice = [](const std::string& kind) { return armor::solarhmi::tester::store::load_choice(kind); };
+  context.save_choice = [](const std::string& kind, const std::string& value) { armor::solarhmi::tester::store::save_choice(kind, value); };
   context.now_ms = [] { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); };
   context.clock = [] {   // the stamp of a report: the date and the time, or nothing while the clock has not been set
     const std::time_t now = std::time(nullptr);

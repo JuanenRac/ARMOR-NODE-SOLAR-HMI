@@ -110,6 +110,9 @@ void take_tester(const std::string& directory, const std::string& language) {
   tester_ui::arm_now();
   advance(60);
   save(directory, language, "tester_setup");
+  tester_ui::open_list(0);   // the list of makes, open: it scrolls
+  advance(400);
+  save(directory, language, "tester_list");
   line.responder = tester::sim::daly(tester::sim::unbalanced_pack());
   tester_ui::start_now("daly", 1);
   advance(40);
@@ -121,6 +124,9 @@ void take_tester(const std::string& directory, const std::string& language) {
   tester_ui::show(context, language, tester::Kind::kInverter);
   tester_ui::arm_now();
   advance(60);
+  tester_ui::pick_brand("SRNE");   // a Modbus unit: five lists and its address
+  advance(60);
+  save(directory, language, "tester_setup_inverter");
   line.responder = tester::sim::voltronic_pi30(tester::sim::VoltronicUnit());
   tester_ui::start_now("voltronic-pi30", 1);
   run();

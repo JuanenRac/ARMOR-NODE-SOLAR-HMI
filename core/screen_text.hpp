@@ -370,6 +370,11 @@ constexpr Row kRows[] = {
     {"tester_entry_battery", {"Battery and BMS checker", "Comprobador de baterías y BMS", "Batterie- und BMS-Prüfer", "Testeur de batteries et BMS", "Verificatore di batterie e BMS", "電池と BMS のチェッカー", "电池与 BMS 检测器", "Verificador de baterias e BMS"}},
     {"tester_entry_inverter", {"Inverter checker", "Comprobador de inversores", "Wechselrichter-Prüfer", "Testeur d'onduleurs", "Verificatore di inverter", "インバーターのチェッカー", "逆变器检测器", "Verificador de inversores"}},
     {"tester_brand", {"Make and model", "Marca y modelo", "Marke und Modell", "Marque et modèle", "Marca e modello", "メーカーと型式", "品牌与型号", "Marca e modelo"}},
+    {"tester_make", {"Make", "Marca", "Marke", "Marque", "Marca", "メーカー", "品牌", "Marca"}},
+    {"tester_model", {"Model", "Modelo", "Modell", "Modèle", "Modello", "型式", "型号", "Modelo"}},
+    {"tester_port", {"Port", "Puerto", "Anschluss", "Port", "Porta", "ポート", "端口", "Porta"}},
+    {"tester_speed", {"Speed", "Velocidad", "Tempo (Baud)", "Vitesse", "Velocità", "ボーレート", "bit/s", "Velocidade"}},
+    {"tester_needs_adapter", {"This port needs the adapter board", "Este puerto necesita la placa de adaptación", "Dieser Anschluss braucht die Adapterplatine", "Ce port nécessite la carte d'adaptation", "Questa porta richiede la scheda di adattamento", "このポートには変換基板が必要です", "此端口需要转接板", "Esta porta precisa da placa de adaptação"}},
     {"tester_community", {"(?) Community description: not verified", "(?) Descripción comunitaria: no verificada", "(?) Beschreibung aus der Community: nicht geprüft", "(?) Description communautaire : non vérifiée", "(?) Descrizione della comunità: non verificata", "(?) メーカー以外の記録：未確認", "(?) 社区资料：未经验证", "(?) Descrição da comunidade: não verificada"}},
     {"tester_documented", {"From documents or captures: not tried on a unit", "De documentos o capturas: sin probar en un equipo", "Aus Dokumenten oder Mitschnitten: an keinem Gerät erprobt", "D'après documents ou captures : non essayé sur un appareil", "Da documenti o catture: non provato su un apparecchio", "文書や記録が元：実機では未確認", "来自文档或抓包：未在实物上试过", "De documentos ou capturas: não experimentado num aparelho"}},
 };

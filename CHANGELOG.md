@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The two checkers are chosen with five drop-down lists instead of the paged list:** make, model, protocol, port and speed, each one narrowing the next and starting at its usual value; protocol, port and speed can be changed only within what the reader admits (anything else is refused before a port is opened), entries from community knowledge keep their (?) mark, the port that needs the adapter board says so, and the last choice of each checker is remembered. The simulator draws the new scenes in the eight languages. Reading only, as before; not tried on a board.
 - **`tools/flash_screen.py` writes a built firmware over the serial port without erasing the settings:** it takes the artifact of the last green firmware build (or of a branch or run), picks the build by the revision of the chip and writes only the application image; `--complete` writes the whole image and erases the settings.
 
 ## [0.1.0] - Web access that configures the screen, two checkers chosen by make and model, and the data of the screen kept out of the internal memory

@@ -372,6 +372,24 @@ int main() {
     }
   }
 
+  // ---- the port and the speed chosen by the person: only what the reader admits is opened ----
+  {
+    Session s;
+    s.arm(true);
+    SimLine line;
+    SessionConfig c = config("modbus-srne");
+    c.port = static_cast<int>(Port::kRs232);
+    c.baud = 19200;
+    CHECK(s.start(line, c, 0) && line.opened == Port::kRs232 && line.baud == 19200);
+    s.stop();
+    Session refused;
+    refused.arm(true);
+    SimLine untouched;
+    SessionConfig bad = config("voltronic-pi30");
+    bad.baud = 9600;
+    CHECK(!refused.start(untouched, bad, 0) && refused.error() == "port_unavailable" && untouched.opens == 0 && untouched.sent.empty());
+  }
+
   // ---- CAN: listen only ----
   {
     Session s;
