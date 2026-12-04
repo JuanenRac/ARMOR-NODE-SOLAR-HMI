@@ -66,6 +66,16 @@ int main() {
       CHECK(std::fabs(a + b - 1.0) < 1e-9);
     }
   CHECK(flow::phase(flow::Flow{}, 1234, 1, 4) == 0);
+  // one battery by its current: the same rules, and twice the current is twice as fast between the limits
+  CHECK(!flow::moving(flow::of_current(std::nullopt, true, flow::kBankFullAmps)));
+  CHECK(!flow::moving(flow::of_current(Reading(20.0), false, flow::kBankFullAmps)));
+  CHECK(!flow::moving(flow::of_current(Reading(0.4), true, flow::kBankFullAmps)));
+  CHECK(!flow::moving(flow::of_current(Reading(-0.4), true, flow::kBankFullAmps)));
+  CHECK(flow::of_current(Reading(10.0), true, flow::kBankFullAmps).direction == flow::Direction::kForward);
+  CHECK(flow::of_current(Reading(-10.0), true, flow::kBankFullAmps).direction == flow::Direction::kBackward);
+  CHECK(flow::of_current(Reading(10.0), true, flow::kBankFullAmps).period_ms == 2 * flow::of_current(Reading(20.0), true, flow::kBankFullAmps).period_ms);
+  CHECK(flow::of_current(Reading(500.0), true, flow::kBankFullAmps).period_ms == flow::kFastestMs);
+  CHECK(flow::of_current(Reading(0.6), true, flow::kBankFullAmps).period_ms == 2 * flow::kSlowestMs);
   // the soft pulse: full for the first half of the second, never out
   for (std::uint32_t now = 0; now < 3000; now += 10) {
     CHECK(flow::pulse(now) >= 80);
