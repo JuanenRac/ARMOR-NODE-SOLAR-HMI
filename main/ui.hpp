@@ -11,6 +11,7 @@
 
 #include "battery_order.hpp"
 #include "web_api.hpp"
+#include "web_board.hpp"
 #include "pin_gate.hpp"
 #include "server_link.hpp"
 #include "solar_data.hpp"
@@ -82,6 +83,11 @@ struct Actions {
   std::function<std::vector<std::pair<std::string, std::string>>()> about;
   // Installs the release that State::update_available names (the screen restarts by itself). Absent: the page offers no button.
   std::function<bool()> update_install;
+  // The two application slots; switching to the other one (proved first) and copying the running one into it: "" or why not. Absent: no page of slots.
+  std::function<std::vector<web::Slot>()> slots;
+  std::function<std::string()> slot_switch;
+  std::function<std::string()> slot_copy;
+  std::function<std::string()> slot_copy_result;   // "", "copying", "done" or why it failed
   // The time for the header as "14:05", or "--:--" while the clock has not been set. Absent: no clock.
   std::function<std::string()> clock;
   // The history of one battery stack for the charts page (GET /api/v1/panel/solar/history): `history_ask` says which stack and how many minutes (the link reads it with its next turn);
@@ -90,7 +96,7 @@ struct Actions {
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

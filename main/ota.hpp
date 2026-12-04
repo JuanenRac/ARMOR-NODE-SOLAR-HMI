@@ -5,8 +5,10 @@
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "update_progress.hpp"
+#include "web_board.hpp"
 
 namespace armor::solarhmi::ota {
 
@@ -46,5 +48,13 @@ void report_probation();
 // address; without that for CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S seconds the chip goes back to the previous image. True when nothing is left to decide. Does nothing for a normal start,
 // an image written by cable or a confirmed one.
 bool settle_probation(bool screen_up, bool needs_address, bool has_address);
+
+// The two application slots as they are now, with what the boot loader says of each.
+std::vector<web::Slot> slots();
+// Proves what the other slot holds (core/slot_trust.hpp) and, only then, sets it to start at the next restart: "" or why not. Reads the whole slot, about a second.
+std::string switch_slot();
+// Starts, in a task of its own, a copy of the running image into the other slot: "" or why not. progress() says where it is; copy_result() how the last one ended.
+std::string start_copy();
+std::string copy_result();   // "" none yet, "copying", "done" or the reason it failed
 
 }  // namespace armor::solarhmi::ota

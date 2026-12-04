@@ -12,8 +12,10 @@
 #include "esp_attr.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
+#include "esp_image_format.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "esp_partition.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -23,6 +25,8 @@
 #include "sdkconfig.h"
 #include "release_check.hpp"
 #include "server_pin.hpp"
+#include "slot_trust.hpp"
+#include "store.hpp"
 #include "update_confirm.hpp"
 #include "update_policy.hpp"
 
@@ -138,11 +142,57 @@ constexpr bool kWifi = false;
 
 std::mutex g_one;   // the screen, the console and the web can all ask: two installs would write the same slot
 
+// ---- what a slot holds ----
+// The SHA-256 of the whole image in a slot, as the file it was written from; "" when it holds no whole image.
+std::string slot_hash(const esp_partition_t* slot, std::size_t* length = nullptr) {
+  const esp_partition_pos_t where{slot->address, slot->size};
+  esp_image_metadata_t image{};
+  if (esp_image_get_metadata(&where, &image) != ESP_OK || image.image_len == 0 || image.image_len > slot->size) return "";
+  std::unique_ptr<char[]> chunk(new char[kChunk]);
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  mbedtls_sha256_starts(&sha, 0);
+  bool ok = true;
+  for (std::size_t at = 0; ok && at < image.image_len; at += kChunk) {
+    const std::size_t now = std::min<std::size_t>(kChunk, image.image_len - at);
+    ok = esp_partition_read(slot, at, chunk.get(), now) == ESP_OK;
+    if (ok) mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(chunk.get()), now);
+    if (at % (256u * 1024u) == 0) vTaskDelay(1);
+  }
+  unsigned char digest[32];
+  mbedtls_sha256_finish(&sha, digest);
+  mbedtls_sha256_free(&sha);
+  if (length != nullptr) *length = image.image_len;
+  return ok ? server_pin::to_hex(digest, sizeof digest) : std::string();
+}
+
+void keep_record(const esp_partition_t* slot, const slots::Record& record) {
+  if (!store::save_slot_record(slot->label, slots::record_json(record))) ESP_LOGW(TAG, "the record of %s could not be saved", slot->label);
+}
+
+// A slot that is about to be written says nothing any more.
+void forget_record(const esp_partition_t* slot) { keep_record(slot, slots::Record{}); }
+
+// An image that was written and is not accepted is made unable to start: its first sector (the header) is erased. Never the slot that runs.
+void spoil(const esp_partition_t* slot) {
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  if (running == nullptr || slot->address == running->address) return;
+  if (esp_partition_erase_range(slot, 0, slot->erase_size) != ESP_OK) ESP_LOGE(TAG, "the refused image in %s could not be erased", slot->label);
+  forget_record(slot);
+}
+
 // What follows a whole image written to `target`: the checks of core/update_policy.hpp and, only when they pass, the order to start it.
 std::string accept(const esp_partition_t* target, esp_ota_handle_t handle, const unsigned char (&digest)[32], ImageFacts facts, bool uploaded) {
   g_phase.store(static_cast<int>(update_progress::Phase::kVerify));
   moved();
   note("verify");
+  // whatever is refused from here on does not stay able to start
+  struct Refused {
+    const esp_partition_t* slot;
+    ~Refused() {
+      if (slot != nullptr) spoil(slot);
+    }
+  } refused{target};
   if (esp_ota_end(handle) != ESP_OK) return "image_invalid";
 
   esp_app_desc_t description{};
@@ -158,6 +208,8 @@ std::string accept(const esp_partition_t* target, esp_ota_handle_t handle, const
   if (!reason.empty()) return reason;   // the slot was written but is never set to start
   if (g_given_up.load()) return "stalled";
   if (esp_ota_set_boot_partition(target) != ESP_OK) return "ota_boot";
+  refused.slot = nullptr;
+  keep_record(target, {facts.hash, facts.signature, false});
   ESP_LOGI(TAG, "version %s will start at the next restart", description.version);
   return "";
 }
@@ -279,6 +331,7 @@ std::string install(const std::string& url) {
   g_total.store(update_progress::total_of(length));
   esp_ota_handle_t handle = 0;
   note("image answered");
+  forget_record(target);
   // Each part of the slot is erased just before it is written: erasing all of it at once (6 MB) keeps the flash busy for a long time in one go.
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) {
     esp_http_client_cleanup(client);
@@ -313,6 +366,7 @@ std::string install(const std::string& url) {
   esp_http_client_cleanup(client);
   if (!error.empty()) {
     esp_ota_abort(handle);
+    spoil(target);
     return error;
   }
   return accept(target, handle, digest, facts, false);
@@ -331,6 +385,7 @@ std::string install_upload(std::size_t length, const std::string& signature, con
   if (length > target->size) return "too_big";
   const Tracked tracked;
   note("upload");
+  forget_record(target);
   g_total.store(static_cast<std::uint32_t>(length));
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
@@ -361,6 +416,7 @@ std::string install_upload(std::size_t length, const std::string& signature, con
   mbedtls_sha256_free(&sha);
   if (!error.empty()) {
     esp_ota_abort(handle);
+    spoil(target);
     return error;
   }
   return accept(target, handle, digest, facts, true);
@@ -394,6 +450,150 @@ void report_probation() {
   }
 }
 
+namespace {
+// The image that runs and is confirmed is written down as proved, so that it can be gone back to by hand.
+void remember_running() {
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  if (running == nullptr) return;
+  const std::string hash = slot_hash(running);
+  if (hash.empty()) return;
+  const slots::Record before = slots::read_record(store::load_slot_record(running->label));
+  if (before.ran && before.sha256 == hash) return;
+  keep_record(running, slots::confirmed(before, hash));
+}
+
+const char* state_name(const esp_partition_t* slot) {
+  esp_ota_img_states_t state;
+  if (esp_ota_get_state_partition(slot, &state) != ESP_OK) return "";
+  switch (state) {
+    case ESP_OTA_IMG_NEW: return "new";
+    case ESP_OTA_IMG_PENDING_VERIFY: return "pending";
+    case ESP_OTA_IMG_VALID: return "valid";
+    case ESP_OTA_IMG_INVALID: return "invalid";
+    case ESP_OTA_IMG_ABORTED: return "aborted";
+    default: return "";
+  }
+}
+
+std::mutex g_copy_lock;
+std::string g_copy_result;
+void copy_said(const std::string& result) {
+  const std::lock_guard<std::mutex> guard(g_copy_lock);
+  g_copy_result = result;
+}
+
+std::string copy_now() {
+  const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
+  if (!only.owns_lock()) return "busy";
+  if (on_probation()) return "on_probation";   // the other slot is the way back until this one is confirmed
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
+  if (running == nullptr || target == nullptr || target->address == running->address) return "no_slot";
+  std::size_t length = 0;
+  const std::string hash = slot_hash(running, &length);
+  if (hash.empty() || length > target->size) return "image_invalid";
+  const Tracked tracked;
+  note("copy");
+  g_total.store(static_cast<std::uint32_t>(length));
+  forget_record(target);
+  esp_ota_handle_t handle = 0;
+  if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
+  std::unique_ptr<char[]> chunk(new char[kChunk]);
+  std::string error;
+  for (std::size_t at = 0; error.empty() && at < length; at += kChunk) {
+    const std::size_t now = std::min<std::size_t>(kChunk, length - at);
+    if (esp_partition_read(running, at, chunk.get(), now) != ESP_OK) error = "image_invalid";
+    else if (esp_ota_write(handle, chunk.get(), now) != ESP_OK) error = "ota_write";
+    g_done.store(static_cast<std::uint32_t>(at + now));
+    moved();
+    if (g_given_up.load()) error = "stalled";
+    vTaskDelay(1);
+  }
+  if (!error.empty()) {
+    esp_ota_abort(handle);
+    spoil(target);
+    return error;
+  }
+  g_phase.store(static_cast<int>(update_progress::Phase::kVerify));
+  if (esp_ota_end(handle) != ESP_OK || slot_hash(target) != hash) {
+    spoil(target);
+    return "image_invalid";
+  }
+  // the same bytes as the one that runs, so the same proof
+  keep_record(target, slots::confirmed(slots::read_record(store::load_slot_record(running->label)), hash));
+  return "";
+}
+}  // namespace
+
+std::vector<web::Slot> slots() {
+  std::vector<web::Slot> out;
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  const esp_partition_t* next = esp_ota_get_boot_partition();
+  for (const esp_partition_subtype_t subtype : {ESP_PARTITION_SUBTYPE_APP_OTA_0, ESP_PARTITION_SUBTYPE_APP_OTA_1}) {
+    const esp_partition_t* partition = esp_partition_find_first(ESP_PARTITION_TYPE_APP, subtype, nullptr);
+    if (partition == nullptr) continue;
+    web::Slot slot;
+    slot.name = partition->label;
+    esp_app_desc_t description{};
+    if (esp_ota_get_partition_description(partition, &description) == ESP_OK) slot.version = description.version;
+    slot.running = running != nullptr && partition->address == running->address;
+    slot.next_boot = next != nullptr && partition->address == next->address;
+    slot.state = state_name(partition);
+    out.push_back(slot);
+  }
+  return out;
+}
+
+std::string switch_slot() {
+  const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
+  if (!only.owns_lock()) return "busy";
+  if (on_probation()) return "on_probation";
+  const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
+  if (other == nullptr) return "no_slot";
+  armor::solarhmi::slots::Image image;
+  esp_app_desc_t description{};
+  if (esp_ota_get_partition_description(other, &description) == ESP_OK) {
+    image.present = true;
+    image.project = description.project_name;
+    image.version = description.version;
+    image.hash = slot_hash(other);
+  }
+  const std::string reason = armor::solarhmi::slots::refusal(image, armor::solarhmi::slots::read_record(store::load_slot_record(other->label)), board_name(kRevision3, kOldPanel, kWifi),
+                                                            esp_app_get_description()->project_name);
+  if (!reason.empty()) return reason;
+  if (esp_ota_set_boot_partition(other) != ESP_OK) return "ota_boot";
+  ESP_LOGW(TAG, "boot slot changed by hand to %s (version %s): it starts at the next restart", other->label, image.version.c_str());
+  return "";
+}
+
+std::string start_copy() {
+  if (g_given_up.load()) return "stalled";
+  if (on_probation()) return "on_probation";
+  {
+    const std::lock_guard<std::mutex> guard(g_copy_lock);
+    if (g_copy_result == "copying") return "busy";
+    g_copy_result = "copying";
+  }
+  // its stack stays in the internal memory: the task writes the flash
+  const BaseType_t made = xTaskCreate(
+      [](void*) {
+        const std::string error = copy_now();
+        copy_said(error.empty() ? "done" : error);
+        vTaskDelete(nullptr);
+      },
+      "slot-copy", 8192, nullptr, 3, nullptr);
+  if (made != pdPASS) {
+    copy_said("low_memory");
+    return "low_memory";
+  }
+  return "";
+}
+
+std::string copy_result() {
+  const std::lock_guard<std::mutex> guard(g_copy_lock);
+  return g_copy_result;
+}
+
 bool settle_probation(bool screen_up, bool needs_address, bool has_address) {
   update_confirm::Facts facts;
   facts.pending = on_probation();
@@ -403,12 +603,14 @@ bool settle_probation(bool screen_up, bool needs_address, bool has_address) {
   facts.up_s = now_ms() / 1000;
   switch (update_confirm::judge(facts, CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S)) {
     case update_confirm::Verdict::kNothing:
+      remember_running();
       return true;
     case update_confirm::Verdict::kWait:
       if (facts.up_s >= update_confirm::kMinRunS) ESP_LOGW(TAG, "the new version is not confirmed yet after %u s: %s", static_cast<unsigned>(facts.up_s), update_confirm::missing(facts));
       return false;
     case update_confirm::Verdict::kConfirm:
       if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) return false;
+      remember_running();
       ESP_LOGI(TAG, "the new version is confirmed after %u s%s", static_cast<unsigned>(facts.up_s), needs_address ? ", with an address from the network" : "");
       return true;
     case update_confirm::Verdict::kGoBack: {

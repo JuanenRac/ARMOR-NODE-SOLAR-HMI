@@ -26,6 +26,9 @@ auth::UserStore load_web_account();
 bool save_web_account(const auth::UserStore& users);
 
 // Erases the settings, the PIN, the web account and the certificate.
+// What is kept about an application slot (core/slot_trust.hpp), "" when nothing.
+std::string load_slot_record(const std::string& label);
+bool save_slot_record(const std::string& label, const std::string& text);
 bool forget();
 
 // Random bytes of the chip, with its noise source switched on while they are made.

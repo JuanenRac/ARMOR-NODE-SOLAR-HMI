@@ -2,6 +2,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "board_info.hpp"
 
+#include "ota.hpp"
+
 #include <cstdio>
 #include <string>
 
@@ -113,21 +115,7 @@ void radio(web::Radio& out) {
 #endif
 }
 
-void slots(web::Board& board) {
-  const esp_partition_t* running = esp_ota_get_running_partition();
-  const esp_partition_t* next = esp_ota_get_boot_partition();
-  for (const esp_partition_subtype_t subtype : {ESP_PARTITION_SUBTYPE_APP_OTA_0, ESP_PARTITION_SUBTYPE_APP_OTA_1}) {
-    const esp_partition_t* partition = esp_partition_find_first(ESP_PARTITION_TYPE_APP, subtype, nullptr);
-    if (partition == nullptr) continue;
-    web::Slot slot;
-    slot.name = partition->label;
-    esp_app_desc_t description{};
-    if (esp_ota_get_partition_description(partition, &description) == ESP_OK) slot.version = description.version;
-    slot.running = running != nullptr && partition->address == running->address;
-    slot.next_boot = next != nullptr && partition->address == next->address;
-    board.slots.push_back(slot);
-  }
-}
+void slots(web::Board& board) { board.slots = ota::slots(); }
 
 }  // namespace
 
