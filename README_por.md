@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-22%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.0-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-24%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (22 programas de host). **Limites conhecidos: a rádio Wi-Fi é irregular, ainda não foi instalada uma atualização na placa e nada aqui envia ordens a uma bateria.**
+**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (24 programas de host). **Limites conhecidos: a rádio Wi-Fi é irregular, ainda não foi instalada uma atualização na placa e a única ordem a uma bateria (apagar os contadores, desligada por omissão) só correu com duplos de teste, nunca com uma placa, um servidor ou uma bateria.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versão | `0.1.0` |
+| Versão | `0.1.1` |
 | Maturidade | Funcional |
 | Função | Ecrã tátil solar do A.R.M.O.R. (família: Clients, principal: ARMOR-SERVER) |
 | Tecnologia | Núcleo e simulador em C++17, CMake; verificações em Python |
-| Testes | 22 programas de host |
+| Testes | 24 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 com ESP32-C6, 7 polegadas, 1024 x 600); funciona nela, Wi-Fi com limites conhecidos |
 | Funciona em | Um computador com CMake, um compilador C++17 e Python 3.11+ |
 | Em hardware real | Funciona: os ecrãs, a ligação ao servidor, as definições e a procura de atualizações |
@@ -87,6 +87,7 @@ O [ARMOR-NODE-SOLAR](https://github.com/JuanenRac/ARMOR-NODE-SOLAR) lê os equip
 * Células, módulos e baterias têm um nível com ícone e palavra; só um alarme pisca, no máximo duas vezes por segundo.
 * PIN guardado como hash com sal, com bloqueios crescentes e sessão curta.
 * Uma operação na bateria só é proposta se o servidor permitir, os dados forem recentes, o PIN estiver aberto e a pessoa tiver confirmado.
+* Pode ser enviada uma ordem: apagar os contadores de uma bateria. Desligada por omissão e só se liga no ecrã com o PIN; o servidor mantém todas as proteções; porta, número de série e PIN da conta escrevem-se, em dois passos; o ecrã diz enviada, aceite, recusada, não enviada ou desconhecido, e nunca repete uma ordem.
 * Quem fez o equipamento e o que a bateria diz em três níveis: aviso, proteção e falha da eletrónica, a vermelho fixo.
 * Simulador com seis cenários, verificado face aos esquemas das mensagens.
 * Ecrãs a 1024 x 600 em oito línguas, desenhados no computador com o mesmo código do firmware.
@@ -123,6 +124,7 @@ python -I tools/armor_ci_validate.py
 | `test_solar_view.cpp` | dados antigos, níveis, intermitência |
 | `test_pin_gate.cpp` | hash do PIN, bloqueios, sessão |
 | `test_write_gate.cpp` | cada motivo que impede uma operação |
+| `test_battery_order.cpp` | a ordem a uma bateria: dois passos, recusas, silêncios, nada enviado duas vezes |
 | `test_plant.cpp` | os seis cenários |
 | `test_screen_text.cpp` | cada texto nas oito línguas |
 | `test_server_link.cpp` | a leitura do servidor: cortes, recusas |
@@ -151,6 +153,7 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── solar_data.hpp       o que se lê do servidor
 │   ├── solar_view.hpp       dados antigos, níveis, intermitência
 │   ├── pin_gate.hpp         o PIN do ecrã
+│   ├── battery_order.hpp    a ordem a uma bateria
 │   ├── write_gate.hpp       quando propor uma operação
 │   ├── screen_text.hpp      textos em 8 línguas
 │   ├── screen_model.hpp     alarmes e números
@@ -209,13 +212,13 @@ ARMOR-NODE-SOLAR-HMI/
 **Limites conhecidos hoje**
 
 * **O que faz**: Mostra os totais, as baterias com as suas células e os inversores do ARMOR-SERVER na placa, com o aspeto da app do telemóvel; guarda as definições na flash, liga-se ao Wi-Fi (procura as redes à volta), aceita um endereço fixo, mostra a hora no fuso escolhido, apaga-se passado um tempo, pede um PIN e procura uma vez por dia uma atualização assinada que uma pessoa instala com um toque. Um verificador de baterias e inversores (só leitura, desligado até ler o aviso) dá um veredicto com os motivos e as falhas que a unidade lista, pelo RS485 da placa e, com uma placa de adaptação, RS232, um UART TTL e CAN; até agora testado só com unidades simuladas.
-* **O que não faz**: Enviar ordens a uma bateria (nenhuma está escrita), resolver já os problemas da rádio Wi-Fi nem instalar uma atualização sozinho.
+* **O que não faz**: Enviar a uma bateria outra ordem que não seja apagar os contadores (e essa nunca foi testada com equipamento real), resolver já os problemas da rádio Wi-Fi nem instalar uma atualização sozinho.
 
 **A seguir**
 
-* O primeiro arranque na placa com o ecrã de verificação.
-* Experimentar na placa o início de sessão, a ligação de leitura, o Wi-Fi e uma atualização.
+* Experimentar na placa uma atualização instalada pela rede.
 * Experimentar na placa a configuração com o teclado no ecrã.
+* Experimentar na placa a ordem de apagar contadores, com um servidor e uma bateria.
 * A camada de placa partilhada com o ARMOR-NODE-HMI.
 * Experimentar o verificador com baterias e inversores reais e a placa de adaptação.
 

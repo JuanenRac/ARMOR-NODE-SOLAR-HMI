@@ -73,6 +73,10 @@ add_test(NAME test_release_check COMMAND test_release_check)
 add_executable(test_update_progress test_update_progress.cpp)
 target_include_directories(test_update_progress PRIVATE "${CORE}")
 add_test(NAME test_update_progress COMMAND test_update_progress)
+# everything the server tells of one device, as the rows of its detail page
+add_executable(test_device_facts test_device_facts.cpp)
+target_include_directories(test_device_facts PRIVATE "${CORE}" "${SIMULATOR}")
+add_test(NAME test_device_facts COMMAND test_device_facts)
 # the drop-down lists of the settings with known values
 add_executable(test_setup_choices test_setup_choices.cpp)
 target_include_directories(test_setup_choices PRIVATE "${CORE}")

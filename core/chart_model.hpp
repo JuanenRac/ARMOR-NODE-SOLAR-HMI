@@ -20,8 +20,9 @@
 namespace armor::solarhmi {
 
 // ---- the charts and their series (the names, colours and units of ARMOR-STUDIO's BatteryCharts) ----
-enum class ChartId : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCells, kSpread };
-constexpr std::size_t kChartCount = 7;
+enum class ChartId : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCells, kSpread, kInvPower, kInvVoltage, kInvCurrent, kInvSoc, kInvGrid };
+constexpr std::size_t kChartCount = 7;           // the charts of a battery
+constexpr std::size_t kInverterChartCount = 5;   // and those of an inverter, after them
 
 // The colours of Studio's solar menus (SOLAR_COLOURS), as the screen draws them.
 constexpr std::uint32_t kColourPv = 0xFFB020, kColourLoad = 0x00E5FF, kColourBattery = 0x5DF0C4, kColourGrid = 0x9B8CFF, kColourBad = 0xFF7A85;
@@ -54,7 +55,22 @@ inline const std::array<ChartDef, kChartCount>& chart_defs() {
   return defs;
 }
 
-inline const ChartDef& chart_def(ChartId id) { return chart_defs()[static_cast<std::size_t>(id)]; }
+// The charts of an inverter: the panels against the load, the battery side as the inverter reads it, and the grid.
+inline const std::array<ChartDef, kInverterChartCount>& inverter_chart_defs() {
+  static const std::array<ChartDef, kInverterChartCount> defs = {{
+      {ChartId::kInvPower, "chart_power", "W", 0, 2, {{{Metric::kPv, "solar_power", kColourPv}, {Metric::kLoad, "load_power", kColourLoad}}}},
+      {ChartId::kInvVoltage, "voltage", "V", 2, 1, {{{Metric::kVoltage, "voltage", kColourLoad}, {}}}},
+      {ChartId::kInvCurrent, "current", "A", 1, 1, {{{Metric::kCurrent, "current", kColourPv}, {}}}},
+      {ChartId::kInvSoc, "soc", "%", 0, 1, {{{Metric::kSoc, "soc", kColourBattery}, {}}}},
+      {ChartId::kInvGrid, "grid", "V", 0, 1, {{{Metric::kGrid, "grid", kColourGrid}, {}}}},
+  }};
+  return defs;
+}
+
+inline const ChartDef& chart_def(ChartId id) {
+  const auto at = static_cast<std::size_t>(id);
+  return at < kChartCount ? chart_defs()[at] : inverter_chart_defs()[(at - kChartCount) % kInverterChartCount];
+}
 
 // The ranges a wall screen can ask for: 1 hour, 6 hours and a day (the server gives a wall screen no more; Studio also offers 7 and 30 days).
 constexpr std::array<int, 3> kRangeMinutes = {60, 360, 1440};
