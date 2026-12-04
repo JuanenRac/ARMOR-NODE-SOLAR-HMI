@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
@@ -168,6 +169,15 @@ void take_language(const std::string& directory, const std::string& language) {
   diag::close();
   take_tester(directory, language);
 
+  // the start-up picture and the About page
+  ui::refresh();
+  ui::splash(86400000);   // never by itself during the pictures
+  advance(1500);
+  save(directory, language, "splash");
+  ui::skip_splash();
+  ui::show(ui::Page::kAbout);
+  save(directory, language, "about");
+
   // before the first answer
   ui::show(ui::Page::kSummary);
   save(directory, language, "waiting");
@@ -177,6 +187,15 @@ void take_language(const std::string& directory, const std::string& language) {
   load(sim::Scenario::kNormal);
   ui::show(ui::Page::kSummary);
   save(directory, language, "summary");
+  ui::show(ui::Page::kFlow);
+  save(directory, language, "flow");
+  // the same page a little later, to see the marks move: frames of one language only
+  if (language == "en") {
+    for (const char* frame : {"flow_frame2", "flow_frame3"}) {
+      advance(260);
+      save(directory, language, frame);
+    }
+  }
   ui::show(ui::Page::kBatteries);
   save(directory, language, "batteries");
   ui::show(ui::Page::kInverters);
@@ -290,6 +309,8 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.link = Link::kStale;
   ui::show(ui::Page::kSummary);
   save(directory, language, "old_data");
+  ui::show(ui::Page::kFlow);
+  save(directory, language, "flow_old_data");
 
   g_state.link = Link::kOnline;
   load(sim::Scenario::kInverterFault);
@@ -301,7 +322,7 @@ ui::Actions setup_actions() {
   ui::Actions actions;
   actions.value = [](const std::string& key) {
     // screen.off is a value set by hand, which its list shows as it is
-    return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "screen.off" ? "90" : key == "time.zone" ? "Europe/Madrid"
+    return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "screen.animations" ? "on" : key == "screen.off" ? "90" : key == "time.zone" ? "Europe/Madrid"
                        : key == "time.ntp" ? "pool.ntp.org" : key == "eth.mask" ? "255.255.255.0" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : "");
   };
   actions.apply = [](const std::string&, const std::string&) { return true; };

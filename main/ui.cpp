@@ -3,6 +3,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "ui.hpp"
 
+#include "emblem.hpp"
+#include "flow_model.hpp"
+#include "motion.hpp"
+
 #include <cstdint>
 #include <cstdlib>
 #include <utility>
@@ -67,6 +71,7 @@ constexpr SetupField kSetupFields[] = {
     {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
     // chosen from their lists, in cells of their own
     {"screen.brightness", "brightness", false, false},
+    {"screen.animations", "animations", false, false},
     {"language", "language", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
@@ -113,7 +118,6 @@ lv_obj_t* g_clock = nullptr;   // the time in the header, drawn again every half
 void rebuild();
 void page_batteries();    // the pages that others fall back to
 void page_inverters();
-void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise);
 
 const lv_font_t* font_of(Size size) {
   const std::string_view language = text::effective_language(g_state.language);
@@ -190,6 +194,7 @@ lv_obj_t* button(lv_obj_t* parent, int x, int y, int w, int h, const std::string
 }
 
 void later() { lv_async_call([](void*) { rebuild(); }, nullptr); }
+bool animations_on() { return !g_actions.value || g_actions.value("screen.animations") != "off"; }
 void touched() {
   if (g_actions.touched) g_actions.touched();
 }
@@ -1023,7 +1028,8 @@ void page_system() {
   }
   button(g_content, 12, 346, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
-  int y = 410;
+  choice_row(g_content, 12, 408, 700, 48, 350, word("animations"), field_of("screen.animations"));
+  int y = 466;
   for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
     lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
     lv_obj_set_style_text_align(text_of_help, LV_TEXT_ALIGN_LEFT, 0);
@@ -1129,18 +1135,6 @@ lv_obj_t* badge(lv_obj_t* parent, int x, int y, int size, const char* symbol, st
   return object;
 }
 
-// The sun has no symbol in the built-in font: a ring round a full core.
-lv_obj_t* sun_badge(lv_obj_t* parent, int x, int y, int size, std::uint32_t colour) {
-  lv_obj_t* object = box(parent, x, y, size, size, colour, size / 2);
-  lv_obj_set_style_bg_opa(object, LV_OPA_20, 0);
-  lv_obj_t* ring = box(object, size / 2 - size / 4 - 4, size / 2 - size / 4 - 4, size / 2 + 8, size / 2 + 8, colour, size);
-  lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(ring, 2, 0);
-  lv_obj_set_style_border_color(ring, lv_color_hex(colour), 0);
-  box(object, size / 2 - size / 8, size / 2 - size / 8, size / 4, size / 4, colour, size);
-  return object;
-}
-
 lv_obj_t* meter(lv_obj_t* parent, int x, int y, int w, int h, const Reading& percent, std::uint32_t colour) {
   lv_obj_t* bar = lv_bar_create(parent);
   lv_obj_set_pos(bar, x, y);
@@ -1179,26 +1173,46 @@ void on_card_page(lv_event_t* event) {
   later();
 }
 
+void on_open_flow(lv_event_t*) {
+  touched();
+  g_page = Page::kFlow;
+  later();
+}
+
+// A card of the summary that opens the page of the energy flow.
+void opens_flow(lv_obj_t* object) {
+  lv_obj_add_flag(object, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(object, on_open_flow, LV_EVENT_CLICKED, nullptr);
+  lv_obj_set_style_bg_opa(object, LV_OPA_70, LV_STATE_PRESSED);
+}
+
 void page_summary() {
   const Totals& totals = g_state.snapshot.totals;
-  // the batteries: the big card, with the charge as a bar
-  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
-  lv_obj_t* bank = card(g_content, 12, 8, 520, 146);
-  badge(bank, 18, 16, 56, (totals.battery_w && *totals.battery_w > 20) ? LV_SYMBOL_CHARGE : battery_symbol(totals.soc_percent), soc_tint);
-  label(bank, 90, 14, 260, word("nav_batteries"), Size::kNormal, kInk);
-  label(bank, 90, 46, 300, word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), Size::kSmall, kSoft);
-  label(bank, 330, 10, 176, format_percent(totals.soc_percent), Size::kLarge, soc_tint, LV_TEXT_ALIGN_RIGHT);
-  meter(bank, 18, 92, 484, 12, totals.soc_percent, soc_tint);
-  label(bank, 18, 114, 484, word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"), Size::kSmall, kSoft);
-  // the sun and the consumption
-  lv_obj_t* sun = card(g_content, 544, 8, 232, 146);
-  sun_badge(sun, 16, 16, 48, kSun);
+  const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
+  // the sun, the batteries and the consumption, joined by the lines the power goes along
+  lv_obj_t* sun = card(g_content, 12, 8, 232, 146);
+  opens_flow(sun);
+  motion::sun(sun, 16, 16, 48, kSun, flow::moving(plant.panels));
   label(sun, 76, 26, 140, word("solar_power"), Size::kSmall, kSoft);
   label(sun, 16, 84, 200, format_power(totals.pv_w), Size::kLarge, kSun);
-  lv_obj_t* home = card(g_content, 788, 8, 224, 146);
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  lv_obj_t* bank = card(g_content, 296, 8, 432, 146);
+  badge(bank, 18, 16, 56, (totals.battery_w && *totals.battery_w > 20) ? LV_SYMBOL_CHARGE : battery_symbol(totals.soc_percent), soc_tint);
+  label(bank, 90, 14, 180, word("nav_batteries"), Size::kNormal, kInk);
+  label(bank, 90, 46, 190, word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), Size::kSmall, kSoft);
+  label(bank, 250, 10, 168, format_percent(totals.soc_percent), Size::kLarge, soc_tint, LV_TEXT_ALIGN_RIGHT);
+  meter(bank, 18, 92, 396, 12, totals.soc_percent, soc_tint);
+  if (totals.soc_percent) motion::shimmer(bank, 18, 92, 396, 12, *totals.soc_percent, plant.battery);
+  label(bank, 18, 114, 396, word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"), Size::kSmall, kSoft);
+  lv_obj_t* home = card(g_content, 780, 8, 232, 146);
+  opens_flow(home);
   badge(home, 16, 16, 48, LV_SYMBOL_HOME, kAccent);
   label(home, 76, 26, 140, word("load_power"), Size::kSmall, kSoft);
   label(home, 16, 84, 196, format_power(totals.load_w), Size::kLarge, kInk);
+  const motion::Spot from_sun[] = {{246, 81}, {294, 81}};
+  motion::line(g_content, from_sun, 2, plant.panels, kSun);
+  const motion::Spot to_home[] = {{730, 81}, {778, 81}};
+  motion::line(g_content, to_home, 2, plant.home, kAccent);
 
   // the equipment: one card each, a touch opens its page
   int index = 0;
@@ -1231,6 +1245,49 @@ void page_summary() {
   if (g_state.snapshot.skipped > 0) label(g_content, 16, kContent - 28, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
     paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+}
+
+// The energy flow: panels, inverter, batteries, house and grid. A line moves only for a power the server gave and that is not old; the grid has none (the server tells no power of it).
+void page_flow() {
+  const Totals& totals = g_state.snapshot.totals;
+  const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
+  const auto node = [](int x, int y, int w, int h, const std::string& name, const std::string& value, std::uint32_t colour) {
+    lv_obj_t* object = card(g_content, x, y, w, h);
+    label(object, 84, 16, w - 96, name, Size::kSmall, kSoft);
+    label(object, 84, 44, w - 96, value, Size::kNormal, colour);
+    return object;
+  };
+  lv_obj_t* panels = node(12, 24, 270, 96, word("solar_power"), format_power(totals.pv_w), kSun);
+  motion::sun(panels, 18, 22, 52, kSun, flow::moving(plant.panels));
+  lv_obj_t* grid = node(12, 250, 270, 96, word("grid"), plant.grid_volts ? format_value(plant.grid_volts, 0, "V") : std::string("--"), flow::grid_present(plant) ? kInk : kSoft);
+  badge(grid, 18, 22, 52, LV_SYMBOL_POWER, flow::grid_present(plant) ? kAccent : kSoft);
+  std::string modes;
+  for (const Inverter& inverter : g_state.snapshot.inverters) {
+    if (!inverter.stale) {
+      modes = word(mode_key(inverter.mode));
+      break;
+    }
+  }
+  if (!plant.live) modes = word("old_data");
+  lv_obj_t* hub = node(377, 110, 270, 130, word("nav_inverters"), modes.empty() ? std::string("--") : modes, plant.live ? kInk : kWarn);
+  badge(hub, 18, 39, 52, LV_SYMBOL_CHARGE, plant.live ? kOk : kWarn);
+  lv_obj_t* home = node(742, 126, 270, 96, word("load_power"), format_power(totals.load_w), kInk);
+  badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  lv_obj_t* bank = node(377, 322, 270, 130, word("nav_batteries") + "  " + format_percent(totals.soc_percent),
+                        word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), soc_tint);
+  badge(bank, 18, 22, 52, battery_symbol(totals.soc_percent), soc_tint);
+  meter(bank, 18, 96, 234, 12, totals.soc_percent, soc_tint);
+  if (totals.soc_percent) motion::shimmer(bank, 18, 96, 234, 12, *totals.soc_percent, plant.battery);
+  const motion::Spot from_sun[] = {{284, 72}, {330, 72}, {330, 150}, {375, 150}};
+  motion::line(g_content, from_sun, 4, plant.panels, kSun);
+  const motion::Spot from_grid[] = {{284, 298}, {330, 298}, {330, 200}, {375, 200}};
+  motion::line(g_content, from_grid, 4, flow::Flow{}, kAccent);
+  const motion::Spot to_home[] = {{649, 174}, {740, 174}};
+  motion::line(g_content, to_home, 2, plant.home, kAccent);
+  const motion::Spot to_bank[] = {{512, 242}, {512, 320}};
+  motion::line(g_content, to_bank, 2, plant.battery, soc_tint);
+  button(g_content, 742, 390, 270, 62, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
 }
 
 // A small figure inside a card: its name over its value.
@@ -1778,12 +1835,10 @@ void page_settings() {
 
 // The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.
 void page_about() {
-  ring(g_content, 170, 170, 280, 10, kAccent, 110, 3600, true);
-  ring(g_content, 170, 170, 216, 8, kSun, 80, 2600, false);
-  ring(g_content, 170, 170, 156, 6, kOk, 60, 1800, true);
-  label(g_content, 110, 146, 120, "A", Size::kLarge, kInk, LV_TEXT_ALIGN_CENTER);
+  brand::emblem(g_content, 170, 166, 424, animations_on());
   button(g_content, 12, 340, 316, 56, word("back"), kPanelHigh, on_about_back, 0, Size::kSmall);
-  label(g_content, 360, 4, 640, "A.R.M.O.R.", Size::kLarge, kAccent);
+  lv_obj_t* name = label(g_content, 360, 4, 640, "A.R.M.O.R.", Size::kLarge, kInk);
+  lv_obj_set_style_text_letter_space(name, 6, 0);
   label(g_content, 360, 58, 640, word("splash_type"), Size::kNormal, kSun);
   label(g_content, 360, 100, 640, word("about_by") + ": JuanenRac (Electro Hobby 3D)", Size::kSmall, kInk);
   label(g_content, 360, 126, 640, "GPL-3.0-or-later", Size::kSmall, kSoft);
@@ -1926,7 +1981,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -1957,6 +2012,8 @@ void rebuild() {
   last_page = g_page;
   last_battery = g_battery;
   last_module = g_module;
+  motion::enable(animations_on());
+  motion::reset();   // what moved belongs to the page that goes
   draw_header();
   lv_obj_clean(g_content);
   g_chart_object = g_cursor_mark = g_cursor_label = nullptr;   // the objects of the charts page went with the page
@@ -1977,7 +2034,10 @@ void rebuild() {
     case Page::kHistory: page_history(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
+    case Page::kFlow: page_flow(); break;
   }
+  // another page comes in softly; the same page drawn again with new readings does not
+  if (!same_page && animations_on()) lv_obj_fade_in(g_content, 160, 0);
   const int scroll_to = g_jump_to >= 0 ? g_jump_y : keep_scroll;   // the equipment touched in the summary, or back where the person had scrolled it
   g_jump_to = -1;
   g_jump_y = 0;
@@ -1997,7 +2057,6 @@ std::string signature(const State& state) {
 // ---- the start-up picture ----
 lv_obj_t* g_splash = nullptr;
 
-void set_rotation(void* object, int32_t value) { lv_arc_set_rotation(static_cast<lv_obj_t*>(object), value); }
 void set_opacity(void* object, int32_t value) { lv_obj_set_style_opa(static_cast<lv_obj_t*>(object), static_cast<lv_opa_t>(value), 0); }
 void set_width(void* object, int32_t value) { lv_obj_set_width(static_cast<lv_obj_t*>(object), value); }
 void set_x(void* object, int32_t value) { lv_obj_set_x(static_cast<lv_obj_t*>(object), value); }
@@ -2012,23 +2071,6 @@ void animate(void* object, lv_anim_exec_xcb_t exec, int from, int to, int millis
   if (forever) lv_anim_set_repeat_count(&animation, LV_ANIM_REPEAT_INFINITE);
   lv_anim_set_path_cb(&animation, forever ? lv_anim_path_linear : lv_anim_path_ease_out);
   lv_anim_start(&animation);
-}
-
-// One turning ring of the start-up picture: a dark track with a coloured arc that runs round it.
-void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise) {
-  lv_obj_t* arc = lv_arc_create(parent);
-  lv_obj_set_size(arc, diameter, diameter);
-  lv_obj_set_pos(arc, centre_x - diameter / 2, centre_y - diameter / 2);
-  lv_obj_remove_style(arc, nullptr, LV_PART_KNOB);
-  lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);
-  lv_arc_set_bg_angles(arc, 0, 360);
-  lv_arc_set_angles(arc, 0, static_cast<uint16_t>(sweep));
-  lv_obj_set_style_arc_width(arc, width, LV_PART_MAIN);
-  lv_obj_set_style_arc_color(arc, lv_color_hex(kPanelHigh), LV_PART_MAIN);
-  lv_obj_set_style_arc_width(arc, width, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(arc, lv_color_hex(colour), LV_PART_INDICATOR);
-  lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
-  animate(arc, set_rotation, clockwise ? 0 : 360, clockwise ? 360 : 0, milliseconds, true);
 }
 
 void close_splash() {
@@ -2054,6 +2096,7 @@ void wake() {
     g_shield = nullptr;
   }
   g_dark = false;
+  motion::pause(false);
   if (g_actions.backlight) g_actions.backlight(g_backlight = brightness());
 }
 
@@ -2148,6 +2191,7 @@ void power_tick() {
   const std::uint32_t idle = lv_display_get_inactive_time(nullptr);
   if (!g_dark && seconds > 0 && g_splash == nullptr && !updating() && idle >= seconds * 1000u) {
     g_dark = true;
+    motion::pause(true);
     g_actions.backlight(0);
     g_shield = box(lv_layer_top(), 0, 0, kWidth, kHeight, 0x000000, 0);
     lv_obj_add_flag(g_shield, LV_OBJ_FLAG_CLICKABLE);
@@ -2203,27 +2247,35 @@ void tick(lv_timer_t*) {
 
 void blink(lv_timer_t*) {
   const bool on = lit(Level::kAlarm, static_cast<std::int64_t>(lv_tick_get()));
-  for (lv_obj_t* object : g_blinking) lv_obj_set_style_opa(object, on ? LV_OPA_COVER : LV_OPA_20, 0);
+  const lv_opa_t shown = static_cast<lv_opa_t>(animations_on() ? flow::pulse(lv_tick_get()) : on ? 255 : 51);   // 51: a fifth
+  for (lv_obj_t* object : g_blinking) lv_obj_set_style_opa(object, shown, 0);
 }
 
 }  // namespace
 
 void splash(int milliseconds) {
   if (g_splash != nullptr || lv_screen_active() == nullptr) return;
-  g_splash = box(lv_layer_top(), 0, 0, kWidth, kHeight, kBack, 0);
+  const bool moving = animations_on();
+  g_splash = box(lv_layer_top(), 0, 0, kWidth, kHeight, brand::kInk, 0);
   lv_obj_add_flag(g_splash, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_add_event_cb(g_splash, [](lv_event_t*) { close_splash(); }, LV_EVENT_CLICKED, nullptr);   // a touch skips it
-  // three rings that turn at their own pace, like a radar, round the initial of the family
-  ring(g_splash, kWidth / 2, 200, 330, 10, kAccent, 110, 3600, true);
-  ring(g_splash, kWidth / 2, 200, 256, 8, kSun, 80, 2600, false);
-  ring(g_splash, kWidth / 2, 200, 188, 6, kOk, 60, 1800, true);
-  label(g_splash, kWidth / 2 - 60, 176, 120, "A", Size::kLarge, kInk, LV_TEXT_ALIGN_CENTER);
-  label(g_splash, 0, 372, kWidth, "A.R.M.O.R.", Size::kLarge, kAccent, LV_TEXT_ALIGN_CENTER);
-  lv_obj_t* line = box(g_splash, kWidth / 2, 430, 0, 4, kAccent, 2);   // it grows from the middle
-  animate(line, set_width, 0, 240, 1000, false);
-  animate(line, set_x, kWidth / 2, kWidth / 2 - 120, 1000, false);
-  label(g_splash, 0, 446, kWidth, word("splash_type"), Size::kNormal, kSun, LV_TEXT_ALIGN_CENTER);
-  label(g_splash, 0, 546, kWidth, word("splash_starting") + "...   " + g_state.version, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  brand::backdrop(g_splash, kWidth, kHeight);
+  brand::emblem(g_splash, kWidth / 2, 214, 448, moving);
+  // the name of the family in the Latin letters of every language
+  lv_obj_t* name = label(g_splash, 0, 400, kWidth, "A.R.M.O.R.", Size::kLarge, kInk, LV_TEXT_ALIGN_CENTER);
+  lv_obj_set_style_text_font(name, &solar_font_latin_l, 0);
+  lv_obj_set_height(name, lv_font_get_line_height(&solar_font_latin_l));
+  lv_obj_set_style_text_letter_space(name, 14, 0);
+  lv_obj_t* type = label(g_splash, 0, 464, kWidth, word("splash_type"), Size::kNormal, brand::kSun, LV_TEXT_ALIGN_CENTER);
+  lv_obj_set_style_text_letter_space(type, 4, 0);
+  lv_obj_t* line = box(g_splash, kWidth / 2 - (moving ? 0 : 120), 510, moving ? 0 : 240, 3, brand::kGreen, 1);   // it grows from the middle
+  if (moving) {
+    animate(line, set_width, 0, 240, 900, false);
+    animate(line, set_x, kWidth / 2, kWidth / 2 - 120, 900, false);
+    lv_obj_fade_in(name, 600, 150);
+    lv_obj_fade_in(type, 600, 450);
+  }
+  label(g_splash, 0, 536, kWidth, word("splash_starting") + "...   " + g_state.version, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
   lv_timer_t* timer = lv_timer_create(
       [](lv_timer_t*) {
         if (g_splash == nullptr) return;
@@ -2239,6 +2291,8 @@ void splash(int milliseconds) {
       static_cast<uint32_t>(milliseconds), nullptr);
   lv_timer_set_repeat_count(timer, 1);
 }
+
+void skip_splash() { close_splash(); }
 
 bool start(std::function<State()> state, Actions actions) {
   if (lv_screen_active() == nullptr || !state) return false;

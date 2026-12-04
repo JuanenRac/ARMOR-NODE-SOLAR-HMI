@@ -10,7 +10,7 @@
 using namespace armor::solarhmi;
 
 int main() {
-  const char* keys[] = {"server.port", "screen.off", "screen.brightness", "time.ntp", "eth.mask", "wifi.mask", "time.zone", "language"};
+  const char* keys[] = {"server.port", "screen.off", "screen.brightness", "screen.animations", "time.ntp", "eth.mask", "wifi.mask", "time.zone", "language"};
   for (const char* key : keys) {
     PanelConfig config;
     const choices::List list = choices::of(key, screen_value(config, key));

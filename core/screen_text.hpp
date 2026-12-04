@@ -242,6 +242,7 @@ constexpr Row kRows[] = {
     {"web_button", {"Web access", "Acceso web", "Webzugang", "Accès web", "Accesso web", "Web アクセス", "网页访问", "Acesso web"}},
     {"web_switch", {"Web access", "Acceso web", "Webzugang", "Accès web", "Accesso web", "Web アクセス", "网页访问", "Acesso web"}},
     {"web_edit", {"Changes from the web", "Cambios desde la web", "Änderungen über das Web", "Changements par le web", "Modifiche dal web", "Web からの変更", "网页设置", "Alterações pela web"}},
+    {"animations", {"Animations", "Animaciones", "Animationen", "Animations", "Animazioni", "アニメーション", "动态显示", "Animações"}},
     {"brightness", {"Brightness", "Brillo", "Helligkeit", "Luminosité", "Luminosità", "明るさ", "屏幕光度", "Brilho"}},
     {"web_https_memory", {"HTTPS is off: not enough memory. HTTP works.", "HTTPS apagado: no hay memoria. HTTP funciona.", "HTTPS aus: zu wenig Speicher. HTTP läuft.", "HTTPS coupé : mémoire insuffisante. HTTP marche.", "HTTPS spento: poca memoria. HTTP funziona.", "HTTPS は停止：メモリ不足。HTTP は動作中。", "HTTPS 已关闭：内存不足。HTTP 可用。", "HTTPS desligado: sem memória. HTTP funciona."}},
     {"web_https_failed", {"HTTPS could not start. HTTP works.", "HTTPS no pudo arrancar. HTTP funciona.", "HTTPS startet nicht. HTTP läuft.", "HTTPS n'a pas démarré. HTTP marche.", "HTTPS non si è avviato. HTTP funziona.", "HTTPS は使えません。HTTP は動作中。", "HTTPS 无法启动。HTTP 可用。", "HTTPS não arrancou. HTTP funciona."}},

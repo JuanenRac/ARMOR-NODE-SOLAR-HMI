@@ -110,6 +110,7 @@ const TEXT = {
   web_access: ['Web access', 'Acceso web', 'Webzugang', 'Accès web', 'Accesso web', 'Web アクセス', '网页访问', 'Acesso web'],
   seconds: ['Seconds', 'Segundos', 'Sekunden', 'Secondes', 'Secondi', '秒数', '秒数', 'Segundos'],
   tls: ['TLS', 'TLS', 'TLS', 'TLS', 'TLS', 'TLS', 'TLS', 'TLS'],
+  animations: ['Animations', 'Animaciones', 'Animationen', 'Animations', 'Animazioni', 'アニメーション', '动画', 'Animações'],
   brightness: ['Brightness (10-100 %)', 'Brillo (10-100 %)', 'Helligkeit (10-100 %)', 'Luminosité (10-100 %)', 'Luminosità (10-100 %)', '明るさ (10-100 %)', '亮度 (10-100 %)', 'Brilho (10-100 %)'],
   web_password: ['Web password', 'Contraseña web', 'Web-Passwort', 'Mot de passe web', 'Password web', 'Web パスワード', '网页密码', 'Palavra-passe web'],
   current_password: ['Current password', 'Contraseña actual', 'Aktuelles Passwort', 'Mot de passe actuel', 'Password attuale', '現在のパスワード', '当前密码', 'Palavra-passe atual'],

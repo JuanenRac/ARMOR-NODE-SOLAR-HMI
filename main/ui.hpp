@@ -90,10 +90,11 @@ struct Actions {
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow };
 
-// The start-up picture: the name of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
+// The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
+void skip_splash();   // as a touch on it does (the pictures of the simulator)
 
 // Builds the screen on the active display and starts refreshing it twice a second from `state`.
 bool start(std::function<State()> state, Actions actions);
