@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.2] - Firmware slots by hand, a maintenance page, a new emblem and the power seen moving
+
 - The rule of which firmware slot may be started by hand is now the one of the shared firmware base (core/slot_trust.hpp, no change of behaviour), and the check of the shared copies also watches it and the emblem.
 - **Charging and discharging are told apart, and the batteries page is alive:** the bar of a bank, of each of its batteries, of the summary and of the energy flow is green with arrows to the right and a piece growing ahead while charging, orange with arrows to the left and an end that drains away while discharging, and still at rest; the speed follows the real current. The battery symbol fills up or empties, a thermometer shows the temperature, a soft light breathes behind the state (faster for a warning and an alarm) and two dots go round while the BMS balances. Only fresh figures move, only what is on the glass is moved, and `screen.animations` stops it all (the arrows stay). Drawn by the simulator and tested on a computer; the cost has not been measured on a board.
 - **A maintenance page on the screen:** behind the PIN, from the page of the firmware slots: time on, last restart, internal and external memory, chip and temperature, whether a crash report is kept (and erasing it), the last lines of the log with passwords hidden, and the factory reset, each destructive order touched twice. Drawn by the simulator; not tried on a board.

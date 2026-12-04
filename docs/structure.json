@@ -188,6 +188,58 @@
           }
         },
         {
+          "name": "slot_trust.hpp",
+          "desc": {
+            "en": "which slot may start",
+            "es": "qué ranura puede arrancar",
+            "de": "welcher Slot starten darf",
+            "fr": "quel emplacement démarre",
+            "it": "quale slot può partire",
+            "ja": "起動できるスロット",
+            "zh": "哪个槽位可启动",
+            "pt": "que ranhura pode arrancar"
+          }
+        },
+        {
+          "name": "flow_model.hpp",
+          "desc": {
+            "en": "which way the power goes",
+            "es": "hacia dónde va la potencia",
+            "de": "wohin die Leistung fließt",
+            "fr": "sens de la puissance",
+            "it": "dove va la potenza",
+            "ja": "電力の流れる向き",
+            "zh": "功率流向",
+            "pt": "para onde vai a potência"
+          }
+        },
+        {
+          "name": "device_facts.hpp",
+          "desc": {
+            "en": "what a unit says of itself",
+            "es": "lo que el equipo dice de sí",
+            "de": "was ein Gerät über sich sagt",
+            "fr": "ce que l'appareil dit de lui",
+            "it": "ciò che l'unità dice di sé",
+            "ja": "機器が伝える情報",
+            "zh": "设备自述信息",
+            "pt": "o que o equipamento diz de si"
+          }
+        },
+        {
+          "name": "crash_store.hpp",
+          "desc": {
+            "en": "the kept crash report",
+            "es": "el informe de fallo guardado",
+            "de": "der gespeicherte Absturzbericht",
+            "fr": "le rapport de plantage gardé",
+            "it": "il rapporto di crash",
+            "ja": "保存した障害報告",
+            "zh": "保存的崩溃报告",
+            "pt": "o relatório de falha guardado"
+          }
+        },
+        {
           "name": "board_p4_jc1060.h",
           "desc": {
             "en": "pins of the board",
@@ -361,6 +413,45 @@
           }
         },
         {
+          "name": "web_panel.cpp",
+          "desc": {
+            "en": "the web access",
+            "es": "el acceso web",
+            "de": "der Webzugang",
+            "fr": "l'accès web",
+            "it": "l'accesso web",
+            "ja": "Web アクセス",
+            "zh": "网页访问",
+            "pt": "o acesso web"
+          }
+        },
+        {
+          "name": "emblem.cpp",
+          "desc": {
+            "en": "the emblem, drawn",
+            "es": "el emblema, dibujado",
+            "de": "das Emblem, gezeichnet",
+            "fr": "l'emblème, dessiné",
+            "it": "l'emblema, disegnato",
+            "ja": "描画するエンブレム",
+            "zh": "绘制的徽标",
+            "pt": "o emblema, desenhado"
+          }
+        },
+        {
+          "name": "motion.cpp",
+          "desc": {
+            "en": "the movement on screen",
+            "es": "el movimiento en pantalla",
+            "de": "die Bewegung im Bild",
+            "fr": "le mouvement à l'écran",
+            "it": "il movimento a schermo",
+            "ja": "画面の動き",
+            "zh": "画面动效",
+            "pt": "o movimento no ecrã"
+          }
+        },
+        {
           "name": "app_main.cpp",
           "desc": {
             "en": "the start and the log",
@@ -527,14 +618,14 @@
       "rows": [
         {
           "desc": {
-            "en": "nine C++ programs",
-            "es": "nueve programas C++",
-            "de": "neun C++-Programme",
-            "fr": "neuf programmes C++",
-            "it": "nove programmi C++",
-            "ja": "C++ プログラム 9 本",
-            "zh": "九个 C++ 程序",
-            "pt": "nove programas C++"
+            "en": "C++ host programs",
+            "es": "programas C++ de host",
+            "de": "C++-Host-Programme",
+            "fr": "programmes C++ hôte",
+            "it": "programmi C++ host",
+            "ja": "C++ ホストプログラム",
+            "zh": "C++ 主机程序",
+            "pt": "programas C++ de host"
           }
         },
         {
