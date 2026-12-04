@@ -111,6 +111,8 @@ lv_obj_t* g_layer = nullptr;
 lv_obj_t* g_clock = nullptr;   // the time in the header, drawn again every half second
 
 void rebuild();
+void page_batteries();    // the pages that others fall back to
+void page_inverters();
 void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise);
 
 const lv_font_t* font_of(Size size) {
@@ -1670,8 +1672,6 @@ void page_detail() {
   if (!lines.empty()) y += static_cast<int>((lines.size() + 2) / 3) * 42;
   box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last row, so that it can be scrolled clear of the navigation bar
 }
-
-void page_inverters();
 
 void page_inverter_detail() {
   if (g_inverter >= g_state.snapshot.inverters.size()) return page_inverters();
