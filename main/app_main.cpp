@@ -40,6 +40,7 @@
 #include "screen_watchdog.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
+#include "psram_task.hpp"
 #include "ui.hpp"
 #include "update_policy.hpp"
 #include "web_panel.hpp"
@@ -587,8 +588,10 @@ void start_screen() {
 
 // How much internal memory is left after each part of the start, so that a log of a start says which part takes it.
 static void memory_stage(const char* stage) {
-  ESP_LOGI(TAG, "memory after %s: internal free %u (largest %u), DMA free %u", stage, static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)));
+  ESP_LOGI(TAG, "memory after %s: internal free %u (largest %u), DMA free %u, PSRAM free %u, task stacks in PSRAM %u (%u bytes)", stage,
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)), armor::solarhmi::psram::stacks_in_psram(),
+           static_cast<unsigned>(armor::solarhmi::psram::stack_bytes_in_psram()));
 }
 
 extern "C" void app_main(void) {
