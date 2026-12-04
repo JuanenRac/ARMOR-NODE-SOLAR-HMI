@@ -16,6 +16,7 @@
   "deployment_target": "Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600 screen); the firmware runs on the board (chip revision 3.2, new panel) over the cable and over Wi-Fi, which still has known limits",
   "maturity": "functional",
   "evidence": "bench",
+  "evidence_record": "Used by the maintainer on the real board: it boots, reads the data of the server, draws the charts and serves its web access. An update installed over the network and the order to a battery were not tried.",
   "family": "Clients",
   "parent": "ARMOR-SERVER",
   "build": "cmake -S tests -B build/host && cmake --build build/host && ctest --test-dir build/host",

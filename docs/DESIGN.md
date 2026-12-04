@@ -93,16 +93,16 @@ Tested on a computer against made-up server answers (`tests/test_battery_order.c
 | The simulator | the computer | its readings are checked against the schemas of ARMOR-COMMON (`tests/check_simulator.py`) |
 | The files taken from the shared firmware base | the computer | `tests/check_base_copies.py` |
 | The screens | the computer | `simulator/screens` draws them (workflow `Screen pictures (simulator)`) |
-| The firmware | GitHub Actions | it compiles (workflow `Firmware check (ESP32-P4)`); **it has never run on a board** |
+| The firmware | GitHub Actions | it compiles (workflow `Firmware check (ESP32-P4)`); on the board it boots, reads the server, draws the charts and serves the web access |
 
 ## The board
 
-The pins in `core/board_p4_jc1060.h` and the settings in `main/Kconfig.projbuild` come from the maker's documents; none is verified on a board. Where the documents disagree (the reset of
+The pins in `core/board_p4_jc1060.h` and the settings in `main/Kconfig.projbuild` come from the maker's documents; the screen, the touch, the cable network and Wi-Fi are used on the real board (revision 3.2, new panel). Where the documents disagree (the reset of
 the screen, the interrupt and reset of the touch, the size the touch controller is set up for) the value is a build setting. The panel is started with the default commands of the component
 `esp_lcd_jd9165`; the maker's own table is not used.
 
 The ordinary images do not start the ESP32-C6, so that a radio chip with another firmware version cannot stop the board from starting. Wi-Fi is in an image of its own
-(`rev1-newpanel-wifi`) that has never been tried with the radio: the pins of the SDIO link are the ones of Espressif's own board and the C6 may need its firmware updated.
+(`rev1-newpanel-wifi`); on the real board the radio works but irregularly, and the C6 may need its firmware updated.
 
 ## Plan
 

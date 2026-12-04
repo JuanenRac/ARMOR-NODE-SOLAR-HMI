@@ -88,11 +88,11 @@
     {
       "id": "board",
       "column": 1,
-      "level": "untested",
+      "level": "tested",
       "title": "Firmware",
       "lines": [
         "screen, touch, cable net;",
-        "never run on the board"
+        "runs on the board"
       ],
       "code": [
         "main/app_main.cpp",
