@@ -5,6 +5,8 @@
 #include <string>
 
 #include "panel_config.hpp"
+#include "web_api.hpp"
+#include "web_config.hpp"
 #include "web_data.hpp"
 
 namespace armor::solarhmi::web {
@@ -19,10 +21,15 @@ unsigned tls_internal_blocks();
 struct Sources {
   std::function<PanelConfig()> settings;   // the stored settings (its secrets are never written to a page: core/web_data.hpp)
   std::function<BoardFacts()> facts;
+  std::function<Change(const std::string& body, std::uint32_t source)> change;   // checks, saves and takes a change of the settings
+  std::function<bool()> install;     // starts the install of the newer release; false when there is none
+  std::function<void()> restart;     // asks for a restart, made after the answer has left
 };
 
-// Makes the certificate if the board has none yet and starts the server, when the settings switch the access on. The network layer must already be up. False when it is not running.
-bool start(const PanelConfig& config, Sources sources);
+// Called every second by the main task: starts, stops or starts again the servers as the settings of now ask, so that the switch of the screen works without a restart. The HTTPS
+// server needs a certificate (made the first time, on the stack of the caller) and more internal memory than the HTTP one: state() tells what could not start.
+void service(const PanelConfig& config, const Sources& sources, bool network);
+State state();
 
 // The one account of the web access. It is read from flash by load_account and can only be written from the board (screen or console); a change ends every session.
 void load_account();

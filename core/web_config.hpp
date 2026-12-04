@@ -1,0 +1,103 @@
+// ARMOR-NODE-SOLAR-HMI - what a signed-in browser may change: the same settings as the screen and the console, with the same checks (core/panel_console.hpp). A secret is never given
+// back, only whether it is set. Nothing changes while `web.edit` is off, and a change is taken as a whole or not at all. No hardware: main/web_panel.cpp sends and receives these.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "admin_sources.hpp"
+#include "json.hpp"
+#include "panel_config.hpp"
+#include "panel_console.hpp"
+#include "time_zones.hpp"
+
+namespace armor::solarhmi::web {
+
+// The settings a browser reads and writes. The PIN, the web account and `web.edit` are not among them: they stay at the screen and on the console.
+constexpr const char* kPlainKeys[] = {
+    "server.host", "server.port", "server.tls", "server.fingerprint", "server.user", "link",
+    "wifi", "wifi.ssid", "eth.dhcp", "eth.ip", "eth.mask", "eth.gw", "eth.dns", "wifi.dhcp", "wifi.ip", "wifi.mask", "wifi.gw", "wifi.dns",
+    "language", "screen.off", "screen.brightness", "time.zone", "time.ntp", "update.check", "watchdog", "watchdog.seconds", "rescue", "rescue.seconds",
+    "web", "web.http", "web.sources"};
+constexpr const char* kSecretKeys[] = {"server.password", "wifi.password"};
+
+inline bool plain_key(std::string_view key) {
+  for (const char* known : kPlainKeys)
+    if (key == known) return true;
+  return false;
+}
+inline bool secret_key(std::string_view key) {
+  for (const char* known : kSecretKeys)
+    if (key == known) return true;
+  return false;
+}
+
+inline std::string config_values_json(const PanelConfig& config) {
+  json::Writer w;
+  w.begin_object().field("edit", config.web_edit);
+  w.key("values").begin_object();
+  for (const char* key : kPlainKeys) w.field(key, screen_value(config, key));
+  w.end_object();
+  w.key("secrets").begin_object();
+  for (const char* key : kSecretKeys) w.field(key, !screen_value(config, key).empty());
+  w.end_object();
+  w.key("zones").begin_array();
+  for (const tz::Zone& zone : tz::kZones) w.begin_object().field("id", zone.id).field("label", zone.label).end_object();
+  w.end_array().end_object();
+  return w.str();
+}
+
+struct Change {
+  int status = 200;         // 200, 400, 403 or 500
+  std::string error;        // "" when taken
+  std::string key;          // the setting that was refused
+  bool restart = false;     // something that is only used after a restart changed
+};
+
+// Whether a setting is used at once (the rest at the next start).
+inline bool applies_at_once(std::string_view key) {
+  return key == "language" || key == "screen.off" || key == "screen.brightness" || key == "time.zone" || key == "web" || key == "web.http" || key == "web.sources";
+}
+
+// `body` is {"values":{key:text, ...}}. For a text setting "" clears it; for a secret "" leaves it as it was and "-" clears it. `source` is the address of the browser, so that a list
+// of allowed networks that would shut it out is refused.
+inline Change apply_change(PanelConfig& config, std::string_view body, std::uint32_t source) {
+  if (!config.web_edit) return {403, "edit_off", "", false};
+  json::Value document;
+  if (!json::parse(body, document) || !document.is_object()) return {400, "invalid", "", false};
+  const json::Value* values = document.get("values");
+  if (values == nullptr || !values->is_object()) return {400, "invalid", "", false};
+  PanelConfig next = config;
+  bool restart = false;
+  for (std::size_t i = 0; i < values->names.size(); ++i) {
+    const std::string& key = values->names[i];
+    const json::Value& value = values->items[i];
+    const bool secret = secret_key(key);
+    if ((!secret && !plain_key(key)) || !value.is_string()) return {400, "refused", key, false};
+    if (secret && value.text.empty()) continue;
+    const std::string before = screen_value(next, key);
+    const std::string held = key == "server.password" ? next.password : next.wifi_password;
+    if (!screen_set(next, key, value.text)) return {400, "refused", key, false};
+    const bool changed = secret ? held != (key == "server.password" ? next.password : next.wifi_password) : before != screen_value(next, key);
+    if (changed && !applies_at_once(key)) restart = true;
+  }
+  if (next.web_sources != config.web_sources && !adminsrc::allowed(source, next.web_sources)) return {400, "would_lock_out", "web.sources", false};
+  config = next;
+  return {200, "", "", restart};
+}
+
+inline std::string change_json(const Change& change) {
+  json::Writer w;
+  w.begin_object();
+  if (change.error.empty()) {
+    w.field("ok", true).field("restart", change.restart);
+  } else {
+    w.field("error", change.error);
+    if (!change.key.empty()) w.field("key", change.key);
+  }
+  w.end_object();
+  return w.str();
+}
+
+}  // namespace armor::solarhmi::web

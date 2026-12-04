@@ -8,6 +8,7 @@
 #include "panel_console.hpp"
 #include "web_api.hpp"
 #include "web_auth.hpp"
+#include "web_config.hpp"
 #include "web_data.hpp"
 
 using namespace armor::solarhmi;
@@ -152,9 +153,81 @@ void http_and_https() {
   CHECK(web::settings_json(config, web::BoardFacts{}).find("\"web_http\":true") != std::string::npos);
 }
 
+// Changes from a browser: off by default, the same checks as the screen, all or nothing, no secret ever given back.
+void changes() {
+  const std::uint32_t browser = (192u << 24) | (168u << 16) | (1u << 8) | 20u;
+  PanelConfig config;
+  CHECK(!config.web_edit && !read_config("{}").web_edit);
+  CHECK(web::apply_change(config, "{\"values\":{\"language\":\"es\"}}", browser).error == "edit_off");
+  CHECK(config.language == "en");
+  CHECK(screen_set(config, "web.edit", "on") && config.web_edit && read_config(config_json(config)).web_edit);
+  web::Change change = web::apply_change(config, "{\"values\":{\"language\":\"es\",\"screen.brightness\":\"40\"}}", browser);
+  CHECK(change.status == 200 && !change.restart && config.language == "es" && config.screen_brightness == 40);
+  change = web::apply_change(config, "{\"values\":{\"server.host\":\"armor.local\"}}", browser);
+  CHECK(change.status == 200 && change.restart && config.host == "armor.local");
+  // all or nothing
+  change = web::apply_change(config, "{\"values\":{\"language\":\"fr\",\"server.port\":\"70000\"}}", browser);
+  CHECK(change.status == 400 && change.key == "server.port" && config.language == "es");
+  CHECK(web::apply_change(config, "{\"values\":{\"screen.brightness\":\"5\"}}", browser).status == 400);
+  // what stays at the screen
+  for (const char* key : {"web.edit", "pin", "web.password", "web.user", "update", "nothing"})
+    CHECK(web::apply_change(config, std::string("{\"values\":{\"") + key + "\":\"on\"}}", browser).status == 400);
+  CHECK(web::apply_change(config, "{\"values\":{\"language\":1}}", browser).status == 400);
+  CHECK(web::apply_change(config, "{}", browser).status == 400 && web::apply_change(config, "x", browser).status == 400);
+  // secrets: empty keeps, "-" clears, and none is written to a page
+  const std::string hidden = std::string("kept") + "-value-31";
+  CHECK(web::apply_change(config, "{\"values\":{\"wifi.password\":\"" + hidden + "\"}}", browser).restart);
+  CHECK(!web::apply_change(config, "{\"values\":{\"wifi.password\":\"\"}}", browser).restart && config.wifi_password == hidden);
+  const std::string page = web::config_values_json(config);
+  CHECK(page.find(hidden) == std::string::npos && page.find("\"wifi.password\":true") != std::string::npos && page.find("\"edit\":true") != std::string::npos);
+  armor::json::Value document;
+  CHECK(armor::json::parse(page, document) && document.get("values")->string_or("screen.brightness", "") == "40");
+  CHECK(web::apply_change(config, "{\"values\":{\"wifi.password\":\"-\"}}", browser).status == 200 && config.wifi_password.empty());
+  // a copy of the settings goes back as a whole
+  std::string copy = "{\"values\":{";
+  for (const char* key : web::kPlainKeys) copy += std::string("\"") + key + "\":\"" + screen_value(config, key) + "\",";
+  copy.back() = '}';
+  copy += "}";
+  PanelConfig other;
+  other.web_edit = true;
+  CHECK(web::apply_change(other, copy, browser).status == 200 && other.host == "armor.local" && other.screen_brightness == 40);
+  // a list that would shut the browser out is refused
+  change = web::apply_change(config, "{\"values\":{\"web.sources\":\"10.0.0.0/8\"}}", browser);
+  CHECK(change.error == "would_lock_out" && config.web_sources.empty());
+  CHECK(web::apply_change(config, "{\"values\":{\"web.sources\":\"192.168.1.0/24\"}}", browser).status == 200);
+  CHECK(web::change_json({400, "refused", "server.port", false}) == "{\"error\":\"refused\",\"key\":\"server.port\"}");
+}
+
+// What starts with how much memory, and what the main loop does with the servers.
+void states() {
+  using web::State;
+  using web::Step;
+  CHECK(web::plan(false, true, 1000000) == State::kNoNetwork);
+  CHECK(web::plan(true, true, web::kStartFloor) == State::kRunning);
+  CHECK(web::plan(true, true, web::kStartFloor - 1) == State::kHttpOnlyMemory);
+  CHECK(web::plan(true, false, web::kStartFloor - 1) == State::kLowMemory);
+  CHECK(web::plan(true, true, 3 * 1024) == State::kLowMemory);   // what a screen out of memory has left
+  CHECK(web::step(false, false, false, -1) == Step::kNothing);
+  CHECK(web::step(true, false, false, -1) == Step::kStart);
+  CHECK(web::step(true, false, true, 5) == Step::kNothing);
+  CHECK(web::step(true, false, true, web::kRetryAfterS) == Step::kStart);
+  CHECK(web::step(true, true, true, 5000) == Step::kNothing);
+  CHECK(web::step(true, true, false, 5) == Step::kStop);
+  CHECK(web::step(false, true, true, 5) == Step::kStop);
+  CHECK(web::serving(State::kHttpOnlyMemory) && !web::https_up(State::kHttpOnlyMemory) && web::http_up(State::kHttpOnlyMemory, true));
+  CHECK(!web::serving(State::kLowMemory) && !web::serving(State::kOff) && !web::http_up(State::kRunning, false));
+  for (State state : {State::kOff, State::kHttpOnlyMemory, State::kHttpOnlyFailed, State::kHttpsOnly, State::kNoNetwork, State::kLowMemory, State::kNoCertificate, State::kServerFailed})
+    CHECK(std::string(web::state_word(state)).rfind("web_", 0) == 0);
+  CHECK(std::string(web::state_word(State::kRunning)).empty());
+  CHECK(web::route_of("/api/v1/password") == web::Route::kPassword && web::route_of("/api/v1/restart") == web::Route::kRestart);
+  CHECK(web::route_of("/api/v1/update") == web::Route::kInstall && web::route_of("/api/v1/thresholds") == web::Route::kThresholds);
+}
+
 }  // namespace
 
 int main() {
+  changes();
+  states();
   http_and_https();
   // off by default, also for the settings of an older image
   CHECK(!PanelConfig{}.web_on);
@@ -184,7 +257,8 @@ int main() {
   // the paths
   CHECK(web::route_of("/api/v1/session") == web::Route::kSession);
   CHECK(web::route_of("/api/v1/status?x=1") == web::Route::kStatus);
-  CHECK(web::route_of("/api/v1/config") == web::Route::kNotFound);
+  CHECK(web::route_of("/api/v1/config") == web::Route::kConfig);
+  CHECK(web::route_of("/api/v1/config/x") == web::Route::kNotFound);
   CHECK(web::route_of("/") == web::Route::kNotFound);
   CHECK(web::route_of("/api/v1/solar") == web::Route::kSolar && web::route_of("/api/v1/about") == web::Route::kAbout);
   // the last reports of the checker: a document is put in as it is, anything else is left out, and a kind with no report says so

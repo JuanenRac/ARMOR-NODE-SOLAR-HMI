@@ -91,6 +91,7 @@ Each line is one part of this repository and the light says how far it is today.
 * A simulator with six scenarios, checked against the message schemas.
 * Screens at 1024 x 600 in eight languages, drawn on a computer by the same code as the firmware.
 * A board check screen for the first day: chip, memory, panel, touch, I2C, cable network, colour bars and corners.
+* A web page for the screen (off by default): it shows the same figures and, with a second switch, configures the screen from a browser; the screen shows the address or why it does not answer.
 
 ## 🔒 Security & Safety
 
@@ -154,11 +155,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      words in 8 languages
 │   ├── screen_model.hpp     alarms and numbers
 │   ├── server_link.hpp      reads the server
+│   ├── history_data.hpp     history of a stack from the server
+│   ├── chart_model.hpp      charts: scale, zoom, points
+│   ├── web_config.hpp       changes from a browser
 │   ├── panel_*.hpp          settings, console, session
 │   ├── update_policy.hpp    which image installs
 │   ├── board_p4_jc1060.h    pins of the board
 │   ├── json.hpp             from the shared firmware base
-│   └── hmac_sha256.hpp      from the shared firmware base
+│   ├── hmac_sha256.hpp      from the shared firmware base
+│   ├── tester_eval.hpp      checker limits, verdict
+│   └── tester_drivers.hpp   protocol readers
 ├── main/
 │   ├── ui.cpp               the solar pages
 │   ├── diag_ui.cpp          the board check
@@ -168,13 +174,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   the serial console
 │   ├── ota.cpp              signed updates
 │   ├── app_main.cpp         the start and the log
-│   └── fonts/               fonts of the screen
+│   ├── fonts/               fonts of the screen
+│   └── tester_ui.cpp        checker screen
 ├── solar_wifi/
 │   └── solar_wifi.c         Wi-Fi by the ESP32-C6
 ├── simulator/
 │   ├── plant.hpp            six scenarios
 │   ├── main.cpp             prints the answers
-│   └── screens/             pictures on a PC
+│   ├── screens/             pictures on a PC
+│   └── tester_sim.hpp       simulated units
 ├── tests/                   host tests and contract checks
 ├── docs/                    design and picture sources
 ├── CMakeLists.txt           firmware project

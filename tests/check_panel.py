@@ -34,10 +34,20 @@ def main() -> int:
             problems.append(f"{key} does not have its eight texts ({len(values)})")
     asked = set(re.findall(r"\bt\('(\w+)'\)", app))
     asked |= set(re.findall(r"PAGES = \[([^\]]*)\]", app)[0].replace("'", "").replace(" ", "").split(","))
-    asked |= {"outside_network", "busy", "wrong_credentials", "too_many_attempts", "setup_required", "failed"}   # the error codes the board answers
+    asked |= {"outside_network", "busy", "wrong_credentials", "too_many_attempts", "setup_required", "failed", "forbidden", "invalid", "too_large", "not_signed_in", "not_found",
+              "edit_off", "refused", "would_lock_out", "not_saved", "password_refused", "nothing_to_install"}   # the error codes the board answers
+    # the words of the settings forms: [key, word, kind]
+    asked |= set(re.findall(r"\['[\w.]+', '(\w+)'(?:, '\w+')?\](?=[,\]])", app.split("const addressFields", 1)[-1].split("// The bar of an install", 1)[0]))
+    # the sign-in and passwordBox are the only places that make a password input, and both give it the eye
+    if app.count("type: 'password',") != 2 or "view: eyeRow(input)" not in app:
+        problems.append("a password input without the eye: use passwordBox")
     problems += [f"{key} is asked for and has no text" for key in sorted(asked - keys)]
     if "innerHTML" in app or "insertAdjacentHTML" in app:
         problems.append("app.js writes HTML: use textContent")
+    # the password of the sign-in has an eye: it starts hidden, shows what was typed and hides it again
+    if "eyeRow(password)" not in app or "input.type = shown ? 'text' : 'password'" not in app:
+        problems.append("the password field of the sign-in has no eye")
+    problems += [f"{key} has no text" for key in ("show_password", "hide_password") if key not in keys]
     node = shutil.which("node")
     if node:
         for name in ("text.js", "app.js"):

@@ -4,6 +4,7 @@
 #include "ui.hpp"
 
 #include <cstdint>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -59,15 +60,19 @@ constexpr SetupField kSetupFields[] = {
     {"wifi.dhcp", "ip_dhcp", true, false},           {"wifi.ip", "ip_address", false, false},         {"wifi.mask", "ip_mask", false, false},
     {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
     // from here the fields of the page of the web access
-    {"web", "web_switch", true, false},              {"web.sources", "web_sources", false, false},
+    {"web", "web_switch", true, false},              {"web.edit", "web_edit", true, false},          {"web.sources", "web_sources", false, false},
     {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
+    // touched on the system page, not typed
+    {"screen.brightness", "brightness", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
 constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
 constexpr int kSystemFirst = 11;   // then the 6 of the system page, then the 10 of the network page
 constexpr int kSystemRows = 6;
 constexpr int kNetworkFirst = 17;
-constexpr int kWebFirst = 27;     // then the 4 of the web access
+constexpr int kWebFirst = 27;     // then the 5 of the web access
+constexpr int kWebRows = 5;
+constexpr int kBrightnessField = 32;
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -561,6 +566,9 @@ void on_field(lv_event_t* event) {
   }
   if (index == kWebCell) {   // the page of the web access
     g_page = Page::kWeb;
+  } else if (index == kBrightnessField) {   // the backlight: 20, 40, 60, 80, 100 per cent
+    const int now = std::atoi(g_actions.value("screen.brightness").c_str());
+    g_actions.apply("screen.brightness", std::to_string(now >= 100 ? 20 : (now / 20 + 1) * 20));
   } else if (index == kNetworkCell) {   // the page of the addresses
     g_page = Page::kNetwork;
   } else if (index == kSystemCell) {   // the page of the screen, the updates and the clock
@@ -617,7 +625,7 @@ void page_setup() {
     return;
   }
   // the fields, then the language, the pages of the system and of the addresses and, with a radio, the search of networks
-  const int cells = kMainCount + 3 + (g_actions.wifi_scan ? 1 : 0);
+  const int cells = kMainCount + 3 + (g_actions.wifi_scan ? 1 : 0);   // after them the restart and the web access
   for (int i = 0; i < cells; ++i) {
     const int x = 12 + (i % 2) * 504, y = 2 + (i / 2) * 48;
     if (i >= kMainCount + 1) {
@@ -636,7 +644,11 @@ void page_setup() {
   }
   // the restart takes the next free cell; the hint goes under the last row
   if (g_actions.restart) button(g_content, 12 + (cells % 2) * 504, 2 + (cells / 2) * 48, 496, 44, word("restart"), kPanelHigh, on_restart, 0, Size::kSmall);
-  label(g_content, 12, 2 + (cells / 2 + 1) * 48 + 4, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  // the web access, after the restart: with the address to type while it answers
+  const int next = cells + (g_actions.restart ? 1 : 0);
+  const std::string where = g_state.web_running && !g_state.address.empty() ? ": " + std::string(web::https_up(g_state.web_state) ? "https://" : "http://") + g_state.address : std::string();
+  button(g_content, 12 + (next % 2) * 504, 2 + (next / 2) * 48, 496, 44, word("web_button") + where, kPanelHigh, on_field, kWebCell, Size::kSmall, kAccent);
+  label(g_content, 12, 2 + (next / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
 }
 
 // The addresses: the cable on the left, the radio on the right. DHCP, or the address, mask, gateway and DNS by hand. A fixed address that is not good as a whole is not used: DHCP is.
@@ -669,27 +681,34 @@ void page_web() {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
     return;
   }
-  for (int row = 0; row < 4; ++row) {
+  for (int row = 0; row < kWebRows; ++row) {
     const int index = kWebFirst + row;
     lv_obj_t* cell = button(g_content, 12, 2 + row * 48, 1000, 44, "", kPanel, on_field, index);
     std::string shown = g_actions.value(kSetupFields[index].key);
     if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
     else if (kSetupFields[index].secret && !shown.empty()) shown = word("value_set");
-    else if (shown.empty()) shown = row == 1 ? word("web_private") : std::string("-");
+    else if (shown.empty()) shown = std::string_view(kSetupFields[index].key) == "web.sources" ? word("web_private") : std::string("-");
     label(cell, 14, 12, 420, word(kSetupFields[index].name), Size::kSmall, kSoft);
     label(cell, 450, 12, 536, shown, Size::kSmall);
   }
+  // the address to type, and why a browser gets no answer
   if (g_state.web_running) {
-    label(g_content, 12, 198, 1000, g_state.address.empty() ? word("no_address") : "https://" + g_state.address, Size::kNormal, kAccent);
-    label(g_content, 12, 232, 1000, word("web_fingerprint"), Size::kSmall, kSoft);
-    for (int half = 0; half < 2; ++half) label(g_content, 12, 256 + half * 24, 1000, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
-  } else {
-    label(g_content, 12, 198, 1000, word("web_stopped"), Size::kNormal, kSoft);
+    std::string where;
+    if (!g_state.address.empty()) {
+      if (web::https_up(g_state.web_state)) where = "https://" + g_state.address;
+      if (web::http_up(g_state.web_state, g_state.web_http)) where += (where.empty() ? "http://" : "   http://") + g_state.address;
+    }
+    label(g_content, 12, 246, 1000, where.empty() ? word("no_address") : where, Size::kNormal, kAccent);
+  }
+  const char* why = web::state_word(g_state.web_state);
+  if (why[0] != '\0') label(g_content, 12, g_state.web_running ? 276 : 246, 1000, word(why), Size::kSmall, g_state.web_on ? kWarn : kSoft);
+  if (!g_state.web_fingerprint.empty()) {
+    label(g_content, 12, 300, 1000, word("web_fingerprint"), Size::kSmall, kSoft);
+    for (int half = 0; half < 2; ++half) label(g_content, 12, 320 + half * 20, 1000, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
   }
   const bool no_account = g_actions.value("web.password").empty();
-  paragraph(g_content, 12, 308, 1000, word(no_account ? "web_no_user" : "web_hint"), Size::kSmall, no_account ? kWarn : kSoft);
-  button(g_content, 12, 364, 316, 48, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  label(g_content, 12, 424, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  paragraph(g_content, 12, 364, 1000, word(no_account ? "web_no_user" : "web_hint"), Size::kSmall, no_account ? kWarn : kSoft);
+  button(g_content, 12, 414, 316, 48, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
 }
 
 // A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
@@ -719,6 +738,9 @@ void page_system() {
     label(cell, 14, 14, 320, word(kSetupFields[index].name), Size::kSmall, kSoft);
     label(cell, 350, 14, 336, shown.empty() ? "-" : shown, Size::kSmall);
   }
+  lv_obj_t* light = button(g_content, 724, 6, 288, 100, "", kPanel, on_field, kBrightnessField);
+  label(light, 14, 18, 260, word("brightness"), Size::kSmall, kSoft);
+  label(light, 14, 56, 260, g_actions.value("screen.brightness") + " %", Size::kNormal);
   // the update: what GitHub says is out and the button that installs it (never by itself)
   const std::string& state = g_state.update_state;
   if (state == "installing" || state == "restarting") {
@@ -1615,7 +1637,12 @@ void close_splash() {
 }
 
 // ---- the picture goes dark after a time without a touch ----
-constexpr int kBacklightOn = 80;
+// The backlight of the setting screen.brightness, and what was last given to the board.
+int brightness() {
+  const int percent = g_actions.value ? std::atoi(g_actions.value("screen.brightness").c_str()) : 0;
+  return percent >= 10 && percent <= 100 ? percent : 80;
+}
+int g_backlight = 80;
 bool g_dark = false;
 lv_obj_t* g_shield = nullptr;
 
@@ -1626,7 +1653,7 @@ void wake() {
     g_shield = nullptr;
   }
   g_dark = false;
-  if (g_actions.backlight) g_actions.backlight(kBacklightOn);
+  if (g_actions.backlight) g_actions.backlight(g_backlight = brightness());
 }
 
 // ---- an update under way ----
@@ -1713,6 +1740,7 @@ void update_cover() {
 
 void power_tick() {
   if (!g_actions.backlight || !g_actions.value) return;
+  if (!g_dark && brightness() != g_backlight) g_actions.backlight(g_backlight = brightness());   // changed at the screen or on the web
   unsigned seconds = 0;
   for (const char c : g_actions.value("screen.off"))
     if (c >= '0' && c <= '9') seconds = seconds * 10 + static_cast<unsigned>(c - '0');

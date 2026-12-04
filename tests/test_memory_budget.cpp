@@ -11,6 +11,7 @@
 
 #include "check.hpp"
 #include "solar_data.hpp"
+#include "web_api.hpp"
 
 namespace {
 std::size_t g_internal_live = 0;
@@ -78,6 +79,14 @@ int main() {
     const std::size_t held = g_internal_live - before;
     std::printf("internal bytes held by three copies of 16 modules (allocations up to %d bytes): %zu\n", static_cast<int>(SOLAR_ALWAYSINTERNAL), held);
     CHECK(held <= 32 * 1024);   // the budget of the screen's data in the internal RAM
+    // the web access keeps the stacks of its two servers in the internal RAM too (their tasks write to flash)
+    const std::size_t web_stacks = web::kStackBytes + web::kPlainStackBytes;
+    std::printf("internal bytes of the stacks of the two web servers: %zu\n", web_stacks);
+    CHECK(web_stacks <= 31 * 1024);
+    CHECK(held + web_stacks <= 64 * 1024);
+    // the HTTPS server only starts when, after its stack, at least as much as the data of the screen stays free
+    CHECK(web::kStartFloor >= web::kStackBytes + 32 * 1024);
+    CHECK(web::kPlainFloor >= web::kPlainStackBytes + 16 * 1024);
   }
   CHECK(g_internal_live == before);   // and nothing is left behind
 

@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "web_api.hpp"
 #include "pin_gate.hpp"
 #include "server_link.hpp"
 #include "solar_data.hpp"
@@ -38,7 +39,9 @@ struct State {
   long update_look_age_s = -1;     // how long ago GitHub was last asked (-1: not yet)
   std::string update_look_reason;  // why that look failed ("no_answer", "low_memory"...), "" when it worked
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
-  bool web_running = false;        // the HTTPS server of the web access is answering
+  bool web_running = false;        // a server of the web access is answering
+  web::State web_state = web::State::kOff;   // what runs of it and, when not everything, why
+  bool web_on = false, web_http = true;      // the settings as they are now
   std::string web_fingerprint;     // SHA-256 of its certificate in hexadecimal, or ""
 };
 

@@ -16,12 +16,14 @@
 
 #include "admin_sources.hpp"
 #include "body_guard.hpp"
+#include "crash_report.hpp"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_https_server.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -54,18 +56,21 @@ constexpr std::uint32_t kInternal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 constexpr std::uint32_t kExternal = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
 
 std::atomic<unsigned> g_tls_internal{0};   // TLS blocks that the external memory could not give
-std::string g_sources, g_language;    // of the settings; written once, before the server starts (no password is kept here)
-tlscert::Material g_material;         // written once, before g_running
+std::string g_sources, g_language;    // of the settings; written only while no server runs (no password is kept here)
+tlscert::Material g_material;         // written only while no server runs
 httpd_handle_t g_server = nullptr;         // HTTPS
 httpd_handle_t g_plain = nullptr;          // HTTP, only while `web.http` is on
 const Scheme kSchemeHttps = Scheme::kHttps;   // what the user context of a registration points to
 const Scheme kSchemeHttp = Scheme::kHttp;
-std::atomic<bool> g_running{false};
+std::atomic<State> g_state{State::kOff};
+bool g_http_wanted = false;                // as the servers were last started; the main task only
+std::int64_t g_tried_us = -1;              // when the last start was tried; the main task only
 std::mutex g_account_lock;
 auth::UserStore g_account;                  // under g_account_lock
 std::atomic<bool> g_end_sessions{false};    // the account changed: the server's task ends the sessions before it answers again
-Sources g_pages;                            // written once, before the server starts
-Gate* g_gate = nullptr;                     // made when the server starts; used by the server's task only
+Sources g_pages;                            // written only while no server runs
+std::mutex g_gate_lock;                     // there are two server tasks
+Gate* g_gate = nullptr;                     // made when a server starts; under g_gate_lock
 constexpr unsigned kHashRounds = 10000;
 
 // PBKDF2-HMAC-SHA256, 32 bytes in hexadecimal, as the field nodes do it.
@@ -115,6 +120,7 @@ void common_headers(httpd_req_t* request) {
 
 // The name of whoever the request is signed in as, or "".
 std::string signed_in(httpd_req_t* request) {
+  std::lock_guard<std::mutex> guard(g_gate_lock);
   if (g_end_sessions.exchange(false)) g_gate->end_all();
   return g_gate->who(token_of(header_of(request, "Cookie")), now_ms());
 }
@@ -161,44 +167,118 @@ const char* status_line(int status) {
     case 400: return "400 Bad Request";
     case 401: return "401 Unauthorized";
     case 403: return "403 Forbidden";
+    case 404: return "404 Not Found";
+    case 409: return "409 Conflict";
     case 413: return "413 Payload Too Large";
     case 429: return "429 Too Many Requests";
     default: return "500 Internal Server Error";
   }
 }
 
-esp_err_t post_answer(httpd_req_t* request) {
-  esp_err_t answered = ESP_OK;
-  if (!admitted(request, answered)) return answered;
-  // a page of another site cannot add this header, so it cannot sign anybody in or out
-  if (header_of(request, "X-Requested-With") != "armor") return send_json(request, status_line(403), error_json("forbidden"));
-  const Route route = route_of(request->uri);
-  if (route == Route::kLogout) {
-    g_gate->logout(token_of(header_of(request, "Cookie")));
-    const std::string expired = cookie_value("", 0, secure_of(request));
-    httpd_resp_set_hdr(request, "Set-Cookie", expired.c_str());
-    return send_json(request, status_line(200), "{\"ok\":true}");
+// The body of a request, at most `most` bytes. False: it was already answered, or the connection is to be closed (`result`).
+// core/body_guard.hpp: fifteen seconds without a byte and a total of 20 s plus 1 s per KB, so a browser that sends a byte now and then does not hold the server.
+bool read_body(httpd_req_t* request, std::size_t most, std::string& body, esp_err_t& result) {
+  if (request->content_len == 0 || request->content_len > most) {
+    result = send_json(request, status_line(413), error_json("too_large"));
+    return false;
   }
-  if (route != Route::kLogin) return send_json(request, "404 Not Found", error_json("not_found"));
-  if (request->content_len == 0 || request->content_len > kMaxBody) return send_json(request, status_line(413), error_json("too_large"));
-  std::string body(request->content_len, '\0');
+  body.assign(request->content_len, '\0');
   std::size_t got = 0;
-  // core/body_guard.hpp: fifteen seconds without a byte and a total of 20 s plus 1 s per KB, so a browser that sends a byte now and then does not hold the one thread of the server
+  result = ESP_FAIL;   // a browser that stops sending loses the connection
   armor::bodyguard::BodyClock pace(esp_timer_get_time(), armor::bodyguard::json_total_us(body.size()));
   while (got < body.size()) {
-    if (pace.over(esp_timer_get_time())) return ESP_FAIL;
+    if (pace.over(esp_timer_get_time())) return false;
     const int n = httpd_req_recv(request, body.data() + got, body.size() - got);
-    if (n == HTTPD_SOCK_ERR_TIMEOUT) { if (pace.stalled(esp_timer_get_time())) return ESP_FAIL; continue; }
-    if (n <= 0) return ESP_FAIL;   // a browser that stops sending loses the connection
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+      if (pace.stalled(esp_timer_get_time())) return false;
+      continue;
+    }
+    if (n <= 0) return false;
     pace.got_data(esp_timer_get_time());
     got += static_cast<std::size_t>(n);
   }
-  if (g_end_sessions.exchange(false)) g_gate->end_all();
-  const LoginAnswer answer = g_gate->login(account_copy(), source_of(request), body, random_hex(32), now_ms(), hash_password);
+  return true;
+}
+
+esp_err_t sign_in(httpd_req_t* request, const std::string& body) {
+  LoginAnswer answer;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    if (g_end_sessions.exchange(false)) g_gate->end_all();
+    answer = g_gate->login(account_copy(), source_of(request), body, random_hex(32), now_ms(), hash_password);
+  }
   ESP_LOGI(TAG, "sign-in %s, server stack left %u", answer.status == 200 ? "accepted" : "refused", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
   const std::string cookie = cookie_value(answer.token, kCookieSeconds, secure_of(request));
   httpd_resp_set_hdr(request, "Set-Cookie", cookie.c_str());
+  return send_json(request, status_line(200), "{\"ok\":true}");
+}
+
+// A new password of the web account: the current one is asked again, with the same waits after wrong ones as a sign-in.
+esp_err_t change_password(httpd_req_t* request, const std::string& user, const std::string& body) {
+  json::Value document;
+  if (!json::parse(body, document) || !document.is_object()) return send_json(request, status_line(400), error_json("invalid"));
+  json::Writer check;
+  check.begin_object().field("user", user).field("password", document.string_or("current", "")).end_object();
+  LoginAnswer answer;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
+    if (answer.status == 200) g_gate->logout(answer.token);
+  }
+  if (answer.status == 401) return send_json(request, status_line(403), error_json("wrong_credentials"));
+  if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+  if (!set_account(user, document.string_or("password", ""))) return send_json(request, status_line(400), error_json("password_refused"));
+  return send_json(request, status_line(200), "{\"ok\":true}");
+}
+
+// The thresholds file of the checker: stored only when every line of it is taken.
+esp_err_t change_thresholds(httpd_req_t* request, const std::string& body) {
+  json::Value document;
+  if (!json::parse(body, document) || !document.is_object()) return send_json(request, status_line(400), error_json("invalid"));
+  const std::string text = document.string_or("text", "");
+  tester::Thresholds thresholds;
+  std::vector<std::string> problems;
+  if (!tester::load_thresholds(text, thresholds, &problems) || !problems.empty() || !tester::store::save_thresholds_text(text))
+    return send_json(request, status_line(400), error_json("refused"));
+  return send_json(request, status_line(200), "{\"ok\":true}");
+}
+
+esp_err_t post_answer(httpd_req_t* request) {
+  esp_err_t answered = ESP_OK;
+  if (!admitted(request, answered)) return answered;
+  // a page of another site cannot add this header, so it cannot sign anybody in or out, nor change anything
+  if (header_of(request, "X-Requested-With") != "armor") return send_json(request, status_line(403), error_json("forbidden"));
+  const Route route = route_of(request->uri);
+  if (route == Route::kLogout) {
+    {
+      std::lock_guard<std::mutex> guard(g_gate_lock);
+      g_gate->logout(token_of(header_of(request, "Cookie")));
+    }
+    const std::string expired = cookie_value("", 0, secure_of(request));
+    httpd_resp_set_hdr(request, "Set-Cookie", expired.c_str());
+    return send_json(request, status_line(200), "{\"ok\":true}");
+  }
+  std::string body;
+  if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
+  if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds)
+    return send_json(request, status_line(404), error_json("not_found"));
+  // every change: signed in, and the switch of the screen (or of the console) on
+  const std::string user = signed_in(request);
+  if (user.empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+  if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+  if (!read_body(request, kMaxEditBody, body, answered)) return answered;
+  if (route == Route::kPassword) return change_password(request, user, body);
+  if (route == Route::kThresholds) return change_thresholds(request, body);
+  if (route == Route::kConfig) {
+    const Change change = g_pages.change(body, source_of(request));
+    return send_json(request, status_line(change.status), change_json(change));
+  }
+  if (route == Route::kInstall) {
+    if (!g_pages.install()) return send_json(request, status_line(409), error_json("nothing_to_install"));
+    return send_json(request, status_line(200), "{\"ok\":true}");
+  }
+  g_pages.restart();
   return send_json(request, status_line(200), "{\"ok\":true}");
 }
 
@@ -239,6 +319,14 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
   } else if (route == Route::kChecker) {
     namespace checker = tester::store;
     body = checker_json(checker::load_report_text("battery"), checker::load_report_json("battery"), checker::load_report_text("inverter"), checker::load_report_json("inverter"));
+  } else if (route == Route::kConfig) {
+    body = config_values_json(g_pages.settings());
+  } else if (route == Route::kThresholds) {
+    std::string text = tester::store::load_thresholds_text();
+    if (text.empty()) text = tester::default_thresholds_json();
+    json::Writer w;
+    w.begin_object().field("text", text).end_object();
+    body = w.str();
   } else {
     body = about_json(g_pages.facts());
   }
@@ -260,6 +348,12 @@ esp_err_t on_get(httpd_req_t* request) {
       status.version = version;
       status.uptime_s = esp_timer_get_time() / 1000000;
       status.link = net::last_result();
+      status.reset = std::to_string(static_cast<int>(esp_reset_reason()));
+      {
+        const std::string end = crash::last_end();
+        if (!end.empty()) status.reset += " (" + end + ")";
+      }
+      status.memory = crash::memory_line();
       status.internal_free = static_cast<std::uint32_t>(heap_caps_get_free_size(kInternal));
       status.internal_min = static_cast<std::uint32_t>(heap_caps_get_minimum_free_size(kInternal));
       status.internal_largest = static_cast<std::uint32_t>(heap_caps_get_largest_free_block(kInternal));
@@ -274,6 +368,8 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kSettings:
     case Route::kAbout:
     case Route::kChecker:
+    case Route::kConfig:
+    case Route::kThresholds:
       return send_data(request, route_of(request->uri));
     default:
       return send_json(request, "404 Not Found", error_json("not_found"));
@@ -301,7 +397,7 @@ void register_endpoints(httpd_handle_t server, const Scheme* scheme) {
 }
 
 // The plain HTTP server: the same handlers, the same networks, the same two connections. Without it the access is HTTPS only (`web.http off`).
-void start_plain() {
+bool start_plain() {
   httpd_config_t plain = HTTPD_DEFAULT_CONFIG();
   plain.stack_size = kPlainStackBytes;
   plain.task_priority = 3;
@@ -318,26 +414,19 @@ void start_plain() {
   plain.uri_match_fn = httpd_uri_match_wildcard;
   if (httpd_start(&g_plain, &plain) != ESP_OK) {
     g_plain = nullptr;
-    ESP_LOGE(TAG, "the HTTP server could not be started: the access stays HTTPS only");
-    return;
-  }
-  register_endpoints(g_plain, &kSchemeHttp);
-  ESP_LOGI(TAG, "web access also on port %d (HTTP, the same pages)", kPlainPort);
-}
-
-bool start(const PanelConfig& config, Sources sources) {
-  if (!config.web_on || g_running.load()) return g_running.load();
-  const std::size_t before = heap_caps_get_free_size(kInternal);
-  if (!may_start(static_cast<std::uint32_t>(before))) {
-    ESP_LOGW(TAG, "not started: only %u bytes of internal memory are free", static_cast<unsigned>(before));
+    ESP_LOGE(TAG, "the HTTP server could not be started");
     return false;
   }
-  g_sources = config.web_sources;
-  g_language = config.language;
-  g_pages = std::move(sources);
+  register_endpoints(g_plain, &kSchemeHttp);
+  ESP_LOGI(TAG, "web access on port %d (HTTP)", kPlainPort);
+  return true;
+}
+
+// The HTTPS server. kRunning when it answers, else why not.
+State start_secure() {
   std::uint8_t mac[6] = {0};
   esp_read_mac(mac, ESP_MAC_ETH);
-  if (!tlscert::load_or_create(certificate_name(mac), g_material)) return false;   // without a certificate there is no HTTPS server
+  if (!tlscert::load_or_create(certificate_name(mac), g_material)) return State::kNoCertificate;
   httpd_ssl_config_t ssl = HTTPD_SSL_CONFIG_DEFAULT();
   ssl.httpd.stack_size = kStackBytes;
   ssl.httpd.task_priority = 3;   // below the screen and the reading of the server
@@ -355,22 +444,83 @@ bool start(const PanelConfig& config, Sources sources) {
   ssl.servercert_len = g_material.certificate_pem.size();
   ssl.prvtkey_pem = reinterpret_cast<const std::uint8_t*>(g_material.key_pem.data());
   ssl.prvtkey_len = g_material.key_pem.size();
-  g_gate = new Gate();   // the sessions and the count of wrong passwords exist only while the server does
   if (httpd_ssl_start(&g_server, &ssl) != ESP_OK) {
     g_server = nullptr;
-    delete g_gate;
-    g_gate = nullptr;
     ESP_LOGE(TAG, "the HTTPS server could not be started");
-    return false;
+    return State::kServerFailed;
   }
   register_endpoints(g_server, &kSchemeHttps);
-  if (config.web_http) start_plain();
-  g_running.store(true);
-  const std::size_t after = heap_caps_get_free_size(kInternal);
-  ESP_LOGI(TAG, "web access on port %d (HTTPS, HTTP/1.1 only), certificate SHA-256 %s; internal memory %u -> %u bytes", kPort, g_material.sha256.c_str(), static_cast<unsigned>(before),
-           static_cast<unsigned>(after));
-  return true;
+  ESP_LOGI(TAG, "web access on port %d (HTTPS, HTTP/1.1 only), certificate SHA-256 %s", kPort, g_material.sha256.c_str());
+  return State::kRunning;
 }
+
+void drop_gate() {
+  std::lock_guard<std::mutex> guard(g_gate_lock);
+  delete g_gate;
+  g_gate = nullptr;
+}
+
+// HTTP first: it needs much less memory, so a screen that is short of it still answers there. HTTPS only while enough internal memory is left.
+void start(const PanelConfig& config, const Sources& sources, bool network) {
+  const auto free_now = [] { return static_cast<std::uint32_t>(heap_caps_get_free_size(kInternal)); };
+  const std::uint32_t before = free_now();
+  const State planned = plan(network, config.web_http, before);
+  if (planned == State::kNoNetwork || planned == State::kLowMemory) {
+    if (g_state.load() != planned) ESP_LOGW(TAG, "not started (%s): %u bytes of internal memory are free", network ? "low memory" : "no network", static_cast<unsigned>(before));
+    g_state.store(planned);
+    return;
+  }
+  g_pages = sources;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    g_gate = new Gate();   // the sessions and the count of wrong passwords exist only while a server does
+  }
+  const bool plain = config.web_http && start_plain();
+  const State secure = free_now() >= kStartFloor ? start_secure() : State::kLowMemory;
+  State result = secure;
+  if (secure == State::kRunning) result = config.web_http && !plain ? State::kHttpsOnly : State::kRunning;
+  else if (plain) result = secure == State::kLowMemory ? State::kHttpOnlyMemory : State::kHttpOnlyFailed;
+  if (!serving(result)) drop_gate();
+  g_state.store(result);
+  ESP_LOGI(TAG, "web access state %d; internal memory %u -> %u bytes", static_cast<int>(result), static_cast<unsigned>(before), static_cast<unsigned>(free_now()));
+}
+
+// Stopping a server waits for the request it is answering, so this must not run in a server's task.
+void stop() {
+  if (g_server != nullptr) httpd_ssl_stop(g_server);
+  if (g_plain != nullptr) httpd_stop(g_plain);
+  g_server = nullptr;
+  g_plain = nullptr;
+  drop_gate();
+  g_state.store(State::kOff);
+}
+
+void service(const PanelConfig& config, const Sources& sources, bool network) {
+  const bool up = serving(g_state.load());
+  const bool same = g_tried_us >= 0 && config.web_http == g_http_wanted && config.web_sources == g_sources;
+  const int since = g_tried_us < 0 ? -1 : static_cast<int>((esp_timer_get_time() - g_tried_us) / 1000000);
+  switch (step(config.web_on, up, same, since)) {
+    case Step::kStop:
+      stop();
+      g_tried_us = -1;   // started again, when still wanted, at the next call
+      return;
+    case Step::kStart:
+      g_sources = config.web_sources;
+      g_language = config.language;
+      g_http_wanted = config.web_http;
+      g_tried_us = esp_timer_get_time();
+      start(config, sources, network);
+      return;
+    case Step::kNothing:
+      if (!config.web_on) {
+        g_state.store(State::kOff);
+        g_tried_us = -1;
+      }
+      return;
+  }
+}
+
+State state() { return g_state.load(); }
 
 void load_account() {
   const auth::UserStore stored = store::load_web_account();
@@ -399,8 +549,8 @@ bool forget_account() {
   return store::save_web_account(g_account);
 }
 
-bool running() { return g_running.load(); }
+bool running() { return serving(g_state.load()); }
 
-std::string fingerprint() { return g_running.load() ? g_material.sha256 : std::string(); }
+std::string fingerprint() { return https_up(g_state.load()) ? g_material.sha256 : std::string(); }
 
 }  // namespace armor::solarhmi::web

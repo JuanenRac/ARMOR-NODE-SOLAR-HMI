@@ -102,6 +102,7 @@ std::string g_web_name;                   // a web user name typed and still wit
 armor::solarhmi::PinGate g_pin;          // under g_pin_lock: the screen and the console both use it
 
 std::int64_t now_ms() { return esp_timer_get_time() / 1000; }
+std::atomic<bool> g_restart_asked{false};   // by the web access; the main task restarts a second later, when the answer has left
 
 std::string wifi_address() {
 #if CONFIG_SOLAR_WIFI
@@ -300,6 +301,18 @@ armor::solarhmi::web::Sources web_sources() {
     facts.about = about_facts();
     return facts;
   };
+  sources.change = [](const std::string& body, std::uint32_t source) {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    armor::solarhmi::PanelConfig next = g_edited;
+    armor::solarhmi::web::Change change = armor::solarhmi::web::apply_change(next, body, source);
+    if (!change.error.empty()) return change;
+    if (!armor::solarhmi::store::save_config(next)) return armor::solarhmi::web::Change{500, "not_saved", "", false};
+    g_edited = next;
+    apply_time_zone(g_edited.time_zone);
+    return change;
+  };
+  sources.install = [] { return armor::solarhmi::update_check::install(); };
+  sources.restart = [] { g_restart_asked.store(true); };
   return sources;
 }
 
@@ -345,6 +358,12 @@ armor::solarhmi::ui::State screen_state() {
     ++generation;
   }
   state.web_running = armor::solarhmi::web::running();
+  state.web_state = armor::solarhmi::web::state();
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    state.web_on = g_edited.web_on;
+    state.web_http = g_edited.web_http;
+  }
   state.web_fingerprint = armor::solarhmi::web::fingerprint();
   state.generation = generation;
   return state;
@@ -558,7 +577,7 @@ void start_screen() {
   g_drawn_s.store(seconds_up());
   lv_timer_create([](lv_timer_t*) { g_drawn_s.store(seconds_up()); report_to_watchdog(); }, armor::solarhmi::screenwatch::kReportEveryMs, nullptr);   // runs in the drawing task, so it stops when that task does
   lvgl_port_unlock();
-  board_backlight(80);
+  board_backlight(g_config.screen_brightness);
   g_screen_up = true;
 }
 
@@ -650,7 +669,8 @@ extern "C" void app_main(void) {
   if (!armor::solarhmi::net::start(g_config, online)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
-  if (g_config.web_on && network_layer && !armor::solarhmi::web::start(g_config, web_sources())) ESP_LOGW(TAG, "the web access did not start");
+  const armor::solarhmi::web::Sources pages = web_sources();
+  armor::solarhmi::web::service(g_config, pages, network_layer);
   memory_stage("the link, the update look and the web access");
 
   // one line every ten seconds, so that a log taken at any moment says where the board is
@@ -663,8 +683,20 @@ extern "C" void app_main(void) {
   needs_address = needs_address || g_config.wifi_on;
 #endif
   bool settled = false;   // nothing left to decide about the image that runs
+  unsigned tick = 0;
   while (true) {
-    vTaskDelay(pdMS_TO_TICKS(10000));
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    if (g_restart_asked.load()) {
+      vTaskDelay(pdMS_TO_TICKS(1000));
+      esp_restart();
+    }
+    armor::solarhmi::PanelConfig now;
+    {
+      std::lock_guard<std::mutex> guard(g_config_lock);
+      now = g_edited;
+    }
+    armor::solarhmi::web::service(now, pages, network_layer);   // the switch of the screen works without a restart
+    if (++tick % 10 != 0) continue;
     if (!settled) settled = armor::solarhmi::ota::settle_probation(g_screen_up, needs_address, online());
     if (g_screen_up && seconds_up() - g_drawn_s.load() > 120) armor::solarhmi::crash::screen_stuck();
     ESP_LOGI(TAG, "up %s | %s | touch: %s | ethernet: %s", uptime_text().c_str(), memory_text().c_str(), g_touch.c_str(), ethernet_text().c_str());

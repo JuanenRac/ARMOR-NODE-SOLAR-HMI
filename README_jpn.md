@@ -91,6 +91,7 @@
 * 6 つのシナリオを持つシミュレータ。メッセージスキーマと照合します。
 * 1024 x 600 の画面を 8 言語で表示。ファームウェアと同じコードをコンピュータ上で描画します。
 * 初日用の基板確認画面：チップ、メモリ、パネル、タッチ、I2C、有線ネットワーク、カラーバーと四隅。
+* 画面の Web ページ（初期状態はオフ）：同じ数値を表示し、2 つ目のスイッチを入れるとブラウザーから画面を設定できます。画面にはアドレス、または応答しない理由が表示されます。
 
 ## 🔒 セキュリティと安全
 
@@ -154,11 +155,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      8 言語の文言
 │   ├── screen_model.hpp     警報と数値
 │   ├── server_link.hpp      サーバーを読む
+│   ├── history_data.hpp     サーバーからの履歴
+│   ├── chart_model.hpp      グラフ：目盛り、ズーム、点
+│   ├── web_config.hpp       ブラウザーからの変更
 │   ├── panel_*.hpp          設定・コンソール・接続
 │   ├── update_policy.hpp    導入できるイメージ
 │   ├── board_p4_jc1060.h    基板のピン
 │   ├── json.hpp             共通ファームウェア基盤から
-│   └── hmac_sha256.hpp      共通ファームウェア基盤から
+│   ├── hmac_sha256.hpp      共通ファームウェア基盤から
+│   ├── tester_eval.hpp      しきい値と判定
+│   └── tester_drivers.hpp   プロトコルの読み取り
 ├── main/
 │   ├── ui.cpp               太陽光の各画面
 │   ├── diag_ui.cpp          基板の確認画面
@@ -168,13 +174,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   シリアルコンソール
 │   ├── ota.cpp              署名付き更新
 │   ├── app_main.cpp         起動とログ
-│   └── fonts/               画面フォント
+│   ├── fonts/               画面フォント
+│   └── tester_ui.cpp        チェッカー画面
 ├── solar_wifi/
 │   └── solar_wifi.c         ESP32-C6 経由の Wi-Fi
 ├── simulator/
 │   ├── plant.hpp            6 つのシナリオ
 │   ├── main.cpp             応答を出力
-│   └── screens/             PC で画面描画
+│   ├── screens/             PC で画面描画
+│   └── tester_sim.hpp       模擬機器
 ├── tests/                   ホストテストと契約の検査
 ├── docs/                    設計と図の元データ
 ├── CMakeLists.txt           ファーム構成

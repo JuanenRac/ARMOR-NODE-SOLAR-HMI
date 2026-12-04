@@ -136,6 +136,19 @@
           }
         },
         {
+          "name": "web_config.hpp",
+          "desc": {
+            "en": "changes from a browser",
+            "es": "cambios desde el navegador",
+            "de": "Änderungen aus dem Browser",
+            "fr": "changements du navigateur",
+            "it": "modifiche dal browser",
+            "ja": "ブラウザーからの変更",
+            "zh": "浏览器中的修改",
+            "pt": "alterações pelo navegador"
+          }
+        },
+        {
           "name": "panel_*.hpp",
           "desc": {
             "en": "settings, console, session",

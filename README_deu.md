@@ -91,6 +91,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * Simulator mit sechs Szenarien, gegen die Nachrichtenschemas geprüft.
 * Bildschirme in 1024 x 600 in acht Sprachen, am Computer mit demselben Code wie die Firmware gezeichnet.
 * Platinentest für den ersten Tag: Chip, Speicher, Panel, Touch, I2C, Kabelnetz, Farbbalken und Ecken.
+* Eine Webseite des Bildschirms (standardmäßig aus): zeigt dieselben Werte und konfiguriert mit einem zweiten Schalter den Bildschirm im Browser; der Bildschirm zeigt die Adresse oder warum sie nicht antwortet.
 
 ## 🔒 Sicherheit und Schutz
 
@@ -154,11 +155,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      Texte in 8 Sprachen
 │   ├── screen_model.hpp     Alarme und Zahlen
 │   ├── server_link.hpp      liest den Server
+│   ├── history_data.hpp     Verlauf eines Stapels vom Server
+│   ├── chart_model.hpp      Diagramme: Skala, Zoom, Punkte
+│   ├── web_config.hpp       Änderungen aus dem Browser
 │   ├── panel_*.hpp          Einstellungen, Konsole, Sitzung
 │   ├── update_policy.hpp    welches Abbild installiert
 │   ├── board_p4_jc1060.h    Pins der Platine
 │   ├── json.hpp             aus der gemeinsamen Firmware-Basis
-│   └── hmac_sha256.hpp      aus der gemeinsamen Firmware-Basis
+│   ├── hmac_sha256.hpp      aus der gemeinsamen Firmware-Basis
+│   ├── tester_eval.hpp      Grenzwerte, Urteil
+│   └── tester_drivers.hpp   Protokoll-Leser
 ├── main/
 │   ├── ui.cpp               die Solarseiten
 │   ├── diag_ui.cpp          der Platinentest
@@ -168,13 +174,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   die serielle Konsole
 │   ├── ota.cpp              signierte Updates
 │   ├── app_main.cpp         Start und Protokoll
-│   └── fonts/               Schriften
+│   ├── fonts/               Schriften
+│   └── tester_ui.cpp        Prüfer-Bildschirm
 ├── solar_wifi/
 │   └── solar_wifi.c         WLAN über den ESP32-C6
 ├── simulator/
 │   ├── plant.hpp            sechs Szenarien
 │   ├── main.cpp             gibt die Antworten aus
-│   └── screens/             Bilder am PC
+│   ├── screens/             Bilder am PC
+│   └── tester_sim.hpp       simulierte Geräte
 ├── tests/                   Host-Tests und Vertragsprüfungen
 ├── docs/                    Entwurf und Bildquellen
 ├── CMakeLists.txt           Firmware-Projekt

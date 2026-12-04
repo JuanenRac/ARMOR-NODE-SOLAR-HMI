@@ -51,12 +51,15 @@ struct PanelConfig {
   bool web_on = false;              // the web access (core/web_api.hpp)
   bool web_http = true;             // with the access on: also over plain HTTP on port 80, the same pages as HTTPS (off: HTTPS only)
   std::string web_sources;          // the networks that may use it, "" for the private ones of a house (core/admin_sources.hpp)
+  bool web_edit = false;            // with the access on: a signed-in browser may also change settings (switched only at the screen or on the console)
+  int screen_brightness = 80;       // the backlight while the picture is on, in percent (kMinBrightness to 100)
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
 
 constexpr std::size_t kMaxHost = 128, kMaxUser = 64, kMaxPassword = 128, kMaxSsid = 32, kMaxWifiPassword = 63;
 constexpr int kMaxScreenOff = 86400;   // a day: more is the same as never
+constexpr int kMinBrightness = 10;     // below it the picture cannot be read, and nobody could set it back
 
 // An IPv4 address as four numbers from 0 to 255 separated by dots, nothing else.
 inline bool ipv4_value(std::string_view text, std::uint32_t& out) {
@@ -156,6 +159,8 @@ inline std::string config_json(const PanelConfig& config) {
       .field("web_on", config.web_on)
       .field("web_http", config.web_http)
       .field("web_sources", config.web_sources)
+      .field("web_edit", config.web_edit)
+      .field("screen_brightness", config.screen_brightness)
       .end_object();
   return w.str();
 }
@@ -204,6 +209,8 @@ inline PanelConfig read_config(std::string_view text) {
   config.web_on = document.bool_or("web_on", false);
   config.web_http = document.bool_or("web_http", true);
   config.web_sources = document.string_or("web_sources", "");
+  config.web_edit = document.bool_or("web_edit", false);
+  config.screen_brightness = static_cast<int>(document.integer_or("screen_brightness", 80, kMinBrightness, 100));
   if (!adminsrc::valid_list(config.web_sources)) {   // a list that cannot be read never becomes "everybody": the access goes off
     config.web_sources.clear();
     config.web_on = false;

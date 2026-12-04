@@ -91,6 +91,7 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 * Simulador con seis escenarios, comprobado contra los esquemas de los mensajes.
 * Pantallas a 1024 x 600 en ocho idiomas, dibujadas en el ordenador con el mismo código que el firmware.
 * Pantalla de comprobación para el primer día: chip, memoria, panel, táctil, I2C, red por cable, barras de color y esquinas.
+* Una web de la pantalla (apagada por defecto): muestra las mismas cifras y, con un segundo interruptor, configura la pantalla desde el navegador; la pantalla enseña la dirección o por qué no responde.
 
 ## 🔒 Seguridad y protección
 
@@ -154,11 +155,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      textos en 8 idiomas
 │   ├── screen_model.hpp     alarmas y cifras
 │   ├── server_link.hpp      lee el servidor
+│   ├── history_data.hpp     histórico de un conjunto del servidor
+│   ├── chart_model.hpp      gráficas: escala, zoom, puntos
+│   ├── web_config.hpp       cambios desde el navegador
 │   ├── panel_*.hpp          ajustes, consola, sesión
 │   ├── update_policy.hpp    qué imagen se instala
 │   ├── board_p4_jc1060.h    pines de la placa
 │   ├── json.hpp             de la base de firmware común
-│   └── hmac_sha256.hpp      de la base de firmware común
+│   ├── hmac_sha256.hpp      de la base de firmware común
+│   ├── tester_eval.hpp      límites y veredicto
+│   └── tester_drivers.hpp   lectores de protocolo
 ├── main/
 │   ├── ui.cpp               las páginas solares
 │   ├── diag_ui.cpp          comprobación de placa
@@ -168,13 +174,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   la consola serie
 │   ├── ota.cpp              actualizaciones firmadas
 │   ├── app_main.cpp         arranque y registro
-│   └── fonts/               fuentes de pantalla
+│   ├── fonts/               fuentes de pantalla
+│   └── tester_ui.cpp        pantalla del comprobador
 ├── solar_wifi/
 │   └── solar_wifi.c         Wi-Fi por el ESP32-C6
 ├── simulator/
 │   ├── plant.hpp            seis escenarios
 │   ├── main.cpp             imprime las respuestas
-│   └── screens/             capturas en el PC
+│   ├── screens/             capturas en el PC
+│   └── tester_sim.hpp       unidades simuladas
 ├── tests/                   pruebas de host y de contrato
 ├── docs/                    diseño y fuentes de figuras
 ├── CMakeLists.txt           proyecto del firmware

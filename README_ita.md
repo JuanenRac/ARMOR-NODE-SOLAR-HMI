@@ -91,6 +91,7 @@ Ogni riga è una parte di questo repository e il semaforo dice a che punto è og
 * Simulatore con sei scenari, verificato con gli schemi dei messaggi.
 * Schermate 1024 x 600 in otto lingue, disegnate al computer dallo stesso codice del firmware.
 * Schermata di controllo per il primo giorno: chip, memoria, pannello, tocco, I2C, rete via cavo, barre di colore e angoli.
+* Una pagina web dello schermo (spenta per impostazione): mostra gli stessi valori e, con un secondo interruttore, configura lo schermo dal browser; lo schermo indica l'indirizzo o perché non risponde.
 
 ## 🔒 Sicurezza e protezione
 
@@ -154,11 +155,16 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── screen_text.hpp      testi in 8 lingue
 │   ├── screen_model.hpp     allarmi e cifre
 │   ├── server_link.hpp      legge il server
+│   ├── history_data.hpp     storico di un pacco dal server
+│   ├── chart_model.hpp      grafici: scala, zoom, punti
+│   ├── web_config.hpp       modifiche dal browser
 │   ├── panel_*.hpp          impostazioni, console, sessione
 │   ├── update_policy.hpp    quale immagine installare
 │   ├── board_p4_jc1060.h    pin della scheda
 │   ├── json.hpp             dalla base firmware comune
-│   └── hmac_sha256.hpp      dalla base firmware comune
+│   ├── hmac_sha256.hpp      dalla base firmware comune
+│   ├── tester_eval.hpp      soglie, verdetto
+│   └── tester_drivers.hpp   lettori di protocollo
 ├── main/
 │   ├── ui.cpp               le pagine solari
 │   ├── diag_ui.cpp          controllo scheda
@@ -168,13 +174,15 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── serial_console.cpp   la console seriale
 │   ├── ota.cpp              aggiornamenti firmati
 │   ├── app_main.cpp         avvio e registro
-│   └── fonts/               font dello schermo
+│   ├── fonts/               font dello schermo
+│   └── tester_ui.cpp        schermata verificatore
 ├── solar_wifi/
 │   └── solar_wifi.c         Wi-Fi tramite l'ESP32-C6
 ├── simulator/
 │   ├── plant.hpp            sei scenari
 │   ├── main.cpp             stampa le risposte
-│   └── screens/             immagini al PC
+│   ├── screens/             immagini al PC
+│   └── tester_sim.hpp       unità simulate
 ├── tests/                   test host e controlli di contratto
 ├── docs/                    progetto e sorgenti delle figure
 ├── CMakeLists.txt           progetto firmware
