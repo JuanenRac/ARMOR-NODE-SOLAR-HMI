@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "update_check.hpp"
 
+#include <atomic>
 #include <mutex>
 
 #include "esp_app_desc.h"
@@ -27,7 +28,10 @@ constexpr int kMaxAnswer = 16 * 1024;   // the tag is near the start of the answ
 std::mutex g_lock;
 std::string g_available;
 std::string g_state;
-bool g_started = false;
+bool g_started = false;                     // the task that looks exists
+bool g_periodic = false;                    // it also looks by itself, every day
+std::atomic<bool> g_asked{false};           // a person asked for a look now
+std::atomic<bool> g_looking{false};
 // The last look, for the System page and the web page: when (seconds since the start, -1 for none yet) and why it failed ("" when it worked).
 long g_look_s = -1;
 std::string g_look_reason;
@@ -87,9 +91,16 @@ void note_look(const std::string& failure) {
   g_look_failures = failure.empty() ? 0 : g_look_failures + 1;
 }
 
+// Waits `ms` (less than 0: for ever) or until a person asks for a look.
+void pause_ms(int ms) {
+  for (int waited = 0; (ms < 0 || waited < ms) && !g_asked.load(); waited += 500) vTaskDelay(pdMS_TO_TICKS(500));
+}
+
 void look_task(void*) {
-  vTaskDelay(pdMS_TO_TICKS(kFirstLookMs));
+  pause_ms(g_periodic ? kFirstLookMs : -1);
   for (;;) {
+    g_looking.store(true);
+    g_asked.store(false);
     const Answer answer = fetch_latest();
     std::string failure = answer.failure;
     std::string tag;
@@ -107,12 +118,13 @@ void look_task(void*) {
                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
     }
     note_look(failure);
+    g_looking.store(false);
     int failures;
     { std::lock_guard<std::mutex> guard(g_lock); failures = g_look_failures; }
     // the room this task used: the high water mark says how much of its stack was never touched, to size it from what a board really needs
     ESP_LOGI(TAG, "look done | stack left %u of %d | next look in %d s", static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)), release_check::kLookStackBytes,
-             release_check::look_wait_ms(failures) / 1000);
-    vTaskDelay(pdMS_TO_TICKS(release_check::look_wait_ms(failures)));
+             g_periodic ? release_check::look_wait_ms(failures) / 1000 : -1);
+    pause_ms(g_periodic ? release_check::look_wait_ms(failures) : -1);
   }
 }
 
@@ -145,8 +157,31 @@ void start(bool enabled) {
     g_state = "failed:stalled";
   }
   if (!enabled || g_started) return;
-  g_started = true;
-  psram::start_task(look_task, "update-look", release_check::kLookStackBytes, nullptr, 3);   // it only asks GitHub (the install has its own task, on an internal stack)
+  g_periodic = true;
+  g_started = psram::start_task(look_task, "update-look", release_check::kLookStackBytes, nullptr, 3);   // it only asks GitHub (the install has its own task, on an internal stack)
+}
+
+bool check_now() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (g_state == "installing" || g_state == "restarting" || g_asked.load() || g_looking.load()) return false;
+  g_asked.store(true);
+  if (!g_started) g_started = psram::start_task(look_task, "update-look", release_check::kLookStackBytes, nullptr, 3);
+  if (!g_started) g_asked.store(false);
+  return g_started;
+}
+
+bool checking() { return g_asked.load() || g_looking.load(); }
+
+bool begin_upload() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (g_state == "installing" || g_state == "restarting") return false;
+  g_state = "installing";
+  return true;
+}
+
+void end_upload(const std::string& error) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_state = error.empty() ? "restarting" : "failed:" + error;
 }
 
 std::string available() { std::lock_guard<std::mutex> guard(g_lock); return g_available; }

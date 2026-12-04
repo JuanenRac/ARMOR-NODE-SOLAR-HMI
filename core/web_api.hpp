@@ -84,7 +84,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -102,6 +102,8 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/password") return Route::kPassword;
   if (path == "/api/v1/restart") return Route::kRestart;
   if (path == "/api/v1/update") return Route::kInstall;
+  if (path == "/api/v1/update/check") return Route::kCheckNow;
+  if (path == "/api/v1/update/image") return Route::kUpload;
   if (path == "/api/v1/thresholds") return Route::kThresholds;
   return Route::kNotFound;
 }
