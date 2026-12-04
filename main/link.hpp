@@ -1,10 +1,11 @@
 // ARMOR-NODE-SOLAR-HMI - the reading link of the screen to ARMOR-SERVER, in a task of its own: it signs in with the panel account (core/panel_session.hpp) and reads the solar equipment
-// every few seconds (core/server_link.hpp). It only starts when the option "link" is on and the server is set up; it writes nothing to the server. NOT VERIFIED ON A BOARD.
+// every few seconds (core/server_link.hpp). It only starts when the option "link" is on and the server is set up; the only thing it writes is the order to a battery a person typed, while the switch of the screen is on. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>
 
+#include "battery_order.hpp"
 #include "panel_config.hpp"
 #include "server_link.hpp"
 #include "solar_data.hpp"
@@ -16,6 +17,7 @@ struct View {
   Snapshot snapshot;
   Link link = Link::kNever;
   std::uint32_t generation = 0;   // goes up with every answer
+  bool orders_enabled = false, orders_may = false;   // `battery_ops` of the last list, given with every view
   bool snapshot_kept = false;     // the caller said it already has this generation: `snapshot` is left empty (nothing is copied)
 };
 
@@ -25,6 +27,13 @@ bool start(const PanelConfig& config, bool (*online)());   // `online`: an inter
 void ask_history(const std::string& node, const std::string& device, int minutes);
 HistoryReply history_reply(std::uint32_t known_generation = UINT32_MAX);
 View view(std::uint32_t known_generation = UINT32_MAX);   // a caller that already holds `known_generation` is not given the data again
+// The order to a battery (core/battery_order.hpp). The two steps are queued here and sent by the link task; both answer false when nothing can be sent (the link is not running, the
+// switch is off, one is on its way or a value is wrong). `allow_orders` is the switch of the screen, asked again before each step leaves.
+void allow_orders(bool allowed);
+bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin);
+bool order_execute(const std::string& serial, const std::string& pin);
+void order_dismiss();
+order::View order_view();
 // "off", or what the last turn ended with, for the console.
 const char* last_result();
 

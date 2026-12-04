@@ -219,6 +219,7 @@ void take_language(const std::string& directory, const std::string& language) {
 
   // the operations: offered here as a server that allows them would
   load(sim::Scenario::kNormal);
+  g_state.orders_on = true;
   g_state.server_allows = true;
   g_state.account_may = true;
   g_state.pin_set = true;
@@ -232,6 +233,26 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::ask(Operation::kResetCounters);
   save(directory, language, "confirm_reset");
   ui::close_overlay();
+  ui::show(ui::Page::kSystem);   // the switch of the orders, with the PIN session open
+  save(directory, language, "system_orders");
+  ui::show(ui::Page::kCells, 0, 1);
+  ui::close_overlay();
+  ui::show_order(1);
+  save(directory, language, "order_serial");
+  g_state.battery_order.node = "solar-sim";
+  g_state.battery_order.port = 2;
+  g_state.battery_order.model = "US3000C";
+  g_state.battery_order.phase = order::Phase::kArmed;
+  ui::show_order(3);
+  save(directory, language, "order_armed");
+  g_state.battery_order.phase = order::Phase::kFinished;
+  g_state.battery_order.result = order::Result::kUnknown;
+  g_state.battery_order.code = "no_final_answer";
+  ui::show_order(3);
+  save(directory, language, "order_unknown");
+  ui::close_overlay();
+  g_state.battery_order = order::View{};
+  g_state.orders_on = false;
   g_state.pin_session = false;
   g_state.server_allows = false;
   g_state.account_may = false;
@@ -253,6 +274,7 @@ ui::Actions setup_actions() {
   actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
+  actions.orders_switch = [](bool) { return true; };
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {
     HistoryReply reply;

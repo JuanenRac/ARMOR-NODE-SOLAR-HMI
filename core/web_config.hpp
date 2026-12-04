@@ -83,6 +83,9 @@ inline Change apply_change(PanelConfig& config, std::string_view body, std::uint
     if (changed && !applies_at_once(key)) restart = true;
   }
   if (next.web_sources != config.web_sources && !adminsrc::allowed(source, next.web_sources)) return {400, "would_lock_out", "web.sources", false};
+  // another server or account is somebody else to send an order to: the switch goes off and a person at the screen turns it on again
+  if (next.host != config.host || next.port != config.port || next.tls != config.tls || next.fingerprint != config.fingerprint || next.user != config.user || next.password != config.password)
+    next.battery_orders = false;
   config = next;
   return {200, "", "", restart};
 }

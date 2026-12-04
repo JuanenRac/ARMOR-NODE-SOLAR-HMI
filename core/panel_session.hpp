@@ -47,6 +47,14 @@ class PanelSession {
   bool signed_in() const { return !cookie_.empty(); }
   std::int64_t waiting_ms(std::int64_t now_ms) const { return now_ms < retry_at_ ? retry_at_ - now_ms : 0; }
 
+  // A POST that must leave once at most (an order to a battery): without a session nothing is sent (401), and a refused one is not sent again.
+  HttpAnswer post(const std::string& path, const std::string& body, std::int64_t now_ms) {
+    if (cookie_.empty() && sign_in(now_ms) != 200) return HttpAnswer{401, ""};
+    const RawAnswer answer = http_(true, path, body, cookie_);
+    if (answer.status == 401) cookie_.clear();
+    return HttpAnswer{answer.status, answer.body};
+  }
+
  private:
   HttpAnswer asked(const std::string& path) {
     RawAnswer answer = http_(false, path, "", cookie_);

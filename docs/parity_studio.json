@@ -81,7 +81,7 @@
       "what": "Verify a figure: read again, clear what the maker documents",
       "status": "PARCIAL",
       "route": "POST /api/v1/panel/solar/battery-ops",
-      "reason": "Check again and reset counters exist (PIN and server switch). The rest of Studio's operations are not allowed to a wall screen by the server.",
+      "reason": "Check again and reset counters exist (switch of the screen off by default, PIN and server switches; the order is not tried on real equipment). The rest of Studio's operations are not allowed to a wall screen by the server.",
       "studio_files": [
         "src/BatteryVerify.tsx",
         "src/solarVerify.ts"
