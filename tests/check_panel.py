@@ -48,6 +48,11 @@ def main() -> int:
     if "eyeRow(password)" not in app or "input.type = shown ? 'text' : 'password'" not in app:
         problems.append("the password field of the sign-in has no eye")
     problems += [f"{key} has no text" for key in ("show_password", "hide_password") if key not in keys]
+    # the page must load every script it needs, the words first: without them app.js stops at its first word and the browser shows an empty page
+    loaded = re.findall(r'<script src="([^"]+)"', (PANEL / "index.html").read_text(encoding="utf-8"))
+    problems += [f"index.html does not load {file.name}" for file in sorted(PANEL.glob("*.js")) if file.name not in loaded]
+    if "text.js" in loaded and "app.js" in loaded and loaded.index("text.js") > loaded.index("app.js"):
+        problems.append("index.html loads app.js before text.js")
     node = shutil.which("node")
     if node:
         for name in ("text.js", "app.js"):
