@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A battery or an inverter touched in the summary opens at that one:** its page used to open at the top of the list; it now scrolls to the equipment that was touched.
+
+- **The system and clock page scrolls:** the explanations under the Back button were cut off by the bottom of the screen; each one now wraps under the one before and the page can be scrolled to read them.
+
+- **The web access shows its sign-in again:** the page did not load the file with its words, so the browser stayed on an empty blue background over HTTP and HTTPS. The words are now joined in front of the page script when the firmware is built, and the check of the web pages fails if they are not.
+
 - **`tools/flash_screen.py` writes a built firmware over the serial port without erasing the settings:** it takes the artifact of the last green firmware build (or of a branch or run), picks the build by the revision of the chip and writes only the application image; `--complete` writes the whole image and erases the settings.
 
 ## [0.1.0] - Web access that configures the screen, two checkers chosen by make and model, and the data of the screen kept out of the internal memory

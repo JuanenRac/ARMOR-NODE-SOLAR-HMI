@@ -48,6 +48,14 @@ def main() -> int:
     if "eyeRow(password)" not in app or "input.type = shown ? 'text' : 'password'" not in app:
         problems.append("the password field of the sign-in has no eye")
     problems += [f"{key} has no text" for key in ("show_password", "hide_password") if key not in keys]
+    # the page loads one script and needs the words in it: without them app.js stops at its first word and the browser shows an empty page.
+    # The build joins text.js in front of app.js (main/CMakeLists.txt); index.html is the shared file and loads app.js alone.
+    build = (PANEL.parent / "main" / "CMakeLists.txt").read_text(encoding="utf-8")
+    if 'file(WRITE "${SOLAR_PANEL_APP}" "${SOLAR_PANEL_TEXT}\n${SOLAR_PANEL_CODE}")' not in build or 'EMBED_TXTFILES "../panel/index.html" "${SOLAR_PANEL_APP}"' not in build:
+        problems.append("main/CMakeLists.txt does not pack text.js in front of app.js")
+    loaded = re.findall(r'<script src="([^"]+)"', (PANEL / "index.html").read_text(encoding="utf-8"))
+    if loaded != ["app.js"]:
+        problems.append(f"index.html should load app.js alone, it loads {loaded}")
     node = shutil.which("node")
     if node:
         for name in ("text.js", "app.js"):
