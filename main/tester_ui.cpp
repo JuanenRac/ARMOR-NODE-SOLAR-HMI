@@ -11,7 +11,7 @@
 
 #include "lvgl.h"
 #include "screen_text.hpp"
-#include "tester_catalog.hpp"
+#include "tester_choice.hpp"
 #include "tester_report.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
@@ -29,8 +29,9 @@ namespace tester = ::armor::solarhmi::tester;
 enum class Stage { kWarning, kSetup, kRunning, kResult, kFailed, kReport };
 
 // what a touch asks for
-enum Code : int { kArm = 1, kPagePrevious, kPageNext, kStart, kStop, kBackToSetup, kShowReport, kSaveReport, kLeave, kAddressDown, kAddressUp, kProtocolBase = 100, kModuleBase = 200 };
-constexpr std::size_t kRowsPerPage = 7;
+enum Code : int { kArm = 1, kStart, kStop, kBackToSetup, kShowReport, kSaveReport, kLeave, kAddressDown, kAddressUp, kModuleBase = 200 };
+enum Row : int { kMake = 0, kModel, kProtocol, kPort, kSpeed, kRows };
+namespace choice = ::armor::solarhmi::tester::choice;
 
 Context g_context;
 std::size_t g_language = 0;
@@ -42,8 +43,8 @@ Stage g_stage = Stage::kWarning;
 tester::Session g_session;
 bool g_inverters = false;
 std::size_t g_protocol = 0;    // an index of tester::kProtocols
-std::size_t g_equipment = 0;   // an index of tester::kEquipment
-std::size_t g_page = 0;
+choice::Choice g_choice;       // what the five lists say
+lv_obj_t* g_list[kRows] = {};
 int g_address = 1;
 std::vector<tester::Evaluation> g_evaluations;
 std::size_t g_module = 0;
@@ -138,6 +139,10 @@ bool begin_check() {
   tester::SessionConfig config;
   config.protocol = info.key;
   config.address = static_cast<std::uint8_t>(g_address);
+  if (std::string_view(g_choice.protocol) == info.key) {
+    config.port = static_cast<int>(g_choice.port);
+    config.baud = g_choice.baud;
+  }
   g_session.arm(true);
   g_evaluations.clear();
   g_module = 0;
@@ -199,23 +204,52 @@ void tick(lv_timer_t*) {
 
 tester::Kind kind() { return g_inverters ? tester::Kind::kInverter : tester::Kind::kBattery; }
 
-// The make and model chosen decides the protocol.
-void choose(std::size_t equipment) {
-  if (equipment >= tester::kEquipmentCount) return;
-  g_equipment = equipment;
+const char* kind_name() { return g_inverters ? "inverter" : "battery"; }
+
+// g_protocol follows the choice: the rest of the screen reads the protocol from it.
+void follow_choice() {
   for (std::size_t i = 0; i < tester::kProtocolCount; ++i)
-    if (std::string(tester::kEquipment[equipment].protocol) == tester::kProtocols[i].key) g_protocol = i;
+    if (std::string_view(g_choice.protocol) == tester::kProtocols[i].key) g_protocol = i;
+}
+
+void remember() {
+  if (g_context.save_choice) g_context.save_choice(kind_name(), choice::serialize(g_choice));
+}
+
+// A line of a list was chosen: what comes after it goes back to its usual value.
+void chosen(int row, std::size_t at) {
+  const std::size_t equipment = g_choice.equipment;
+  if (row == kMake) {
+    const std::vector<std::string_view> list = choice::brands(kind());
+    if (at < list.size()) g_choice = choice::usual(choice::models(kind(), list[at])[0]);
+  } else if (row == kModel) {
+    const std::vector<std::size_t> list = choice::models(kind(), tester::kEquipment[equipment].brand);
+    if (at < list.size()) g_choice = choice::usual(list[at]);
+  } else if (row == kProtocol) {
+    const std::vector<const char*> list = choice::protocols(equipment);
+    if (at < list.size()) choice::set_protocol(g_choice, list[at]);
+  } else if (row == kPort) {
+    const std::vector<tester::Port> list = choice::ports(g_choice.protocol);
+    if (at < list.size()) g_choice.port = list[at];
+  } else if (row == kSpeed) {
+    const std::vector<int> list = choice::speeds(g_choice.protocol);
+    if (at < list.size()) g_choice.baud = list[at];
+  }
+  follow_choice();
+  remember();
+}
+
+void on_list(lv_event_t* event) {
+  const int row = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  lv_obj_t* list = static_cast<lv_obj_t*>(lv_event_get_target(event));
+  chosen(row, lv_dropdown_get_selected(list));
+  later();
 }
 
 // ---- touches -------------------------------------------------------------------------------------------------------------------------------------
 
 void on_press(lv_event_t* event) {
   const int code = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (code >= kProtocolBase && code < kModuleBase) {
-    choose(static_cast<std::size_t>(code - kProtocolBase));
-    later();
-    return;
-  }
   if (code >= kModuleBase) {
     g_module = static_cast<std::size_t>(code - kModuleBase);
     later();
@@ -223,11 +257,9 @@ void on_press(lv_event_t* event) {
   }
   switch (code) {
     case kArm: arm_now(); return;
-    case kPagePrevious: if (g_page > 0) --g_page; later(); return;
-    case kPageNext: if ((g_page + 1) * kRowsPerPage < tester::equipment_count(kind())) ++g_page; later(); return;
     case kAddressDown: g_address = std::max(1, g_address - 1); later(); return;
     case kAddressUp: g_address = std::min(247, g_address + 1); later(); return;
-    case kStart: begin_check(); later(); return;
+    case kStart: remember(); begin_check(); later(); return;
     case kStop: g_session.stop(); g_stage = Stage::kSetup; later(); return;
     case kBackToSetup: g_stage = Stage::kSetup; later(); return;
     case kShowReport: g_report_text = report_for_module(); g_stage = Stage::kReport; later(); return;
@@ -242,8 +274,9 @@ void on_press(lv_event_t* event) {
 // ---- the stages ------------------------------------------------------------------------------------------------------------------------------------
 
 void title(const std::string& value) {
-  label(g_screen, 24, 12, 700, value, normal_font(), 0x38BDF8);
-  label(g_screen, 760, 16, 240, "RS485 / RS232 / UART / CAN", small_font(), 0x9FB0C7);
+  label(g_screen, 24, 12, 640, value, normal_font(), 0x38BDF8);
+  lv_obj_t* ports = label(g_screen, 680, 16, 320, "RS485 / RS232 / UART / CAN", small_font(), 0x9FB0C7);
+  lv_obj_set_style_text_align(ports, LV_TEXT_ALIGN_RIGHT, 0);
 }
 
 void page_warning() {
@@ -256,36 +289,98 @@ void page_warning() {
   button(540, 460, 460, 80, word("tester_arm"), kArm, 0xF59E0B);
 }
 
+// One of the five lists: its name on the left, the list on the right. The open list is as tall as the screen lets it be and scrolls.
+void list_row(int row, const char* name, const std::string& options, std::size_t selected, std::size_t count, std::uint32_t ink) {
+  const int y = 60 + row * 62;
+  label(g_screen, 24, y + 15, 190, word(name), small_font(), 0x9FB0C7);
+  lv_obj_t* list = lv_dropdown_create(g_screen);
+  g_list[row] = list;
+  lv_obj_set_pos(list, 220, y);
+  lv_obj_set_size(list, 780, 54);
+  lv_dropdown_set_options(list, options.c_str());
+  lv_dropdown_set_selected(list, static_cast<std::uint32_t>(selected));
+  lv_obj_set_style_text_font(list, small_font(), 0);
+  lv_obj_set_style_text_font(list, &lv_font_montserrat_14, LV_PART_INDICATOR);
+  lv_obj_set_style_text_color(list, lv_color_hex(ink), 0);
+  lv_obj_set_style_bg_color(list, lv_color_hex(0x162033), 0);
+  lv_obj_set_style_border_color(list, lv_color_hex(0x334155), 0);
+  lv_obj_set_style_pad_ver(list, 17, 0);
+  lv_obj_t* open = lv_dropdown_get_list(list);
+  lv_obj_set_style_text_font(open, small_font(), 0);
+  lv_obj_set_style_text_line_space(open, 24, 0);   // lines a finger can hit
+  lv_obj_set_style_text_color(open, lv_color_hex(0xF1F5F9), 0);
+  lv_obj_set_style_bg_color(open, lv_color_hex(0x162033), 0);
+  lv_obj_set_style_max_height(open, 340, 0);
+  if (count < 2) {   // only one value is admitted: it looks like the others, without the arrow, and does not open
+    lv_obj_add_state(list, LV_STATE_DISABLED);
+    lv_dropdown_set_symbol(list, nullptr);
+    lv_obj_set_style_color_filter_opa(list, LV_OPA_TRANSP, static_cast<lv_style_selector_t>(LV_PART_MAIN) | static_cast<lv_style_selector_t>(LV_STATE_DISABLED));
+  }
+  lv_obj_add_event_cb(list, on_list, LV_EVENT_VALUE_CHANGED, reinterpret_cast<void*>(static_cast<std::intptr_t>(row)));
+}
+
+void add_option(std::string& options, const std::string& value) {
+  if (!options.empty()) options += '\n';
+  options += value;
+}
+
 void page_setup() {
   title(word(g_inverters ? "tester_entry_inverter" : "tester_entry_battery"));
-  label(g_screen, 24, 62, 600, word("tester_brand"), small_font(), 0x9FB0C7);
-  const std::size_t total = tester::equipment_count(kind());
-  int y = 92;
-  for (std::size_t n = g_page * kRowsPerPage; n < total && n < (g_page + 1) * kRowsPerPage; ++n) {
-    const std::size_t i = tester::equipment_index(kind(), n);
-    const tester::Equipment& e = tester::kEquipment[i];
-    const tester::ProtocolInfo* info = tester::protocol(e.protocol);
-    const bool missing = info->needs_adapter && !g_context.adapter && !g_context.simulated;
-    lv_obj_t* row = box(24, y, 976, 46, i == g_equipment ? 0x1E3A5F : 0x162033, 6);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(row, on_press, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(kProtocolBase + static_cast<int>(i))));
-    label(row, 12, 11, 220, e.brand, small_font(), missing ? 0x64748B : 0xF1F5F9);
-    label(row, 240, 11, 470, e.model, small_font(), missing ? 0x64748B : 0xF1F5F9);
-    char port[48];
-    std::snprintf(port, sizeof port, "%s %d%s", tester::port_key(info->port), info->baud, e.source == tester::Source::kCommunity ? "  (?)" : "");
-    label(row, 724, 11, 244, port, small_font(), e.source == tester::Source::kCommunity ? 0xF59E0B : 0x9FB0C7);
-    y += 50;
+  const tester::Equipment& model = tester::kEquipment[g_choice.equipment];
+  const bool community = model.source == tester::Source::kCommunity;
+  std::string options;
+  std::size_t selected = 0;
+
+  const std::vector<std::string_view> makes = choice::brands(kind());
+  for (std::size_t i = 0; i < makes.size(); ++i) {
+    if (makes[i] == model.brand) selected = i;
+    add_option(options, std::string(makes[i]) + (choice::unverified(kind(), makes[i]) ? "  (?)" : ""));
   }
-  // what the chosen reader was written from: a community description says so
-  const tester::Equipment& chosen_model = tester::kEquipment[g_equipment];
-  label(g_screen, 24, 448, 976, word(chosen_model.source == tester::Source::kCommunity ? "tester_community" : "tester_documented"), small_font(),
-        chosen_model.source == tester::Source::kCommunity ? 0xF59E0B : 0x9FB0C7);
-  if (g_context.simulated) label(g_screen, 24, 486, 700, word("tester_simulated"), small_font(), 0xF59E0B);
-  button(340, 530, 100, 56, "<", kPagePrevious, 0x334155, 0xF1F5F9);
-  char pages[16];
-  std::snprintf(pages, sizeof pages, "%u / %u", static_cast<unsigned>(g_page + 1), static_cast<unsigned>((total + kRowsPerPage - 1) / kRowsPerPage));
-  label(g_screen, 470, 546, 80, pages, small_font(), 0x9FB0C7);
-  button(560, 530, 100, 56, ">", kPageNext, 0x334155, 0xF1F5F9);
+  list_row(kMake, "tester_make", options, selected, makes.size(), 0xF1F5F9);
+
+  options.clear();
+  selected = 0;
+  const std::vector<std::size_t> its_models = choice::models(kind(), model.brand);
+  for (std::size_t i = 0; i < its_models.size(); ++i) {
+    const tester::Equipment& e = tester::kEquipment[its_models[i]];
+    if (its_models[i] == g_choice.equipment) selected = i;
+    add_option(options, std::string(e.model) + (e.source == tester::Source::kCommunity ? "  (?)" : ""));
+  }
+  list_row(kModel, "tester_model", options, selected, its_models.size(), community ? 0xF59E0B : 0xF1F5F9);
+
+  options.clear();
+  selected = 0;
+  const std::vector<const char*> readers = choice::protocols(g_choice.equipment);
+  for (std::size_t i = 0; i < readers.size(); ++i) {
+    if (std::string_view(readers[i]) == g_choice.protocol) selected = i;
+    add_option(options, tester::protocol(readers[i])->name);
+  }
+  list_row(kProtocol, "tester_protocol", options, selected, readers.size(), 0xF1F5F9);
+
+  options.clear();
+  selected = 0;
+  const std::vector<tester::Port> its_ports = choice::ports(g_choice.protocol);
+  for (std::size_t i = 0; i < its_ports.size(); ++i) {
+    if (its_ports[i] == g_choice.port) selected = i;
+    const tester::Port p = its_ports[i];
+    add_option(options, p == tester::Port::kRs485 ? "RS485" : p == tester::Port::kRs232 ? "RS232" : p == tester::Port::kTtl ? "TTL UART" : "CAN");
+  }
+  const bool missing = choice::needs_adapter(g_choice.port) && !g_context.adapter && !g_context.simulated;
+  list_row(kPort, "tester_port", options, selected, its_ports.size(), missing ? 0xF59E0B : 0xF1F5F9);
+
+  options.clear();
+  selected = 0;
+  const std::vector<int> its_speeds = choice::speeds(g_choice.protocol);
+  for (std::size_t i = 0; i < its_speeds.size(); ++i) {
+    if (its_speeds[i] == g_choice.baud) selected = i;
+    add_option(options, std::to_string(its_speeds[i]) + (g_choice.port == tester::Port::kCan ? " kbit/s" : ""));
+  }
+  list_row(kSpeed, "tester_speed", options, selected, its_speeds.size(), 0xF1F5F9);
+
+  // what the chosen reader was written from (a community description says so), then what the port needs
+  label(g_screen, 24, 380, 976, word(community ? "tester_community" : "tester_documented"), small_font(), community ? 0xF59E0B : 0x9FB0C7);
+  if (missing) label(g_screen, 24, 412, 976, word("tester_needs_adapter"), small_font(), 0xF59E0B);
+  if (g_context.simulated && choice::needs_adapter(g_choice.port)) label(g_screen, 24, 444, 976, word("tester_simulated"), small_font(), 0xF59E0B);
   // the address of a Modbus unit
   const tester::ProtocolInfo& chosen = tester::kProtocols[g_protocol];
   if (std::string(chosen.key).rfind("modbus-", 0) == 0) {
@@ -409,6 +504,7 @@ void page_report() {
 void build() {
   if (g_screen == nullptr) return;   // closed before a change was drawn
   g_status = nullptr;
+  for (lv_obj_t*& list : g_list) list = nullptr;
   lv_obj_clean(g_screen);
   switch (g_stage) {
     case Stage::kWarning: page_warning(); break;
@@ -446,6 +542,7 @@ bool start_now(const std::string& protocol_key, int modbus_address) {
     if (protocol_key != tester::kProtocols[i].key) continue;
     g_protocol = i;
     g_inverters = tester::kProtocols[i].kind == tester::Kind::kInverter;
+    choice::set_protocol(g_choice, tester::kProtocols[i].key);   // asked by key: the usual port and speed
     g_address = std::min(247, std::max(1, modbus_address));
     const bool started = begin_check();
     build();
@@ -454,8 +551,21 @@ bool start_now(const std::string& protocol_key, int modbus_address) {
   return false;
 }
 
+void pick_brand(const std::string& brand) {
+  const std::vector<std::size_t> list = choice::models(kind(), brand);
+  if (g_stage != Stage::kSetup || list.empty()) return;
+  g_choice = choice::usual(list[0]);
+  follow_choice();
+  build();
+}
+
+void open_list(int row) {
+  if (g_stage == Stage::kSetup && row >= 0 && row < kRows && g_list[row] != nullptr) lv_dropdown_open(g_list[row]);
+}
+
 void close() {
   if (g_screen == nullptr) return;
+  for (lv_obj_t*& list : g_list) list = nullptr;
   g_session.stop();
   if (g_timer != nullptr) lv_timer_delete(g_timer);
   g_timer = nullptr;
@@ -486,8 +596,8 @@ void show(Context context, const std::string& asked, tester::Kind wanted) {
   g_module = 0;
   g_saved.clear();
   g_inverters = wanted == tester::Kind::kInverter;
-  g_page = 0;
-  choose(tester::equipment_index(wanted, 0));
+  g_choice = choice::parse(wanted, g_context.load_choice ? g_context.load_choice(kind_name()) : std::string());
+  follow_choice();
   if (g_screen == nullptr) {
     g_previous = lv_screen_active();
     g_screen = lv_obj_create(nullptr);

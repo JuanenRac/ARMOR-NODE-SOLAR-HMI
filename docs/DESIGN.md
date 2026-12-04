@@ -60,6 +60,8 @@ start, an image written by cable and a confirmed one are never rolled back (`cor
 | The PIN is never stored, shown or logged; wrong tries lock it for a growing time that survives a restart | `core/pin_gate.hpp` |
 | Only two operations exist from the screen: checking a battery and resetting its counters | `core/write_gate.hpp` |
 | An operation is offered only when the server allows it, the data is fresh, the PIN session is open and the person confirmed | `core/write_gate.hpp` |
+| The order is sent only while the switch of the screen is on: off by default, turned on only at the screen with the PIN, never from the console or the web | `core/panel_console.hpp`, `main/app_main.cpp` |
+| A step that may have changed a battery is never repeated, and silence after the second step is "unknown" | `core/battery_order.hpp` |
 
 A short PIN hashed in flash does not resist somebody who can read the flash: the board has to encrypt it. Whatever the screen allows, the server decides every order on its own, and
 writing to batteries is off in the server unless an administrator turns it on.
@@ -68,8 +70,20 @@ writing to batteries is off in the server unless an administrator turns it on.
 
 * **Network:** Ethernet when a cable is in, Wi-Fi through the ESP32-C6 as the fallback.
 * **Display:** the newer panel of the board by default; the older one chosen by a build option.
-* **Writing from the screen:** ARMOR-SERVER gets a new, limited permission for it (check a battery and reset its counters only), off by default; the server checks a PIN with every order
-  and records it. The PIN of the screen, kept as a hash on the screen itself, only opens the session. None of this exists in the server yet.
+## The order to a battery
+
+The screen sends one order, `clear_stats` (reset all the counters of a battery), by `POST /api/v1/panel/solar/battery-ops`, `GET .../{id}` and `POST .../{id}/execute` of ARMOR-SERVER. Nothing
+is asked of the server that it did not already offer.
+
+1. A person turns on "Battery orders" on the system page of the screen. It takes the PIN of the screen. It is off by default; the console and the web access cannot turn it on, and it goes off
+   when the web access changes the server or the account, or when the PIN is set or forgotten from the console.
+2. On the cells page, "Reset counters", then the confirmation. The server must say that both of its switches are on and that the account may order, the data must be fresh and the PIN session open.
+3. The person types the port of the battery on its node, its serial number and the PIN of the panel account in the server. The screen keeps neither once the step has left.
+4. When the node accepts, nothing is erased yet: the person types the serial number and the account PIN again to carry it out.
+5. The screen says what it knows: sent, accepted, done as the node reports it, partly, failed, refused, not sent (the battery was not changed) or unknown. A step is sent once; when nothing
+   comes back after the second step the screen only reads the state of the operation, and ends as unknown.
+
+Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). It has never run on a board, against a server or on a battery.
 
 ## What is tested where
 
@@ -94,5 +108,19 @@ The ordinary images do not start the ESP32-C6, so that a radio chip with another
 
 1. The first power-up on the board with the board check screen, and the pins and timings it shows to be right.
 2. On the board: the sign-in and the reading link, Wi-Fi and an update.
-3. Sending the one operation the server already offers a screen (reset the counters of a battery), and setting up from the screen.
+3. Trying the order that resets the counters on the board, with a server and a battery, and setting up from the screen.
 4. The board layer shared with ARMOR-NODE-HMI in the firmware base of ARMOR-COMMON.
+
+## Internal and external memory
+
+The internal memory (L2MEM) is what the radio, the cable, the transfers to the panel and every flash write need; the external RAM (PSRAM, 32 MB) is nearly empty. What is already out of the internal one: every allocation above 128 bytes, the memory and the draw buffers of LVGL, the frame buffer, TLS (`install_tls_memory`), Wi-Fi and lwIP where they can, and the stacks of the two tasks that never touch the flash (`solar-link`, `update-look`; `main/psram_task.hpp`).
+
+What stays, and why:
+
+| What | Why |
+| --- | --- |
+| Stacks of the drawing task, the main task, the console, both web servers, the install, the rescue network and the Wi-Fi search | they save settings or write the flash (or set up the radio): the external RAM cannot be read while the flash is busy |
+| DMA buffers (SDIO to the radio, Ethernet, UART rings, I2C, display commands), interrupt data and stacks, the kernel's objects | hardware or interrupts use them |
+| Static variables (`.data` and `.bss`, about 38.6 KB in the build) | `.data` cannot move; putting `.bss` outside needs a setting that makes a board whose external RAM does not answer stop at the start instead of saying so |
+
+`tests/check_task_stacks.py` fails when a task is added without a decision or a setting of the above is lost; `tools/build_firmware.sh` writes the size report of each image and fails above 48 KB of static data. The figures of the board are in its log (`memory after ...`); the gain of the two stacks has not been measured on one.

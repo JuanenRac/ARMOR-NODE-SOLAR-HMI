@@ -81,6 +81,7 @@ inline const char* flow_key(const Reading& watts) {
 inline const char* block_key(WriteBlock block) {
   switch (block) {
     case WriteBlock::kNotFromScreen: return "block_not_from_screen";
+    case WriteBlock::kSwitchOff: return "block_switch_off";
     case WriteBlock::kServerOff: return "block_server_off";
     case WriteBlock::kNoPermission: return "block_no_permission";
     case WriteBlock::kNoServer: return "block_no_server";

@@ -9,7 +9,7 @@ namespace {
 WriteContext all_good() {
   WriteContext context;
   context.operation = Operation::kResetCounters;
-  context.server_allows = context.account_may = context.pin_session = context.confirmed = true;
+  context.orders_on = context.server_allows = context.account_may = context.pin_session = context.confirmed = true;
   context.link = Link::kOnline;
   context.device_stale = false;
   return context;
@@ -25,6 +25,11 @@ int main() {
   CHECK(first_block(context) == WriteBlock::kNone);
   context.operation = Operation::kOther;
   CHECK(first_block(context) == WriteBlock::kNotFromScreen);   // everything else stays out, however good the rest is
+  context = all_good();
+  context.orders_on = false;
+  CHECK(first_block(context) == WriteBlock::kSwitchOff);   // the switch of the screen stops the order
+  context.operation = Operation::kCheck;
+  CHECK(first_block(context) == WriteBlock::kNone);        // and says nothing about reading again
   context = all_good();
   context.server_allows = false;
   CHECK(first_block(context) == WriteBlock::kServerOff);

@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "ota.hpp"
+#include "psram_task.hpp"
 #include "release_check.hpp"
 
 namespace armor::solarhmi::update_check {
@@ -145,7 +146,7 @@ void start(bool enabled) {
   }
   if (!enabled || g_started) return;
   g_started = true;
-  xTaskCreate(look_task, "update-look", release_check::kLookStackBytes, nullptr, 3, nullptr);
+  psram::start_task(look_task, "update-look", release_check::kLookStackBytes, nullptr, 3);   // it only asks GitHub (the install has its own task, on an internal stack)
 }
 
 std::string available() { std::lock_guard<std::mutex> guard(g_lock); return g_available; }

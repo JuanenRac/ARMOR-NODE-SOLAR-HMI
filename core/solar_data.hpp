@@ -84,6 +84,8 @@ struct Snapshot {
   std::vector<Battery> batteries;
   std::vector<Inverter> inverters;
   Totals totals;
+  bool orders_enabled = false;   // `battery_ops` of the list: the server has both of its switches on for a wall screen
+  bool orders_may = false;       // and the account that asks may order
   std::size_t skipped = 0;   // entries that could not be read (or beyond the limit): the screen says that something is not shown
 };
 
@@ -271,6 +273,11 @@ inline ReadError read_snapshot(std::string_view text, Snapshot& out) {
       inverter.example = entry.bool_or("example", false);
       out.inverters.push_back(std::move(inverter));
     }
+  }
+
+  if (const json::Value* orders = document.get("battery_ops"); orders != nullptr && orders->is_object()) {
+    out.orders_enabled = orders->bool_or("enabled", false);
+    out.orders_may = orders->bool_or("may", false);
   }
 
   out.totals.inverters = static_cast<int>(totals->integer_or("inverters", 0, 0, 1000));

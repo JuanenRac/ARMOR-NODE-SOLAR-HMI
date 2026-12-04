@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "battery_order.hpp"
 #include "web_api.hpp"
 #include "pin_gate.hpp"
 #include "server_link.hpp"
@@ -30,6 +31,8 @@ struct State {
   Thresholds limits;
   bool server_allows = false;     // the server's switch for battery operations from a screen
   bool account_may = false;       // the server says this account may ask
+  bool orders_on = false;         // the switch of this screen for sending orders to a battery
+  order::View battery_order;      // the order on its way, or how the last one ended
   bool pin_set = false;
   bool pin_session = false;
   int pin_locked_s = 0;
@@ -58,8 +61,11 @@ struct Actions {
   std::function<void()> diagnostics;                     // present on a board: the settings page offers the board check
   std::function<void(bool inverters)> tester;            // the checker of batteries and BMS (false) or of inverters (true), main/tester_ui.cpp; absent: no checker offered
   std::function<void()> touched;                          // any touch, so that an idle session ends
-  // A confirmed operation on one battery of a stack. Sending an order is not written yet.
-  std::function<void(Operation, const std::string& node, const std::string& device, int module)> confirmed;
+  // The order that resets the counters of a battery (core/battery_order.hpp). Absent, or false: nothing is sent. The switch is refused without the PIN session.
+  std::function<bool(bool on)> orders_switch;
+  std::function<bool(const std::string& node, int port, const std::string& serial, const std::string& pin)> order_start;
+  std::function<bool(const std::string& serial, const std::string& pin)> order_execute;
+  std::function<void()> order_dismiss;
   // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the settings page offers no setup.
   std::function<std::string(const std::string& key)> value;
   std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused
@@ -99,6 +105,7 @@ void open_pin();
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();
+void show_order(int step);                   // 0 the port, 1 the serial number, 2 the PIN of the account, 3 where the order stands
 void edit(const std::string& key);           // the keyboard, for one field of the setup page
 void refresh();
 

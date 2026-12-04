@@ -36,7 +36,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones, kOrderPort, kOrderSerial, kOrderPin, kOrder };
 
 std::function<State()> g_source;
 
@@ -93,6 +93,10 @@ Operation g_operation = Operation::kOther;
 std::string g_digits;
 const char* g_notice = "";
 std::uint32_t g_drawn_generation = 0;
+// What is typed for an order, kept only until the step leaves.
+std::string g_order_node, g_order_serial;
+int g_order_port = 0;
+bool g_order_second = false;   // typing the second step
 std::string g_drawn_signature;
 std::vector<lv_obj_t*> g_blinking;
 lv_obj_t* g_header = nullptr;
@@ -352,6 +356,7 @@ void on_back_detail(lv_event_t*) {
 WriteContext write_context(Operation operation) {
   WriteContext context;
   context.operation = operation;
+  context.orders_on = g_state.orders_on;
   context.server_allows = g_state.server_allows;
   context.account_may = g_state.account_may;
   context.link = g_state.link;
@@ -365,6 +370,11 @@ WriteContext write_context(Operation operation) {
 void on_operation(lv_event_t* event) {
   touched();
   const auto operation = static_cast<Operation>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (operation == Operation::kResetCounters && g_state.battery_order.phase != order::Phase::kIdle && g_state.battery_order.phase != order::Phase::kFinished) {
+    g_overlay = Overlay::kOrder;
+    later();
+    return;
+  }
   const WriteBlock block = first_block(write_context(operation));
   g_operation = operation;
   if (block == WriteBlock::kNoPin) {
@@ -402,6 +412,25 @@ void on_key(lv_event_t* event) {
   later();
 }
 
+// ---- the order to a battery: port, serial number, PIN of the account; then the second step with the serial number and the PIN again ----
+void forget_typed() {
+  order::wipe(g_digits);
+  order::wipe(g_order_serial);
+}
+
+// A step could not be handed over: nothing was sent.
+void order_not_taken() {
+  forget_typed();
+  g_notice = "order_not_sent";
+  g_overlay = Overlay::kNotice;
+}
+
+void leave_order() {
+  forget_typed();
+  g_overlay = Overlay::kNone;
+  if (g_actions.order_dismiss) g_actions.order_dismiss();
+}
+
 void on_answer(lv_event_t* event) {
   touched();
   const bool yes = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)) == 1;
@@ -410,14 +439,92 @@ void on_answer(lv_event_t* event) {
     WriteContext context = write_context(g_operation);
     context.confirmed = true;
     const WriteBlock block = first_block(context);   // asked again: the answer may have come in while the question was open
-    if (block == WriteBlock::kNone) {
-      const Battery& battery = g_state.snapshot.batteries[g_battery];
-      if (g_actions.confirmed) g_actions.confirmed(g_operation, battery.node, battery.device, g_module);
-      g_notice = "order_not_sent";
-    } else {
+    if (block != WriteBlock::kNone) {
       g_notice = block_key(block);
+      g_overlay = Overlay::kNotice;
+    } else if (g_operation == Operation::kCheck) {   // nothing is sent: the link reads every battery again by itself
+      g_notice = "check_reading";
+      g_overlay = Overlay::kNotice;
+    } else if (!g_actions.order_start) {
+      order_not_taken();
+    } else {
+      forget_typed();
+      g_order_node = g_state.snapshot.batteries[g_battery].node;
+      g_order_port = 0;
+      g_order_second = false;
+      g_notice = "";
+      g_overlay = Overlay::kOrderPort;
     }
-    g_overlay = Overlay::kNotice;
+  }
+  later();
+}
+
+// The keypad of the port and of the PIN of the account.
+void on_order_key(lv_event_t* event) {
+  touched();
+  const auto key = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  const bool port = g_overlay == Overlay::kOrderPort;
+  if (key >= 0 && key <= 9) {
+    if (g_digits.size() < (port ? 2u : 12u)) g_digits.push_back(static_cast<char>('0' + key));
+  } else if (key == 10) {
+    order::wipe(g_digits);
+  } else if (key == 12) {
+    leave_order();
+  } else if (port) {
+    const int number = std::atoi(g_digits.c_str());
+    order::wipe(g_digits);
+    if (order::port_ok(number)) {
+      g_order_port = number;
+      g_notice = "";
+      g_overlay = Overlay::kOrderSerial;
+    } else {
+      g_notice = "order_port_bad";
+    }
+  } else if (!order::pin_ok(g_digits)) {
+    order::wipe(g_digits);
+    g_notice = "pin_wrong";
+  } else {
+    const bool taken = g_order_second ? g_actions.order_execute && g_actions.order_execute(g_order_serial, g_digits)
+                                      : g_actions.order_start && g_actions.order_start(g_order_node, g_order_port, g_order_serial, g_digits);
+    if (taken) {
+      forget_typed();
+      take_state();
+      g_overlay = Overlay::kOrder;
+    } else {
+      order_not_taken();
+    }
+  }
+  later();
+}
+
+void on_order_serial(lv_event_t* event) {
+  touched();
+  if (lv_event_get_code(event) == LV_EVENT_CANCEL || g_typed == nullptr) {
+    leave_order();
+  } else {
+    const std::string typed = lv_textarea_get_text(g_typed);
+    if (order::serial_ok(typed)) {
+      g_order_serial = typed;
+      g_digits.clear();
+      g_notice = "";
+      g_overlay = Overlay::kOrderPin;
+    } else {
+      g_notice = "value_refused";
+    }
+  }
+  later();
+}
+
+// 0 leave (an order before its second step is dropped, a finished one forgotten, a sent one goes on), 1 the second step
+void on_order_button(lv_event_t* event) {
+  touched();
+  if (reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)) == 1) {
+    forget_typed();
+    g_order_second = true;
+    g_notice = "";
+    g_overlay = Overlay::kOrderSerial;
+  } else {
+    leave_order();
   }
   later();
 }
@@ -722,6 +829,18 @@ void on_update(lv_event_t*) {
   later();
 }
 
+// The switch of the orders to a battery: only with the PIN session open, never from the console nor from a browser.
+void on_orders_switch(lv_event_t*) {
+  touched();
+  if (!g_actions.orders_switch) return;
+  if ((!g_state.orders_on && !g_state.pin_session) || !g_actions.orders_switch(!g_state.orders_on)) {
+    g_notice = "orders_need_pin";
+    g_overlay = Overlay::kNotice;
+  }
+  take_state();
+  later();
+}
+
 // The screen, the updates and the clock.
 void page_system() {
   if (!may_set_up()) {
@@ -741,6 +860,13 @@ void page_system() {
   lv_obj_t* light = button(g_content, 724, 6, 288, 100, "", kPanel, on_field, kBrightnessField);
   label(light, 14, 18, 260, word("brightness"), Size::kSmall, kSoft);
   label(light, 14, 56, 260, g_actions.value("screen.brightness") + " %", Size::kNormal);
+  if (g_actions.orders_switch) {
+    lv_obj_t* orders = button(g_content, 724, 114, 288, 100, "", kPanel, on_orders_switch, 0);
+    label(orders, 14, 18, 260, word("orders_switch"), Size::kSmall, kSoft);
+    label(orders, 14, 56, 260, word(g_state.orders_on ? "value_on" : "value_off"), Size::kNormal, g_state.orders_on ? kWarn : kInk);
+    lv_obj_t* help = paragraph(g_content, 724, 220, 288, word("orders_help"), Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
+  }
   // the update: what GitHub says is out and the button that installs it (never by itself)
   const std::string& state = g_state.update_state;
   if (state == "installing" || state == "restarting") {
@@ -1480,6 +1606,57 @@ void page_about() {
   }
 }
 
+void draw_order_serial() {
+  const bool refused = std::string_view(g_notice) == "value_refused";
+  label(g_layer, 20, 20, 984, word(refused ? "value_refused" : g_order_second ? "order_serial_again" : "order_serial"), Size::kNormal, refused ? kWarn : kInk);
+  g_typed = lv_textarea_create(g_layer);
+  lv_obj_set_pos(g_typed, 20, 70);
+  lv_obj_set_size(g_typed, 984, 60);
+  lv_obj_set_style_text_font(g_typed, &lv_font_montserrat_24, 0);
+  lv_textarea_set_one_line(g_typed, true);
+  lv_textarea_set_max_length(g_typed, 24);
+  lv_obj_t* keyboard = lv_keyboard_create(g_layer);
+  lv_obj_set_size(keyboard, kWidth, 360);
+  lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_24, 0);
+  lv_keyboard_set_textarea(keyboard, g_typed);
+  lv_obj_add_event_cb(keyboard, [](lv_event_t*) { touched(); }, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(keyboard, on_order_serial, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(keyboard, on_order_serial, LV_EVENT_CANCEL, nullptr);
+}
+
+void draw_order_keys() {
+  const bool port = g_overlay == Overlay::kOrderPort;
+  lv_obj_t* card = box(g_layer, 262, 20, 500, 560, kPanel);
+  label(card, 20, 14, 460, word(port ? "order_port" : "order_account_pin"), Size::kSmall, kInk, LV_TEXT_ALIGN_CENTER);
+  label(card, 20, 52, 460, port ? g_digits : std::string(g_digits.size(), '*'), Size::kLarge, kAccent, LV_TEXT_ALIGN_CENTER);
+  if (g_notice[0] != '\0') label(card, 20, 106, 460, word(g_notice), Size::kSmall, kAlarm, LV_TEXT_ALIGN_CENTER);
+  for (int key = 1; key <= 9; ++key) button(card, 40 + ((key - 1) % 3) * 144, 136 + ((key - 1) / 3) * 86, 132, 76, std::to_string(key), kPanelHigh, on_order_key, key, Size::kNormal);
+  button(card, 40, 394, 132, 76, word("clear"), kPanelHigh, on_order_key, 10, Size::kSmall);
+  button(card, 184, 394, 132, 76, "0", kPanelHigh, on_order_key, 0);
+  button(card, 328, 394, 132, 76, word("ok"), kAccent, on_order_key, 11, Size::kSmall, kBack);
+  button(card, 40, 480, 420, 66, word("cancel"), kPanelHigh, on_order_key, 12);
+}
+
+// Where the order stands, in words that say what is known and no more.
+void draw_order() {
+  const order::View& now = g_state.battery_order;
+  lv_obj_t* card = box(g_layer, 162, 100, 700, 400, kPanel);
+  const std::string where = now.node.empty() ? std::string() : now.node + " - " + word("order_port_label") + " " + std::to_string(now.port) + (now.model.empty() ? std::string() : " - " + now.model);
+  label(card, 20, 18, 660, where, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  const bool finished = now.phase == order::Phase::kFinished;
+  const std::uint32_t colour = !finished ? kInk : now.result == order::Result::kDone ? kOk : now.result == order::Result::kNotSent ? kWarn : kAlarm;
+  paragraph(card, 30, 70, 640, word(order::status_key(now)), Size::kNormal, colour);
+  if (!now.code.empty()) label(card, 20, 250, 660, word("order_reason") + ": " + now.code, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  if (now.phase == order::Phase::kArmed) {
+    button(card, 40, 300, 300, 76, word("cancel"), kPanelHigh, on_order_button, 0);
+    button(card, 360, 300, 300, 76, word("order_continue"), kAlarm, on_order_button, 1);
+  } else {
+    const bool can_cancel = now.phase == order::Phase::kSendingArm || now.phase == order::Phase::kWaitingNode;
+    button(card, 200, 300, 300, 76, word(can_cancel ? "cancel" : "back"), kPanelHigh, on_order_button, 0);
+  }
+}
+
 void draw_overlay() {
   g_typed = nullptr;
   lv_obj_clean(g_layer);
@@ -1488,7 +1665,7 @@ void draw_overlay() {
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kZones ? LV_OPA_COVER : LV_OPA_80, 0);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kZones || g_overlay == Overlay::kOrderSerial ? LV_OPA_COVER : LV_OPA_80, 0);
   if (g_overlay == Overlay::kEdit) {
     draw_edit();
     return;
@@ -1499,6 +1676,18 @@ void draw_overlay() {
   }
   if (g_overlay == Overlay::kZones) {
     draw_zones();
+    return;
+  }
+  if (g_overlay == Overlay::kOrderSerial) {
+    draw_order_serial();
+    return;
+  }
+  if (g_overlay == Overlay::kOrderPort || g_overlay == Overlay::kOrderPin) {
+    draw_order_keys();
+    return;
+  }
+  if (g_overlay == Overlay::kOrder) {
+    draw_order();
     return;
   }
   if (g_overlay == Overlay::kPin) {
@@ -1610,7 +1799,7 @@ void rebuild() {
 }
 
 std::string signature(const State& state) {
-  return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) +
+  return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
          std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured);
 }
 
@@ -1802,6 +1991,14 @@ void tick(lv_timer_t*) {
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
+  const bool typing_order = g_overlay == Overlay::kOrderPort || g_overlay == Overlay::kOrderSerial || g_overlay == Overlay::kOrderPin;
+  if (typing_order && !g_state.pin_session) {   // the session of the screen ended: what was typed is forgotten (an armed order expires by itself)
+    forget_typed();
+    g_overlay = Overlay::kNone;
+    g_drawn_signature.clear();
+  } else if (g_overlay == Overlay::kOrderSerial) {
+    return;
+  }
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation || g_history_dirty) {
     g_history_dirty = false;
     if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
@@ -1912,6 +2109,14 @@ void type_pin(const std::string& digits) {
 void ask(Operation operation) {
   g_operation = operation;
   g_overlay = Overlay::kAsk;
+  refresh();
+}
+
+void show_order(int step) {
+  g_order_second = false;
+  g_notice = "";
+  g_digits = step == 0 ? "2" : step == 2 ? "1234" : "";
+  g_overlay = step == 0 ? Overlay::kOrderPort : step == 1 ? Overlay::kOrderSerial : step == 2 ? Overlay::kOrderPin : Overlay::kOrder;
   refresh();
 }
 

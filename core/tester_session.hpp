@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "tester_can.hpp"
+#include "tester_choice.hpp"
 #include "tester_drivers.hpp"
 #include "tester_eval.hpp"
 #include "tester_gate.hpp"
@@ -41,6 +42,8 @@ struct SessionConfig {
   int retries = 2;                      // a failed cycle is tried again this many times (0 to 3)
   std::uint32_t total_timeout_ms = 60000;    // 5000 to 300000: the whole check
   std::uint32_t can_listen_ms = 8000;   // how long a CAN bus is listened to (2000 to 30000)
+  int port = -1;                        // a Port the reader admits (tester_choice.hpp); -1: the usual one
+  int baud = 0;                         // a speed the reader admits; 0: the usual one
 };
 
 enum class State : std::uint8_t { kIdle, kRunning, kDone, kFailed, kStopped };
@@ -75,7 +78,11 @@ class Session {
     info_ = protocol(config_.protocol);
     if (info_ == nullptr) return fail("unknown_protocol");
     link_ = &link;
-    if (!link.open(info_->port, info_->baud)) return fail("port_unavailable");
+    // only what the reader admits is opened: anything else is refused before a port is touched
+    const Port port = config_.port < 0 ? info_->port : static_cast<Port>(config_.port);
+    const int baud = config_.baud == 0 ? info_->baud : config_.baud;
+    if (!choice::admits_port(info_->key, port) || !choice::admits_speed(info_->key, baud)) return fail("port_unavailable");
+    if (!link.open(port, baud)) return fail("port_unavailable");
     link.flush();
     started_ms_ = now_ms;
     attempts_ = 0;

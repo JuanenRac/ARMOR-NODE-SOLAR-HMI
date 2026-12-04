@@ -11,6 +11,7 @@
 #include "tester_report.hpp"
 #include "screen_text.hpp"
 #include "tester_catalog.hpp"
+#include "tester_choice.hpp"
 #include "tester_sim.hpp"
 
 using namespace armor::solarhmi::tester;
@@ -425,6 +426,46 @@ int main() {
       CHECK(listed || std::string(p.key) == "modbus-table");
     }
     for (const char* key : {"tester_entry_battery", "tester_entry_inverter", "tester_brand", "tester_community", "tester_documented"}) CHECK(armor::solarhmi::text::known_key(key));
+    // the five lists: each one narrows the next, the usual value comes first and nothing that is not admitted is kept
+    for (const Kind k : {Kind::kBattery, Kind::kInverter}) {
+      std::size_t seen = 0;
+      for (const std::string_view brand : choice::brands(k)) {
+        for (const std::size_t i : choice::models(k, brand)) {
+          ++seen;
+          const choice::Choice usual = choice::usual(i);
+          CHECK(std::string(choice::protocols(i)[0]) == kEquipment[i].protocol);
+          CHECK(choice::ports(usual.protocol)[0] == usual.port && choice::speeds(usual.protocol)[0] == usual.baud);
+          for (const char* key : choice::protocols(i)) CHECK(protocol(key)->kind == k);
+          const choice::Choice back = choice::parse(k, choice::serialize(usual));
+          CHECK(back.equipment == i && std::string(back.protocol) == usual.protocol && back.port == usual.port && back.baud == usual.baud);
+          CHECK(choice::serialize(usual).size() < 200);
+        }
+      }
+      CHECK(seen == equipment_count(k));
+      CHECK(choice::parse(k, "").equipment == equipment_index(k, 0) && choice::parse(k, "no|such|unit|at|all").equipment == equipment_index(k, 0));
+    }
+    {
+      const choice::Choice smg = choice::parse(Kind::kInverter, "Easun / ISolar|SMG II|modbus-smg2|rs232|19200");
+      CHECK(smg.port == Port::kRs232 && smg.baud == 19200);
+      const choice::Choice odd = choice::parse(Kind::kInverter, "Easun / ISolar|SMG II|modbus-smg2|can|12345");
+      CHECK(odd.port == Port::kRs485 && odd.baud == 9600);
+      CHECK(choice::unverified(Kind::kInverter, "Easun") && !choice::unverified(Kind::kInverter, "Victron"));
+      CHECK(!choice::admits_port("pylontech-can", Port::kRs485) && !choice::admits_speed("voltronic-pi30", 9600) && choice::speeds("pylontech-can").size() == 1);
+    }
+    for (const char* key : {"tester_make", "tester_model", "tester_port", "tester_speed", "tester_needs_adapter"}) CHECK(armor::solarhmi::text::known_key(key));
+    // PI30 MAX and PI17: only their reading questions; no setting word passes
+    {
+      sim::Bytes b;
+      CHECK(voltronic::build_command("QPIGS2", b) && ok("voltronic-pi30max", b));
+      for (const char* c : {"GS", "PS", "MOD", "WS"}) { CHECK(voltronic::pi17::build_command(c, b) && ok("voltronic-pi17", b) && !ok("voltronic-pi30", b)); }
+      CHECK(voltronic::pi17::build_command("ID", b) && !ok("voltronic-pi17", b));
+      for (const char* setting : {"^S005LON1\r", "^P005PIRI\r", "POP02\r", "PCP00\r"}) {
+        const std::string s(setting);
+        const sim::Bytes frame(s.begin(), s.end());
+        CHECK(!ok("voltronic-pi17", frame) && !ok("voltronic-pi30max", frame));
+      }
+      CHECK(!ok("modbus-growatt", sim::Bytes{0x01, 0x06, 0x00, 0x00, 0x00, 0x01, 0x48, 0x0A}));
+    }
     // the new requests of the gate, and what stays out
     namespace ant = ::armor::solar::ant;
     CHECK(ok("ant", ant::request(ant::Protocol::kOld)) && ok("ant", ant::request(ant::Protocol::kNew)));

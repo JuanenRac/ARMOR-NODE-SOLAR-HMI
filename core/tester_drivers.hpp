@@ -160,8 +160,9 @@ class ConsoleDriver final : public drivers::Driver {
 // ---- Voltronic / Axpert / Easun / MPP Solar text protocols ------------------------------------------------------------------------------------------------
 
 // PI30: QPIGS (the readings), QMOD (the mode), QPIWS (warnings and faults). PI18: GS, MOD, FWS. PI41 and PI00 ask the same three words (PI00 without a CRC); PI34 (a charge controller)
-// only QPIGS; REVO QPIGS and QMOD, with its own reply check. Only the first question is essential. The readers are those of the solar node (core/voltronic*.hpp).
-enum class VoltronicDialect : std::uint8_t { kPi30, kPi18, kPi41, kPi34, kPi00, kRevo };
+// only QPIGS; REVO QPIGS and QMOD, with its own reply check. PI30 MAX asks the three words of PI30 and then QPIGS2 (the
+// second PV input, added to the PV power). PI17 asks GS, PS, MOD and WS with no CRC; its answers have the frames of PI18. Only the first question is essential. The readers are those of the solar node (core/voltronic*.hpp).
+enum class VoltronicDialect : std::uint8_t { kPi30, kPi18, kPi41, kPi34, kPi00, kRevo, kPi30Max, kPi17 };
 
 class VoltronicDriver final : public drivers::Driver {
  public:
@@ -181,7 +182,7 @@ class VoltronicDriver final : public drivers::Driver {
   Rx feed(std::uint8_t byte, std::vector<std::uint8_t>& next) override {
     std::vector<std::uint8_t> frame;
     std::string payload;
-    if (dialect_ == VoltronicDialect::kPi18) {
+    if (dialect_ == VoltronicDialect::kPi18 || dialect_ == VoltronicDialect::kPi17) {
       if (!framer18_.feed(byte, frame)) return Rx::kMore;
       voltronic::pi18::Kind kind;
       if (!voltronic::pi18::parse_reply(frame.data(), frame.size(), kind, payload)) return step_ == 0 ? bad("crc") : advance(next);
@@ -210,9 +211,19 @@ class VoltronicDriver final : public drivers::Driver {
         case VoltronicDialect::kPi34: return voltronic::parse_qpigs_pi34(payload, out_.status);
         case VoltronicDialect::kPi00: return voltronic::parse_qpigs_pi00(payload, out_.status);
         case VoltronicDialect::kRevo: return voltronic::parse_qpigs_revo(payload, out_.status);
+        case VoltronicDialect::kPi17: return voltronic::pi17::parse_gs(payload, out_.status);
+        case VoltronicDialect::kPi30Max:
         case VoltronicDialect::kPi30: break;
       }
       return voltronic::parse_qpigs(payload, out_.status);
+    }
+    if (dialect_ == VoltronicDialect::kPi17) return take_pi17(payload);
+    if (step_ == 3) {   // PI30 MAX: the second PV input
+      voltronic::Pv2 pv2;
+      if (!voltronic::parse_qpigs2(payload, pv2)) return false;
+      out_.status.pv_w += pv2.power_w;
+      out_.status.has_pv_w = true;
+      return true;
     }
     if (step_ == 1) {
       if (dialect_ == VoltronicDialect::kPi18) return voltronic::pi18::parse_mod(payload, out_.mode);
@@ -224,14 +235,27 @@ class VoltronicDriver final : public drivers::Driver {
     out_.warnings_known = ok;
     return ok;
   }
-  int steps() const { return dialect_ == VoltronicDialect::kPi34 ? 1 : dialect_ == VoltronicDialect::kRevo ? 2 : 3; }
+  // PI17 after GS: PS (completes the reading), MOD, WS.
+  bool take_pi17(const std::string& payload) {
+    if (step_ == 1) return voltronic::pi17::parse_ps(payload, out_.status);
+    if (step_ == 2) return voltronic::pi17::parse_mod(payload, out_.mode);
+    out_.warnings_known = voltronic::pi17::parse_ws(payload, out_.warnings);
+    return out_.warnings_known;
+  }
+  int steps() const {
+    return dialect_ == VoltronicDialect::kPi34 ? 1 : dialect_ == VoltronicDialect::kRevo ? 2 : dialect_ == VoltronicDialect::kPi30Max || dialect_ == VoltronicDialect::kPi17 ? 4 : 3;
+  }
   std::vector<std::uint8_t> ask() {
-    static const char* const k30[3] = {"QPIGS", "QMOD", "QPIWS"};
+    static const char* const k30[4] = {"QPIGS", "QMOD", "QPIWS", "QPIGS2"};
+    static const char* const k17[4] = {"GS", "PS", "MOD", "WS"};
     static const char* const k18[3] = {"GS", "MOD", "FWS"};
     std::vector<std::uint8_t> bytes;
     if (dialect_ == VoltronicDialect::kPi18) {
       command_ = k18[step_];
       voltronic::pi18::build_command(command_, bytes);
+    } else if (dialect_ == VoltronicDialect::kPi17) {
+      command_ = k17[step_];
+      voltronic::pi17::build_command(command_, bytes);
     } else {
       command_ = k30[step_];
       if (dialect_ == VoltronicDialect::kPi00) voltronic::build_plain_command(command_, bytes);
@@ -311,6 +335,14 @@ constexpr InverterField kDeyeSunsynk[] = {
     {500, drivers::RegisterType::kU16, 1, 0, "state"},
 };
 
+// Growatt, Modbus RTU Protocol II of the maker (input registers, function 0x04, slave 1): grid-tie and storage hybrid models. Only the first group of input registers: the state, the
+// PV power and voltage, the output (grid) power, the grid and the temperature. The off-grid SPF models have another map, which is not here. NOT VERIFIED on an inverter.
+constexpr InverterField kGrowattII[] = {
+    {0, drivers::RegisterType::kU16, 1, 0, "state_growatt"}, {1, drivers::RegisterType::kU32, 0.1, 0, "pv_w"},  {3, drivers::RegisterType::kU16, 0.1, 0, "pv_v"},
+    {35, drivers::RegisterType::kU32, 0.1, 0, "out_w"},      {37, drivers::RegisterType::kU16, 0.01, 0, "grid_hz"}, {38, drivers::RegisterType::kU16, 0.1, 0, "grid_v"},
+    {93, drivers::RegisterType::kU16, 0.1, 0, "temp_c"},
+};
+
 class TableInverterDriver final : public drivers::Driver {
  public:
   TableInverterDriver(const InverterField* fields, std::size_t count, std::uint8_t function = 0x03, std::uint8_t address = 1) : fields_(fields), count_(count), function_(function), address_(address) {
@@ -376,7 +408,8 @@ class TableInverterDriver final : public drivers::Driver {
   Rx advance(std::vector<std::uint8_t>& next) {
     if (++at_ >= blocks_.size()) {
       if (got_ == 0) return bad("timeout");
-      out_.warnings_known = true;
+      // a table with no fault word reads no fault list: that is told, never "no faults"
+      for (std::size_t i = 0; i < count_; ++i) if (std::string_view(fields_[i].name) == "fault_word") out_.warnings_known = true;
       return Rx::kDone;
     }
     next = ask();
@@ -396,6 +429,7 @@ class TableInverterDriver final : public drivers::Driver {
     else if (name == "battery_a_charge") { s.battery_charge_a = value > 0 ? value : 0; s.battery_discharge_a = value < 0 ? -value : 0; }
     else if (name == "temp_c") s.heatsink_c = value;
     else if (name == "state") out_.mode = value == 4 ? 'F' : value == 0 ? 'S' : 0;
+    else if (name == "state_growatt") out_.mode = value == 3 ? 'F' : value == 1 ? 'L' : value == 0 ? 'S' : 0;   // 0 waiting, 1 normal, 3 fault
     else if (name == "fault_word") {
       const unsigned word = static_cast<unsigned>(value);
       const unsigned base = (f.reg - 103u) * 16u;
@@ -572,6 +606,9 @@ inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::u
   if (key == "voltronic-pi34") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi34);
   if (key == "voltronic-pi00") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi00);
   if (key == "voltronic-revo") return std::make_unique<VoltronicDriver>(VoltronicDialect::kRevo);
+  if (key == "voltronic-pi30max") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi30Max);
+  if (key == "voltronic-pi17") return std::make_unique<VoltronicDriver>(VoltronicDialect::kPi17);
+  if (key == "modbus-growatt") return std::make_unique<TableInverterDriver>(kGrowattII, sizeof kGrowattII / sizeof kGrowattII[0], 0x04, address);
   if (key == "modbus-srne-mppt") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSrneMppt, address);
   if (key == "vedirect-mppt") return std::make_unique<drivers::VedirectDriver>(drivers::VedirectUse::kCharger);
   if (key == "modbus-smg2") return std::make_unique<drivers::ModbusDriver>(drivers::ModbusMap::kSmg2, address);
@@ -599,6 +636,13 @@ inline InverterReading inverter_from(const drivers::Out& out, const char* protoc
   for (const std::string& w : out.warnings) faults::inverter_word(w, r.faults);
   if (out.mode == 'F') add_fault(r.faults, "inverter_fault", Severity::kFault, "mode: fault");
   r.faults_read = out.warnings_known;
+  // what a protocol does not give stays unknown, never a zero
+  const std::string_view key = protocol_key;
+  if (key == "voltronic-pi17") r.bus_v = kUnknown;
+  if (key == "modbus-growatt") {
+    r.out_v = r.out_hz = r.out_va = r.load_percent = r.bus_v = r.battery_v = r.battery_a = kUnknown;
+    r.battery_percent = -1;
+  }
   return r;
 }
 

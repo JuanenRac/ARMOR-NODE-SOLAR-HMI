@@ -19,6 +19,10 @@ add_executable(test_solar_view test_solar_view.cpp)
 add_executable(test_pin_gate test_pin_gate.cpp)
 add_executable(test_write_gate test_write_gate.cpp)
 add_executable(test_plant test_plant.cpp)
+# the order that resets the counters of a battery
+add_executable(test_battery_order test_battery_order.cpp)
+target_include_directories(test_battery_order PRIVATE "${CORE}")
+add_test(NAME test_battery_order COMMAND test_battery_order)
 add_executable(test_screen_text test_screen_text.cpp)
 add_executable(test_screen_model test_screen_model.cpp)
 add_executable(test_server_link test_server_link.cpp)
@@ -86,6 +90,8 @@ add_test(NAME screen_fonts_hold_every_character COMMAND ${Python3_EXECUTABLE} "$
 # the answers of the simulator against the message schemas of ARMOR-COMMON, and the files copied from its firmware base against their source
 add_test(NAME simulator_follows_the_contract COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_simulator.py" $<TARGET_FILE:solar_sim>)
 add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_base_copies.py")
+# where the stack of every task is, and the settings that keep the internal memory free
+add_test(NAME internal_memory_is_kept_free COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_task_stacks.py")
 # the web pages: every word in the eight languages and the scripts parse
 add_test(NAME web_pages_are_complete COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_panel.py")
 # the HTTPS and the HTTP server register the same table of endpoints and TLS offers HTTP/1.1 only

@@ -57,4 +57,9 @@ bool save_report(const std::string& kind, const std::string& text, const std::st
 std::string load_report_text(const std::string& kind) { return get(kind == "inverter" ? "rep_inv_t" : "rep_bat_t"); }
 std::string load_report_json(const std::string& kind) { return get(kind == "inverter" ? "rep_inv_j" : "rep_bat_j"); }
 
+std::string load_choice(const std::string& kind) { return get(kind == "inverter" ? "sel_inv" : "sel_bat"); }
+void save_choice(const std::string& kind, const std::string& value) {
+  if (load_choice(kind) != value) put(kind == "inverter" ? "sel_inv" : "sel_bat", value);
+}
+
 }  // namespace armor::solarhmi::tester::store

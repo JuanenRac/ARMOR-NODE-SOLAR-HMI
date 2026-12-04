@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the start of the firmware: it says what the board is, starts screen, touch and cable network, and shows the board check screen. Set up from the serial console
-// (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and no operation on a battery is sent. NOT VERIFIED ON A BOARD.
+// (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and an order to a battery is sent only while a person has turned that on at the screen. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <atomic>
 #include <cstdio>
@@ -40,6 +40,7 @@
 #include "screen_watchdog.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
+#include "psram_task.hpp"
 #include "ui.hpp"
 #include "update_policy.hpp"
 #include "web_panel.hpp"
@@ -258,6 +259,8 @@ void show_tester(bool inverters) {
   }
   armor::solarhmi::tester_ui::Context context;
   context.line = &armor::solarhmi::tester::board_line();
+  context.load_choice = [](const std::string& kind) { return armor::solarhmi::tester::store::load_choice(kind); };
+  context.save_choice = [](const std::string& kind, const std::string& value) { armor::solarhmi::tester::store::save_choice(kind, value); };
   context.now_ms = [] { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); };
   context.clock = [] {   // the stamp of a report: the date and the time, or nothing while the clock has not been set
     const std::time_t now = std::time(nullptr);
@@ -308,6 +311,7 @@ armor::solarhmi::web::Sources web_sources() {
     if (!change.error.empty()) return change;
     if (!armor::solarhmi::store::save_config(next)) return armor::solarhmi::web::Change{500, "not_saved", "", false};
     g_edited = next;
+    armor::solarhmi::net::allow_orders(g_edited.battery_orders);
     apply_time_zone(g_edited.time_zone);
     return change;
   };
@@ -326,6 +330,8 @@ armor::solarhmi::ui::State screen_state() {
   {
     std::lock_guard<std::mutex> guard(g_config_lock);
     state.language = g_edited.language;
+    state.orders_on = g_edited.battery_orders;
+    armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   }
   state.configured = g_config.server_ready();
   state.update_available = armor::solarhmi::update_check::available();
@@ -348,6 +354,9 @@ armor::solarhmi::ui::State screen_state() {
   }
   armor::solarhmi::net::View view = armor::solarhmi::net::view(last_answer);   // only this task asks, so `last_answer` is what the screen holds
   state.link = view.link;
+  state.server_allows = view.orders_enabled;
+  state.account_may = view.orders_may;
+  state.battery_order = armor::solarhmi::net::order_view();
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
   const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked");
@@ -395,6 +404,13 @@ void on_console(const std::string& line) {
   std::unique_lock<std::mutex> config_guard(g_config_lock);   // the screen writes the same settings
   const armor::solarhmi::ConsoleResult result = armor::solarhmi::console_line(g_edited, line);
   if (!result.answer.empty()) std::printf("%s\n", result.answer.c_str());
+  armor::solarhmi::net::allow_orders(g_edited.battery_orders);   // "forget" empties the settings
+  // a PIN set or forgotten from the console is not the person who turned the orders on: the switch goes off
+  if ((result.action == ConsoleAction::kSetPin || result.action == ConsoleAction::kForgetPin) && g_edited.battery_orders) {
+    g_edited.battery_orders = false;
+    armor::solarhmi::net::allow_orders(false);
+    if (!store::save_config(g_edited)) std::printf("could not be saved\n");
+  }
   switch (result.action) {
     case ConsoleAction::kSave:
       if (!store::save_config(g_edited)) std::printf("could not be saved\n");
@@ -551,6 +567,35 @@ void start_screen() {
     return saved;
   };
   actions.restart = [] { esp_restart(); };
+  // the orders to a battery: the switch and each step are asked of the PIN session again here, whatever the screen offered
+  actions.orders_switch = [](bool on) {
+    std::lock_guard<std::mutex> config_guard(g_config_lock);
+    armor::solarhmi::PanelConfig next = g_edited;
+    {
+      std::lock_guard<std::mutex> guard(g_pin_lock);
+      if (!armor::solarhmi::set_battery_orders(next, on, g_pin.record().set, g_pin.unlocked(now_ms()))) return false;
+    }
+    if (!on) armor::solarhmi::net::allow_orders(false);   // off at once, saved or not
+    if (!armor::solarhmi::store::save_config(next)) return false;
+    g_edited = next;
+    armor::solarhmi::net::allow_orders(g_edited.battery_orders);
+    return true;
+  };
+  actions.order_start = [](const std::string& node, int port, const std::string& serial, const std::string& pin) {
+    {
+      std::lock_guard<std::mutex> guard(g_pin_lock);
+      if (!g_pin.unlocked(now_ms())) return false;
+    }
+    return armor::solarhmi::net::order_start(node, port, serial, pin);
+  };
+  actions.order_execute = [](const std::string& serial, const std::string& pin) {
+    {
+      std::lock_guard<std::mutex> guard(g_pin_lock);
+      if (!g_pin.unlocked(now_ms())) return false;
+    }
+    return armor::solarhmi::net::order_execute(serial, pin);
+  };
+  actions.order_dismiss = [] { armor::solarhmi::net::order_dismiss(); };
   actions.update_install = [] { return armor::solarhmi::update_check::install(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
@@ -585,8 +630,10 @@ void start_screen() {
 
 // How much internal memory is left after each part of the start, so that a log of a start says which part takes it.
 static void memory_stage(const char* stage) {
-  ESP_LOGI(TAG, "memory after %s: internal free %u (largest %u), DMA free %u", stage, static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
-           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)));
+  ESP_LOGI(TAG, "memory after %s: internal free %u (largest %u), DMA free %u, PSRAM free %u, task stacks in PSRAM %u (%u bytes)", stage,
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA)), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)), armor::solarhmi::psram::stacks_in_psram(),
+           static_cast<unsigned>(armor::solarhmi::psram::stack_bytes_in_psram()));
 }
 
 extern "C" void app_main(void) {
