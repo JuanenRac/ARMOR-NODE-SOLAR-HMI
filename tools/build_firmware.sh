@@ -31,5 +31,16 @@ out="$PWD/out/armor-solar-hmi-$version-$name-complete.bin"
 cp "$build/armor_solar_hmi.bin" "out/armor-solar-hmi-$version-$name-app.bin"
 grep -E '^CONFIG_(SOLAR_|ESP32P4_SELECTS|ESP32P4_REV_MIN_FULL|SPIRAM_TRY_ALLOCATE|SPIRAM_MALLOC|LV_USE_CUSTOM_MALLOC|ESP_HOSTED_HOST_SDIO_|ESP_HOSTED_HOST_TRANSPORT)' "$build/sdkconfig" > "out/armor-solar-hmi-$version-$name-settings.txt"
 cat "out/armor-solar-hmi-$version-$name-settings.txt"
+# Where the static memory of the image goes (measured by the linker, not on a board): totals, per library, per file and the largest variables in the internal and external RAM.
+size_report="out/armor-solar-hmi-$version-$name-size.txt"
+{
+  idf.py -B "$build" size
+  idf.py -B "$build" size-components
+  idf.py -B "$build" size-files
+  echo "largest variables (address, bytes, kind, name)"
+  riscv32-esp-elf-nm -C -S --size-sort -r "$build/armor_solar_hmi.elf" | awk '$3 ~ /^[bBdDsSgG]$/' > "$build/variables.txt"
+  head -n 120 "$build/variables.txt"
+} > "$size_report"
+cat "$size_report"
 (cd out && sha256sum ./*.bin > SHA256SUMS)
 echo "FIRMWARE=BUILT $name"
