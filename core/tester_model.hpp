@@ -45,7 +45,7 @@ struct ProtocolInfo {
   bool verified;          // true only after a real unit has been read: nothing is yet
 };
 
-constexpr std::size_t kProtocolCount = 22;
+constexpr std::size_t kProtocolCount = 25;
 constexpr ProtocolInfo kProtocols[kProtocolCount] = {
     {"pylontech-console", "Pylontech console", Kind::kBattery, Port::kRs232, 115200, true, false},
     {"pylontech-rs485", "Pylontech RS485", Kind::kBattery, Port::kRs485, 115200, false, false},
@@ -69,6 +69,9 @@ constexpr ProtocolInfo kProtocols[kProtocolCount] = {
     {"modbus-table", "Modbus register table (Deye, Sunsynk, Solis, Growatt, GoodWe)", Kind::kInverter, Port::kRs485, 9600, false, false},
     {"vedirect-monitor", "Victron VE.Direct battery monitor", Kind::kBattery, Port::kTtl, 19200, false, false},
     {"vedirect-inverter", "Victron VE.Direct inverter", Kind::kInverter, Port::kTtl, 19200, false, false},
+    {"voltronic-pi30max", "Voltronic PI30 MAX (two PV inputs)", Kind::kInverter, Port::kRs232, 2400, true, false},
+    {"voltronic-pi17", "Voltronic / InfiniSolar (PI17)", Kind::kInverter, Port::kRs232, 2400, true, false},
+    {"modbus-growatt", "Growatt (Modbus RTU Protocol II)", Kind::kInverter, Port::kRs485, 9600, false, false},
 };
 
 inline const ProtocolInfo* protocol(std::string_view key) {
