@@ -136,6 +136,32 @@ constexpr bool kWifi = true;
 constexpr bool kWifi = false;
 #endif
 
+std::mutex g_one;   // the screen, the console and the web can all ask: two installs would write the same slot
+
+// What follows a whole image written to `target`: the checks of core/update_policy.hpp and, only when they pass, the order to start it.
+std::string accept(const esp_partition_t* target, esp_ota_handle_t handle, const unsigned char (&digest)[32], ImageFacts facts, bool uploaded) {
+  g_phase.store(static_cast<int>(update_progress::Phase::kVerify));
+  moved();
+  note("verify");
+  if (esp_ota_end(handle) != ESP_OK) return "image_invalid";
+
+  esp_app_desc_t description{};
+  if (esp_ota_get_partition_description(target, &description) != ESP_OK) return "image_invalid";
+  const esp_app_desc_t* running = esp_app_get_description();
+  facts.hash = server_pin::to_hex(digest, sizeof digest);
+  facts.project = description.project_name;
+  facts.running_project = running->project_name;
+  facts.version = description.version;
+  facts.running_version = running->version;
+  facts.board = board_name(kRevision3, kOldPanel, kWifi);
+  const std::string reason = uploaded ? upload_refusal(facts) : refusal(facts);
+  if (!reason.empty()) return reason;   // the slot was written but is never set to start
+  if (g_given_up.load()) return "stalled";
+  if (esp_ota_set_boot_partition(target) != ESP_OK) return "ota_boot";
+  ESP_LOGI(TAG, "version %s will start at the next restart", description.version);
+  return "";
+}
+
 // Opens an address and follows the redirects GitHub makes when a release file is asked for (to objects.githubusercontent.com and the like): at most three, https only, and only to
 // the hosts core/release_check.hpp allows. Anything else is an answer that is not taken. `failure` says why nothing was opened ("no_answer", "low_memory", "missing").
 esp_http_client_handle_t open(const std::string& first, std::int64_t& length, std::string& failure) {
@@ -225,8 +251,7 @@ Text text_of(const std::string& url) {
 
 std::string install(const std::string& url) {
   if (g_given_up.load()) return "stalled";
-  static std::mutex one;   // the screen and the console both can ask: two installs would write the same slot
-  const std::unique_lock<std::mutex> only(one, std::try_to_lock);
+  const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
   if (!only.owns_lock()) return "busy";
   const Tracked tracked;
   note("start");
@@ -290,26 +315,55 @@ std::string install(const std::string& url) {
     esp_ota_abort(handle);
     return error;
   }
-  g_phase.store(static_cast<int>(update_progress::Phase::kVerify));
-  moved();
-  note("verify");
-  if (esp_ota_end(handle) != ESP_OK) return "image_invalid";
+  return accept(target, handle, digest, facts, false);
+}
 
-  esp_app_desc_t description{};
-  if (esp_ota_get_partition_description(target, &description) != ESP_OK) return "image_invalid";
-  const esp_app_desc_t* running = esp_app_get_description();
-  facts.hash = server_pin::to_hex(digest, sizeof digest);
-  facts.project = description.project_name;
-  facts.running_project = running->project_name;
-  facts.version = description.version;
-  facts.running_version = running->version;
-  facts.board = board_name(kRevision3, kOldPanel, kWifi);
-  const std::string reason = refusal(facts);
-  if (!reason.empty()) return reason;   // the slot was written but is never set to start
+std::string install_upload(std::size_t length, const std::string& signature, const Receive& receive) {
   if (g_given_up.load()) return "stalled";
-  if (esp_ota_set_boot_partition(target) != ESP_OK) return "ota_boot";
-  ESP_LOGI(TAG, "version %s will start at the next restart", description.version);
-  return "";
+  const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
+  if (!only.owns_lock()) return "busy";
+  ImageFacts facts;
+  facts.signature = signature;
+  if (facts.signature.empty()) return "no_signature";
+  const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
+  if (target == nullptr) return "no_slot";
+  if (length < kMinImageBytes) return "image_invalid";
+  if (length > target->size) return "too_big";
+  const Tracked tracked;
+  note("upload");
+  g_total.store(static_cast<std::uint32_t>(length));
+  esp_ota_handle_t handle = 0;
+  if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
+  std::unique_ptr<char[]> chunk(new char[kChunk]);
+  mbedtls_sha256_context sha;
+  mbedtls_sha256_init(&sha);
+  mbedtls_sha256_starts(&sha, 0);
+  std::size_t total = 0;
+  std::string error;
+  while (total < length) {
+    const int got = receive(chunk.get(), std::min(kChunk, length - total));
+    if (got < 0) { error = got == kSlow ? "stalled" : "cut"; break; }
+    if (got == 0) {
+      if (g_given_up.load()) { error = "stalled"; break; }
+      continue;
+    }
+    if (total == 0 && static_cast<unsigned char>(chunk[0]) != 0xE9) { error = "image_invalid"; break; }   // the first byte of an image of this chip
+    mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(chunk.get()), static_cast<std::size_t>(got));
+    if (esp_ota_write(handle, chunk.get(), static_cast<std::size_t>(got)) != ESP_OK) { error = "ota_write"; break; }
+    total += static_cast<std::size_t>(got);
+    g_done.store(static_cast<std::uint32_t>(total));
+    moved();
+    if (g_given_up.load()) { error = "stalled"; break; }
+    vTaskDelay(1);
+  }
+  unsigned char digest[32];
+  mbedtls_sha256_finish(&sha, digest);
+  mbedtls_sha256_free(&sha);
+  if (!error.empty()) {
+    esp_ota_abort(handle);
+    return error;
+  }
+  return accept(target, handle, digest, facts, true);
 }
 
 update_progress::Progress progress() {

@@ -271,6 +271,18 @@ void test_update() {
   CHECK(published_hash("abc").empty() && published_hash(hash + "f").empty() && published_hash(std::string(64, 'g')).empty());
   ImageFacts facts{"armor_solar_hmi", "armor_solar_hmi", "jc1060-rev1-newpanel", "0.0.9", "0.0.3", hash, hash, std::string(128, '0')};
   CHECK(refusal(facts) == "bad_signature");                 // nobody but the owner of the key can make a signature that passes
+  {   // an image a browser sends: no published hash is needed, the signature and every other check are
+    ImageFacts sent = facts;
+    sent.published.clear();
+    CHECK(upload_refusal(sent) == "bad_signature");
+    sent.signature.clear();
+    CHECK(upload_refusal(sent) == "no_signature");
+    sent.signature = std::string(128, '0');
+    sent.version = sent.running_version;
+    CHECK(upload_refusal(sent) == "not_newer");
+    sent.project = "armor_solar";
+    CHECK(upload_refusal(sent) == "other_program");
+  }
   facts.version = "0.0.3";
   CHECK(refusal(facts) == "not_newer");
   facts.version = "0.0.9";

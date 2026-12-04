@@ -31,9 +31,11 @@
 #include "mbedtls/md.h"
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/platform.h"
+#include "ota.hpp"
 #include "store.hpp"
 #include "tester_store.hpp"
 #include "tls_cert.hpp"
+#include "update_policy.hpp"
 #include "web_api.hpp"
 #include "web_auth.hpp"
 #include "web_data.hpp"
@@ -168,8 +170,10 @@ const char* status_line(int status) {
     case 401: return "401 Unauthorized";
     case 403: return "403 Forbidden";
     case 404: return "404 Not Found";
+    case 408: return "408 Request Timeout";
     case 409: return "409 Conflict";
     case 413: return "413 Payload Too Large";
+    case 422: return "422 Unprocessable Entity";
     case 429: return "429 Too Many Requests";
     default: return "500 Internal Server Error";
   }
@@ -244,6 +248,32 @@ esp_err_t change_thresholds(httpd_req_t* request, const std::string& body) {
   return send_json(request, status_line(200), "{\"ok\":true}");
 }
 
+// An image of the firmware as the body, its signature in the header X-Armor-Signature (the text of `<image>.sig2`). Signed in and changes allowed: post_answer asked already.
+// The same two limits of time as the field nodes (core/body_guard.hpp): a body that stops or trickles does not hold the server.
+esp_err_t upload_image(httpd_req_t* request) {
+  const std::size_t total = request->content_len;
+  if (total < kMinImageBytes) return send_json(request, status_line(422), error_json("image_invalid"));
+  armor::bodyguard::BodyClock pace(esp_timer_get_time(), armor::bodyguard::upload_total_us(total));
+  const ota::Receive receive = [request, &pace](char* buffer, std::size_t size) -> int {
+    if (pace.over(esp_timer_get_time())) return ota::kSlow;
+    const int n = httpd_req_recv(request, buffer, size);
+    if (n == HTTPD_SOCK_ERR_TIMEOUT) return pace.stalled(esp_timer_get_time()) ? ota::kSlow : 0;
+    if (n <= 0) return ota::kCut;
+    pace.got_data(esp_timer_get_time());
+    return n;
+  };
+  const std::string error = g_pages.upload(total, header_of(request, "X-Armor-Signature"), receive);
+  if (error == "cut") return ESP_FAIL;
+  if (!error.empty()) {
+    ESP_LOGW(TAG, "an image sent by a browser was not installed: %s", error.c_str());
+    const int status = error == "busy" ? 409 : error == "too_big" ? 413 : error == "stalled" ? 408 : error == "ota_begin" || error == "ota_write" || error == "ota_boot" ? 500 : 422;
+    return send_json(request, status_line(status), error_json(error));
+  }
+  const esp_err_t sent = send_json(request, status_line(200), "{\"ok\":true}");
+  g_pages.restart();
+  return sent;
+}
+
 esp_err_t post_answer(httpd_req_t* request) {
   esp_err_t answered = ESP_OK;
   if (!admitted(request, answered)) return answered;
@@ -261,18 +291,24 @@ esp_err_t post_answer(httpd_req_t* request) {
   }
   std::string body;
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
-  if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds)
+  if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
+      route != Route::kUpload)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
   if (user.empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
   if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+  if (route == Route::kUpload) return upload_image(request);   // its body is the image: it is not read into memory
   if (!read_body(request, kMaxEditBody, body, answered)) return answered;
   if (route == Route::kPassword) return change_password(request, user, body);
   if (route == Route::kThresholds) return change_thresholds(request, body);
   if (route == Route::kConfig) {
     const Change change = g_pages.change(body, source_of(request));
     return send_json(request, status_line(change.status), change_json(change));
+  }
+  if (route == Route::kCheckNow) {
+    if (!g_pages.check()) return send_json(request, status_line(409), error_json("busy"));
+    return send_json(request, status_line(200), "{\"ok\":true}");
   }
   if (route == Route::kInstall) {
     if (!g_pages.install()) return send_json(request, status_line(409), error_json("nothing_to_install"));

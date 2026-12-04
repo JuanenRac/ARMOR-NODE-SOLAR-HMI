@@ -301,6 +301,9 @@ armor::solarhmi::web::Sources web_sources() {
       facts.update_look_reason = look.reason;
     }
     facts.progress = armor::solarhmi::ota::progress();
+    facts.update_checking = armor::solarhmi::update_check::checking();
+    facts.version = esp_app_get_description()->version;
+    facts.board = armor::solarhmi::ota::board();
     facts.about = about_facts();
     return facts;
   };
@@ -316,6 +319,13 @@ armor::solarhmi::web::Sources web_sources() {
     return change;
   };
   sources.install = [] { return armor::solarhmi::update_check::install(); };
+  sources.check = [] { return armor::solarhmi::update_check::check_now(); };
+  sources.upload = [](std::size_t length, const std::string& signature, const armor::solarhmi::ota::Receive& receive) {
+    if (!armor::solarhmi::update_check::begin_upload()) return std::string("busy");
+    const std::string error = armor::solarhmi::ota::install_upload(length, signature, receive);
+    armor::solarhmi::update_check::end_upload(error);
+    return error;
+  };
   sources.restart = [] { g_restart_asked.store(true); };
   return sources;
 }

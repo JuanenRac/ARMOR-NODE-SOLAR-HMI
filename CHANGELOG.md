@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The web pages of the screen look like those of the solar node:** a menu in groups, a header with the section and the version, cards side by side, drop-down lists for the settings with known values (brightness, times, languages by name), the page and the chosen language kept over a reload. Checked in a desktop browser with made-up answers at desktop and phone widths; not tried on a board.
+- **The screen can be updated from its web pages with a file, and asked to look for a release:** the update page shows the version and the variant of the screen, looks at GitHub on demand and takes an image with its `.sig2` signature file. An image sent this way passes the same checks as a download (signature of the releases for this variant, this program, a newer version), needs a signed-in browser with changes from the web switched on, and is rolled back as any other if it does not come up. Built and tested on a computer; not tried on a board.
+
 - **A battery or an inverter touched in the summary opens at that one:** its page used to open at the top of the list; it now scrolls to the equipment that was touched.
 
 - **The system and clock page scrolls:** the explanations under the Back button were cut off by the bottom of the screen; each one now wraps under the one before and the page can be scrolled to read them.
