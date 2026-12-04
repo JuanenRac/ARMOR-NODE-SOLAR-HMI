@@ -9,6 +9,16 @@ const ICONS = { summary: '◎', checker: '☀', network: '⇄', config: '⚙', s
 const GROUP_OF = { summary: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
+// DEMO, fixed over every page (also the sign-in) while the screen shows made-up readings. The word is the same in the eight languages.
+function demoBadge(on) {
+  const there = document.getElementById('demo-badge');
+  if (on && !there) {
+    const badge = el('div', { id: 'demo-badge', role: 'status' }, 'DEMO');
+    badge.style.cssText = 'position:fixed;top:.4rem;left:50%;transform:translateX(-50%);z-index:99;background:#ef4444;color:#fff;font-weight:700;letter-spacing:.15em;padding:.3rem 1.4rem;border-radius:.5rem;pointer-events:none';
+    document.body.append(badge);
+  } else if (!on && there) there.remove();
+}
+
 // The page written in the address (#/network), so that a reload stays where it was.
 function pageOfAddress() {
   const asked = window.location.hash.replace(/^#\//, '');
@@ -640,6 +650,7 @@ async function start() {
     if (answer.status !== 200) throw new Error(answer.data.error || 'failed');
     const first = state.session === null;
     state.session = answer.data;
+    demoBadge(answer.data.demo === true);
     let kept = '';
     try { kept = window.localStorage.getItem('armor_lang') || ''; } catch (error) { /* a browser that keeps nothing */ }
     if (first) state.language = LANGUAGES.includes(kept) ? kept : LANGUAGES.includes(answer.data.language) ? answer.data.language : state.language;

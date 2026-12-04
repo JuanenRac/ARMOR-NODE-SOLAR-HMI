@@ -22,6 +22,9 @@ struct View {
 };
 
 bool start(const PanelConfig& config, bool (*online)());   // `online`: an interface has an address
+// Whether this start is a demonstration (setting `demo`): view() and history_reply() then give the made-up installation of core/demo_plant.hpp, nothing is read from a server and no
+// order can be sent.
+bool demo();
 // The history of one stack for the page of charts: asking sets what the link task reads after its next turn (only the last ask counts), and the reply says what came. A caller that
 // already holds `known_generation` is not given the history again.
 void ask_history(const std::string& node, const std::string& device, int minutes);

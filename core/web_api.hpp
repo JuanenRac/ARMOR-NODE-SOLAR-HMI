@@ -162,10 +162,10 @@ inline std::string checker_json(std::string_view battery_text, std::string_view 
 }
 
 // `user` is "" for a browser that has not signed in; `has_account` is false until an account is written at the screen or on the console.
-inline std::string session_json(std::string_view version, std::string_view language, std::string_view user, bool has_account) {
+inline std::string session_json(std::string_view version, std::string_view language, std::string_view user, bool has_account, bool demo = false) {
   json::Writer w;
   w.begin_object().field("ecosystem", "A.R.M.O.R.").field("project", "ARMOR-NODE-SOLAR-HMI").field("kind", "solar-hmi").field("version", version).field("language", language)
-      .field("setup", !has_account).field("authenticated", !user.empty()).field("user", user).end_object();
+      .field("setup", !has_account).field("authenticated", !user.empty()).field("user", user).field("demo", demo).end_object();
   return w.str();
 }
 

@@ -96,6 +96,10 @@ add_executable(test_crash_store test_crash_store.cpp)
 target_include_directories(test_crash_store PRIVATE "${CORE}")
 add_test(NAME test_crash_store COMMAND test_crash_store)
 add_test(NAME test_web COMMAND test_web)
+# the demonstration mode: a made-up installation, off by default
+add_executable(test_demo_plant test_demo_plant.cpp)
+target_include_directories(test_demo_plant PRIVATE "${CORE}")
+add_test(NAME test_demo_plant COMMAND test_demo_plant)
 
 add_executable(solar_sim "${SIMULATOR}/main.cpp")
 target_include_directories(solar_sim PRIVATE "${CORE}" "${SIMULATOR}")

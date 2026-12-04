@@ -1,0 +1,192 @@
+// ARMOR-NODE-SOLAR-HMI - the demonstration mode (setting `demo`, off by default): a made-up installation that changes with time, so that the pages can be looked at with no server and no
+// Wi-Fi. No equipment is behind any figure; it is read by the same reader as the answer of a server, it is never stored and never sent anywhere, and while the mode is on the link to the
+// server is not started, so it never mixes with real readings. The screen and the web pages say DEMO all the time.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#pragma once
+#include <cmath>
+#include <cstdint>
+#include <string>
+
+#include "history_data.hpp"
+#include "json.hpp"
+#include "solar_data.hpp"
+#include "solar_view.hpp"
+
+namespace armor::solarhmi::demo {
+
+constexpr const char* kNode = "demo";
+constexpr int kStepS = 2;       // a new reading every two seconds
+constexpr int kCycleS = 140;    // one turn through every phase
+constexpr int kCells = 15;
+constexpr double kModuleAh = 74.0;
+
+enum class Phase { kCharging, kBalancing, kDischarging, kResting, kWarning, kAlarm, kOldData };
+
+inline Phase phase_at(std::uint32_t seconds) {
+  const std::uint32_t t = seconds % kCycleS;
+  if (t < 20) return Phase::kCharging;
+  if (t < 35) return Phase::kBalancing;
+  if (t < 60) return Phase::kDischarging;
+  if (t < 75) return Phase::kResting;
+  if (t < 95) return Phase::kWarning;
+  if (t < 115) return Phase::kAlarm;
+  return Phase::kOldData;
+}
+
+namespace detail {
+
+struct Stack {
+  const char* device;
+  const char* model;
+  const char* maker;
+  int modules;
+};
+constexpr Stack kStacks[] = {{"battery-1", "US2000C", "Pylontech", 4}, {"battery-2", "US3000C", "Pylontech", 3}};
+
+inline double wave(std::uint32_t seconds, double period, double shift = 0.0) { return std::sin(6.283185307179586 * (static_cast<double>(seconds) / period) + shift); }
+
+inline double current_of(Phase phase, std::uint32_t seconds) {
+  switch (phase) {
+    case Phase::kCharging: return 22.0 + 6.0 * wave(seconds, 17);
+    case Phase::kBalancing: return 6.0 + wave(seconds, 13);
+    case Phase::kDischarging: return -18.0 - 7.0 * wave(seconds, 19);
+    case Phase::kResting: return 0.0;
+    case Phase::kWarning: return -9.0 - 2.0 * wave(seconds, 11);
+    case Phase::kAlarm: return 14.0 + 3.0 * wave(seconds, 11);
+    case Phase::kOldData: return 12.0;
+  }
+  return 0.0;
+}
+
+struct Totals {
+  double battery_w = 0, soc = 0, energy_kwh = 0;
+  int batteries = 0, stale = 0;
+};
+
+inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::uint32_t seconds, Totals& totals) {
+  const Phase phase = phase_at(seconds);
+  const bool stale = phase == Phase::kOldData && index == 1;   // one of the two stops answering
+  const double current = current_of(phase, seconds + static_cast<std::uint32_t>(index) * 3);
+  const int soc = static_cast<int>(std::lround(62.0 - index * 9.0 + 22.0 * wave(seconds, kCycleS, -1.2)));
+  const double base = 3.220 + 0.0016 * soc + current * 0.0008;
+  double volts_sum = 0;
+  double cells[4][kCells];
+  double module_v[4] = {0, 0, 0, 0};
+  for (int m = 0; m < stack.modules; ++m) {
+    for (int c = 0; c < kCells; ++c) {
+      double v = base + 0.003 * wave(seconds, 9, c * 1.7 + m * 2.9 + index);
+      if (index == 0 && m == 1 && c == 6 && phase == Phase::kWarning) v += 0.135;   // the cells spread apart
+      if (index == 0 && m == 1 && c == 6 && phase == Phase::kAlarm) v = 3.640;      // one cell too high
+      cells[m][c] = v;
+      module_v[m] += v;
+    }
+    volts_sum += module_v[m];
+  }
+  const double stack_v = volts_sum / stack.modules;
+  const double full_ah = kModuleAh * stack.modules;
+  const double left_ah = full_ah * soc / 100.0;
+  const double energy = left_ah * stack_v / 1000.0;
+  const bool alarm = index == 0 && phase == Phase::kAlarm;
+
+  out.begin_object().field("node_id", kNode).field("device", stack.device).field("kind", "battery").field("stale", stale).field("example", true);
+  out.key("reading").begin_object().field("kind", "battery").field("modules", stack.modules).field("model", stack.model);
+  out.field("state", current > 0.5 ? "charging" : current < -0.5 ? "discharging" : "idle").field("manufacturer", stack.maker).field("manufacturer_source", "reported");
+  out.key("voltage_v").number(stack_v, 2).key("current_a").number(current, 1).key("power_w").number(stack_v * current, 0);
+  out.field("soc_percent", soc).field("alarm", alarm);
+  out.key("balancing").number(phase == Phase::kBalancing ? 3.0 : 0.0, 0);
+  out.key("capacity_ah").number(left_ah, 1).key("full_capacity_ah").number(full_ah, 1).key("energy_kwh").number(energy, 2);
+  out.key("stack").begin_array();
+  for (int m = 0; m < stack.modules; ++m) {
+    out.begin_object().field("n", m + 1).field("present", true).field("model", stack.model);
+    out.key("voltage_v").number(module_v[m], 3).key("current_a").number(current / stack.modules, 2).key("temperature_c").number(21.0 + m + 1.5 * wave(seconds, 60, m), 1);
+    out.field("soc_percent", soc).field("state", current > 0.5 ? "Charge" : current < -0.5 ? "Dischg" : "Idle");
+    out.key("cells_v").begin_array();
+    for (int c = 0; c < kCells; ++c) out.number(cells[m][c], 3);
+    out.end_array();
+    out.key("cells_balancing").begin_array();
+    if (phase == Phase::kBalancing && m == index) out.number(2, 0).number(7, 0).number(11, 0);
+    out.end_array();
+    out.key("capacity_ah").number(kModuleAh * soc / 100.0, 1).key("full_capacity_ah").number(kModuleAh, 1);
+    out.field("cycles", 300 + 11 * m + 40 * index).field("health_percent", 97 - m - index);
+    out.end_object();
+  }
+  out.end_array().end_object().end_object();
+
+  totals.batteries += 1;
+  if (stale) {
+    totals.stale += 1;
+    return;
+  }
+  totals.battery_w += stack_v * current;
+  totals.soc += soc;
+  totals.energy_kwh += energy;
+}
+
+}  // namespace detail
+
+// The text of an answer of the server for the moment `seconds`.
+inline std::string answer(std::uint32_t seconds) {
+  const Phase phase = phase_at(seconds);
+  const bool sun_down = phase == Phase::kDischarging || phase == Phase::kWarning;
+  const double pv = sun_down ? 180.0 + 90.0 * detail::wave(seconds, 23) : phase == Phase::kResting ? 620.0 : 2300.0 + 450.0 * detail::wave(seconds, 29);
+  const double load = 720.0 + 260.0 * detail::wave(seconds, 37) + (phase == Phase::kDischarging ? 900.0 : 0.0);
+  detail::Totals totals;
+
+  json::Writer out;
+  out.begin_object().key("devices").begin_array();
+  out.begin_object().field("node_id", kNode).field("device", "inverter-1").field("kind", "inverter").field("stale", false).field("example", true);
+  out.key("reading").begin_object().field("kind", "inverter").field("mode", sun_down ? "battery" : "line");
+  out.field("manufacturer", "Voltronic").field("manufacturer_source", "deduced");
+  out.key("grid_v").number(230.0 + 2.0 * detail::wave(seconds, 31), 1).key("grid_hz").number(50.0, 1).key("out_v").number(230.1, 1).key("out_hz").number(50.0, 1);
+  out.key("out_va").number(load * 1.08, 0).key("out_w").number(load, 0).key("load_percent").number(load / 50.0, 0);
+  out.key("battery_v").number(49.8 + 0.8 * detail::wave(seconds, kCycleS), 2).key("battery_a").number(detail::current_of(phase, seconds) * 2.0, 1).key("battery_percent").number(60.0 + 20.0 * detail::wave(seconds, kCycleS, -1.2), 0);
+  out.key("pv_v").number(312.0 + 6.0 * detail::wave(seconds, 21), 1).key("pv_a").number(pv / 312.0, 1).key("pv_w").number(pv, 0).key("heatsink_c").number(phase == Phase::kWarning ? 71.0 : 42.0 + 3.0 * detail::wave(seconds, 41), 0);
+  out.field("pv_energy_total_wh", 4210000);
+  out.key("energy").begin_object().field("pv_today_wh", static_cast<long long>(8200 + seconds % 3600)).field("load_today_wh", static_cast<long long>(5100 + seconds % 3600 / 2)).field("load_total_wh", 3980000).end_object();
+  out.key("warnings").begin_array();
+  if (phase == Phase::kWarning) out.string("over_temperature");
+  out.end_array().end_object().end_object();
+
+  int index = 0;
+  for (const detail::Stack& stack : detail::kStacks) detail::stack_entry(out, stack, index++, seconds, totals);
+
+  const int fresh = totals.batteries - totals.stale;
+  out.end_array().key("totals").begin_object().field("inverters", 1).field("batteries", totals.batteries).field("stale", totals.stale);
+  out.key("pv_w").number(pv, 0).key("load_w").number(load, 0).key("battery_w").number(totals.battery_w, 0);
+  out.key("soc_percent").number(fresh > 0 ? totals.soc / fresh : 0.0, 0).key("energy_kwh").number(totals.energy_kwh, 2);
+  out.end_object().end_object();
+  return out.str();
+}
+
+inline bool snapshot(std::uint32_t seconds, Snapshot& out) { return read_snapshot(answer(seconds), out) == ReadError::kNone; }
+
+// In the last part of the turn the server itself seems silent, so that the banner of old data can be seen.
+inline Link link_at(std::uint32_t seconds) { return seconds % kCycleS >= 128 ? Link::kStale : Link::kOnline; }
+
+// The text of the history of a device over the last `minutes`, ending now.
+inline std::string history_answer(const std::string& device, int minutes, std::int64_t end_ms) {
+  constexpr int kPoints = 96;
+  const bool inverter = device.rfind("inverter", 0) == 0;
+  json::Writer out;
+  out.begin_object().field("node_id", kNode).field("device", device).field("kind", inverter ? "inverter" : "battery").field("minutes", minutes).key("samples").begin_array();
+  for (int i = 0; i < kPoints; ++i) {
+    const double share = static_cast<double>(i) / (kPoints - 1);
+    const double sun = std::sin(3.14159265358979 * share);
+    const double ripple = std::sin(share * 37.0);
+    out.begin_object().field("t", static_cast<long long>(end_ms - static_cast<std::int64_t>((1.0 - share) * minutes * 60000.0)));
+    if (inverter) {
+      out.key("pv_w").number(2500.0 * sun + 60.0 * ripple, 0).key("out_w").number(750.0 + 260.0 * ripple, 0).key("battery_v").number(49.5 + 3.0 * sun, 2).key("battery_a").number(30.0 * sun - 12.0, 1);
+      out.key("battery_percent").number(40.0 + 45.0 * sun, 0).key("grid_v").number(230.0 + 2.0 * ripple, 1).field("mode", "line");
+    } else {
+      const double current = 26.0 * std::cos(6.283185307179586 * share);
+      const double volts = 49.4 + 1.8 * sun + current * 0.01;
+      out.field("modules", 4).key("soc_percent").number(40.0 + 45.0 * sun, 0).key("voltage_v").number(volts, 2).key("current_a").number(current, 1);
+      out.key("temperature_max_c").number(23.0 + 3.0 * sun, 1).key("cell_min_v").number(volts / kCells - 0.012, 3).key("cell_max_v").number(volts / kCells + 0.009 + 0.003 * ripple, 3);
+    }
+    out.end_object();
+  }
+  out.end_array().end_object();
+  return out.str();
+}
+
+}  // namespace armor::solarhmi::demo
