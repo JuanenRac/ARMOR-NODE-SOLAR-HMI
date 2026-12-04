@@ -982,6 +982,8 @@ void on_orders_switch(lv_event_t*) {
 }
 
 // The screen, the updates and the clock.
+void on_open_slots(lv_event_t*);   // the page of the two firmware slots, below
+
 void page_system() {
   if (!may_set_up()) {
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
@@ -1029,6 +1031,7 @@ void page_system() {
   button(g_content, 12, 346, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
   choice_row(g_content, 12, 408, 700, 48, 350, word("animations"), field_of("screen.animations"));
+  if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) button(g_content, 724, 408, 288, 48, word("slots_button"), kPanelHigh, on_open_slots, 0, Size::kSmall);
   int y = 466;
   for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
     lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
@@ -1173,6 +1176,64 @@ void on_card_page(lv_event_t* event) {
   later();
 }
 
+// ---- the two application slots ----
+int g_slot_armed = 0;         // 1: a start from the other slot waits for its second touch; 2: a copy does
+std::string g_slot_said;      // why the last order was not taken
+
+void on_open_slots(lv_event_t*) {
+  touched();
+  g_slot_armed = 0;
+  g_slot_said.clear();
+  g_page = Page::kSlots;
+  later();
+}
+
+void on_slot_order(lv_event_t* event) {
+  touched();
+  const int which = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up()) return;
+  if (g_slot_armed != which) {
+    g_slot_armed = which;
+    g_slot_said.clear();
+  } else {
+    g_slot_armed = 0;
+    g_slot_said = which == 1 ? g_actions.slot_switch() : g_actions.slot_copy();
+    if (which == 1 && g_slot_said.empty() && g_actions.restart) g_actions.restart();
+  }
+  later();
+}
+
+const char* slot_state_word(const std::string& state) {
+  return state == "valid" ? "slot_valid" : state == "pending" || state == "new" ? "slot_pending" : state == "invalid" || state == "aborted" ? "slot_failed" : "";
+}
+
+void page_slots() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  const std::vector<web::Slot> slots = g_actions.slots();
+  for (std::size_t i = 0; i < slots.size() && i < 2; ++i) {
+    const web::Slot& slot = slots[i];
+    lv_obj_t* object = card(g_content, 12 + static_cast<int>(i) * 504, 8, 496, 150);
+    label(object, 18, 14, 200, slot.name, Size::kNormal, kAccent);
+    label(object, 224, 14, 254, slot.version.empty() ? word("slot_empty_image") : "v" + slot.version, Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+    if (slot.running) label(object, 18, 62, 460, word("slot_running_now"), Size::kSmall, kOk);
+    else if (slot.next_boot) label(object, 18, 62, 460, word("slot_starts_next"), Size::kSmall, kWarn);
+    const char* state = slot_state_word(slot.state);
+    if (*state != '\0') label(object, 18, 104, 460, word(state), Size::kSmall, std::string_view(state) == "slot_failed" ? kWarn : kSoft);
+  }
+  button(g_content, 12, 176, 496, 64, word(g_slot_armed == 1 ? "slot_confirm" : "slot_boot_other"), g_slot_armed == 1 ? kWarn : kPanelHigh, on_slot_order, 1, Size::kSmall);
+  button(g_content, 516, 176, 496, 64, word(g_slot_armed == 2 ? "slot_confirm" : "slot_copy_button"), g_slot_armed == 2 ? kWarn : kPanelHigh, on_slot_order, 2, Size::kSmall);
+  const std::string copy = g_actions.slot_copy_result ? g_actions.slot_copy_result() : std::string();
+  std::string said = g_slot_said.empty() ? std::string() : reason_word(g_slot_said);
+  if (said.empty() && !copy.empty()) said = copy == "copying" ? word("slot_copying") : copy == "done" ? word("slot_copied") : reason_word(copy);
+  if (!said.empty()) label(g_content, 12, 256, 1000, said, Size::kNormal, copy == "done" && g_slot_said.empty() ? kOk : kWarn);
+  lv_obj_t* help = paragraph(g_content, 12, 300, 1000, word("slot_help"), Size::kSmall, kSoft);
+  lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
+  button(g_content, 12, 396, 316, 56, word("back"), kPanelHigh, on_field, kSystemCell, Size::kSmall);
+}
+
 void on_open_flow(lv_event_t*) {
   touched();
   g_page = Page::kFlow;
@@ -1275,7 +1336,8 @@ void page_flow() {
   badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
   const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
   lv_obj_t* bank = node(377, 322, 270, 130, word("nav_batteries") + "  " + format_percent(totals.soc_percent),
-                        word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), soc_tint);
+                        totals.battery_w ? format_power(totals.battery_w) : std::string("--"), soc_tint);
+  label(bank, 84, 70, 174, word(flow_key(totals.battery_w)), Size::kSmall, kSoft);
   badge(bank, 18, 22, 52, battery_symbol(totals.soc_percent), soc_tint);
   meter(bank, 18, 96, 234, 12, totals.soc_percent, soc_tint);
   if (totals.soc_percent) motion::shimmer(bank, 18, 96, 234, 12, *totals.soc_percent, plant.battery);
@@ -1842,12 +1904,17 @@ void page_about() {
   label(g_content, 360, 58, 640, word("splash_type"), Size::kNormal, kSun);
   label(g_content, 360, 100, 640, word("about_by") + ": JuanenRac (Electro Hobby 3D)", Size::kSmall, kInk);
   label(g_content, 360, 126, 640, "GPL-3.0-or-later", Size::kSmall, kSoft);
-  label(g_content, 360, 152, 650, word("about_third") + ": LVGL (MIT), Inter / Noto (OFL), ESP-IDF, esp_hosted (Apache-2.0)", Size::kSmall, kSoft);
+  lv_obj_t* third = paragraph(g_content, 360, 152, 640, word("about_third") + ": LVGL (MIT), Inter / Noto (OFL), ESP-IDF, esp_hosted (Apache-2.0)", Size::kSmall, kSoft);
+  lv_obj_set_style_text_align(third, LV_TEXT_ALIGN_LEFT, 0);
   if (!g_actions.about) return;
-  label(g_content, 360, 190, 640, word("about_system"), Size::kSmall, kAccent);
-  int y = 218;
+  lv_obj_update_layout(third);
+  int y = 152 + static_cast<int>(lv_obj_get_height(third)) + 12;
+  label(g_content, 360, y, 640, word("about_system"), Size::kSmall, kAccent);
+  y += 28;
+  // more facts than fit are reached by scrolling the page
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
   for (const auto& fact : g_actions.about()) {
-    if (y + 26 > kContent) break;
     label(g_content, 360, y, 190, word(fact.first), Size::kSmall, kSoft);
     label(g_content, 560, y, 450, fact.second, Size::kSmall, kInk);
     y += 26;
@@ -1981,7 +2048,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2035,6 +2102,7 @@ void rebuild() {
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
+    case Page::kSlots: page_slots(); break;
   }
   // another page comes in softly; the same page drawn again with new readings does not
   if (!same_page && animations_on()) lv_obj_fade_in(g_content, 160, 0);

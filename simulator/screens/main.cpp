@@ -223,6 +223,8 @@ void take_language(const std::string& directory, const std::string& language) {
   list_scene(ui::Page::kSystem, "screen.brightness", nullptr, "system_list_brightness");
   list_scene(ui::Page::kSystem, "time.ntp", nullptr, "system_list_ntp");
   list_scene(ui::Page::kNetwork, "eth.mask", "network", "network_list_mask");
+  ui::show(ui::Page::kSlots);   // with made-up slots
+  save(directory, language, "slots");
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
@@ -327,6 +329,12 @@ ui::Actions setup_actions() {
   };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
+  actions.slots = [] {
+    return std::vector<web::Slot>{{"ota_0", "0.1.1", true, true, "valid"}, {"ota_1", "0.1.0", false, false, "valid"}};
+  };
+  actions.slot_switch = [] { return std::string("not_verified"); };
+  actions.slot_copy = [] { return std::string(); };
+  actions.slot_copy_result = [] { return std::string(); };
   actions.orders_switch = [](bool) { return true; };
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {

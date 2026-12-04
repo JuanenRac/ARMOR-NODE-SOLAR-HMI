@@ -126,6 +126,14 @@ auth::UserStore load_web_account() {
 
 bool save_web_account(const auth::UserStore& users) { return write_text("web_users", users.to_json()); }
 
+std::string load_slot_record(const std::string& label) {
+  std::string text;
+  bool bad = false;
+  return read_text(("slot_" + label).c_str(), text, bad) ? text : std::string();
+}
+
+bool save_slot_record(const std::string& label, const std::string& text) { return write_text(("slot_" + label).c_str(), text); }
+
 bool forget() {
   if (!g_ready) return false;
   nvs_handle_t handle = 0;

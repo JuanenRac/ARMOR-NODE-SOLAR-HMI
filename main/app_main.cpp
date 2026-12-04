@@ -341,6 +341,8 @@ armor::solarhmi::web::Sources web_sources() {
     return error;
   };
   sources.restart = [] { g_restart_asked.store(true); };
+  sources.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };
+  sources.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
   return sources;
 }
 
@@ -490,6 +492,22 @@ void on_console(const std::string& line) {
       else std::printf("not installed: %s\n", error.c_str());
       break;
     }
+    case ConsoleAction::kSlots:
+      for (const armor::solarhmi::web::Slot& slot : armor::solarhmi::ota::slots())
+        std::printf("%s: %s %s%s%s\n", slot.name.c_str(), slot.version.empty() ? "empty" : slot.version.c_str(), slot.state.c_str(), slot.running ? " (running)" : "", slot.next_boot ? " (starts next)" : "");
+      if (!armor::solarhmi::ota::copy_result().empty()) std::printf("last copy: %s\n", armor::solarhmi::ota::copy_result().c_str());
+      break;
+    case ConsoleAction::kSlotCopy: {
+      const std::string error = armor::solarhmi::ota::start_copy();
+      std::printf("%s%s\n", error.empty() ? "copying: type slots to see how it ended" : "not copied: ", error.c_str());
+      break;
+    }
+    case ConsoleAction::kSlotSwitch: {
+      config_guard.unlock();   // the whole slot is read
+      const std::string error = armor::solarhmi::ota::switch_slot();
+      std::printf("%s%s\n", error.empty() ? "done: type restart to start the other slot" : "not switched: ", error.c_str());
+      break;
+    }
     case ConsoleAction::kRestart:
       vTaskDelay(pdMS_TO_TICKS(200));
       esp_restart();
@@ -621,6 +639,10 @@ void start_screen() {
   };
   actions.order_dismiss = [] { armor::solarhmi::net::order_dismiss(); };
   actions.update_install = [] { return armor::solarhmi::update_check::install(); };
+  actions.slots = [] { return armor::solarhmi::ota::slots(); };
+  actions.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };
+  actions.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
+  actions.slot_copy_result = [] { return armor::solarhmi::ota::copy_result(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   actions.clock = clock_text;

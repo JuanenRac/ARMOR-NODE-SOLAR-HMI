@@ -84,7 +84,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -110,6 +110,8 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/coredump") return Route::kDump;
   if (path == "/api/v1/coredump/erase") return Route::kDumpErase;
   if (path == "/api/v1/factory-reset") return Route::kFactoryReset;
+  if (path == "/api/v1/slots/switch") return Route::kSlotSwitch;
+  if (path == "/api/v1/slots/copy") return Route::kSlotCopy;
   if (path == "/api/v1/thresholds") return Route::kThresholds;
   return Route::kNotFound;
 }

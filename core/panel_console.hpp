@@ -11,7 +11,7 @@
 
 namespace armor::solarhmi {
 
-enum class ConsoleAction { kNone, kSave, kHelp, kShow, kSetPin, kForgetPin, kForgetAll, kRestart, kUpdate, kWebAccount, kWebForget };
+enum class ConsoleAction { kNone, kSave, kHelp, kShow, kSetPin, kForgetPin, kForgetAll, kRestart, kUpdate, kWebAccount, kWebForget, kSlots, kSlotCopy, kSlotSwitch };
 
 struct ConsoleResult {
   ConsoleAction action = ConsoleAction::kNone;
@@ -33,6 +33,7 @@ constexpr const char* kConsoleHelp =
     "set web on|off (web access, HTTPS) | set web.http on|off (also over plain HTTP, the same pages) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
     "set web.edit on|off (a signed-in browser may change settings) | set screen.brightness 10-100 | set screen.animations on|off\n"
     "pin set DIGITS | pin forget | update URL\n"
+    "slots | slot copy (the running image into the other slot) | slot switch (start the other slot: only a proved image)\n"
     "web account NAME PASSWORD (the one account of the web access) | web forget\n"
     "Settings are saved at once and used after 'restart'.";
 
@@ -282,6 +283,12 @@ inline ConsoleResult console_line(PanelConfig& config, std::string_view line) {
     result.answer = kConsoleHelp;
   } else if (command == "show" && rest.empty()) {
     result.action = ConsoleAction::kShow;
+  } else if (command == "slots" && rest.empty()) {
+    result.action = ConsoleAction::kSlots;
+  } else if (command == "slot" && rest == "copy") {
+    result.action = ConsoleAction::kSlotCopy;
+  } else if (command == "slot" && rest == "switch") {
+    result.action = ConsoleAction::kSlotSwitch;
   } else if (command == "restart" && rest.empty()) {
     result.action = ConsoleAction::kRestart;
     result.answer = "restarting";

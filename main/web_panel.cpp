@@ -335,7 +335,8 @@ esp_err_t post_answer(httpd_req_t* request) {
   std::string body;
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
-      route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset)
+      route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
+      route != Route::kSlotSwitch && route != Route::kSlotCopy)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -350,6 +351,18 @@ esp_err_t post_answer(httpd_req_t* request) {
     return send_json(request, status_line(200), "{\"ok\":true}");
   }
   if (route == Route::kThresholds) return change_thresholds(request, body);
+  if (route == Route::kSlotSwitch || route == Route::kSlotCopy) {
+    // the word is typed by the page after the person has said yes: a request by mistake changes nothing
+    const bool copy = route == Route::kSlotCopy;
+    json::Value document;
+    if (!json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != (copy ? "COPY" : "SWITCH")) return send_json(request, status_line(400), error_json("confirm_required"));
+    const std::string error = copy ? g_pages.slot_copy() : g_pages.slot_switch();
+    if (!error.empty()) return send_json(request, status_line(error == "busy" ? 409 : 422), error_json(error));
+    ESP_LOGW(TAG, "%s asked by a signed-in browser", copy ? "a copy of the running image to the other slot" : "a start from the other slot");
+    const esp_err_t sent = send_json(request, status_line(200), "{\"ok\":true}");
+    if (!copy) g_pages.restart();
+    return sent;
+  }
   if (route == Route::kConfig) {
     const Change change = g_pages.change(body, source_of(request));
     return send_json(request, status_line(change.status), change_json(change));

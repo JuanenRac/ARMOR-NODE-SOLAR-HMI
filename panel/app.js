@@ -378,10 +378,23 @@ function uploadCard(data, edit) {
     el('div', { class: 'progress' }, bar), said, actions(button));
 }
 
-// The two application slots, read only: a slot can hold an image that was refused after it was written, so the web never starts one by hand.
-function slotsCard(slots) {
-  return card(t('slots_title'), list(slots.map((s) => [s.name, (s.version ? 'v' + s.version : t('slot_empty')) + (s.running ? ' · ' + t('slot_running') : s.next_boot ? ' · ' + t('slot_next') : '')])),
-    el('p', { class: 'muted' }, t('slots_help')));
+// The two application slots. The other one is only started after the screen has proved what it holds; both orders are asked again before they are sent.
+function slotsCard(slots, edit) {
+  const said = el('div', {});
+  const order = (word, key, path, confirm) => {
+    const button = el('button', { type: 'button', class: 'b danger', onclick: async () => {
+      if (!window.confirm(t(key))) return;
+      await send(said, path, { confirm });
+      state.following = true;
+      window.setTimeout(draw, 1500);
+    } }, t(word));
+    button.disabled = !edit;
+    return button;
+  };
+  const states = { valid: 'slot_valid', pending: 'slot_pending', new: 'slot_pending', invalid: 'slot_failed', aborted: 'slot_failed' };
+  const say = (s) => [s.version ? 'v' + s.version : t('slot_empty'), s.running ? t('slot_running') : s.next_boot ? t('slot_next') : '', states[s.state] ? t(states[s.state]) : ''].filter(Boolean).join(' · ');
+  return card(t('slots_title'), list(slots.map((s) => [s.name, say(s)])), el('p', { class: 'muted' }, t('slots_help')),
+    actions(order('slot_switch', 'slot_switch_confirm', 'slots/switch', 'SWITCH'), order('slot_copy', 'slot_copy_confirm', 'slots/copy', 'COPY')), said);
 }
 
 function resetCard(edit) {
@@ -450,7 +463,7 @@ function updatePage(data, config, board, dump) {
     uploadCard(data, config.edit && !busy),
     card(t('github_title'), list([[t('version'), data.version], [t('newer'), data.update_available || t('none')], [t('last_look'), lookText(data)], [t('state'), updateStateText(data.update_state)]]),
       found, actions(check, install), checkSaid, progress, said, el('div', { class: 'note info' }, t('install_signed'))),
-    slotsCard(board.slots), resetCard(config.edit && !busy), dumpCard(dump), logCard())];
+    slotsCard(board.slots, config.edit && !busy), resetCard(config.edit && !busy), dumpCard(dump), logCard())];
 }
 
 // The last report of the checker of batteries and inverters, as text and as a JSON file to keep. Read only: a check is started at the screen.

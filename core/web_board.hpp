@@ -33,6 +33,7 @@ struct Interface {
 struct Slot {
   std::string name, version;   // "" for a slot with no image
   bool running = false, next_boot = false;
+  std::string state;   // what the boot loader says of it: "valid", "pending", "new", "invalid", "aborted" or ""
 };
 
 struct Board {
@@ -81,7 +82,7 @@ inline std::string board_json(const Board& b) {
   }
   w.end_array();
   w.key("slots").begin_array();
-  for (const Slot& s : b.slots) w.begin_object().field("name", s.name).field("version", s.version).field("running", s.running).field("next_boot", s.next_boot).end_object();
+  for (const Slot& s : b.slots) w.begin_object().field("name", s.name).field("version", s.version).field("running", s.running).field("next_boot", s.next_boot).field("state", s.state).end_object();
   w.end_array().end_object();
   return w.str();
 }

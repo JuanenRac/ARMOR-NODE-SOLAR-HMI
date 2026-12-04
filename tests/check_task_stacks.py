@@ -18,6 +18,7 @@ TASKS = {
     "update-look": ("main/update_check.cpp", PSRAM, "asks GitHub for ever; no flash"),
     "update-install": ("main/update_check.cpp", INTERNAL, "writes the flash"),
     "restart-guard": ("main/ota.cpp", INTERNAL, "runs while the chip restarts"),
+    "slot-copy": ("main/ota.cpp", INTERNAL, "writes the flash"),
     "solar-console": ("main/serial_console.cpp", INTERNAL, "a command saves settings to flash"),
     "gw-rescue": ("main/gateway_rescue.cpp", INTERNAL, "sets up the radio, which may reach the flash"),
     "wifi-scan": ("main/app_main.cpp", INTERNAL, "ends itself and sets up the radio"),

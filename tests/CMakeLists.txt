@@ -81,6 +81,10 @@ add_test(NAME test_device_facts COMMAND test_device_facts)
 add_executable(test_setup_choices test_setup_choices.cpp)
 target_include_directories(test_setup_choices PRIVATE "${CORE}")
 add_test(NAME test_setup_choices COMMAND test_setup_choices)
+# which application slot may be started by hand
+add_executable(test_slot_trust test_slot_trust.cpp)
+target_include_directories(test_slot_trust PRIVATE "${CORE}")
+add_test(NAME test_slot_trust COMMAND test_slot_trust)
 # what may move on the screen, and how fast
 add_executable(test_flow_model test_flow_model.cpp)
 target_include_directories(test_flow_model PRIVATE "${CORE}")
