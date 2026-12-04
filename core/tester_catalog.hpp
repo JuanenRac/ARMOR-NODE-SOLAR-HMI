@@ -80,6 +80,8 @@ constexpr Equipment kEquipment[] = {
     {"Anenji", "SRNE-based models (SRNE Modbus)", "modbus-srne", Source::kCommunity},
     {"Sungoldpower", "SRNE-based models (SRNE Modbus)", "modbus-srne", Source::kCommunity},
     {"Growatt", "SPH / TL grid and hybrid (not SPF)", "modbus-growatt", Source::kMaker},
+    {"Dyness", "low voltage packs (Pylontech-like CAN)", "pylontech-can", Source::kCommunity},
+    {"Pytes", "low voltage packs (Pylontech-like CAN)", "pylontech-can", Source::kCommunity},
 };
 constexpr std::size_t kEquipmentCount = sizeof(kEquipment) / sizeof(kEquipment[0]);
 
