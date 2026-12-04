@@ -48,6 +48,15 @@ def main() -> int:
             missing = sorted(ord(c) for c in needed if ord(c) >= 0x20 and ord(c) not in have)
             if missing:
                 problems.append(f"{lang}: the font {family}_{size} has no glyph for " + " ".join(f"U+{c:04X}" for c in missing))
+    names = re.search(r"kLanguageNames\{([^}]*)\}", source)
+    letters = {c for name in STRING.findall(names.group(1)) for c in name} if names else set()
+    if not letters:
+        problems.append("kLanguageNames is not declared in screen_text.hpp")
+    for size in "sm":
+        have = glyphs_of(ROOT / "main" / "fonts" / f"solar_font_names_{size}.c")
+        missing = sorted(ord(c) for c in letters if ord(c) not in have)
+        if missing:
+            problems.append(f"the font names_{size} has no glyph for " + " ".join(f"U+{c:04X}" for c in missing))
     if problems:
         print("FONT_GLYPHS=FAIL")
         for problem in problems:

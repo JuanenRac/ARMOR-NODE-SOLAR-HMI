@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "lvgl.h"
+#include "screen_model.hpp"
 #include "screen_text.hpp"
 #include "tester_choice.hpp"
 #include "tester_report.hpp"
@@ -403,7 +404,7 @@ void page_running() {
   button(24, 530, 300, 56, word("tester_stop"), kStop, 0xEF4444, 0xF1F5F9);
 }
 
-void reading_lines(int x, int y) {
+int reading_lines(int x, int y) {   // returns where the next line would go
   const tester::BatteryReading* r = g_session.has_inverter() || g_session.batteries().empty() ? nullptr : &g_session.batteries()[std::min(g_module, g_session.batteries().size() - 1)];
   const tester::InverterReading* inv = g_session.has_inverter() ? &g_session.inverter() : nullptr;
   std::vector<std::pair<std::string, std::string>> rows;
@@ -412,7 +413,7 @@ void reading_lines(int x, int y) {
             {word("min"), number(r->cell_min(), 3) + " V"}, {word("max"), number(r->cell_max(), 3) + " V"}, {word("temperature"), number(r->temp_min(), 1) + " .. " + number(r->temp_max(), 1) + " C"},
             {word("rp_cycles"), r->cycles >= 0 ? std::to_string(r->cycles) : "-"}, {word("rp_model"), r->model.empty() ? "-" : r->model}};
   } else if (inv != nullptr) {
-    rows = {{word("rp_mode"), inv->mode.empty() ? "-" : inv->mode}, {word("rp_grid"), number(inv->grid_v, 1) + " V  " + number(inv->grid_hz, 2) + " Hz"},
+    rows = {{word("rp_mode"), inv->mode.empty() ? "-" : word(std::string(mode_key(inv->mode)))}, {word("rp_grid"), number(inv->grid_v, 1) + " V  " + number(inv->grid_hz, 2) + " Hz"},
             {word("rp_output"), number(inv->out_v, 1) + " V  " + number(inv->out_w, 0) + " W"}, {word("rp_load"), number(inv->load_percent, 0) + " %"},
             {word("rp_pv"), number(inv->pv_v, 1) + " V  " + number(inv->pv_w, 0) + " W"}, {word("rp_battery"), number(inv->battery_v, 2) + " V  " + number(inv->battery_a, 1) + " A"},
             {word("temperature"), number(inv->temp_c, 1) + " C"}};
@@ -420,8 +421,9 @@ void reading_lines(int x, int y) {
   for (const auto& row : rows) {
     label(g_screen, x, y, 150, row.first, small_font(), 0x9FB0C7);
     label(g_screen, x + 150, y, 262, row.second, small_font(), 0xF1F5F9);
-    y += 30;
+    y += 26;
   }
+  return y;
 }
 
 void page_result() {
@@ -441,7 +443,7 @@ void page_result() {
       button(340 + static_cast<int>(i) * 74, 60, 68, 48, std::to_string(i + 1), kModuleBase + static_cast<int>(i), verdict_colour(g_evaluations[i].verdict), 0x0B1220);
     label(g_screen, 340, 116, 600, word("vd_" + std::string(tester::verdict_key(verdict))), small_font(), verdict_colour(verdict));
   }
-  reading_lines(580, 112);
+  const int after_reading = reading_lines(580, 112);
   // why: the reasons, each with its value and its limit
   label(g_screen, 24, 214, 400, word("rp_reasons"), small_font(), 0x9FB0C7);
   int y = 244;
@@ -455,15 +457,16 @@ void page_result() {
   }
   if (shown_lines == 0) label(g_screen, 24, y, 556, word("rp_none"), small_font(), 0x22C55E);
   // the faults the unit itself lists
-  label(g_screen, 600, 300, 400, word("rp_faults"), small_font(), 0x9FB0C7);
+  const int faults_at = std::max(300, after_reading + 12);
+  label(g_screen, 580, faults_at, 420, word("rp_faults"), small_font(), 0x9FB0C7);
   const std::vector<tester::Fault>* faults = g_session.has_inverter() ? &g_session.inverter().faults : g_session.batteries().empty() ? nullptr : &g_session.batteries()[std::min(g_module, g_session.batteries().size() - 1)].faults;
-  int fy = 330;
+  int fy = faults_at + 30;
   if (faults != nullptr) {
-    for (std::size_t i = 0; i < faults->size() && i < 6; ++i) {
+    for (std::size_t i = 0; i < faults->size() && i < 6 && fy <= 496; ++i) {
       const tester::Fault& f = (*faults)[i];
       std::string line = word(std::string("ft_") + f.key);
       if (!f.raw.empty()) line += " (" + f.raw + ")";
-      label(g_screen, 600, fy, 400, line, small_font(), severity_colour(f.severity));
+      label(g_screen, 580, fy, 420, line, small_font(), severity_colour(f.severity));
       fy += 30;
     }
   }

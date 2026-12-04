@@ -13,6 +13,7 @@
 #include "screen_model.hpp"
 #include "panel_console.hpp"
 #include "screen_text.hpp"
+#include "setup_choices.hpp"
 #include "web_api.hpp"
 #include "time_zones.hpp"
 
@@ -25,6 +26,8 @@ LV_FONT_DECLARE(solar_font_ja_l)
 LV_FONT_DECLARE(solar_font_zh_s)
 LV_FONT_DECLARE(solar_font_zh_m)
 LV_FONT_DECLARE(solar_font_zh_l)
+LV_FONT_DECLARE(solar_font_names_s)
+LV_FONT_DECLARE(solar_font_names_m)
 
 namespace armor::solarhmi::ui {
 namespace {
@@ -36,7 +39,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kZones, kOrderPort, kOrderSerial, kOrderPin, kOrder };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder };
 
 std::function<State()> g_source;
 
@@ -62,8 +65,9 @@ constexpr SetupField kSetupFields[] = {
     // from here the fields of the page of the web access
     {"web", "web_switch", true, false},              {"web.edit", "web_edit", true, false},          {"web.sources", "web_sources", false, false},
     {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
-    // touched on the system page, not typed
+    // chosen from their lists, in cells of their own
     {"screen.brightness", "brightness", false, false},
+    {"language", "language", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
 constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
@@ -72,12 +76,13 @@ constexpr int kSystemRows = 6;
 constexpr int kNetworkFirst = 17;
 constexpr int kWebFirst = 27;     // then the 5 of the web access
 constexpr int kWebRows = 5;
-constexpr int kBrightnessField = 32;
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
 Actions g_actions;
 State g_state;
+// The drop-down lists of the page shown and the field each one sets. While one is open the page is not drawn again, or the list would go.
+std::vector<std::pair<lv_obj_t*, int>> g_lists;
 // The next state from the source; an answer the source did not copy again (snapshot_kept) is the one the screen already holds.
 void take_state() {
   State next = g_source();
@@ -661,7 +666,7 @@ void on_networks_close(lv_event_t*) {
 void on_search_again(lv_event_t*) { start_search(); }
 
 // The cells of the setup page that are not a field: the codes go in the data of the button, above every index of a field.
-constexpr int kLanguageCell = 1000, kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003, kWebCell = 1004;
+constexpr int kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003, kWebCell = 1004;
 
 void on_field(lv_event_t* event) {
   touched();
@@ -673,22 +678,10 @@ void on_field(lv_event_t* event) {
   }
   if (index == kWebCell) {   // the page of the web access
     g_page = Page::kWeb;
-  } else if (index == kBrightnessField) {   // the backlight: 20, 40, 60, 80, 100 per cent
-    const int now = std::atoi(g_actions.value("screen.brightness").c_str());
-    g_actions.apply("screen.brightness", std::to_string(now >= 100 ? 20 : (now / 20 + 1) * 20));
   } else if (index == kNetworkCell) {   // the page of the addresses
     g_page = Page::kNetwork;
   } else if (index == kSystemCell) {   // the page of the screen, the updates and the clock
     g_page = Page::kSystem;
-  } else if (index >= 0 && index < kSetupFieldCount && std::string_view(kSetupFields[index].key) == "time.zone") {   // a list, not a keyboard
-    g_overlay = Overlay::kZones;
-  } else if (index == kLanguageCell) {   // the language: the next of the eight
-    const std::string_view now = text::effective_language(g_state.language);
-    std::size_t at = 0;
-    for (std::size_t i = 0; i < text::kLanguages.size(); ++i)
-      if (text::kLanguages[i] == now) at = i;
-    const std::string next(text::kLanguages[(at + 1) % text::kLanguages.size()]);
-    if (g_actions.apply("language", next)) g_state.language = next;
   } else if (index < 0 || index >= kSetupFieldCount) {
     return;
   } else if (kSetupFields[index].toggle) {
@@ -700,6 +693,83 @@ void on_field(lv_event_t* event) {
   }
   later();
 }
+
+// ---- the settings with known values: a drop-down list each (core/setup_choices.hpp) ----
+std::string current_value(std::string_view key) {
+  if (key == "language") return std::string(text::effective_language(g_state.language));
+  return g_actions.value(std::string(key));
+}
+
+bool list_open() {
+  for (const auto& [list, field] : g_lists)
+    if (lv_dropdown_is_open(list)) return true;
+  return false;
+}
+
+// An item was chosen: applied like a typed value; the item after the last opens the keyboard.
+void on_choice(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || index < 0 || index >= kSetupFieldCount) return;
+  const std::string key = kSetupFields[index].key;
+  const choices::List offered = choices::of(key, current_value(key));
+  const std::size_t chosen = lv_dropdown_get_selected(static_cast<lv_obj_t*>(lv_event_get_target(event)));
+  if (offered.manual && chosen == offered.items.size()) {
+    g_field = index;
+    g_refused = false;
+    g_overlay = Overlay::kEdit;
+  } else if (chosen < offered.items.size() && chosen != offered.selected) {
+    const std::string value = offered.items[chosen].value;
+    if (g_actions.apply(key, value) && key == "language") g_state.language = value;
+  }
+  later();
+}
+
+// The drop-down of one field. `language` names every language in its own letters, which only the font of the names has all of.
+void choice_list(lv_obj_t* parent, int x, int y, int w, int h, int index) {
+  const std::string_view key = kSetupFields[index].key;
+  const choices::List offered = choices::of(key, current_value(key));
+  std::string options;
+  for (const choices::Choice& item : offered.items) {
+    if (!options.empty()) options += '\n';
+    options += item.word.empty() ? item.text : word(item.word);
+  }
+  if (offered.manual) options += "\n" + word("choice_other");
+  const lv_font_t* font = key == "language" ? &solar_font_names_s : font_of(Size::kSmall);
+  lv_obj_t* list = lv_dropdown_create(parent);
+  lv_obj_set_pos(list, x, y);
+  lv_obj_set_size(list, w, h);
+  lv_dropdown_set_options(list, options.c_str());
+  lv_dropdown_set_selected(list, static_cast<std::uint32_t>(offered.selected));
+  lv_obj_set_style_text_font(list, font, 0);
+  lv_obj_set_style_text_font(list, &lv_font_montserrat_14, LV_PART_INDICATOR);
+  lv_obj_set_style_text_color(list, lv_color_hex(kInk), 0);
+  lv_obj_set_style_bg_color(list, lv_color_hex(kPanelHigh), 0);
+  lv_obj_set_style_border_color(list, lv_color_hex(kOutline), 0);
+  lv_obj_set_style_border_width(list, 1, 0);
+  lv_obj_set_style_radius(list, 10, 0);
+  lv_obj_set_style_pad_ver(list, (h - lv_font_get_line_height(font)) / 2, 0);
+  lv_obj_set_style_pad_hor(list, 10, 0);
+  lv_obj_t* open = lv_dropdown_get_list(list);
+  lv_obj_set_style_text_font(open, font, 0);
+  lv_obj_set_style_text_line_space(open, 24, 0);   // lines a finger can hit
+  lv_obj_set_style_text_color(open, lv_color_hex(kInk), 0);
+  lv_obj_set_style_bg_color(open, lv_color_hex(kPanel), 0);
+  lv_obj_set_style_border_color(open, lv_color_hex(kAccent), 0);
+  lv_obj_set_style_max_height(open, 300, 0);
+  lv_obj_add_event_cb(list, [](lv_event_t*) { touched(); }, LV_EVENT_CLICKED, nullptr);
+  lv_obj_add_event_cb(list, on_choice, LV_EVENT_VALUE_CHANGED, reinterpret_cast<void*>(static_cast<std::intptr_t>(index)));
+  g_lists.emplace_back(list, index);
+}
+
+// A row of a field with a list: its name on the left, the list from `at` to the end of the row.
+void choice_row(lv_obj_t* parent, int x, int y, int w, int h, int at, const std::string& name, int index) {
+  lv_obj_t* cell = box(parent, x, y, w, h, kPanel);
+  label(cell, 12, (h - lv_font_get_line_height(font_of(Size::kSmall))) / 2, at - 18, name, Size::kSmall, kSoft);
+  choice_list(cell, at, 2, w - at - 2, h - 4, index);
+}
+
+bool has_list(int index) { return static_cast<bool>(choices::of(kSetupFields[index].key, current_value(kSetupFields[index].key))); }
 
 void on_network_back(lv_event_t*) {
   touched();
@@ -741,12 +811,16 @@ void page_setup() {
              Size::kSmall, kAccent);
       continue;
     }
-    const bool language = i == kMainCount;
-    lv_obj_t* row = button(g_content, x, y, 496, 44, "", kPanel, on_field, language ? kLanguageCell : i);
-    std::string shown = language ? std::string(text::effective_language(g_state.language)) : g_actions.value(kSetupFields[i].key);
-    if (!language && kSetupFields[i].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-    else if (!language && kSetupFields[i].secret && !shown.empty()) shown = word("value_set");
-    label(row, 12, 12, 220, word(language ? "language" : kSetupFields[i].name), Size::kSmall, kSoft);
+    const int field = i == kMainCount ? field_of("language") : i;
+    if (has_list(field)) {
+      choice_row(g_content, x, y, 496, 44, 240, word(kSetupFields[field].name), field);
+      continue;
+    }
+    lv_obj_t* row = button(g_content, x, y, 496, 44, "", kPanel, on_field, i);
+    std::string shown = g_actions.value(kSetupFields[i].key);
+    if (kSetupFields[i].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
+    else if (kSetupFields[i].secret && !shown.empty()) shown = word("value_set");
+    label(row, 12, 12, 220, word(kSetupFields[i].name), Size::kSmall, kSoft);
     label(row, 240, 12, 244, shown.empty() ? "-" : shown, Size::kSmall);
   }
   // the restart takes the next free cell; the hint goes under the last row
@@ -770,6 +844,10 @@ void page_network() {
     for (int row = 0; row < 5; ++row) {
       const int index = kNetworkFirst + side * 5 + row;
       const int y = 44 + row * 52;
+      if (has_list(index)) {
+        choice_row(g_content, x, y, 496, 46, 240, word(kSetupFields[index].name), index);
+        continue;
+      }
       lv_obj_t* cell = button(g_content, x, y, 496, 46, "", kPanel, on_field, index);
       std::string shown = g_actions.value(kSetupFields[index].key);
       if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
@@ -850,16 +928,19 @@ void page_system() {
   for (int row = 0; row < kSystemRows; ++row) {
     const int index = kSystemFirst + row;
     const int y = 6 + row * 52;
+    if (has_list(index)) {
+      choice_row(g_content, 12, y, 700, 48, 350, word(kSetupFields[index].name), index);
+      continue;
+    }
     lv_obj_t* cell = button(g_content, 12, y, 700, 48, "", kPanel, on_field, index);
     std::string shown = g_actions.value(kSetupFields[index].key);
     if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-    else if (std::string_view(kSetupFields[index].key) == "time.zone") shown = std::string(tz::find(shown).label);
     label(cell, 14, 14, 320, word(kSetupFields[index].name), Size::kSmall, kSoft);
     label(cell, 350, 14, 336, shown.empty() ? "-" : shown, Size::kSmall);
   }
-  lv_obj_t* light = button(g_content, 724, 6, 288, 100, "", kPanel, on_field, kBrightnessField);
+  lv_obj_t* light = box(g_content, 724, 6, 288, 100, kPanel);
   label(light, 14, 18, 260, word("brightness"), Size::kSmall, kSoft);
-  label(light, 14, 56, 260, g_actions.value("screen.brightness") + " %", Size::kNormal);
+  choice_list(light, 12, 48, 264, 44, field_of("screen.brightness"));
   if (g_actions.orders_switch) {
     lv_obj_t* orders = button(g_content, 724, 114, 288, 100, "", kPanel, on_orders_switch, 0);
     label(orders, 14, 18, 260, word("orders_switch"), Size::kSmall, kSoft);
@@ -895,27 +976,6 @@ void page_system() {
   box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last line, so that it can be scrolled clear of the navigation bar
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
-}
-
-// The time zones: a grid of four columns, the one in use marked. A touch on one chooses it at once.
-void on_zone(lv_event_t* event) {
-  touched();
-  const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (!may_set_up() || index < 0 || index >= static_cast<int>(tz::kZones.size())) return;
-  g_actions.apply("time.zone", std::string(tz::kZones[static_cast<std::size_t>(index)].id));
-  g_overlay = Overlay::kNone;
-  later();
-}
-
-void draw_zones() {
-  label(g_layer, 20, 14, 984, word("tz_title"), Size::kNormal, kInk);
-  const std::string now = g_actions.value("time.zone");
-  for (std::size_t i = 0; i < tz::kZones.size(); ++i) {
-    const int column = static_cast<int>(i % 4), row = static_cast<int>(i / 4);
-    const bool current = tz::kZones[i].id == now;
-    button(g_layer, 20 + column * 250, 66 + row * 58, 240, 50, std::string(tz::kZones[i].label), current ? kAccent : kPanel, on_zone, static_cast<std::intptr_t>(i), Size::kSmall, current ? kBack : kInk);
-  }
-  button(g_layer, 20, 526, 984, 56, word("cancel"), kPanelHigh, on_networks_close, 0, Size::kSmall);
 }
 
 // The networks found: one row each, the strongest first. A touch on a row chooses it.
@@ -1565,7 +1625,7 @@ void page_alarms() {
 void page_settings() {
   lv_obj_t* card = box(g_content, 12, 8, 1000, 240, kPanel);
   label(card, 20, 20, 300, word("language"), Size::kNormal, kSoft);
-  label(card, 330, 20, 640, std::string(text::effective_language(g_state.language)), Size::kNormal);
+  lv_obj_set_style_text_font(label(card, 330, 20, 640, std::string(text::language_name(text::effective_language(g_state.language))), Size::kNormal), &solar_font_names_m, 0);
   label(card, 20, 70, 300, word("address"), Size::kNormal, kSoft);
   label(card, 330, 70, 640, g_state.address.empty() ? word("no_address") : g_state.address, Size::kNormal);
   label(card, 20, 120, 300, word("version"), Size::kNormal, kSoft);
@@ -1665,17 +1725,13 @@ void draw_overlay() {
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kZones || g_overlay == Overlay::kOrderSerial ? LV_OPA_COVER : LV_OPA_80, 0);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kOrderSerial ? LV_OPA_COVER : LV_OPA_80, 0);
   if (g_overlay == Overlay::kEdit) {
     draw_edit();
     return;
   }
   if (g_overlay == Overlay::kNetworks) {
     draw_networks();
-    return;
-  }
-  if (g_overlay == Overlay::kZones) {
-    draw_zones();
     return;
   }
   if (g_overlay == Overlay::kOrderSerial) {
@@ -1757,6 +1813,7 @@ void draw_nav() {
 void rebuild() {
   if (g_content == nullptr) return;
   g_blinking.clear();
+  g_lists.clear();   // the lists go with the page
   lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(kBack), 0);
   // a page drawn again with new readings stays where the person had scrolled it; another page starts at the top
   static Page last_page = Page::kSummary;
@@ -1990,6 +2047,7 @@ void tick(lv_timer_t*) {
   }
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
+  if (list_open() && may_set_up()) return;   // an open list is not drawn over; it goes when the PIN session ends
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
   const bool typing_order = g_overlay == Overlay::kOrderPort || g_overlay == Overlay::kOrderSerial || g_overlay == Overlay::kOrderPin;
   if (typing_order && !g_state.pin_session) {   // the session of the screen ended: what was typed is forgotten (an armed order expires by itself)
@@ -2123,6 +2181,14 @@ void show_order(int step) {
 void close_overlay() {
   g_overlay = Overlay::kNone;
   refresh();
+}
+
+void open_choice(const std::string& key) {
+  for (const auto& [list, field] : g_lists)
+    if (key == kSetupFields[field].key) {
+      lv_dropdown_open(list);
+      return;
+    }
 }
 
 void edit(const std::string& key) {

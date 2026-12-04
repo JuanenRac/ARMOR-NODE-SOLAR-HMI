@@ -16,6 +16,8 @@ LV_FONT_DECLARE(solar_font_ja_s)
 LV_FONT_DECLARE(solar_font_ja_m)
 LV_FONT_DECLARE(solar_font_zh_s)
 LV_FONT_DECLARE(solar_font_zh_m)
+LV_FONT_DECLARE(solar_font_names_s)
+LV_FONT_DECLARE(solar_font_names_m)
 
 namespace armor::solarhmi::diag {
 namespace {
@@ -118,7 +120,7 @@ void build() {
   if (g_screen == nullptr) return;   // closed before a change of language was drawn
   lv_obj_clean(g_screen);
   label(g_screen, 80, 14, 600, word("diag_title"), normal_font(), 0x38BDF8);
-  label(g_screen, 700, 18, 240, std::string(language()), small_font(), 0x9FB0C7);
+  label(g_screen, 700, 18, 240, std::string(text::language_name(language())), &solar_font_names_s, 0x9FB0C7);
   for (int i = 0; i < kRows; ++i) {
     const int y = 60 + i * 40;
     box(20, y, 984, 36, 0x162033, 6);
@@ -131,7 +133,8 @@ void build() {
   label(g_screen, 80, 438, 864, word("diag_hint"), small_font(), 0x9FB0C7);
   g_point = label(g_screen, 80, 470, 864, "x -  y -", &solar_font_latin_s, 0xFACC15);
   button(80, 510, 420, 70, word("diag_open"), on_open);
-  button(524, 510, 420, 70, std::string(language()) + "  >", on_language);
+  lv_obj_t* chooser = button(524, 510, 420, 70, std::string(text::language_name(language())) + "  >", on_language);
+  lv_obj_set_style_text_font(lv_obj_get_child(chooser, 0), &solar_font_names_m, 0);   // every language by its own name
   // a mark in each corner of the glass
   for (int i = 0; i < 4; ++i) box(i % 2 == 0 ? 0 : 1024 - 48, i / 2 == 0 ? 0 : 600 - 48, 48, 48, 0xF59E0B, 0);
   g_dot = box(0, 0, 24, 24, 0xFACC15, 12);

@@ -44,6 +44,24 @@ def run(args):
     subprocess.run(args, check=True)
 
 
+# the names of the languages (core/screen_text.hpp: kLanguageNames), each in its own letters, in one small font of two sizes
+_names = re.search(r"kLanguageNames\{([^}]*)\}", text)
+assert _names is not None, "kLanguageNames is not declared in screen_text.hpp"
+name_chars = sorted({c for name in STRING.findall(_names.group(1)) for c in name if ord(c) >= 0x2E80})
+for tag, size in (("s", 18), ("m", 24)):
+    args = conv + ["--font", inter, "-r", "0x20-0xFF"]
+    for family, symbols_of in (("noto-sans-jp", "日本語"), ("noto-sans-sc", "中文")):
+        wanted = [c for c in symbols_of if c in name_chars]
+        for slice_path in sorted(glob.glob(os.path.join(nm, "@fontsource", family, "files", f"{family}-*-500-normal.woff"))):
+            cmap = TTFont(slice_path).getBestCmap()
+            mine = [c for c in wanted if ord(c) in cmap]
+            if mine:
+                args += ["--font", slice_path, "--symbols", "".join(mine)]
+                wanted = [c for c in wanted if c not in mine]
+        assert not wanted, wanted
+    args += ["--size", str(size), "--bpp", "4", "--format", "lvgl", "--lv-include", "lvgl.h", "--no-compress", "-o", os.path.join(OUT, f"solar_font_names_{tag}.c"), "--lv-font-name", f"solar_font_names_{tag}"]
+    subprocess.run(args, check=True)
+
 for tag, size in sizes.items():
     # Latin-1, the Latin extended letters, the general punctuation (quotes, ellipsis) and the degree sign
     run(conv + ["--font", inter, "-r", "0x20-0xFF,0x152-0x153,0x2014,0x2018-0x201F,0x2026,0x2022", "--font", inter_ext, "-r", "0x100-0x151,0x154-0x17F", "--size", str(size), "--bpp", "4", "--format", "lvgl",

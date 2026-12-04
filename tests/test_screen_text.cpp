@@ -19,6 +19,7 @@ int main() {
   CHECK(text::effective_language("pt") == "pt");
   CHECK(text::effective_language("xx") == "en");
   CHECK(text::word("back", "es") == "Volver");
+  CHECK(text::language_name("es") == "Español" && text::language_name("ja") == "日本語" && text::language_name("zh") == "中文" && text::language_name("xx") == "xx");
   CHECK(text::word("back", "nothing") == "Back");
   CHECK(text::word("no_such_key", "es") == "no_such_key");
 
