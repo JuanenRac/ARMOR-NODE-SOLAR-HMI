@@ -109,6 +109,7 @@ void show_order(int step);                   // 0 the port, 1 the serial number,
 void edit(const std::string& key);           // the keyboard, for one field of the setup page
 void open_choice(const std::string& key);    // opens the drop-down list of a field, when the page shown has it
 void scroll_to(int y);                       // moves a page that scrolls (the pictures of the simulator)
+void show_inverter_chart();                  // the charts of the first inverter (the pictures of the simulator)
 void refresh();
 
 }  // namespace armor::solarhmi::ui

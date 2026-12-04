@@ -127,7 +127,7 @@ inline std::string server_answer(Scenario scenario, std::uint32_t step = 0) {
     out.field("serial", "SIM0000000000001").field("board", "SIM-BMS").field("board_version", "V10R04").field("main_soft_version", "B66.6.0").field("soft_version", "V1.3").field("boot_version", "V1.0");
     out.field("comm_version", "V2.4").field("release_date", "20-06-28").field("specification", "48V/50AH").field("cell_count", kCells).field("max_charge_a", 50).field("max_discharge_a", 100);
     out.field("console_baud", 115200);
-    if (m == 1) out.key("soh_abnormal").begin_array().number(6, 0).end_array();
+    if (scenario == Scenario::kBmsFault && m == 1) out.key("soh_abnormal").begin_array().number(6, 0).end_array();
     out.key("counters").begin_object();
     out.field("bat_ov_times", 0).field("bat_uv_times", scenario == Scenario::kBmsFault && m == 2 ? 2 : 0).field("coc_times", 0).field("doc_times", 0);
     out.field("charge_cnt", 4180 + m).field("discharge_cnt", 4175 + m);
@@ -152,6 +152,21 @@ inline std::string server_answer(Scenario scenario, std::uint32_t step = 0) {
     out.key("battery_w").number(stack_v * current, 0).field("soc_percent", soc).key("energy_kwh").number(energy, 2);
   }
   out.end_object().end_object();
+  return out.str();
+}
+
+// The same for the inverter of the made-up installation: the panels and the load over the last `minutes`.
+inline std::string inverter_history_answer(int minutes, std::int64_t end_ms = 1700000000000LL, int points = 96) {
+  json::Writer out;
+  out.begin_object().field("node_id", "solar-sim").field("device", "inverter-1").field("kind", "inverter").field("minutes", minutes).key("samples").begin_array();
+  for (int i = 0; i < points; ++i) {
+    const double share = static_cast<double>(i) / static_cast<double>(points - 1);
+    const double sun = share < 0.5 ? share * 2.0 : (1.0 - share) * 2.0;
+    out.begin_object().field("t", static_cast<long long>(end_ms - static_cast<std::int64_t>((1.0 - share) * minutes * 60000.0)));
+    out.key("pv_w").number(2400.0 * sun, 0).key("out_w").number(600.0 + 300.0 * ((i / 8) % 2), 0).key("battery_v").number(50.0 + 3.0 * sun, 2).key("battery_a").number(30.0 * sun - 12.0, 1);
+    out.key("battery_percent").number(55.0 + 30.0 * share, 0).key("grid_v").number(229.0 + (i % 5), 0).field("mode", "battery").end_object();
+  }
+  out.end_array().end_object();
   return out.str();
 }
 

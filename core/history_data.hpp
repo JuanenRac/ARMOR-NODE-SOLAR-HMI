@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI - what the screen reads of the history of one battery stack: the answer of GET /api/v1/panel/solar/history (a few points, evenly spread, the newest always among
+// ARMOR-NODE-SOLAR-HMI - what the screen reads of the history of one battery stack (or of an inverter: its panels, load, grid and the battery side): the answer of GET /api/v1/panel/solar/history (a few points, evenly spread, the newest always among
 // them), with the two figures Studio derives from it: the power (voltage times current) and the spread of the cells (highest minus lowest, in millivolts).
 // A value that is missing, of another type or out of the range of the contract is simply not there: it is never drawn as a zero, and a point is never moved to make a line look whole.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
@@ -17,8 +17,8 @@
 namespace armor::solarhmi {
 
 // The series a chart can draw, in the order of the table below. The names are the keys of the server's samples (the same as Studio's).
-enum class Metric : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCellMax, kCellMin, kSpread };
-constexpr std::size_t kMetricCount = 8;
+enum class Metric : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCellMax, kCellMin, kSpread, kPv, kLoad, kGrid };   // the last three are an inverter's
+constexpr std::size_t kMetricCount = 11;
 
 // The most points one answer may hold: the server cuts a history to 96, so this is a guard and not a limit that is ever reached.
 constexpr std::size_t kMaxHistoryPoints = 128;
@@ -55,6 +55,7 @@ inline HistoryError read_history(std::string_view text, History& out) {
   out.device = document.string_or("device", "");
   out.minutes = static_cast<int>(document.integer_or("minutes", 0, 0, 43200));
   std::int64_t last_t = -1;
+  const bool inverter = document.string_or("kind", "") == "inverter";
   for (const json::Value& sample : samples->items) {
     if (!sample.is_object()) { ++out.skipped; continue; }
     const json::Value* time = sample.get("t");
@@ -63,6 +64,17 @@ inline HistoryError read_history(std::string_view text, History& out) {
     if (t_ms < last_t) { ++out.skipped; continue; }
     HistoryPoint point;
     point.t_ms = t_ms;
+    if (inverter) {
+      point.v[static_cast<std::size_t>(Metric::kVoltage)] = detail::number_in(sample, "battery_v", 0, 1000);
+      point.v[static_cast<std::size_t>(Metric::kCurrent)] = detail::number_in(sample, "battery_a", -1000, 1000);
+      point.v[static_cast<std::size_t>(Metric::kSoc)] = detail::number_in(sample, "battery_percent", 0, 100);
+      point.v[static_cast<std::size_t>(Metric::kPv)] = detail::number_in(sample, "pv_w", 0, 100000);
+      point.v[static_cast<std::size_t>(Metric::kLoad)] = detail::number_in(sample, "out_w", 0, 100000);
+      point.v[static_cast<std::size_t>(Metric::kGrid)] = detail::number_in(sample, "grid_v", 0, 600);
+      out.points.push_back(std::move(point));
+      last_t = t_ms;
+      continue;
+    }
     point.v[static_cast<std::size_t>(Metric::kVoltage)] = detail::number_in(sample, "voltage_v", 0, 1000);
     point.v[static_cast<std::size_t>(Metric::kCurrent)] = detail::number_in(sample, "current_a", -1000, 1000);
     point.v[static_cast<std::size_t>(Metric::kSoc)] = detail::number_in(sample, "soc_percent", 0, 100);

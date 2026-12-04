@@ -36,7 +36,10 @@ int main() {
   CHECK(value_of(module.facts, "x_board_version") == "V10R04" && value_of(module.facts, "x_max_charge") == "50 A");
   CHECK(!value_of(module.facts, "x_time").empty());   // its event
   CHECK(!value_of(module.facts, "spread").empty());   // the day of its cells
-  CHECK(battery.stack[1].soh_abnormal.size() == 1 && battery.stack[1].soh_abnormal[0] == 6);
+  CHECK(battery.stack[1].soh_abnormal.empty());
+  Snapshot faulty;
+  CHECK(read_snapshot(sim::server_answer(sim::Scenario::kBmsFault), faulty) == ReadError::kNone);
+  CHECK(faulty.batteries[0].stack[1].soh_abnormal.size() == 1 && faulty.batteries[0].stack[1].soh_abnormal[0] == 6);
   CHECK(value_of(battery.facts, "x_declared_model") == "pylontech-us2000");
   check_words(module.facts);
   check_words(battery.facts);
