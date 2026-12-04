@@ -1255,7 +1255,7 @@ int draw_facts(int y, const Facts& facts) {
       continue;
     }
     const std::string value = fact_text(fact.value);
-    if (value.size() > 34 || name.size() > 30) {   // across the page, wrapped under its name
+    if (value.size() > 22 || name.size() > 30) {   // across the page, wrapped under its name
       if (column != 0) y += 34;
       column = 0;
       label(g_content, 16, y, 400, name, Size::kSmall, kSoft);
@@ -1714,9 +1714,9 @@ void page_inverters() {
     stat(panel, 16, 84, 184, word("grid"), format_value(inverter.grid_v, 0, "V") + (inverter.grid_hz ? "  " + format_value(inverter.grid_hz, 1, "Hz") : std::string()));
     stat(panel, 210, 84, 184, word("output"), format_power(inverter.out_w));
     stat(panel, 404, 84, 184, word("pv"), format_power(inverter.pv_w), kSun);
-    stat(panel, 598, 84, 184, word("battery_power"), format_value(inverter.battery_v, 1, "V"), kAccent);
+    stat(panel, 598, 84, 184, word("battery_power"), format_value(inverter.battery_v, 1, "V") + (inverter.battery_percent ? "  " + format_percent(inverter.battery_percent) : std::string()), kAccent);
     stat(panel, 792, 84, 192, word("current"), format_value(inverter.battery_a, 1, "A"), kAccent);
-    stat(panel, 16, 156, 300, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C") + (inverter.battery_percent ? "   " + word("soc") + " " + format_percent(inverter.battery_percent) : std::string()));
+    stat(panel, 16, 156, 300, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C"));
     lv_obj_t* load = box(panel, 326, 156, 658, 62, kPanelHigh, 10);
     label(load, 10, 6, 400, word("load_percent"), Size::kSmall, kSoft);
     label(load, 478, 6, 170, format_percent(inverter.load_percent), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
@@ -1926,7 +1926,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kHistory || g_page == Page::kDetail) && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
