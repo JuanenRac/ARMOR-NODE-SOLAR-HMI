@@ -1329,8 +1329,7 @@ void page_summary() {
   label(bank, 90, 14, 180, word("nav_batteries"), Size::kNormal, kInk);
   label(bank, 90, 46, 190, word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), Size::kSmall, kSoft);
   label(bank, 250, 10, 168, format_percent(totals.soc_percent), Size::kLarge, soc_tint, LV_TEXT_ALIGN_RIGHT);
-  meter(bank, 18, 92, 396, 12, totals.soc_percent, soc_tint);
-  if (totals.soc_percent) motion::shimmer(bank, 18, 92, 396, 12, *totals.soc_percent, plant.battery);
+  motion::bar(bank, 18, 88, 396, 20, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
   label(bank, 18, 114, 396, word("stored_energy") + ": " + format_value(totals.energy_kwh, 2, "kWh"), Size::kSmall, kSoft);
   lv_obj_t* home = card(g_content, 780, 8, 232, 146);
   opens_flow(home);
@@ -1406,8 +1405,7 @@ void page_flow() {
                         totals.battery_w ? format_power(totals.battery_w) : std::string("--"), soc_tint);
   label(bank, 84, 70, 174, word(flow_key(totals.battery_w)), Size::kSmall, kSoft);
   badge(bank, 18, 22, 52, battery_symbol(totals.soc_percent), soc_tint);
-  meter(bank, 18, 96, 234, 12, totals.soc_percent, soc_tint);
-  if (totals.soc_percent) motion::shimmer(bank, 18, 96, 234, 12, *totals.soc_percent, plant.battery);
+  motion::bar(bank, 18, 98, 234, 20, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
   const motion::Spot from_sun[] = {{284, 72}, {330, 72}, {330, 150}, {375, 150}};
   motion::line(g_content, from_sun, 4, plant.panels, kSun);
   const motion::Spot from_grid[] = {{284, 298}, {330, 298}, {330, 200}, {375, 200}};
@@ -1415,7 +1413,7 @@ void page_flow() {
   const motion::Spot to_home[] = {{649, 174}, {740, 174}};
   motion::line(g_content, to_home, 2, plant.home, kAccent);
   const motion::Spot to_bank[] = {{512, 242}, {512, 320}};
-  motion::line(g_content, to_bank, 2, plant.battery, soc_tint);
+  motion::line(g_content, to_bank, 2, plant.battery, plant.battery.direction == flow::Direction::kBackward ? motion::kDischargeColour : motion::kChargeColour);
   button(g_content, 742, 390, 270, 62, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
 }
 
@@ -1487,19 +1485,30 @@ void page_batteries() {
     const int spread = cells ? static_cast<int>((highest - lowest) * 1000.0 + 0.5) : -1;
 
     lv_obj_t* head = card(g_content, 12, y, 1000, 254);
-    badge(head, 18, 14, 56, battery_symbol(battery.soc_percent), tint);
+    // what moves is only what the server said now: no old bank, no silent server
+    const bool fresh = g_state.link == Link::kOnline && !battery.stale;
+    const flow::Flow bank_flow = battery.current_a ? flow::of_current(battery.current_a, fresh, flow::kBankFullAmps) : flow::of(battery.power_w, fresh);
+    lv_obj_t* bank_badge = badge(head, 18, 14, 56, battery_symbol(battery.soc_percent), tint);
+    motion::battery_icon(lv_obj_get_child(bank_badge, 0), bank_flow);
+    if (fresh) motion::halo(head, 652, 58, 36, tint, level >= Level::kAlarm ? 1000 : level == Level::kWarn ? 2000 : 3600);
+    if (battery.balancing && *battery.balancing >= 0.5) motion::balancing(head, 602, 46, 0xF5B942, fresh);
     const std::string maker = maker_text(stack_maker(battery), word("deduced"));
     label(head, 92, 12, 620, battery.node + " / " + battery.device, Size::kNormal, kInk);
     label(head, 92, 44, 540, maker.empty() ? battery.model : (battery.model.empty() ? maker : maker + " - " + battery.model), Size::kSmall, kSoft);
     mark(head, 640, 46, 170, level, true);
     label(head, 820, 8, 164, format_percent(battery.soc_percent), Size::kLarge, tint, LV_TEXT_ALIGN_RIGHT);
-    meter(head, 18, 84, 964, 12, battery.soc_percent, tint);
+    motion::bar(head, 18, 80, 964, 22, battery.soc_percent.value_or(-1), bank_flow, tint);
     // the figures of the bank
     const int w = 152;
     stat(head, 18, 108, w, word("voltage"), format_value(battery.voltage_v, 2, "V"));
     stat(head, 18 + (w + 10), 108, w, word("current"), format_value(battery.current_a, 2, "A"));
-    stat(head, 18 + (w + 10) * 2, 108, w, word("battery_power"), format_power(battery.power_w), battery.power_w && *battery.power_w > 20 ? kOk : kInk);
+    stat(head, 18 + (w + 10) * 2, 108, w, word("battery_power"), format_power(battery.power_w),
+         bank_flow.direction == flow::Direction::kForward ? motion::kChargeColour : bank_flow.direction == flow::Direction::kBackward ? motion::kDischargeColour : kInk);
     stat(head, 18 + (w + 10) * 3, 108, w, word("temperature"), hot ? format_value(hottest, 1, "°C") : std::string("--"));
+    if (hot) {
+      const bool too_hot = hottest >= g_state.limits.temp_high_c, too_cold = hottest <= g_state.limits.temp_low_c;
+      motion::thermometer(head, 18 + (w + 10) * 3 + w - 22, 118, hottest, too_hot ? kAlarm : too_cold ? kAccent : kOk, too_hot || too_cold, fresh);
+    }
     stat(head, 18 + (w + 10) * 4, 108, w, word("cells"), cells ? format_value(lowest, 3, "") + " - " + format_value(highest, 3, "V") : std::string("--"));
     stat(head, 18 + (w + 10) * 5, 108, w, word("spread"), spread >= 0 ? std::to_string(spread) + " mV" : std::string("--"), spread > g_state.limits.spread_warn_mv ? kWarn : kInk);
     // capacity, energy, health and modules
@@ -1533,7 +1542,11 @@ void page_batteries() {
       label(tile_card, 14, 40, 216, format_value(module.voltage_v, 2, "V") + "   " + format_value(module.temperature_c, 1, "°C"), Size::kSmall, kInk);
       const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
       label(tile_card, 14, 68, 130, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
+      const bool live = fresh && module.present && !module.absent;
+      if (live && module_state != Level::kOk) motion::halo(tile_card, 162, 82, 30, colour_of(module_state), module_state >= Level::kAlarm ? 1000 : 2000);
       mark(tile_card, 150, 70, 90, module_state, false);
+      if (module.balancing_known && !module.cells_balancing.empty()) motion::balancing(tile_card, 206, 70, 0xF5B942, live);
+      motion::bar(tile_card, 14, 96, 216, 9, module.soc_percent.value_or(-1), flow::of_current(module.current_a, live, flow::kModuleFullAmps), colour_of(module_state));
       if (++column == 4) {
         column = 0;
         y += 122;
@@ -1591,6 +1604,7 @@ void page_cells() {
         lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
         lv_obj_set_style_border_width(ring, 2, 0);
         lv_obj_set_style_border_color(ring, lv_color_hex(0xF5B942), 0);
+        if (g_state.link == Link::kOnline && !battery.stale) motion::halo(chart, x + step / 2, 44, step - 12 > 28 ? 28 : step - 12, 0xF5B942, 1800);
         label(chart, x, 6, step, std::to_string(c + 1) + "*", Size::kSmall, 0xF5B942, LV_TEXT_ALIGN_CENTER);
       }
       if (own == Level::kFault) mark(chart, x + step / 2 - 12, 40, 40, own, false);
