@@ -112,6 +112,21 @@ void pages() {
   CHECK(solar.find("node \\\"one\\\"") != std::string::npos);
   armor::json::Value document;
   CHECK(armor::json::parse(solar, document) && document.is_object());
+
+  // the whole of each equipment, named with the words of the screen; what was not told has no row
+  Module module;
+  module.n = 1;
+  module.present = true;
+  module.cells_v = {3.31, 3.64};
+  module.counters = {{"bat_ov_times", 2.0}};
+  snapshot.batteries.front().stack.push_back(module);
+  snapshot.batteries.front().soc_percent = 55.0;
+  const std::string spanish = web::solar_json(snapshot, Link::kOnline, "es");
+  CHECK(armor::json::parse(spanish, document) && document.get("view") != nullptr);
+  CHECK(spanish.find("Estado de carga") != std::string::npos && spanish.find("55 %") != std::string::npos);
+  CHECK(spanish.find("3.640 V") != std::string::npos && spanish.find("Bat OV Times") != std::string::npos);
+  CHECK(spanish.find("\"--\"],[") == std::string::npos);
+  CHECK(web::language_of("/api/v1/solar?lang=de") == "de" && web::language_of("/api/v1/solar").empty());
 }
 
 // HTTP and HTTPS give the same access: one table of endpoints for both, the same paths and pages, HTTP/1.1 only in the handshake, and only the cookie differs.

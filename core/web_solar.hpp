@@ -1,0 +1,184 @@
+// ARMOR-NODE-SOLAR-HMI - the summary, the batteries and the inverters of the web access: everything the screen holds of each equipment, already named in the language asked with the
+// words of the screen (core/screen_text.hpp), so that the browser and the screen say the same. A figure the server did not give is "--" or has no row: nothing is made up.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#pragma once
+#include <string>
+#include <string_view>
+
+#include "json.hpp"
+#include "screen_model.hpp"
+#include "screen_text.hpp"
+#include "solar_data.hpp"
+#include "solar_view.hpp"
+
+namespace armor::solarhmi::web {
+namespace view {
+
+struct Words {
+  std::string_view language;
+  std::string operator()(std::string_view key) const { return std::string(text::word(key, language)); }
+};
+
+inline const char* level_name(Level level) { return level >= Level::kAlarm ? "bad" : level == Level::kWarn ? "warn" : "ok"; }
+
+inline void row(json::Writer& w, const std::string& name, const std::string& value) {
+  if (value.empty() || value == "--") return;
+  w.begin_array().string(name).string(value).end_array();
+}
+
+// The rows of everything else the server told (core/device_facts.hpp). A row with no value is the title of a section.
+inline void facts(json::Writer& w, const Words& word, const Facts& list) {
+  const auto said = [&word](const std::string& value) { return !value.empty() && value.front() == '@' ? word(value.substr(1)) : value; };
+  w.key("facts").begin_array();
+  for (const Fact& fact : list) {
+    const std::string name = word(fact.word) + (fact.suffix.empty() ? std::string() : " " + said(fact.suffix));
+    w.begin_array().string(name).string(said(fact.value)).end_array();
+  }
+  w.end_array();
+}
+
+inline void module(json::Writer& w, const Words& word, const Module& m, const Battery& battery, const Thresholds& limits) {
+  const Level level = battery.stale ? Level::kWarn : module_level(m, limits);
+  const std::optional<CellStats> stats = cell_stats(m.cells_v, m.cells_unread);
+  w.begin_object().field("title", word("module") + " " + std::to_string(m.n)).field("level", level_name(level)).field("mark", word(mark_of(level).word));
+  std::string note;
+  if (!m.present) note = word(m.absent ? "module_silent" : "module_missing");
+  w.field("note", note);
+  w.key("rows").begin_array();
+  row(w, word("soc"), format_percent(m.soc_percent));
+  row(w, word("voltage"), format_value(m.voltage_v, 2, "V"));
+  row(w, word("current"), format_value(m.current_a, 2, "A"));
+  row(w, word("temperature"), format_value(m.temperature_c, 1, "\xC2\xB0" "C"));
+  for (std::size_t i = 0; i < m.temperatures_c.size(); ++i) row(w, word("temperature") + " " + std::to_string(i + 1), format_value(m.temperatures_c[i], 1, "\xC2\xB0" "C"));
+  row(w, word("spread"), stats ? std::to_string(stats->delta_mv) + " mV" : std::string());
+  row(w, word("health"), format_percent(m.health_percent));
+  row(w, word("capacity"), format_value(m.capacity_ah, 1, "Ah"));
+  row(w, word("capacity") + " (max)", format_value(m.full_capacity_ah, 1, "Ah"));
+  row(w, word("cycles"), m.cycles ? format_number(*m.cycles, 0) : std::string());
+  const std::string maker = maker_text(m.maker, word("deduced"));
+  if (!maker.empty() || !m.model.empty()) row(w, word("x_identity"), maker + (!maker.empty() && !m.model.empty() ? " - " : "") + m.model);
+  row(w, word("x_state"), m.state);
+  for (const BatteryState& state : m.states) {
+    const Level own = state_level(state);
+    row(w, word(own == Level::kFault ? "bms_fault" : own == Level::kAlarm ? "bms_protect" : "bms_notice"),
+        state.column + " " + state.word + (state.cell >= 0 ? " (" + word("cells") + " " + std::to_string(state.cell + 1) + ")" : std::string()));
+  }
+  std::string left;
+  for (const std::string& name : m.left_out) left += (left.empty() ? "" : ", ") + name;
+  row(w, word("left_out"), left);
+  w.end_array();
+  // each cell: number, voltage ("--": its electronics do not read it), level, balancing, poor health
+  w.key("cells").begin_array();
+  for (std::size_t c = 0; c < m.cells_v.size(); ++c) {
+    const bool unread = is_unread(m.cells_unread, c);
+    const Level own = unread ? Level::kFault : cell_level(m.cells_v[c], limits);
+    const bool balancing = m.balancing_known && is_unread(m.cells_balancing, c);
+    w.begin_object().field("n", static_cast<int>(c) + 1).field("v", unread ? std::string("--") : format_number(m.cells_v[c], 3) + " V").field("level", level_name(own))
+        .field("balancing", balancing).field("poor", is_unread(m.soh_abnormal, c)).end_object();
+  }
+  w.end_array();
+  w.key("counters").begin_array();
+  for (const CounterLine& line : counter_lines(m.counters)) w.begin_object().field("name", line.label).field("value", format_number(line.value, 0)).field("raised", line.raised).end_object();
+  w.end_array();
+  facts(w, word, m.facts);
+  w.end_object();
+}
+
+inline void battery(json::Writer& w, const Words& word, const Battery& b, const Thresholds& limits) {
+  const Level level = battery_level(b, limits);
+  w.begin_object().field("title", b.node + " / " + b.device).field("level", level_name(level)).field("mark", word(mark_of(level).word));
+  w.field("note", b.stale ? word("device_old") : b.alarm ? word("battery_alarm") : b.protecting ? word("bms_protect") : std::string());
+  w.key("rows").begin_array();
+  const std::string maker = maker_text(stack_maker(b), word("deduced"));
+  if (!maker.empty() || !b.model.empty()) row(w, word("x_identity"), maker + (!maker.empty() && !b.model.empty() ? " - " : "") + b.model);
+  row(w, word("x_state"), b.state);
+  row(w, word("soc"), format_percent(b.soc_percent));
+  row(w, word("voltage"), format_value(b.voltage_v, 2, "V"));
+  row(w, word("current"), format_value(b.current_a, 2, "A"));
+  row(w, word("battery_power"), format_power(b.power_w));
+  row(w, word("capacity"), format_value(b.capacity_ah, 1, "Ah"));
+  row(w, word("capacity") + " (max)", format_value(b.full_capacity_ah, 1, "Ah"));
+  row(w, word("stored_energy"), format_value(b.energy_kwh, 2, "kWh"));
+  row(w, word("stack_health"), format_percent(b.stack_health_percent));
+  row(w, word("balancing"), b.balancing ? format_number(*b.balancing, 0) : std::string());
+  w.end_array();
+  w.key("modules").begin_array();
+  for (const Module& m : b.stack) module(w, word, m, b, limits);
+  w.end_array();
+  facts(w, word, b.facts);
+  w.end_object();
+}
+
+inline void inverter(json::Writer& w, const Words& word, const Inverter& i) {
+  const Level level = !i.stale && i.mode == "fault" ? Level::kAlarm : i.stale || !i.warnings.empty() ? Level::kWarn : Level::kOk;
+  w.begin_object().field("title", i.node + " / " + i.device).field("level", level_name(level)).field("mark", word(mark_of(level).word));
+  w.field("note", i.stale ? word("device_old") : std::string());
+  w.key("rows").begin_array();
+  const std::string maker = maker_text(i.maker, word("deduced"));
+  row(w, word("x_identity"), maker);
+  row(w, word("x_mode"), word(mode_key(i.mode)));
+  row(w, word("grid"), format_value(i.grid_v, 1, "V"));
+  row(w, word("grid") + " (Hz)", format_value(i.grid_hz, 2, "Hz"));
+  row(w, word("output"), format_power(i.out_w));
+  row(w, word("output") + " (V)", format_value(i.out_v, 1, "V"));
+  row(w, word("output") + " (Hz)", format_value(i.out_hz, 2, "Hz"));
+  row(w, word("output") + " (VA)", format_value(i.out_va, 0, "VA"));
+  row(w, word("load_percent"), format_percent(i.load_percent));
+  row(w, word("solar_power"), format_power(i.pv_w));
+  row(w, word("pv") + " (V)", format_value(i.pv_v, 1, "V"));
+  row(w, word("pv") + " (A)", format_value(i.pv_a, 1, "A"));
+  row(w, word("battery_power") + " (V)", format_value(i.battery_v, 2, "V"));
+  row(w, word("battery_power") + " (A)", format_value(i.battery_a, 1, "A"));
+  row(w, word("soc"), format_percent(i.battery_percent));
+  row(w, word("heatsink"), format_value(i.heatsink_c, 0, "\xC2\xB0" "C"));
+  row(w, word("solar_power") + " " + word("energy_today"), format_energy(i.pv_today_wh));
+  row(w, word("solar_power") + " " + word("energy_total"), format_energy(i.pv_total_wh));
+  row(w, word("load_power") + " " + word("energy_today"), format_energy(i.load_today_wh));
+  row(w, word("load_power") + " " + word("energy_total"), format_energy(i.load_total_wh));
+  std::string warnings;
+  for (const std::string& warning : i.warnings) warnings += (warnings.empty() ? "" : ", ") + warning;
+  row(w, word("warnings"), warnings.empty() ? word("none") : warnings);
+  w.end_array();
+  facts(w, word, i.facts);
+  w.end_object();
+}
+
+}  // namespace view
+
+// The whole view as the member "view" of an object being written: totals, alarms, batteries and inverters.
+inline void solar_view(json::Writer& w, const Snapshot& snapshot, std::string_view language, const Thresholds& limits = Thresholds{}) {
+  const view::Words word{text::effective_language(language)};
+  w.key("view").begin_object();
+  const Totals& t = snapshot.totals;
+  w.key("totals").begin_array();
+  view::row(w, word("solar_power"), format_power(t.pv_w));
+  view::row(w, word("load_power"), format_power(t.load_w));
+  view::row(w, word("battery_power"), format_power(t.battery_w));
+  view::row(w, word("soc"), format_percent(t.soc_percent));
+  view::row(w, word("stored_energy"), format_value(t.energy_kwh, 2, "kWh"));
+  w.end_array();
+  w.key("alarms").begin_array();
+  for (const AlarmItem& item : alarms_of(snapshot, limits)) {
+    std::string where = item.device;
+    if (item.module > 0) where += " - " + word("module") + " " + std::to_string(item.module);
+    if (item.cell > 0) where += " - " + word("cells") + " " + std::to_string(item.cell);
+    w.begin_object().field("level", view::level_name(item.level)).field("text", word(item.key)).field("where", where).field("detail", item.detail).end_object();
+  }
+  w.end_array();
+  w.field("quiet", word("all_quiet")).field("empty", word("no_devices")).field("cells", word("cells")).field("counters", word("counters")).field("details", word("details"));
+  w.key("batteries").begin_array();
+  for (const Battery& b : snapshot.batteries) view::battery(w, word, b, limits);
+  w.end_array();
+  w.key("inverters").begin_array();
+  for (const Inverter& i : snapshot.inverters) view::inverter(w, word, i);
+  w.end_array();
+  w.end_object();
+}
+
+// The language of "?lang=xx" of a request, "" when there is none.
+inline std::string language_of(std::string_view uri) {
+  const std::size_t at = uri.find("?lang=");
+  return at == std::string_view::npos || uri.size() < at + 8 ? std::string() : std::string(uri.substr(at + 6, 2));
+}
+
+}  // namespace armor::solarhmi::web

@@ -12,6 +12,7 @@
 #include "solar_data.hpp"
 #include "solar_view.hpp"
 #include "update_progress.hpp"
+#include "web_solar.hpp"
 
 namespace armor::solarhmi::web {
 
@@ -38,8 +39,8 @@ inline void reading(json::Writer& w, std::string_view name, const Reading& value
 
 }  // namespace detail
 
-// The totals, each battery and each inverter (not the cells: the answer stays small).
-inline std::string solar_json(const Snapshot& snapshot, Link link) {
+// The totals, each battery and each inverter, and in "view" everything held of each of them, named in `language` (core/web_solar.hpp).
+inline std::string solar_json(const Snapshot& snapshot, Link link, std::string_view language = "en") {
   json::Writer w;
   w.begin_object().field("link", link == Link::kOnline ? "online" : link == Link::kStale ? "stale" : "never");
   const Totals& totals = snapshot.totals;
@@ -73,7 +74,9 @@ inline std::string solar_json(const Snapshot& snapshot, Link link) {
     w.end_object();
   }
   w.end_array();
-  w.field("not_shown", static_cast<int>(snapshot.skipped)).end_object();
+  w.field("not_shown", static_cast<int>(snapshot.skipped));
+  solar_view(w, snapshot, language);
+  w.end_object();
   return w.str();
 }
 

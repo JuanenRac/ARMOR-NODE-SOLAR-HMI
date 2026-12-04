@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The web pages show the equipment in full:** the summary has the totals, the alarms and a card of each battery and inverter, and two new pages, Batteries and Inverters, show everything the screen holds of them: every module and cell (balancing, poor health and cells not read marked), temperatures, counters, versions and limits, ratings, energy and warnings, in the eight languages. What the server did not say has no line; the charts of the history stay on the screen. Tested on a computer; not tried on a board or in a browser against one.
 - **A demonstration mode, to look at the screen with no server and no Wi-Fi:** off by default, switched on the Configuration page of the screen or on the serial console (`set demo on`, then `restart`; `set demo off` and `restart` to leave). Two made-up battery stacks and one inverter change with time: charging, balancing, discharging, rest, a warning, an alarm and old data, on the summary, power flow, batteries, details, charts and inverter pages. **DEMO** stays on every page of the screen and of the web access. While it is on the link to the server is not started, no order can be sent, the checker is not offered and nothing of the made-up readings is stored or sent. Tested on a computer and drawn by the simulator; not tried on a board.
 
 ## [0.1.2] - Firmware slots by hand, a maintenance page, a new emblem and the power seen moving
