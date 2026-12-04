@@ -758,9 +758,17 @@ void page_system() {
     label(g_content, 12, 322, 700, text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), Size::kSmall, g_state.update_look_reason.empty() ? kSoft : kWarn);
   }
   button(g_content, 12, 346, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  label(g_content, 12, 410, 1000, word("restart_hint"), Size::kSmall, kSoft);
-  label(g_content, 12, 436, 1000, word("watchdog_help"), Size::kSmall, kSoft);
-  label(g_content, 12, 462, 1000, word("rescue_help"), Size::kSmall, kSoft);
+  // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
+  int y = 410;
+  for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
+    lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(text_of_help, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_update_layout(text_of_help);
+    y += static_cast<int>(lv_obj_get_height(text_of_help)) + 8;
+  }
+  box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last line, so that it can be scrolled clear of the navigation bar
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
 }
 
 // The time zones: a grid of four columns, the one in use marked. A touch on one chooses it at once.

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The system and clock page scrolls:** the explanations under the Back button were cut off by the bottom of the screen; each one now wraps under the one before and the page can be scrolled to read them.
+
 - **The web access shows its sign-in again:** the page did not load the file with its words, so the browser stayed on an empty blue background over HTTP and HTTPS. The check of the web pages now fails when a script is not loaded by the page, or is loaded in the wrong order.
 
 - **`tools/flash_screen.py` writes a built firmware over the serial port without erasing the settings:** it takes the artifact of the last green firmware build (or of a branch or run), picks the build by the revision of the chip and writes only the application image; `--complete` writes the whole image and erases the settings.
