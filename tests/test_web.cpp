@@ -4,6 +4,8 @@
 #include <string>
 
 #include "check.hpp"
+#include "log_ring.hpp"
+#include "web_board.hpp"
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "web_api.hpp"
@@ -309,5 +311,25 @@ int main() {
   CHECK(web::fingerprint_line(hex, 1).substr(0, 6) == "11:11:");
   CHECK(web::fingerprint_line("abc", 0).empty());
   CHECK(web::fingerprint_line(hex, 2).empty());
+  {   // the board pages
+    CHECK(web::route_of("/api/v1/board") == web::Route::kBoard && web::route_of("/api/v1/log?from=9") == web::Route::kLog);
+    CHECK(web::route_of("/api/v1/coredump") == web::Route::kDump && web::route_of("/api/v1/coredump/info") == web::Route::kDumpInfo);
+    CHECK(web::route_of("/api/v1/coredump/erase") == web::Route::kDumpErase && web::route_of("/api/v1/factory-reset") == web::Route::kFactoryReset);
+    CHECK(web::log_from("/api/v1/log") == 0u && web::log_from("/api/v1/log?from=1234") == 1234u && web::log_from("/api/v1/log?from=99999999999") == 0u);
+    CHECK(std::string(web::radio_verdict(3, 1, 0, 3, 1, 0)) == "match" && std::string(web::radio_verdict(3, 1, 0, 3, 1, 2)) == "patch");
+    CHECK(std::string(web::radio_verdict(3, 1, 0, 3, 0, 0)) == "minor" && std::string(web::radio_verdict(3, 1, 0, 2, 1, 0)) == "major");
+    web::Board board;
+    const std::string said = web::board_json(board);
+    CHECK(said.find("\"temperature_c\":null") != std::string::npos && said.find("\"state\":\"none\"") != std::string::npos);
+    CHECK(armor::solarhmi::logring::without_passwords("network \"x\" with password abc123; nothing is erased\n") == "network \"x\" with password ***; nothing is erased\n");
+    CHECK(armor::solarhmi::logring::without_passwords("password one\npassword two") == "password ***\npassword ***");
+    armor::solarhmi::logring::Ring<16> ring;
+    std::uint32_t next = 0;
+    ring.append("first\n", 6);
+    CHECK(ring.read(0, next, 100) == "first\n" && next == 6u);
+    ring.append("second line\nthird\n", 18);
+    CHECK(ring.read(0, next, 100) == "third\n" && next == 24u);   // what was lost starts at a whole line
+    CHECK(ring.read(next, next, 100).empty());
+  }
   FINISH("test_web");
 }

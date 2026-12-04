@@ -84,7 +84,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -104,6 +104,12 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/update") return Route::kInstall;
   if (path == "/api/v1/update/check") return Route::kCheckNow;
   if (path == "/api/v1/update/image") return Route::kUpload;
+  if (path == "/api/v1/board") return Route::kBoard;
+  if (path == "/api/v1/log") return Route::kLog;
+  if (path == "/api/v1/coredump/info") return Route::kDumpInfo;
+  if (path == "/api/v1/coredump") return Route::kDump;
+  if (path == "/api/v1/coredump/erase") return Route::kDumpErase;
+  if (path == "/api/v1/factory-reset") return Route::kFactoryReset;
   if (path == "/api/v1/thresholds") return Route::kThresholds;
   return Route::kNotFound;
 }
@@ -116,6 +122,18 @@ inline int asset_of(std::string_view uri) {
   if (path == "/text.js") return 2;
   if (path == "/style.css") return 3;
   return -1;
+}
+
+// The number after "from=" of the query of /api/v1/log; 0 when there is none or it is not a number.
+inline std::uint32_t log_from(std::string_view uri) {
+  const std::size_t at = uri.find("?from=");
+  if (at == std::string_view::npos) return 0;
+  std::uint64_t value = 0;
+  for (std::size_t i = at + 6; i < uri.size() && uri[i] >= '0' && uri[i] <= '9'; ++i) {
+    value = value * 10 + static_cast<std::uint64_t>(uri[i] - '0');
+    if (value > 0xFFFFFFFFu) return 0;
+  }
+  return static_cast<std::uint32_t>(value);
 }
 
 inline std::string error_json(std::string_view code) {

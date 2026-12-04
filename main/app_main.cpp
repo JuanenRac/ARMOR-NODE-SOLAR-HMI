@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "board.h"
+#include "board_info.hpp"
 #include "crash_report.hpp"
 #include "diag_ui.hpp"
 #include "esp_app_desc.h"
@@ -27,6 +28,7 @@
 #include "freertos/task.h"
 #include "fw_trust.hpp"
 #include "link.hpp"
+#include "log_buffer.hpp"
 #include "gateway_rescue.hpp"
 #include "ota.hpp"
 #include "update_check.hpp"
@@ -319,6 +321,18 @@ armor::solarhmi::web::Sources web_sources() {
     return change;
   };
   sources.install = [] { return armor::solarhmi::update_check::install(); };
+  sources.board = [] {
+    armor::solarhmi::web::Board board = armor::solarhmi::board_info::read();
+    board.variant = armor::solarhmi::ota::board();
+    board.link = armor::solarhmi::net::last_result();
+    board.local_time = clock_text();
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    board.time_zone = g_edited.time_zone;
+    if (!g_edited.host.empty()) board.server = g_edited.host + ":" + std::to_string(g_edited.port);
+    board.server_tls = g_edited.tls;
+    return board;
+  };
+  sources.forget = [] { return armor::solarhmi::store::forget(); };
   sources.check = [] { return armor::solarhmi::update_check::check_now(); };
   sources.upload = [](std::size_t length, const std::string& signature, const armor::solarhmi::ota::Receive& receive) {
     if (!armor::solarhmi::update_check::begin_upload()) return std::string("busy");
@@ -647,6 +661,7 @@ static void memory_stage(const char* stage) {
 }
 
 extern "C" void app_main(void) {
+  armor::solarhmi::logbuf::start();   // first, so that the web page has the log of the start too
   const esp_app_desc_t* app = esp_app_get_description();
   esp_chip_info_t chip;
   esp_chip_info(&chip);
