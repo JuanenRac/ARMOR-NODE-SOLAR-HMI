@@ -1334,7 +1334,8 @@ void page_flow() {
   badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
   const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
   lv_obj_t* bank = node(377, 322, 270, 130, word("nav_batteries") + "  " + format_percent(totals.soc_percent),
-                        word(flow_key(totals.battery_w)) + (totals.battery_w ? " " + format_power(totals.battery_w) : std::string()), soc_tint);
+                        totals.battery_w ? format_power(totals.battery_w) : std::string("--"), soc_tint);
+  label(bank, 84, 70, 174, word(flow_key(totals.battery_w)), Size::kSmall, kSoft);
   badge(bank, 18, 22, 52, battery_symbol(totals.soc_percent), soc_tint);
   meter(bank, 18, 96, 234, 12, totals.soc_percent, soc_tint);
   if (totals.soc_percent) motion::shimmer(bank, 18, 96, 234, 12, *totals.soc_percent, plant.battery);
@@ -1901,12 +1902,17 @@ void page_about() {
   label(g_content, 360, 58, 640, word("splash_type"), Size::kNormal, kSun);
   label(g_content, 360, 100, 640, word("about_by") + ": JuanenRac (Electro Hobby 3D)", Size::kSmall, kInk);
   label(g_content, 360, 126, 640, "GPL-3.0-or-later", Size::kSmall, kSoft);
-  label(g_content, 360, 152, 650, word("about_third") + ": LVGL (MIT), Inter / Noto (OFL), ESP-IDF, esp_hosted (Apache-2.0)", Size::kSmall, kSoft);
+  lv_obj_t* third = paragraph(g_content, 360, 152, 640, word("about_third") + ": LVGL (MIT), Inter / Noto (OFL), ESP-IDF, esp_hosted (Apache-2.0)", Size::kSmall, kSoft);
+  lv_obj_set_style_text_align(third, LV_TEXT_ALIGN_LEFT, 0);
   if (!g_actions.about) return;
-  label(g_content, 360, 190, 640, word("about_system"), Size::kSmall, kAccent);
-  int y = 218;
+  lv_obj_update_layout(third);
+  int y = 152 + static_cast<int>(lv_obj_get_height(third)) + 12;
+  label(g_content, 360, y, 640, word("about_system"), Size::kSmall, kAccent);
+  y += 28;
+  // more facts than fit are reached by scrolling the page
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
   for (const auto& fact : g_actions.about()) {
-    if (y + 26 > kContent) break;
     label(g_content, 360, y, 190, word(fact.first), Size::kSmall, kSoft);
     label(g_content, 560, y, 450, fact.second, Size::kSmall, kInk);
     y += 26;
