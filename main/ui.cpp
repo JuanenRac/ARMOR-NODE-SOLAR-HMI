@@ -26,6 +26,8 @@ LV_FONT_DECLARE(solar_font_ja_l)
 LV_FONT_DECLARE(solar_font_zh_s)
 LV_FONT_DECLARE(solar_font_zh_m)
 LV_FONT_DECLARE(solar_font_zh_l)
+LV_FONT_DECLARE(solar_font_names_s)
+LV_FONT_DECLARE(solar_font_names_m)
 
 namespace armor::solarhmi::ui {
 namespace {
@@ -723,7 +725,7 @@ void on_choice(lv_event_t* event) {
   later();
 }
 
-// The drop-down of one field. `language` is drawn with the Latin font: its list names languages of other letters in Latin ones.
+// The drop-down of one field. `language` names every language in its own letters, which only the font of the names has all of.
 void choice_list(lv_obj_t* parent, int x, int y, int w, int h, int index) {
   const std::string_view key = kSetupFields[index].key;
   const choices::List offered = choices::of(key, current_value(key));
@@ -733,7 +735,7 @@ void choice_list(lv_obj_t* parent, int x, int y, int w, int h, int index) {
     options += item.word.empty() ? item.text : word(item.word);
   }
   if (offered.manual) options += "\n" + word("choice_other");
-  const lv_font_t* font = key == "language" ? &solar_font_latin_s : font_of(Size::kSmall);
+  const lv_font_t* font = key == "language" ? &solar_font_names_s : font_of(Size::kSmall);
   lv_obj_t* list = lv_dropdown_create(parent);
   lv_obj_set_pos(list, x, y);
   lv_obj_set_size(list, w, h);
@@ -1623,7 +1625,7 @@ void page_alarms() {
 void page_settings() {
   lv_obj_t* card = box(g_content, 12, 8, 1000, 240, kPanel);
   label(card, 20, 20, 300, word("language"), Size::kNormal, kSoft);
-  label(card, 330, 20, 640, std::string(text::effective_language(g_state.language)), Size::kNormal);
+  lv_obj_set_style_text_font(label(card, 330, 20, 640, std::string(text::language_name(text::effective_language(g_state.language))), Size::kNormal), &solar_font_names_m, 0);
   label(card, 20, 70, 300, word("address"), Size::kNormal, kSoft);
   label(card, 330, 70, 640, g_state.address.empty() ? word("no_address") : g_state.address, Size::kNormal);
   label(card, 20, 120, 300, word("version"), Size::kNormal, kSoft);

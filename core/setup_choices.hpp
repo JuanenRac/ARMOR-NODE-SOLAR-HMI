@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "screen_text.hpp"
 #include "time_zones.hpp"
 
 namespace armor::solarhmi::choices {
@@ -67,15 +68,8 @@ inline List of(std::string_view key, std::string_view current) {
   } else if (key == "time.zone") {
     for (const tz::Zone& zone : tz::kZones) add(list, zone.id, zone.label);
   } else if (key == "language") {
-    // written with the letters the Latin font has: the list is always drawn with it
-    add(list, "en", "English");
-    add(list, "es", "Español");
-    add(list, "de", "Deutsch");
-    add(list, "fr", "Français");
-    add(list, "it", "Italiano");
-    add(list, "ja", "Nihongo (ja)");
-    add(list, "zh", "Zhongwen (zh)");
-    add(list, "pt", "Português");
+    // each by its own name
+    for (std::size_t i = 0; i < text::kLanguages.size(); ++i) add(list, text::kLanguages[i], text::kLanguageNames[i]);
   } else {
     return list;
   }

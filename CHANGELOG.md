@@ -4,7 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-- **The settings of the screen with known values are chosen from drop-down lists:** server port, language, time zone, time server, screen off time, brightness and network mask. Names, passwords and addresses are still typed, switches stay switches, and "Other..." opens the keyboard where a value of your own is taken. A value set from the console or the web that is not in a list is shown as it is and kept. No setting changed its name or the way it is stored. Drawn by the simulator and tested on a computer; not tried on a board.
+- **The settings of the screen with known values are chosen from drop-down lists:** server port, language, time zone, time server, screen off time, brightness and network mask. Every language is named by its own name (English, Español, Deutsch, Français, Italiano, 日本語, 中文, Português), with a small font of its own, also on the settings page and the board check. On the result of the checker the faults the unit lists no longer lie over the reading, and the mode of an inverter is written in words. The readers copied from the solar node follow it again. Names, passwords and addresses are still typed, switches stay switches, and "Other..." opens the keyboard where a value of your own is taken. A value set from the console or the web that is not in a list is shown as it is and kept. No setting changed its name or the way it is stored. Drawn by the simulator and tested on a computer; not tried on a board.
 
 - **A battery or an inverter touched in the summary opens at that one:** its page used to open at the top of the list; it now scrolls to the equipment that was touched.
 

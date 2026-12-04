@@ -16,6 +16,16 @@ namespace armor::solarhmi::text {
 
 constexpr std::array<std::string_view, 8> kLanguages{"en", "es", "de", "fr", "it", "ja", "zh", "pt"};
 
+// Each language by its own name, in the order of kLanguages: what every chooser of the screen shows. Drawn with the fonts solar_font_names_* (Latin and the letters of these names).
+constexpr std::array<std::string_view, 8> kLanguageNames{"English", "Español", "Deutsch", "Français", "Italiano", "日本語", "中文", "Português"};
+
+// The name of a language; a code that is not known is given back as it is.
+constexpr std::string_view language_name(std::string_view code) {
+  for (std::size_t i = 0; i < kLanguages.size(); ++i)
+    if (kLanguages[i] == code) return kLanguageNames[i];
+  return code;
+}
+
 struct Row {
   std::string_view key;
   std::array<std::string_view, 8> text;   // in the order of kLanguages
