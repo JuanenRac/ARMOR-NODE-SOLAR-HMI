@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **`tools/flash_screen.py` writes a built firmware over the serial port without erasing the settings:** it takes the artifact of the last green firmware build (or of a branch or run), picks the build by the revision of the chip and writes only the application image; `--complete` writes the whole image and erases the settings.
+
 ## [0.1.0] - Web access that configures the screen, two checkers chosen by make and model, and the data of the screen kept out of the internal memory
 
 - **The web access can configure the screen:** the pages now change the server, the network (Wi-Fi, fixed addresses, rescue network), the web access, language, brightness, clock, screen-off time, update check and watchdog, edit the thresholds of the checker, install a newer signed release, change the web password, download and restore a copy of the settings (no password in it), restart, and show diagnostics. Changes are refused unless the new setting `web.edit` (off by default, switched only at the screen or on the console) is on; a change is taken as a whole or not at all, and a list of allowed networks that would shut the browser out is refused. Checked by host tests; not tried on a board.
