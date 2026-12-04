@@ -924,9 +924,15 @@ Level inverter_level(const Inverter& inverter) {
   return inverter.stale || !inverter.warnings.empty() ? Level::kWarn : Level::kOk;
 }
 
+// A card of the summary opens its page; a card of one equipment also says which one (its place in the list plus one, times 256), and that page opens scrolled to it.
+int g_jump_to = -1;
+int g_jump_y = 0;   // where that one starts on its page, noted while the page is drawn
+
 void on_card_page(lv_event_t* event) {
   touched();
-  g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  const auto asked = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event));
+  g_page = static_cast<Page>(asked % 256);
+  g_jump_to = static_cast<int>(asked / 256) - 1;
   later();
 }
 
@@ -953,14 +959,14 @@ void page_summary() {
 
   // the equipment: one card each, a touch opens its page
   int index = 0;
-  const auto device = [&index](const char* symbol, std::uint32_t tint, const std::string& name, const std::string& what, const std::string& value, Level level, Page page) {
+  const auto device = [&index](const char* symbol, std::uint32_t tint, const std::string& name, const std::string& what, const std::string& value, Level level, Page page, int which) {
     const int column = index % 3, row = index / 3;
     const int x = 12 + column * 336, y = 166 + row * 100;
     if (y + 92 > kContent) return;
     ++index;
     lv_obj_t* tile_card = card(g_content, x, y, 328, 92);
     lv_obj_add_flag(tile_card, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(tile_card, on_card_page, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(page)));
+    lv_obj_add_event_cb(tile_card, on_card_page, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(page) + 256 * static_cast<std::intptr_t>(which + 1)));
     lv_obj_set_style_bg_opa(tile_card, LV_OPA_70, LV_STATE_PRESSED);
     badge(tile_card, 14, 18, 52, symbol, tint);
     label(tile_card, 78, 14, 160, name, Size::kSmall, kInk);
@@ -968,15 +974,16 @@ void page_summary() {
     label(tile_card, 216, 14, 100, value, Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
     mark(tile_card, 216, 56, 100, level, false);
   };
+  int battery_at = 0, inverter_at = 0;
   for (const Battery& battery : g_state.snapshot.batteries) {
     const Level level = battery_level(battery, g_state.limits);
     device(battery_symbol(battery.soc_percent), battery.stale ? kWarn : colour_of(level), battery.node + " / " + battery.device,
-           battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent), level, Page::kBatteries);
+           battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent), level, Page::kBatteries, battery_at++);
   }
   for (const Inverter& inverter : g_state.snapshot.inverters) {
     const Level level = inverter_level(inverter);
     device(LV_SYMBOL_CHARGE, inverter.stale ? kWarn : kSun, inverter.node + " / " + inverter.device, inverter.stale ? word("device_old") : word(mode_key(inverter.mode)), format_power(inverter.pv_w), level,
-           Page::kInverters);
+           Page::kInverters, inverter_at++);
   }
   if (g_state.snapshot.skipped > 0) label(g_content, 16, kContent - 28, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
@@ -997,6 +1004,7 @@ void page_batteries() {
   bool any = false;
   for (std::size_t b = 0; b < g_state.snapshot.batteries.size(); ++b) {
     const Battery& battery = g_state.snapshot.batteries[b];
+    if (static_cast<int>(b) == g_jump_to) g_jump_y = y - 8;
     any = true;
     const Level level = battery_level(battery, g_state.limits);
     const std::uint32_t tint = battery.stale ? kWarn : colour_of(level);
@@ -1373,7 +1381,9 @@ void page_inverters() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
   int y = 8;
+  int place = 0;
   for (const Inverter& inverter : g_state.snapshot.inverters) {
+    if (place++ == g_jump_to) g_jump_y = y - 8;
     lv_obj_t* panel = card(g_content, 12, y, 1000, 330);
     const std::string maker = maker_text(inverter.maker, word("deduced"));
     const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
@@ -1588,9 +1598,12 @@ void rebuild() {
     case Page::kHistory: page_history(); break;
     case Page::kDetail: page_detail(); break;
   }
-  if (keep_scroll > 0) {   // back where the person had scrolled it
+  const int scroll_to = g_jump_to >= 0 ? g_jump_y : keep_scroll;   // the equipment touched in the summary, or back where the person had scrolled it
+  g_jump_to = -1;
+  g_jump_y = 0;
+  if (scroll_to > 0) {
     lv_obj_update_layout(g_content);
-    lv_obj_scroll_to_y(g_content, keep_scroll, LV_ANIM_OFF);
+    lv_obj_scroll_to_y(g_content, scroll_to, LV_ANIM_OFF);
   }
   draw_nav();
   draw_overlay();
