@@ -38,6 +38,8 @@ struct State {
   bool pin_session = false;
   int pin_locked_s = 0;
   bool configured = false;         // a server was set up when the screen started
+  int sd_state = 0;                // the microSD card: 0 off, 1 no card, 2 ready
+  std::uint64_t sd_total = 0, sd_free = 0;
   bool demo = false;               // a demonstration: made-up readings, DEMO is shown on every page
   std::string update_available;    // the tag of a newer release on GitHub ("v0.0.5"), or ""
   std::string update_state;        // "", "installing", "restarting" or "failed:<reason>"

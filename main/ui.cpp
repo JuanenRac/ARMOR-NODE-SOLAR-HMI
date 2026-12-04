@@ -866,6 +866,13 @@ void on_demo(lv_event_t*) {
   later();
 }
 
+void on_sd(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.value || !g_actions.apply) return;
+  g_actions.apply("sdcard", g_actions.value("sdcard") == "on" ? "off" : "on");
+  later();
+}
+
 void page_setup() {
   if (!may_set_up()) {   // the PIN session ended
     label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
@@ -904,7 +911,13 @@ void page_setup() {
   const bool demo_on = g_actions.value("demo") == "on";
   button(g_content, 12 + (demo_cell % 2) * 504, 2 + (demo_cell / 2) * 48, 496, 44, word("demo_switch") + ": " + word(demo_on ? "value_on" : "value_off"), demo_on ? kPanelHigh : kPanel, on_demo, 0, Size::kSmall,
          demo_on ? kWarn : kInk);
-  label(g_content, 12, 2 + (demo_cell / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  // the microSD card, in the cell after it; this one takes effect at once. The page scrolls when the cells do not fit
+  const int sd_cell = demo_cell + 1;
+  const bool sd_on = g_actions.value("sdcard") == "on";
+  button(g_content, 12 + (sd_cell % 2) * 504, 2 + (sd_cell / 2) * 48, 496, 44, word("sd_card") + ": " + word(sd_on ? "value_on" : "value_off"), sd_on ? kPanelHigh : kPanel, on_sd, 0, Size::kSmall);
+  label(g_content, 12, 2 + (sd_cell / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
 }
 
 // The addresses: the cable on the left, the radio on the right. DHCP, or the address, mask, gateway and DNS by hand. A fixed address that is not good as a whole is not used: DHCP is.
@@ -1976,6 +1989,10 @@ void page_settings() {
   label(card, 330, 70, 640, g_state.address.empty() ? word("no_address") : g_state.address, Size::kNormal);
   label(card, 20, 120, 300, word("version"), Size::kNormal, kSoft);
   label(card, 330, 120, 640, g_state.version, Size::kNormal);
+  std::string card_line = word("sd_card") + ": " + word(g_state.sd_state == 2 ? "sd_ready" : g_state.sd_state == 1 ? "sd_none" : "value_off");
+  if (g_state.sd_state == 2 && g_state.sd_total > 0)
+    card_line += " - " + word("sd_free") + " " + format_number(static_cast<double>(g_state.sd_free) / 1073741824.0, 2) + " / " + format_number(static_cast<double>(g_state.sd_total) / 1073741824.0, 2) + " GB";
+  label(card, 20, 210, 960, card_line, Size::kSmall, g_state.sd_state == 1 ? kWarn : kSoft);
   label(card, 20, 180, 960, g_state.pin_set ? (g_state.pin_session ? "PIN: " + word("level_ok") : "PIN: " + word("block_no_pin")) : word("pin_none"), Size::kSmall, kSoft);
   if (g_actions.diagnostics) button(g_content, 12, 262, 340, 72, word("diag_button"), kPanelHigh, on_diagnostics, 0);
   if (g_actions.value && g_actions.apply) {

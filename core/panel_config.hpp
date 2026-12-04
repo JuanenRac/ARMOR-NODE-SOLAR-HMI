@@ -54,6 +54,7 @@ struct PanelConfig {
   bool web_edit = false;            // with the access on: a signed-in browser may also change settings (switched only at the screen or on the console)
   int screen_brightness = 80;       // the backlight while the picture is on, in percent (kMinBrightness to 100)
   bool animations = true;           // things move on the screen (energy flow, sun, battery, soft pulse, transitions, start-up picture)
+  bool sd_on = false;               // use the microSD card of the board (main/sd_card.hpp); off by default: it shares its controller with the radio
   bool demo = false;                // demonstration mode (core/demo_plant.hpp): made-up readings, the link to the server is not started; read at the start
   bool battery_orders = false;      // send the order that resets the counters of a battery; off by default, turned on only at the screen with the PIN (never from the console or the web)
 
@@ -167,6 +168,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("animations", config.animations)
       .field("battery_orders", config.battery_orders)
       .field("demo", config.demo)
+      .field("sd_on", config.sd_on)
       .end_object();
   return w.str();
 }
@@ -220,6 +222,7 @@ inline PanelConfig read_config(std::string_view text) {
   config.animations = document.bool_or("animations", true);
   config.battery_orders = document.bool_or("battery_orders", false);
   config.demo = document.bool_or("demo", false);
+  config.sd_on = document.bool_or("sd_on", false);
   if (!adminsrc::valid_list(config.web_sources)) {   // a list that cannot be read never becomes "everybody": the access goes off
     config.web_sources.clear();
     config.web_on = false;

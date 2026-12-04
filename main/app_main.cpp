@@ -41,6 +41,7 @@
 #include "tester_store.hpp"
 #include "tester_ui.hpp"
 #include "screen_watchdog.hpp"
+#include "sd_card.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "psram_task.hpp"
@@ -394,6 +395,12 @@ armor::solarhmi::ui::State screen_state() {
     last_answer = view.generation;
     last_update = update_now;
     ++generation;
+  }
+  {
+    const armor::solarhmi::sd::Status card = armor::solarhmi::sd::status();
+    state.sd_state = static_cast<int>(card.state);
+    state.sd_total = card.total;
+    state.sd_free = card.free;
   }
   state.web_running = armor::solarhmi::web::running();
   state.web_state = armor::solarhmi::web::state();
@@ -794,6 +801,10 @@ extern "C" void app_main(void) {
   memory_stage("the network");
   if (!armor::solarhmi::net::start(g_config, online)) ESP_LOGI(TAG, "the link to the server is off or not set up (type help)");
   if (!armor::solarhmi::serial::start(on_console)) ESP_LOGW(TAG, "the serial console did not start");
+  armor::solarhmi::sd::start([] {   // after the radio; it follows the switch without a restart
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    return g_edited.sd_on;
+  });
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
   const armor::solarhmi::web::Sources pages = web_sources();
   armor::solarhmi::web::service(g_config, pages, network_layer);
