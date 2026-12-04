@@ -1177,6 +1177,7 @@ void on_card_page(lv_event_t* event) {
 }
 
 // ---- the two application slots ----
+void on_open_maintenance(lv_event_t*);   // below
 int g_slot_armed = 0;         // 1: a start from the other slot waits for its second touch; 2: a copy does
 std::string g_slot_said;      // why the last order was not taken
 
@@ -1232,6 +1233,72 @@ void page_slots() {
   lv_obj_t* help = paragraph(g_content, 12, 300, 1000, word("slot_help"), Size::kSmall, kSoft);
   lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
   button(g_content, 12, 396, 316, 56, word("back"), kPanelHigh, on_field, kSystemCell, Size::kSmall);
+  if (g_actions.board_figures) button(g_content, 696, 396, 316, 56, word("maintenance_button"), kPanelHigh, on_open_maintenance, 0, Size::kSmall);
+}
+
+// ---- maintenance: what the board says of itself, the last lines of its log, the report of a crash and the reset to the factory state ----
+int g_maintenance_armed = 0;   // 1: erasing the crash report waits for its second touch; 2: the factory reset does
+
+void on_open_maintenance(lv_event_t*) {
+  touched();
+  g_maintenance_armed = 0;
+  g_page = Page::kMaintenance;
+  later();
+}
+
+void on_maintenance_order(lv_event_t* event) {
+  touched();
+  const int which = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up()) return;
+  if (g_maintenance_armed != which) {
+    g_maintenance_armed = which;
+  } else {
+    g_maintenance_armed = 0;
+    if (which == 1 && g_actions.dump_erase) g_actions.dump_erase();
+    if (which == 2 && g_actions.factory_reset && g_actions.factory_reset() && g_actions.restart) g_actions.restart();
+  }
+  later();
+}
+
+void page_maintenance() {
+  if (!may_set_up()) {
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  int y = 8;
+  int column = 0;
+  if (g_actions.board_figures) {
+    for (const auto& figure : g_actions.board_figures()) {
+      const int x = 16 + column * 500;
+      label(g_content, x, y, 220, word(figure.first), Size::kSmall, kSoft);
+      label(g_content, x + 226, y, 264, figure.second, Size::kSmall, kInk);
+      column = 1 - column;
+      if (column == 0) y += 30;
+    }
+    if (column != 0) y += 30;
+  }
+  const std::size_t dump = g_actions.dump_size ? g_actions.dump_size() : 0;
+  y += 8;
+  label(g_content, 16, y + 14, 640, word(dump > 0 ? "crash_kept" : "crash_none"), Size::kSmall, dump > 0 ? kWarn : kSoft);
+  if (dump > 0 && g_actions.dump_erase)
+    button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 1 ? "slot_confirm" : "crash_erase"), g_maintenance_armed == 1 ? kWarn : kPanelHigh, on_maintenance_order, 1, Size::kSmall);
+  y += 64;
+  if (g_actions.factory_reset) {
+    button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 2 ? "slot_confirm" : "factory_button"), g_maintenance_armed == 2 ? kAlarm : kPanelHigh, on_maintenance_order, 2, Size::kSmall);
+    lv_obj_t* help = paragraph(g_content, 16, y + 4, 636, word("factory_help"), Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
+    y += 64;
+  }
+  button(g_content, 12, y, 316, 52, word("back"), kPanelHigh, on_field, kSystemCell, Size::kSmall);
+  y += 66;
+  if (g_actions.log_tail) {
+    label(g_content, 16, y, 980, word("log_button"), Size::kNormal, kAccent);
+    lv_obj_t* text = paragraph(g_content, 16, y + 34, 990, g_actions.log_tail(), Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_style_text_font(text, &lv_font_montserrat_14, 0);
+  }
 }
 
 void on_open_flow(lv_event_t*) {
@@ -2048,7 +2115,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2103,6 +2170,7 @@ void rebuild() {
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
     case Page::kSlots: page_slots(); break;
+    case Page::kMaintenance: page_maintenance(); break;
   }
   // another page comes in softly; the same page drawn again with new readings does not
   if (!same_page && animations_on()) lv_obj_fade_in(g_content, 160, 0);
@@ -2303,6 +2371,7 @@ void tick(lv_timer_t*) {
   } else if (g_overlay == Overlay::kOrderSerial) {
     return;
   }
+  if (g_page == Page::kMaintenance && now == g_drawn_signature && g_overlay == Overlay::kNone) return;   // it is read at leisure; opening it again reads it again
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation || g_history_dirty) {
     g_history_dirty = false;
     if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
