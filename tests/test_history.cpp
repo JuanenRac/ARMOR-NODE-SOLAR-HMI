@@ -40,6 +40,12 @@ bool same(double a, double b) { return std::fabs(a - b) < 1e-9; }
 }  // namespace
 
 int main() {
+  {   // an inverter: its panels, load, grid and the battery side
+    History inverter;
+    CHECK(read_history("{\"node_id\":\"n\",\"device\":\"i\",\"kind\":\"inverter\",\"minutes\":60,\"samples\":[{\"t\":1000,\"pv_w\":900,\"out_w\":120,\"grid_v\":231,\"battery_v\":53.2,\"battery_a\":-4,\"battery_percent\":80}]}", inverter) == HistoryError::kNone);
+    CHECK(inverter.points.size() == 1 && value_of(inverter.points[0], Metric::kPv) && *value_of(inverter.points[0], Metric::kPv) == 900);
+    CHECK(value_of(inverter.points[0], Metric::kLoad) && value_of(inverter.points[0], Metric::kGrid) && value_of(inverter.points[0], Metric::kSoc) && !value_of(inverter.points[0], Metric::kCellMax));
+  }
   // ---- the answer of the server, as it is ----
   History history;
   CHECK(read_history(kServerAnswer, history) == HistoryError::kNone);

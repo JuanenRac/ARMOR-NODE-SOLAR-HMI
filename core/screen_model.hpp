@@ -96,11 +96,12 @@ namespace detail {
 
 inline void add_module_alarms(std::vector<AlarmItem>& out, const std::string& device, const Module& module, const Thresholds& limits) {
   if (!module.present) {
-    out.push_back({Level::kWarn, "module_missing", device, module.n, 0, ""});
+    out.push_back({Level::kWarn, module.absent ? "module_silent" : "module_missing", device, module.n, 0, ""});
     return;
   }
   // what the battery itself says: the cells its electronics do not read, then each state that is not normal
   for (const int cell : module.cells_unread) out.push_back({Level::kFault, "bms_fault", device, module.n, cell + 1, "0 V"});
+  for (const int cell : module.soh_abnormal) out.push_back({Level::kWarn, "soh_bad", device, module.n, cell + 1, ""});
   for (const BatteryState& state : module.states) {
     const Level level = state_level(state);
     out.push_back({level, level == Level::kFault ? "bms_fault" : level == Level::kAlarm ? "bms_protect" : "bms_notice", device, module.n, state.cell + 1, state.column + " " + state.word});

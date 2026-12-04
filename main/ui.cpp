@@ -111,6 +111,8 @@ lv_obj_t* g_layer = nullptr;
 lv_obj_t* g_clock = nullptr;   // the time in the header, drawn again every half second
 
 void rebuild();
+void page_batteries();    // the pages that others fall back to
+void page_inverters();
 void ring(lv_obj_t* parent, int centre_x, int centre_y, int diameter, int width, std::uint32_t colour, int sweep, int milliseconds, bool clockwise);
 
 const lv_font_t* font_of(Size size) {
@@ -204,7 +206,7 @@ void on_module(lv_event_t* event) {
   const auto data = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event));
   g_battery = static_cast<std::size_t>(data / 100);
   g_module = static_cast<int>(data % 100);
-  g_page = Page::kCells;
+  g_page = Page::kDetail;
   later();
 }
 
@@ -229,19 +231,34 @@ bool g_history_dirty = false;      // a new reading or a failure came and the pa
 
 int range_minutes() { return kRangeMinutes[g_range < kRangeMinutes.size() ? g_range : 0]; }
 
+// What the charts page draws: a stack (g_battery) or an inverter (g_inverter).
+bool g_history_inverter = false;
+std::size_t g_inverter = 0;
+bool history_subject(std::string& node, std::string& device) {
+  if (g_history_inverter) {
+    if (g_inverter >= g_state.snapshot.inverters.size()) return false;
+    node = g_state.snapshot.inverters[g_inverter].node;
+    device = g_state.snapshot.inverters[g_inverter].device;
+    return true;
+  }
+  if (g_battery >= g_state.snapshot.batteries.size()) return false;
+  node = g_state.snapshot.batteries[g_battery].node;
+  device = g_state.snapshot.batteries[g_battery].device;
+  return true;
+}
+
 void ask_history_now() {
-  if (!g_actions.history_ask || g_battery >= g_state.snapshot.batteries.size()) return;
-  const Battery& battery = g_state.snapshot.batteries[g_battery];
-  g_actions.history_ask(battery.node, battery.device, range_minutes());
+  std::string node, device;
+  if (!g_actions.history_ask || !history_subject(node, device)) return;
+  g_actions.history_ask(node, device, range_minutes());
   g_history_asked_ms = lv_tick_get();
   g_history_loading = true;
 }
 
 // Whether what is held is the history of the stack and range on the page: another stack or range is not shown under this title.
 bool history_is_current() {
-  if (g_battery >= g_state.snapshot.batteries.size()) return false;
-  const Battery& battery = g_state.snapshot.batteries[g_battery];
-  return g_history.node == battery.node && g_history.device == battery.device && g_history.minutes == range_minutes();
+  std::string node, device;
+  return history_subject(node, device) && g_history.node == node && g_history.device == device && g_history.minutes == range_minutes();
 }
 
 // Takes what the link has read since the last time; true when the page has to be drawn again.
@@ -286,6 +303,8 @@ void show_cursor() {
 void on_open_history(lv_event_t* event) {
   touched();
   g_battery = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_history_inverter = false;
+  if (static_cast<std::size_t>(g_chart) >= kChartCount) g_chart = ChartId::kVoltage;
   g_page = Page::kHistory;
   g_zoom = ZoomState{};
   g_cursor_fraction = -1;
@@ -295,6 +314,8 @@ void on_open_history(lv_event_t* event) {
 
 void on_open_history_of_module(lv_event_t*) {   // from the cells page: the stack that module belongs to
   touched();
+  g_history_inverter = false;
+  if (static_cast<std::size_t>(g_chart) >= kChartCount) g_chart = ChartId::kVoltage;
   g_page = Page::kHistory;
   g_zoom = ZoomState{};
   g_cursor_fraction = -1;
@@ -354,7 +375,43 @@ void on_open_detail(lv_event_t*) {
 
 void on_back_detail(lv_event_t*) {
   touched();
+  g_page = Page::kBatteries;
+  later();
+}
+
+void on_detail_cells(lv_event_t*) {
+  touched();
   g_page = Page::kCells;
+  later();
+}
+
+// An inverter touched: all it says.
+void on_open_inverter(lv_event_t* event) {
+  touched();
+  g_inverter = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_page = Page::kInverterDetail;
+  later();
+}
+
+void on_back_inverter(lv_event_t*) {
+  touched();
+  g_page = Page::kInverters;
+  later();
+}
+
+void on_open_inverter_charts(lv_event_t*) {
+  touched();
+  g_history_inverter = true;
+  g_chart = ChartId::kInvPower;
+  g_zoom = ZoomState{};
+  g_cursor_fraction = -1;
+  g_page = Page::kHistory;
+  ask_history_now();
+  later();
+}
+void on_back_inverter_charts(lv_event_t*) {
+  touched();
+  g_page = Page::kInverterDetail;
   later();
 }
 
@@ -1183,6 +1240,40 @@ void stat(lv_obj_t* parent, int x, int y, int w, const std::string& name, const 
   label(cell, 10, 30, w - 20, value, Size::kNormal, colour);
 }
 
+// Everything the server told of one piece of equipment (core/device_facts.hpp), from `y` down; returns where the next thing goes.
+std::string fact_text(const std::string& value) { return !value.empty() && value.front() == '@' ? word(value.substr(1)) : value; }
+
+int draw_facts(int y, const Facts& facts) {
+  int column = 0;
+  for (const Fact& fact : facts) {
+    const std::string name = word(fact.word) + (fact.suffix.empty() ? std::string() : " " + fact_text(fact.suffix));
+    if (fact.value.empty()) {   // the title of a section
+      if (column != 0) y += 34;
+      column = 0;
+      label(g_content, 16, y + 8, 980, name, Size::kNormal, kAccent);
+      y += 44;
+      continue;
+    }
+    const std::string value = fact_text(fact.value);
+    if (value.size() > 22 || name.size() > 30) {   // across the page, wrapped under its name
+      if (column != 0) y += 34;
+      column = 0;
+      label(g_content, 16, y, 400, name, Size::kSmall, kSoft);
+      lv_obj_t* long_value = paragraph(g_content, 424, y, 576, value, Size::kSmall, kInk);
+      lv_obj_set_style_text_align(long_value, LV_TEXT_ALIGN_LEFT, 0);
+      lv_obj_update_layout(long_value);
+      y += std::max(34, static_cast<int>(lv_obj_get_height(long_value)) + 8);
+      continue;
+    }
+    const int x = 16 + column * 500;
+    label(g_content, x, y, 270, name, Size::kSmall, kSoft);
+    label(g_content, x + 276, y, 208, value, Size::kSmall, kInk);
+    column = 1 - column;
+    if (column == 0) y += 34;
+  }
+  return column != 0 ? y + 34 : y;
+}
+
 void page_batteries() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
@@ -1296,6 +1387,7 @@ void page_cells() {
       const double volts = module->cells_v[static_cast<std::size_t>(c)];
       const bool unread = is_unread(module->cells_unread, static_cast<std::size_t>(c));
       Level own = unread ? Level::kFault : cell_level(volts, g_state.limits);
+      if (std::find(module->soh_abnormal.begin(), module->soh_abnormal.end(), c) != module->soh_abnormal.end()) own = worst(own, Level::kWarn);
       for (const BatteryState& state : module->states)
         if (state.cell == c) own = worst(own, state_level(state));
       const int x = 8 + c * step, full = 206, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
@@ -1422,20 +1514,22 @@ void draw_chart(const Plot& plot, const ChartDef& def) {
 }
 
 void page_history() {
-  if (g_battery >= g_state.snapshot.batteries.size()) return page_batteries();
-  const Battery& battery = g_state.snapshot.batteries[g_battery];
+  std::string node, device;
+  if (!history_subject(node, device)) return g_history_inverter ? page_inverters() : page_batteries();
   const ChartDef& def = chart_def(g_chart);
 
-  button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, on_back, 0);
-  label(g_content, 156, 12, 540, word("charts") + " - " + battery.node + " / " + battery.device, Size::kNormal);
+  button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, g_history_inverter ? on_back_inverter_charts : on_back, 0);
+  label(g_content, 156, 12, 540, word("charts") + " - " + node + " / " + device, Size::kNormal);
   for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {
     const bool here = i == g_range;
     button(g_content, 700 + static_cast<int>(i) * 104, 6, 96, 48, text::fill(word("range_hours"), std::to_string(kRangeMinutes[i] / 60)), here ? kAccent : kPanel, on_range, static_cast<std::intptr_t>(i), Size::kSmall,
            here ? kBack : kInk);
   }
-  for (std::size_t i = 0; i < kChartCount; ++i) {
-    const bool here = i == static_cast<std::size_t>(g_chart);
-    lv_obj_t* tab = button(g_content, 8 + static_cast<int>(i) * 144, 62, 140, 44, word(chart_defs()[i].word), here ? kAccent : kPanel, on_chart_pick, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  const std::size_t tabs = g_history_inverter ? kInverterChartCount : kChartCount;
+  for (std::size_t i = 0; i < tabs; ++i) {
+    const ChartDef& shown = g_history_inverter ? inverter_chart_defs()[i] : chart_defs()[i];
+    const bool here = shown.id == g_chart;
+    lv_obj_t* tab = button(g_content, 8 + static_cast<int>(i) * 144, 62, 140, 44, word(shown.word), here ? kAccent : kPanel, on_chart_pick, static_cast<std::intptr_t>(shown.id), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
     lv_obj_set_style_border_color(tab, lv_color_hex(kOutline), 0);
   }
@@ -1505,6 +1599,7 @@ void page_detail() {
 
   const Level level = battery.stale ? Level::kWarn : module_level(*module, g_state.limits);
   button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_detail, 0);
+  button(g_content, 820, 8, 192, 52, word("cells"), kPanelHigh, on_detail_cells, 0, Size::kSmall);
   label(g_content, 160, 8, 470, word("details") + " - " + word("module") + " " + std::to_string(module->n) + " - " + battery.node + " / " + battery.device, Size::kNormal);
   std::string who = maker_text(module->maker.name.empty() ? stack_maker(battery) : module->maker, word("deduced"));
   if (!module->model.empty()) who += (who.empty() ? "" : " - ") + module->model;
@@ -1535,6 +1630,18 @@ void page_detail() {
     label(g_content, 16, y, 990, word("temperature") + "   " + sensors, Size::kSmall, kSoft);
     y += 32;
   }
+  // every cell, with what is said of it: balancing (*), poor health (!), not read (--)
+  for (std::size_t c = 0; c < module->cells_v.size(); ++c) {
+    const int x = 12 + static_cast<int>(c % 8) * 126, cell_y = y + static_cast<int>(c / 8) * 54;
+    const bool unread = is_unread(module->cells_unread, c);
+    const bool poor = std::find(module->soh_abnormal.begin(), module->soh_abnormal.end(), static_cast<int>(c)) != module->soh_abnormal.end();
+    const bool balancing = module->balancing_known && std::find(module->cells_balancing.begin(), module->cells_balancing.end(), static_cast<int>(c)) != module->cells_balancing.end();
+    const Level own = unread ? Level::kFault : cell_level(module->cells_v[c], g_state.limits);
+    lv_obj_t* cell = box(g_content, x, cell_y, 120, 48, kPanel, 8);
+    label(cell, 6, 2, 108, std::to_string(c + 1) + (balancing ? " *" : "") + (poor ? " !" : ""), Size::kSmall, poor ? kWarn : balancing ? 0xF5B942 : kSoft);
+    label(cell, 6, 24, 108, unread ? std::string("--") : format_number(module->cells_v[c], 3) + " V", Size::kSmall, own >= Level::kAlarm ? kAlarm : own == Level::kWarn || poor ? kWarn : kInk);
+  }
+  if (!module->cells_v.empty()) y += static_cast<int>((module->cells_v.size() + 7) / 8) * 54 + 4;
   // what the battery says is not normal
   for (const BatteryState& state : module->states) {
     const Level own = state_level(state);
@@ -1542,6 +1649,9 @@ void page_detail() {
     label(g_content, 60, y + 2, 940, std::string(word(own == Level::kFault ? "bms_fault" : own == Level::kAlarm ? "bms_protect" : "bms_notice")) + ": " + state.column + " " + state.word + (state.cell >= 0 ? " (" + word("cells") + " " + std::to_string(state.cell + 1) + ")" : std::string()), Size::kSmall, colour_of(own));
     y += 34;
   }
+
+  y = draw_facts(y, module->facts);
+  y = draw_facts(y, battery.facts);
 
   // the counters of protections and errors, the severe ones first; one above zero is marked with an icon as well as a colour
   y += 6;
@@ -1563,6 +1673,26 @@ void page_detail() {
   box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last row, so that it can be scrolled clear of the navigation bar
 }
 
+void page_inverter_detail() {
+  if (g_inverter >= g_state.snapshot.inverters.size()) return page_inverters();
+  const Inverter& inverter = g_state.snapshot.inverters[g_inverter];
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_inverter, 0);
+  label(g_content, 160, 8, 640, inverter.node + " / " + inverter.device, Size::kNormal);
+  const std::string maker = maker_text(inverter.maker, word("deduced"));
+  label(g_content, 160, 40, 640, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
+  mark(g_content, 668, 22, 150, inverter_level(inverter));
+  button(g_content, 828, 8, 184, 52, word("charts"), kPanelHigh, on_open_inverter_charts, 0, Size::kSmall);
+  std::string warnings;
+  for (const std::string& warning : inverter.warnings) warnings += (warnings.empty() ? "" : ", ") + warning;
+  lv_obj_t* told = paragraph(g_content, 16, 76, 984, word("warnings") + ": " + (warnings.empty() ? word("none") : warnings), Size::kSmall, warnings.empty() ? kSoft : kWarn);
+  lv_obj_set_style_text_align(told, LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_update_layout(told);
+  const int y = draw_facts(76 + static_cast<int>(lv_obj_get_height(told)) + 8, inverter.facts);
+  box(g_content, 12, y + 8, 1, 1, kBack, 0);
+}
+
 void page_inverters() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
@@ -1571,17 +1701,20 @@ void page_inverters() {
   for (const Inverter& inverter : g_state.snapshot.inverters) {
     if (place++ == g_jump_to) g_jump_y = y - 8;
     lv_obj_t* panel = card(g_content, 12, y, 1000, 330);
+    lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(panel, on_open_inverter, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(place - 1)));
     const std::string maker = maker_text(inverter.maker, word("deduced"));
     const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
     badge(panel, 16, 14, 56, LV_SYMBOL_CHARGE, tint);
     label(panel, 88, 10, 690, inverter.node + " / " + inverter.device, Size::kNormal, kInk);
     label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
-    mark(panel, 800, 18, 190, inverter_level(inverter));
+    mark(panel, 640, 18, 160, inverter_level(inverter));
+    button(panel, 808, 12, 176, 56, word("details"), kPanelHigh, on_open_inverter, static_cast<std::intptr_t>(place - 1), Size::kSmall);
     // the figures of the inverter, each in its own box: the line, what it gives, the panels and the battery side
-    stat(panel, 16, 84, 184, word("grid"), format_value(inverter.grid_v, 0, "V"));
+    stat(panel, 16, 84, 184, word("grid"), format_value(inverter.grid_v, 0, "V") + (inverter.grid_hz ? "  " + format_value(inverter.grid_hz, 1, "Hz") : std::string()));
     stat(panel, 210, 84, 184, word("output"), format_power(inverter.out_w));
     stat(panel, 404, 84, 184, word("pv"), format_power(inverter.pv_w), kSun);
-    stat(panel, 598, 84, 184, word("battery_power"), format_value(inverter.battery_v, 1, "V"), kAccent);
+    stat(panel, 598, 84, 184, word("battery_power"), format_value(inverter.battery_v, 1, "V") + (inverter.battery_percent ? "  " + format_percent(inverter.battery_percent) : std::string()), kAccent);
     stat(panel, 792, 84, 192, word("current"), format_value(inverter.battery_a, 1, "A"), kAccent);
     stat(panel, 16, 156, 300, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C"));
     lv_obj_t* load = box(panel, 326, 156, 658, 62, kPanelHigh, 10);
@@ -1793,7 +1926,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kHistory || g_page == Page::kDetail) && pages[i] == Page::kBatteries) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb) && pages[i] == Page::kSettings);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -1843,6 +1976,7 @@ void rebuild() {
     case Page::kWeb: page_web(); break;
     case Page::kHistory: page_history(); break;
     case Page::kDetail: page_detail(); break;
+    case Page::kInverterDetail: page_inverter_detail(); break;
   }
   const int scroll_to = g_jump_to >= 0 ? g_jump_y : keep_scroll;   // the equipment touched in the summary, or back where the person had scrolled it
   g_jump_to = -1;
@@ -2129,7 +2263,8 @@ bool start(std::function<State()> state, Actions actions) {
 }
 
 void choose_chart(int chart, int range, int zoom_level) {
-  g_chart = static_cast<ChartId>(chart < 0 ? 0 : chart >= static_cast<int>(kChartCount) ? static_cast<int>(kChartCount) - 1 : chart);
+  constexpr int kAll = static_cast<int>(kChartCount + kInverterChartCount);
+  g_chart = static_cast<ChartId>(chart < 0 ? 0 : chart >= kAll ? kAll - 1 : chart);
   g_range = static_cast<std::size_t>(range < 0 ? 0 : range >= static_cast<int>(kRangeMinutes.size()) ? static_cast<int>(kRangeMinutes.size()) - 1 : range);
   g_zoom = clamped(ZoomState{zoom_level, 0});
   g_cursor_fraction = -1;
@@ -2181,6 +2316,21 @@ void show_order(int step) {
 void close_overlay() {
   g_overlay = Overlay::kNone;
   refresh();
+}
+
+void show_inverter_chart() {
+  g_history_inverter = true;
+  g_chart = ChartId::kInvPower;
+  g_zoom = ZoomState{};
+  g_cursor_fraction = -1;
+  g_page = Page::kHistory;
+  g_overlay = Overlay::kNone;
+  refresh();
+}
+
+void scroll_to(int y) {
+  lv_obj_update_layout(g_content);
+  lv_obj_scroll_to_y(g_content, y, LV_ANIM_OFF);
 }
 
 void open_choice(const std::string& key) {

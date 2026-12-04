@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "device_facts.hpp"
 #include "json.hpp"
 
 namespace armor::solarhmi {
@@ -53,6 +54,9 @@ struct Module {
   Reading capacity_ah, full_capacity_ah, health_percent, cycles;
   std::vector<double> temperatures_c;                         // each sensor of the battery, when it says them one by one
   std::vector<std::pair<std::string, double>> counters;       // the counters of protections and errors, with the names the battery's console prints
+  bool absent = false;                 // it stopped answering for longer than the node allows
+  std::vector<int> soh_abnormal;       // positions (from 0) of the cells whose health the battery calls abnormal
+  Facts facts;                         // the rest of what it says of itself, for its detail page (core/device_facts.hpp)
 };
 
 struct Battery {
@@ -63,6 +67,7 @@ struct Battery {
   std::vector<Module> stack;
   Maker maker;
   Reading stack_health_percent;   // what the stack says of itself (pwrsys)
+  Facts facts;                    // the rest of what the stack and the declared device say
 };
 
 struct Inverter {
@@ -72,6 +77,8 @@ struct Inverter {
   std::vector<std::string> warnings;
   Maker maker;
   Reading pv_today_wh, pv_total_wh, load_today_wh, load_total_wh;   // counted by the inverter itself
+  Reading grid_hz, out_v, out_hz, out_va, pv_v, pv_a;
+  Facts facts;                    // all it says, for its detail page
 };
 
 // The sums are the server's: the screen does not add up the equipment itself, so that it says what Studio and the phone say.
@@ -178,6 +185,15 @@ inline Module module_of(const json::Value& value) {
       if (count.is_number() && count.number >= 0 && count.number <= 9999999999.0 && !name.empty() && name.size() <= 32) module.counters.emplace_back(name, count.number);
     }
   }
+  module.absent = value.bool_or("absent", false);
+  const json::Value* abnormal = value.get("soh_abnormal");
+  if (abnormal != nullptr && abnormal->is_array()) {
+    for (const json::Value& entry : abnormal->items) {
+      if (module.soh_abnormal.size() == kMaxCells) break;
+      if (entry.is_number() && entry.number >= 0 && entry.number < static_cast<double>(kMaxCells)) module.soh_abnormal.push_back(static_cast<int>(entry.number));
+    }
+  }
+  module.facts = facts::module_facts(value);
   return module;
 }
 
@@ -221,6 +237,12 @@ inline Inverter inverter_of(const json::Value& reading) {
   inverter.pv_w = number_in(reading, "pv_w", 0, 100000);
   inverter.heatsink_c = number_in(reading, "heatsink_c", -50, 200);
   inverter.pv_total_wh = number_in(reading, "pv_energy_total_wh", 0, 1e12);
+  inverter.grid_hz = number_in(reading, "grid_hz", 0, 100);
+  inverter.out_v = number_in(reading, "out_v", 0, 600);
+  inverter.out_hz = number_in(reading, "out_hz", 0, 100);
+  inverter.out_va = number_in(reading, "out_va", 0, 1000000);
+  inverter.pv_v = number_in(reading, "pv_v", 0, 1000);
+  inverter.pv_a = number_in(reading, "pv_a", 0, 1000);
   const json::Value* energy = reading.get("energy");
   if (energy != nullptr && energy->is_object()) {
     inverter.pv_today_wh = number_in(*energy, "pv_today_wh", 0, 1e12);
@@ -263,6 +285,10 @@ inline ReadError read_snapshot(std::string_view text, Snapshot& out) {
       battery.node = node;
       battery.device = device;
       battery.stale = entry.bool_or("stale", true);   // what does not say it is fresh is not taken as fresh
+      if (!battery.stack.empty()) {   // the answer of one device: its facts (the list has no modules and needs none)
+        battery.facts = facts::stack_facts(entry, *reading);
+        for (Module& module : battery.stack) facts::add_module_day(module.facts, entry, module.n);
+      }
       battery.example = entry.bool_or("example", false);
       out.batteries.push_back(std::move(battery));
     } else {
@@ -270,6 +296,7 @@ inline ReadError read_snapshot(std::string_view text, Snapshot& out) {
       inverter.node = node;
       inverter.device = device;
       inverter.stale = entry.bool_or("stale", true);
+      inverter.facts = facts::inverter_facts(entry, *reading);
       inverter.example = entry.bool_or("example", false);
       out.inverters.push_back(std::move(inverter));
     }
