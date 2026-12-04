@@ -129,6 +129,14 @@ inline bool pi18(const std::uint8_t* data, std::size_t n) {
   std::vector<std::uint8_t> expected;
   return voltronic::pi18::build_command(command, expected) && expected.size() == n && std::equal(expected.begin(), expected.end(), data);
 }
+// PI17 asks with no CRC: the status, the powers, the mode and the warnings, and nothing else.
+inline bool pi17(const std::uint8_t* data, std::size_t n) {
+  for (const char* command : {"GS", "PS", "MOD", "WS"}) {
+    std::vector<std::uint8_t> expected;
+    if (voltronic::pi17::build_command(command, expected) && expected.size() == n && std::equal(expected.begin(), expected.end(), data)) return true;
+  }
+  return false;
+}
 }  // namespace detail
 
 // Whether `n` bytes may be sent on a port that speaks `protocol_key`. `why` (optional) says what is wrong.
@@ -147,7 +155,8 @@ inline bool allowed(std::string_view protocol_key, const std::uint8_t* data, std
   if (protocol_key == "ant") return detail::ant(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi00") return detail::pi00(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi41" || protocol_key == "voltronic-pi34" || protocol_key == "voltronic-revo") return detail::pi30(data, n) ? true : no("not_a_reading_command");
-  if (protocol_key == "voltronic-pi30") return detail::pi30(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "voltronic-pi17") return detail::pi17(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "voltronic-pi30" || protocol_key == "voltronic-pi30max") return detail::pi30(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi18") return detail::pi18(data, n) ? true : no("not_a_reading_command");
   if (protocol_key.rfind("modbus-", 0) == 0) return detail::modbus(data, n) ? true : no("not_a_reading_command");
   return no("this_protocol_sends_nothing");   // CAN and VE.Direct are only listened to

@@ -390,6 +390,76 @@ int main() {
     CHECK(!refused.start(untouched, bad, 0) && refused.error() == "port_unavailable" && untouched.opens == 0 && untouched.sent.empty());
   }
 
+  // ---- PI30 MAX: the second PV input is added; a unit that refuses it is still read ----
+  {
+    for (const bool has_pv2 : {true, false}) {
+      Session s;
+      s.arm(true);
+      SimLine line;
+      const sim::VoltronicUnit unit;
+      line.responder = [unit, has_pv2](const Bytes& request) {
+        const std::string command(request.begin(), request.end() - 3);
+        if (command == "QPIGS2") return sim::voltronic_reply(has_pv2 ? "03.1 327.3 01026" : "NAK");
+        return sim::voltronic_reply(command == "QPIGS" ? unit.qpigs : command == "QMOD" ? unit.qmod : unit.qpiws);
+      };
+      CHECK(s.start(line, config("voltronic-pi30max"), 0));
+      run(s);
+      CHECK(s.state() == State::kDone && line.sent.size() == 4 && nothing_forbidden_was_sent(line, "voltronic-pi30max"));
+      CHECK(s.state() == State::kDone && s.inverter().pv_w == (has_pv2 ? 856 + 1026 : 856));
+    }
+  }
+
+  // ---- PI17: questions with no CRC, answers with it (invented figures in the layout of the maker's documents) ----
+  {
+    const auto reply = [](const std::string& payload) {
+      const std::size_t n = payload.size() + 3;
+      std::string head = "^D";
+      head += static_cast<char>('0' + n / 100); head += static_cast<char>('0' + (n / 10) % 10); head += static_cast<char>('0' + n % 10);
+      head += payload;
+      Bytes f(head.begin(), head.end());
+      const auto crc = voltronic::wire_crc(f.data(), f.size());
+      f.push_back(crc[0]); f.push_back(crc[1]); f.push_back(0x0D);
+      return f;
+    };
+    for (const bool damaged : {false, true}) {
+      Session s;
+      s.arm(true);
+      SimLine line;
+      line.responder = [reply, damaged](const Bytes& request) {
+        const std::string command(request.begin() + 5, request.end() - 1);
+        Bytes out = reply(command == "GS"    ? "3200,2900,0050,0040,0528,076,-00125,2300,0000,0000,5000,0010,0000,0000,2301,0000,0000,5001,0035,0000,0000,038,045,025,0"
+                          : command == "PS"  ? "00900,00300,,00000,00000,00000,00000,00800,00000,00000,00800,00850,00000,00000,00850,016,1,1,1,2,2,0"
+                          : command == "MOD" ? "03"
+                                             : "0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
+        if (damaged) out[9] ^= 1;
+        return out;
+      };
+      CHECK(s.start(line, config("voltronic-pi17"), 0) && line.baud == 2400);
+      run(s);
+      CHECK(nothing_forbidden_was_sent(line, "voltronic-pi17"));
+      if (damaged) { CHECK(s.state() == State::kFailed && s.error() == "crc"); continue; }
+      CHECK(s.state() == State::kDone && line.sent.size() == 4);
+      const InverterReading& r = s.inverter();
+      CHECK(r.mode == "battery" && r.pv_w == 1200 && r.out_w == 800 && r.battery_v > 52.7 && r.battery_v < 52.9 && r.faults_read && r.faults.size() == 1 && !known(r.bus_v));
+    }
+  }
+
+  // ---- Growatt: input registers (function 0x04); what the table does not give stays unknown ----
+  {
+    std::map<std::uint16_t, std::uint16_t> registers = {{0, 1}, {1, 0}, {2, 12000}, {3, 3105}, {35, 1}, {36, 0}, {37, 5001}, {38, 2304}, {93, 415}};
+    Session s;
+    s.arm(true);
+    SimLine line;
+    line.responder = sim::modbus(registers);
+    CHECK(s.start(line, config("modbus-growatt"), 0) && line.baud == 9600);
+    run(s);
+    CHECK(s.state() == State::kDone && nothing_forbidden_was_sent(line, "modbus-growatt"));
+    for (const Bytes& b : line.sent) CHECK(b[1] == 0x04);
+    const InverterReading& r = s.inverter();
+    CHECK(r.mode == "line" && r.pv_w > 1199.9 && r.pv_w < 1200.1 && r.out_w > 6553.5 && r.out_w < 6553.7 && r.grid_v > 230.3 && r.grid_v < 230.5 && r.temp_c > 41.4 && r.temp_c < 41.6);
+    CHECK(!known(r.battery_v) && !known(r.out_v) && r.battery_percent == -1 && !r.faults_read);
+  }
+
   // ---- CAN: listen only ----
   {
     Session s;
