@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-17%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.0.9-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-22%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.0-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (17 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et rien ici n'envoie d'ordre à une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (22 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et rien ici n'envoie d'ordre à une batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.0.9` |
+| Version | `0.1.0` |
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 17 programmes hôte |
+| Tests | 22 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -208,7 +208,7 @@ ARMOR-NODE-SOLAR-HMI/
 
 **Limites connues aujourd'hui**
 
-* **Ce qu'il fait**: Montre sur la carte les totaux, les batteries avec leurs cellules et les onduleurs d'ARMOR-SERVER, avec l'aspect de l'appli mobile ; garde ses réglages en flash, rejoint le Wi-Fi (cherche les réseaux alentour), accepte une adresse fixe, affiche l'heure dans le fuseau choisi, s'éteint après un temps, demande un PIN et cherche une fois par jour une mise à jour signée qu'une personne installe d'un toucher.
+* **Ce qu'il fait**: Montre sur la carte les totaux, les batteries avec leurs cellules et les onduleurs d'ARMOR-SERVER, avec l'aspect de l'appli mobile ; garde ses réglages en flash, rejoint le Wi-Fi (cherche les réseaux alentour), accepte une adresse fixe, affiche l'heure dans le fuseau choisi, s'éteint après un temps, demande un PIN et cherche une fois par jour une mise à jour signée qu'une personne installe d'un toucher. Un testeur de batteries et d'onduleurs (lecture seule, éteint tant que son avertissement n'est pas lu) donne un verdict avec les motifs et les défauts listés par l'appareil, par le RS485 de la carte et, avec une carte d'adaptation, RS232, un UART TTL et CAN ; testé pour l'instant seulement sur des appareils simulés.
 * **Ce qu'il ne fait pas**: Envoyer un ordre à une batterie (aucun n'est écrit), résoudre déjà les problèmes de la radio Wi-Fi ni installer une mise à jour seul.
 
 **Prochainement**
@@ -217,6 +217,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Essayer sur la carte la connexion, le lien de lecture, le Wi-Fi et une mise à jour.
 * Essayer sur la carte la configuration avec le clavier à l'écran.
 * La couche carte partagée avec ARMOR-NODE-HMI.
+* Essayer le testeur sur de vraies batteries et de vrais onduleurs avec la carte d'adaptation.
 
 ## 🌍 Langues
 
