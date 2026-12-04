@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI - the HTTP side of the reading link (see link.hpp). Over https:// the server's certificate must be the one whose fingerprint was set, or be vouched for by the usual
+// ARMOR-NODE-SOLAR-HMI - the HTTP side of the reading link (see link.hpp). The one thing it writes is the order to a battery a person typed at the screen. Over https:// the server's certificate must be the one whose fingerprint was set, or be vouched for by the usual
 // certificate authorities (core/server_pin.hpp): it is never accepted unchecked. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "link.hpp"
@@ -46,6 +46,9 @@ History g_history;
 std::uint32_t g_history_generation = 0;
 LinkResult g_history_result = LinkResult::kOk;
 bool g_history_loading = false;
+order::BatteryOrder g_order;              // under g_lock
+std::atomic<bool> g_orders_allowed{false};
+std::atomic<bool> g_running{false};
 PanelConfig g_config;                     // written once, before the task starts
 server_pin::PinContext g_pin;
 bool (*g_online)() = nullptr;             // written once, before the task starts
@@ -154,10 +157,28 @@ const char* name_of(LinkResult result) {
   }
 }
 
+// One request of the order, when it asks for one: on a connection of its own, and without the lock while the server is waited for.
+void run_order(PanelSession& session) {
+  order::Job job;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    job = g_order.next(now_ms(), g_orders_allowed.load());
+  }
+  if (job.kind == order::Job::Kind::kNone) return;
+  close_connection();
+  const HttpAnswer answer = job.kind == order::Job::Kind::kLook ? session.get(job.path, now_ms()) : session.post(job.path, job.body, now_ms());
+  close_connection();
+  order::wipe(job.body);
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_order.answered(job, answer, now_ms());
+  ESP_LOGI(TAG, "battery order: %s %s", order::status_key(g_order.view()), g_order.view().code.c_str());   // never the serial number nor a PIN
+}
+
 void task(void*) {
   PanelSession session(http, g_config.user, g_config.password);
   ServerLink link([&session](const std::string& path) { return session.get(path, now_ms()); });
   while (true) {
+    run_order(session);
     // while an update is installed the server is not read: its connection would take memory the download needs
     if (ota::progress().phase != update_progress::Phase::kIdle) {
       vTaskDelay(pdMS_TO_TICKS(kTurnMs));
@@ -197,6 +218,8 @@ void task(void*) {
     if (result == LinkResult::kOk) {
       std::lock_guard<std::mutex> guard(g_lock);
       g_view.snapshot = link.snapshot();
+      g_view.orders_enabled = g_view.snapshot.orders_enabled;
+      g_view.orders_may = g_view.snapshot.orders_may;
       ++g_view.generation;
       g_last_answer_ms = now_ms();
     }
@@ -212,14 +235,21 @@ bool start(const PanelConfig& config, bool (*online)()) {
   g_config = config;
   g_online = online;
   g_result.store("starting");
-  return xTaskCreate(task, "solar-link", 12288, nullptr, 4, nullptr) == pdPASS;
+  const bool made = xTaskCreate(task, "solar-link", 12288, nullptr, 4, nullptr) == pdPASS;
+  g_running.store(made);
+  return made;
 }
 
 View view(std::uint32_t known_generation) {
   std::lock_guard<std::mutex> guard(g_lock);
   View out;
   // The screen asks twice a second: the whole answer (every battery with its vectors) is copied only when it changed, so the internal memory is not shaken for nothing.
-  if (known_generation == g_view.generation) { out.generation = g_view.generation; out.snapshot_kept = true; }
+  if (known_generation == g_view.generation) {
+    out.generation = g_view.generation;
+    out.snapshot_kept = true;
+    out.orders_enabled = g_view.orders_enabled;
+    out.orders_may = g_view.orders_may;
+  }
   else out = g_view;
   out.link = link_of(g_last_answer_ms < 0 ? std::optional<std::int64_t>() : std::optional<std::int64_t>(g_last_answer_ms), now_ms());
   return out;
@@ -242,6 +272,30 @@ HistoryReply history_reply(std::uint32_t known_generation) {
   if (known_generation == g_history_generation) out.kept = true;
   else out.history = g_history;
   return out;
+}
+
+void allow_orders(bool allowed) { g_orders_allowed.store(allowed); }
+
+bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin) {
+  if (!g_running.load() || !g_orders_allowed.load()) return false;
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_order.start(node, port, serial, pin, now_ms());
+}
+
+bool order_execute(const std::string& serial, const std::string& pin) {
+  if (!g_running.load() || !g_orders_allowed.load()) return false;
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_order.execute(serial, pin, now_ms());
+}
+
+void order_dismiss() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_order.dismiss();
+}
+
+order::View order_view() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_order.view();
 }
 
 const char* last_result() { return g_result.load(); }

@@ -300,5 +300,21 @@ int main() {
   test_console();
   test_session();
   test_update();
+  // ---- the switch of the orders to a battery ----
+  {
+    PanelConfig orders;
+    CHECK(!orders.battery_orders);
+    CHECK(!read_config("{}").battery_orders);
+    CHECK(!screen_set(orders, "battery.orders", "on") && !orders.battery_orders);
+    CHECK(console_line(orders, "set battery.orders on").action == ConsoleAction::kNone && !orders.battery_orders);
+    CHECK(!set_battery_orders(orders, true, false, false));   // no PIN
+    CHECK(!set_battery_orders(orders, true, true, false));    // PIN not typed
+    CHECK(!set_battery_orders(orders, true, false, true));
+    CHECK(set_battery_orders(orders, true, true, true) && orders.battery_orders);
+    CHECK(read_config(config_json(orders)).battery_orders);
+    CHECK(config_summary(orders, true).find("battery orders on") != std::string::npos);
+    CHECK(set_battery_orders(orders, false, false, false) && !orders.battery_orders);   // turning it off asks for nothing
+  }
+
   FINISH("test_panel");
 }

@@ -58,6 +58,19 @@
           }
         },
         {
+          "name": "battery_order.hpp",
+          "desc": {
+            "en": "the order to a battery",
+            "es": "la orden a una batería",
+            "de": "der Batteriebefehl",
+            "fr": "l'ordre à une batterie",
+            "it": "l'ordine a una batteria",
+            "ja": "電池への命令",
+            "zh": "电池指令",
+            "pt": "a ordem a uma bateria"
+          }
+        },
+        {
           "name": "write_gate.hpp",
           "desc": {
             "en": "when a battery operation is offered",

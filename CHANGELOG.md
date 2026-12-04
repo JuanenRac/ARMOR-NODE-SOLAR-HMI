@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The screen can send the order that resets the counters of a battery, behind a switch that is off by default:** "Battery orders" on the system page is turned on only at the screen with its PIN, never from the console or the web access, and goes off when the web changes the server or the account or the console changes the PIN. With it on, "Reset counters" asks for the port on the node, the serial number and the PIN of the panel account, and asks the last two again before the second step, over the routes ARMOR-SERVER already had; the server keeps every guard. The screen says sent, accepted, done, partly done, failed, refused, not sent or unknown, never sends a step twice, and in the eight languages. The screen also reads now whether the server allows orders, which it did not. "Check again" sends nothing. Tested on a computer against made-up answers (`test_battery_order`); never run on a board, against a server or on a battery.
+
 - **`tools/flash_screen.py` writes a built firmware over the serial port without erasing the settings:** it takes the artifact of the last green firmware build (or of a branch or run), picks the build by the revision of the chip and writes only the application image; `--complete` writes the whole image and erases the settings.
 
 ## [0.1.0] - Web access that configures the screen, two checkers chosen by make and model, and the data of the screen kept out of the internal memory

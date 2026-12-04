@@ -202,6 +202,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
   out += "web changes " + std::string(on(config.web_edit)) + " brightness " + std::to_string(config.screen_brightness) + " %\n";
+  out += std::string("battery orders ") + on(config.battery_orders) + " (turned on only at the screen, with the PIN)\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
 }
@@ -247,6 +248,13 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
     if (part == "dns") return side->dns;
   }
   return "";
+}
+
+// The switch of the orders to a battery. It has no key of the console nor of the web access: turning it on takes a PIN and the session that PIN opened at the screen.
+inline bool set_battery_orders(PanelConfig& config, bool on, bool pin_set, bool pin_session) {
+  if (on && !(pin_set && pin_session)) return false;
+  config.battery_orders = on;
+  return true;
 }
 
 // A value typed or touched on the screen, checked like a line of the console. An empty text clears a text field. The switch of the updates stays on the console, where the
