@@ -2,6 +2,8 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "emblem.hpp"
 
+#include <initializer_list>
+
 namespace armor::brand {
 namespace {
 

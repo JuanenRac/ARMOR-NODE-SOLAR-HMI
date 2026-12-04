@@ -1194,18 +1194,6 @@ lv_obj_t* badge(lv_obj_t* parent, int x, int y, int size, const char* symbol, st
   return object;
 }
 
-// The sun has no symbol in the built-in font: a ring round a full core.
-lv_obj_t* sun_badge(lv_obj_t* parent, int x, int y, int size, std::uint32_t colour) {
-  lv_obj_t* object = box(parent, x, y, size, size, colour, size / 2);
-  lv_obj_set_style_bg_opa(object, LV_OPA_20, 0);
-  lv_obj_t* ring = box(object, size / 2 - size / 4 - 4, size / 2 - size / 4 - 4, size / 2 + 8, size / 2 + 8, colour, size);
-  lv_obj_set_style_bg_opa(ring, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(ring, 2, 0);
-  lv_obj_set_style_border_color(ring, lv_color_hex(colour), 0);
-  box(object, size / 2 - size / 8, size / 2 - size / 8, size / 4, size / 4, colour, size);
-  return object;
-}
-
 lv_obj_t* meter(lv_obj_t* parent, int x, int y, int w, int h, const Reading& percent, std::uint32_t colour) {
   lv_obj_t* bar = lv_bar_create(parent);
   lv_obj_set_pos(bar, x, y);
@@ -2319,7 +2307,7 @@ void tick(lv_timer_t*) {
 
 void blink(lv_timer_t*) {
   const bool on = lit(Level::kAlarm, static_cast<std::int64_t>(lv_tick_get()));
-  const lv_opa_t shown = animations_on() ? flow::pulse(lv_tick_get()) : on ? LV_OPA_COVER : LV_OPA_20;
+  const lv_opa_t shown = static_cast<lv_opa_t>(animations_on() ? flow::pulse(lv_tick_get()) : on ? 255 : 51);   // 51: a fifth
   for (lv_obj_t* object : g_blinking) lv_obj_set_style_opa(object, shown, 0);
 }
 
