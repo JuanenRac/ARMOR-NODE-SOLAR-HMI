@@ -217,6 +217,57 @@ inline bool scan_pylontech_system(const std::vector<std::uint8_t>& rx, BatteryRe
   return found;
 }
 
+// ---- Pylontech RS485: the answer to 0x44 (alarm information of a module) ------------------------------------------------------------------------------
+// The layout of section "get alarm info" of the maker's "RS485 protocol, low voltage" V3.3: a data flag, the command value, the number of cells M and a byte for each (00 normal,
+// 01 below the lower limit, 02 above the higher one, F0 other), the number of temperatures N and a byte for each, a byte for the charge current, the module voltage and the discharge
+// current, and five status bytes (1: protections; 2: which switches are on; 4 and 5: cells judged abnormal). False, and nothing changed, when the text does not fill that layout exactly.
+inline bool pylontech_alarm_info(std::string_view info, BatteryReading& r) {
+  pylontech::detail::HexReader in(info);
+  in.take(2);
+  in.take(2);
+  const long cells = in.take(2);
+  if (!in.ok() || cells < 8 || cells > 16) return false;
+  std::vector<long> cell(static_cast<std::size_t>(cells));
+  for (long& c : cell) c = in.take(2);
+  const long temperatures = in.take(2);
+  if (!in.ok() || temperatures < 1 || temperatures > 8) return false;
+  std::vector<long> temperature(static_cast<std::size_t>(temperatures));
+  for (long& t : temperature) t = in.take(2);
+  const long charge = in.take(2), voltage = in.take(2), discharge = in.take(2);
+  long status[5];
+  for (long& s : status) s = in.take(2);
+  if (!in.done()) return false;
+  std::vector<Fault> list;
+  for (std::size_t i = 0; i < cell.size(); ++i)
+    if (cell[i] != 0) add_fault(list, cell[i] == 1 ? "cell_under_voltage" : cell[i] == 2 ? "cell_over_voltage" : "other", Severity::kFault, "cell " + std::to_string(i + 1));
+  for (std::size_t i = 0; i < temperature.size(); ++i)
+    if (temperature[i] != 0) add_fault(list, temperature[i] == 1 ? "charge_under_temp" : temperature[i] == 2 ? "charge_over_temp" : "sensor_fault", Severity::kFault, "temperature " + std::to_string(i + 1));
+  if (charge != 0) add_fault(list, "charge_over_current", Severity::kFault, "charge current");
+  if (voltage != 0) add_fault(list, voltage == 1 ? "pack_under_voltage" : voltage == 2 ? "pack_over_voltage" : "other", Severity::kFault, "module voltage");
+  if (discharge != 0) add_fault(list, "discharge_over_current", Severity::kFault, "discharge current");
+  struct Bit1 { int bit; const char* key; const char* raw; };
+  static const Bit1 kStatus1[] = {{7, "pack_under_voltage", "module UV"}, {6, "charge_over_temp", "charge over temperature"}, {5, "discharge_over_temp", "discharge over temperature"},
+                                  {4, "discharge_over_current", "DOC"}, {2, "charge_over_current", "COC"}, {1, "cell_under_voltage", "cell UV"}, {0, "pack_over_voltage", "module OV"}};
+  for (const Bit1& b : kStatus1) if ((status[0] >> b.bit) & 1) add_fault(list, b.key, Severity::kFault, b.raw);
+  for (int i = 0; i < 16; ++i)
+    if ((status[3 + i / 8] >> (i % 8)) & 1) add_fault(list, "other", Severity::kFault, "cell " + std::to_string(i + 1) + " judged abnormal");
+  r.discharge_mos = static_cast<int>((status[1] >> 2) & 1);
+  r.charge_mos = static_cast<int>((status[1] >> 1) & 1);
+  r.faults = list;
+  r.faults_read = true;
+  return true;
+}
+
+// The last frame heard from the battery, when it is the answer to 0x44.
+inline bool scan_pylontech_alarm(const std::vector<std::uint8_t>& rx, BatteryReading& r) {
+  const std::string text(rx.begin(), rx.end());
+  const std::size_t start = text.rfind('~');
+  if (start == std::string::npos) return false;
+  pylontech::Frame frame;
+  if (!pylontech::parse_frame(std::string_view(text).substr(start), frame) || frame.cid1 != 0x46 || frame.cid2 != 0) return false;
+  return pylontech_alarm_info(frame.info, r);
+}
+
 // ---- the words of an inverter ------------------------------------------------------------------------------------------------------------------
 
 inline void inverter_word(const std::string& name, std::vector<Fault>& out) {

@@ -56,7 +56,7 @@ struct Actions {
   std::function<PinResult(const std::string&)> unlock;   // the digits typed; absent: the PIN pad refuses everything
   std::function<void()> lock;
   std::function<void()> diagnostics;                     // present on a board: the settings page offers the board check
-  std::function<void()> tester;                          // the checker of batteries and inverters (main/tester_ui.cpp); absent: the settings page offers no checker
+  std::function<void(bool inverters)> tester;            // the checker of batteries and BMS (false) or of inverters (true), main/tester_ui.cpp; absent: no checker offered
   std::function<void()> touched;                          // any touch, so that an idle session ends
   // A confirmed operation on one battery of a stack. Sending an order is not written yet.
   std::function<void(Operation, const std::string& node, const std::string& device, int module)> confirmed;

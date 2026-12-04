@@ -104,7 +104,7 @@ void take_tester(const std::string& directory, const std::string& language) {
   context.thresholds = [] { return tester::Thresholds(); };
   context.save = [](const std::string&, const std::string&, const std::string&) { return true; };
   const auto run = [&] { for (int i = 0; i < 600 && std::string(tester_ui::stage_name()) == "running"; ++i) advance(20); advance(60); };
-  tester_ui::show(context, language);
+  tester_ui::show(context, language, tester::Kind::kBattery);
   advance(60);
   save(directory, language, "tester_warning");
   tester_ui::arm_now();
@@ -118,7 +118,7 @@ void take_tester(const std::string& directory, const std::string& language) {
   save(directory, language, "tester_battery");
   tester_ui::close();
   line.sent.clear();
-  tester_ui::show(context, language);
+  tester_ui::show(context, language, tester::Kind::kInverter);
   tester_ui::arm_now();
   advance(60);
   line.responder = tester::sim::voltronic_pi30(tester::sim::VoltronicUnit());
@@ -126,7 +126,7 @@ void take_tester(const std::string& directory, const std::string& language) {
   run();
   save(directory, language, "tester_inverter");
   tester_ui::close();
-  tester_ui::show(context, language);
+  tester_ui::show(context, language, tester::Kind::kBattery);
   tester_ui::arm_now();
   advance(60);
   line.silent = true;

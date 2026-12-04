@@ -367,6 +367,11 @@ constexpr Row kRows[] = {
     {"health", {"Health", "Salud", "Zustand", "Santé", "Salute", "劣化状態", "健康度", "Saúde"}},
     {"counters", {"Counters", "Contadores", "Zähler", "Compteurs", "Contatori", "カウンタ", "计数器", "Contadores"}},
     {"no_counters", {"This battery sends no counters", "Esta batería no envía contadores", "Diese Batterie sendet keine Zähler", "Cette batterie n'envoie pas de compteurs", "Questa batteria non invia contatori", "この電池はカウンタを返しません", "该电池未提供计数器", "Esta bateria não envia contadores"}},
+    {"tester_entry_battery", {"Battery and BMS checker", "Comprobador de baterías y BMS", "Batterie- und BMS-Prüfer", "Testeur de batteries et BMS", "Verificatore di batterie e BMS", "電池と BMS のチェッカー", "电池与 BMS 检测器", "Verificador de baterias e BMS"}},
+    {"tester_entry_inverter", {"Inverter checker", "Comprobador de inversores", "Wechselrichter-Prüfer", "Testeur d'onduleurs", "Verificatore di inverter", "インバーターのチェッカー", "逆变器检测器", "Verificador de inversores"}},
+    {"tester_brand", {"Make and model", "Marca y modelo", "Marke und Modell", "Marque et modèle", "Marca e modello", "メーカーと型式", "品牌与型号", "Marca e modelo"}},
+    {"tester_community", {"(?) Community description: not verified", "(?) Descripción comunitaria: no verificada", "(?) Beschreibung aus der Community: nicht geprüft", "(?) Description communautaire : non vérifiée", "(?) Descrizione della comunità: non verificata", "(?) メーカー以外の記録：未確認", "(?) 社区资料：未经验证", "(?) Descrição da comunidade: não verificada"}},
+    {"tester_documented", {"From documents or captures: not tried on a unit", "De documentos o capturas: sin probar en un equipo", "Aus Dokumenten oder Mitschnitten: an keinem Gerät erprobt", "D'après documents ou captures : non essayé sur un appareil", "Da documenti o catture: non provato su un apparecchio", "文書や記録が元：実機では未確認", "来自文档或抓包：未在实物上试过", "De documentos ou capturas: não experimentado num aparelho"}},
 };
 // clang-format on
 

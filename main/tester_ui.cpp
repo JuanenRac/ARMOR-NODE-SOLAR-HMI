@@ -11,6 +11,7 @@
 
 #include "lvgl.h"
 #include "screen_text.hpp"
+#include "tester_catalog.hpp"
 #include "tester_report.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
@@ -28,7 +29,8 @@ namespace tester = ::armor::solarhmi::tester;
 enum class Stage { kWarning, kSetup, kRunning, kResult, kFailed, kReport };
 
 // what a touch asks for
-enum Code : int { kArm = 1, kKindBattery, kKindInverter, kStart, kStop, kBackToSetup, kShowReport, kSaveReport, kLeave, kAddressDown, kAddressUp, kProtocolBase = 100, kModuleBase = 200 };
+enum Code : int { kArm = 1, kPagePrevious, kPageNext, kStart, kStop, kBackToSetup, kShowReport, kSaveReport, kLeave, kAddressDown, kAddressUp, kProtocolBase = 100, kModuleBase = 200 };
+constexpr std::size_t kRowsPerPage = 7;
 
 Context g_context;
 std::size_t g_language = 0;
@@ -39,7 +41,9 @@ lv_obj_t* g_status = nullptr;
 Stage g_stage = Stage::kWarning;
 tester::Session g_session;
 bool g_inverters = false;
-std::size_t g_protocol = 0;   // an index of tester::kProtocols
+std::size_t g_protocol = 0;    // an index of tester::kProtocols
+std::size_t g_equipment = 0;   // an index of tester::kEquipment
+std::size_t g_page = 0;
 int g_address = 1;
 std::vector<tester::Evaluation> g_evaluations;
 std::size_t g_module = 0;
@@ -193,12 +197,22 @@ void tick(lv_timer_t*) {
   }
 }
 
+tester::Kind kind() { return g_inverters ? tester::Kind::kInverter : tester::Kind::kBattery; }
+
+// The make and model chosen decides the protocol.
+void choose(std::size_t equipment) {
+  if (equipment >= tester::kEquipmentCount) return;
+  g_equipment = equipment;
+  for (std::size_t i = 0; i < tester::kProtocolCount; ++i)
+    if (std::string(tester::kEquipment[equipment].protocol) == tester::kProtocols[i].key) g_protocol = i;
+}
+
 // ---- touches -------------------------------------------------------------------------------------------------------------------------------------
 
 void on_press(lv_event_t* event) {
   const int code = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
   if (code >= kProtocolBase && code < kModuleBase) {
-    g_protocol = static_cast<std::size_t>(code - kProtocolBase);
+    choose(static_cast<std::size_t>(code - kProtocolBase));
     later();
     return;
   }
@@ -209,14 +223,8 @@ void on_press(lv_event_t* event) {
   }
   switch (code) {
     case kArm: arm_now(); return;
-    case kKindBattery:
-    case kKindInverter: {
-      g_inverters = code == kKindInverter;
-      for (std::size_t i = 0; i < tester::kProtocolCount; ++i)
-        if ((tester::kProtocols[i].kind == tester::Kind::kInverter) == g_inverters) { g_protocol = i; break; }
-      later();
-      return;
-    }
+    case kPagePrevious: if (g_page > 0) --g_page; later(); return;
+    case kPageNext: if ((g_page + 1) * kRowsPerPage < tester::equipment_count(kind())) ++g_page; later(); return;
     case kAddressDown: g_address = std::max(1, g_address - 1); later(); return;
     case kAddressUp: g_address = std::min(247, g_address + 1); later(); return;
     case kStart: begin_check(); later(); return;
@@ -239,7 +247,7 @@ void title(const std::string& value) {
 }
 
 void page_warning() {
-  title(word("tester_entry"));
+  title(word(g_inverters ? "tester_entry_inverter" : "tester_entry_battery"));
   box(24, 64, 976, 360, 0x162033, 10);
   label(g_screen, 44, 84, 936, word("tester_warning_title"), normal_font(), 0xF59E0B);
   paragraph(g_screen, 44, 130, 936, word("tester_warning"), normal_font(), 0xF1F5F9);
@@ -249,36 +257,45 @@ void page_warning() {
 }
 
 void page_setup() {
-  title(word("tester_entry"));
-  button(24, 64, 300, 56, word("tester_kind_battery"), kKindBattery, g_inverters ? 0x334155 : 0x38BDF8, g_inverters ? 0xF1F5F9 : 0x0B1220);
-  button(340, 64, 300, 56, word("tester_kind_inverter"), kKindInverter, g_inverters ? 0x38BDF8 : 0x334155, g_inverters ? 0x0B1220 : 0xF1F5F9);
-  label(g_screen, 24, 134, 300, word("tester_protocol"), small_font(), 0x9FB0C7);
-  int y = 164;
-  for (std::size_t i = 0; i < tester::kProtocolCount && y < 480; ++i) {
-    const tester::ProtocolInfo& info = tester::kProtocols[i];
-    if ((info.kind == tester::Kind::kInverter) != g_inverters) continue;
-    const bool selected = i == g_protocol;
-    const bool missing = info.needs_adapter && !g_context.adapter && !g_context.simulated;
-    lv_obj_t* row = box(24, y, 976, 40, selected ? 0x1E3A5F : 0x162033, 6);
+  title(word(g_inverters ? "tester_entry_inverter" : "tester_entry_battery"));
+  label(g_screen, 24, 62, 600, word("tester_brand"), small_font(), 0x9FB0C7);
+  const std::size_t total = tester::equipment_count(kind());
+  int y = 92;
+  for (std::size_t n = g_page * kRowsPerPage; n < total && n < (g_page + 1) * kRowsPerPage; ++n) {
+    const std::size_t i = tester::equipment_index(kind(), n);
+    const tester::Equipment& e = tester::kEquipment[i];
+    const tester::ProtocolInfo* info = tester::protocol(e.protocol);
+    const bool missing = info->needs_adapter && !g_context.adapter && !g_context.simulated;
+    lv_obj_t* row = box(24, y, 976, 46, i == g_equipment ? 0x1E3A5F : 0x162033, 6);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(row, on_press, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(kProtocolBase + static_cast<int>(i))));
-    label(row, 12, 8, 640, info.name, small_font(), missing ? 0x64748B : 0xF1F5F9);
-    char port[64];
-    std::snprintf(port, sizeof port, "%s  %d", tester::port_key(info.port), info.baud);
-    label(row, 660, 8, 300, port, small_font(), 0x9FB0C7);
-    y += 44;
+    label(row, 12, 11, 220, e.brand, small_font(), missing ? 0x64748B : 0xF1F5F9);
+    label(row, 240, 11, 470, e.model, small_font(), missing ? 0x64748B : 0xF1F5F9);
+    char port[48];
+    std::snprintf(port, sizeof port, "%s %d%s", tester::port_key(info->port), info->baud, e.source == tester::Source::kCommunity ? "  (?)" : "");
+    label(row, 724, 11, 244, port, small_font(), e.source == tester::Source::kCommunity ? 0xF59E0B : 0x9FB0C7);
+    y += 50;
   }
-  if (g_context.simulated) paragraph(g_screen, 24, 484, 700, word("tester_simulated"), small_font(), 0xF59E0B);
+  // what the chosen reader was written from: a community description says so
+  const tester::Equipment& chosen_model = tester::kEquipment[g_equipment];
+  label(g_screen, 24, 448, 976, word(chosen_model.source == tester::Source::kCommunity ? "tester_community" : "tester_documented"), small_font(),
+        chosen_model.source == tester::Source::kCommunity ? 0xF59E0B : 0x9FB0C7);
+  if (g_context.simulated) label(g_screen, 24, 486, 700, word("tester_simulated"), small_font(), 0xF59E0B);
+  button(340, 530, 100, 56, "<", kPagePrevious, 0x334155, 0xF1F5F9);
+  char pages[16];
+  std::snprintf(pages, sizeof pages, "%u / %u", static_cast<unsigned>(g_page + 1), static_cast<unsigned>((total + kRowsPerPage - 1) / kRowsPerPage));
+  label(g_screen, 470, 546, 80, pages, small_font(), 0x9FB0C7);
+  button(560, 530, 100, 56, ">", kPageNext, 0x334155, 0xF1F5F9);
   // the address of a Modbus unit
   const tester::ProtocolInfo& chosen = tester::kProtocols[g_protocol];
   if (std::string(chosen.key).rfind("modbus-", 0) == 0) {
-    label(g_screen, 740, 484, 120, word("tester_address"), small_font(), 0x9FB0C7);
+    label(g_screen, 740, 486, 120, word("tester_address"), small_font(), 0x9FB0C7);
     button(860, 478, 48, 44, "-", kAddressDown, 0x334155, 0xF1F5F9);
     label(g_screen, 912, 488, 40, std::to_string(g_address), small_font(), 0xF1F5F9);
     button(952, 478, 48, 44, "+", kAddressUp, 0x334155, 0xF1F5F9);
   }
-  button(24, 530, 300, 56, word("back"), kLeave, 0x334155, 0xF1F5F9);
-  button(700, 530, 300, 56, word("tester_start"), kStart);
+  button(24, 530, 260, 56, word("back"), kLeave, 0x334155, 0xF1F5F9);
+  button(740, 530, 260, 56, word("tester_start"), kStart);
 }
 
 void page_running() {
@@ -440,18 +457,25 @@ bool start_now(const std::string& protocol_key, int modbus_address) {
 void close() {
   if (g_screen == nullptr) return;
   g_session.stop();
-  g_session.arm(false);
   if (g_timer != nullptr) lv_timer_delete(g_timer);
   g_timer = nullptr;
   if (g_previous != nullptr) lv_screen_load(g_previous);
   lv_obj_delete(g_screen);
   g_screen = nullptr;
+  g_status = nullptr;
   const std::function<void()> closed = g_context.closed;
-  g_evaluations.clear();
+  // everything a check held goes back to the heap: the readings, the bytes heard, the report and the hooks
+  g_session = tester::Session();
+  std::vector<tester::Evaluation>().swap(g_evaluations);
+  std::string().swap(g_report_text);
+  std::string().swap(g_saved);
+  std::string().swap(g_when);
+  g_thresholds = tester::Thresholds();
+  g_context = Context();
   if (closed) closed();
 }
 
-void show(Context context, const std::string& asked) {
+void show(Context context, const std::string& asked, tester::Kind wanted) {
   g_context = std::move(context);
   g_language = 0;
   for (std::size_t i = 0; i < text::kLanguages.size(); ++i)
@@ -461,8 +485,9 @@ void show(Context context, const std::string& asked) {
   g_evaluations.clear();
   g_module = 0;
   g_saved.clear();
-  g_inverters = false;
-  g_protocol = 0;
+  g_inverters = wanted == tester::Kind::kInverter;
+  g_page = 0;
+  choose(tester::equipment_index(wanted, 0));
   if (g_screen == nullptr) {
     g_previous = lv_screen_active();
     g_screen = lv_obj_create(nullptr);
