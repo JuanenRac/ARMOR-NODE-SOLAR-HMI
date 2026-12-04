@@ -227,6 +227,10 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::ask(Operation::kResetCounters);
   save(directory, language, "confirm_reset");
   ui::close_overlay();
+  ui::show(ui::Page::kSystem);   // the switch of the orders, with the PIN session open
+  save(directory, language, "system_orders");
+  ui::show(ui::Page::kCells, 0, 1);
+  ui::close_overlay();
   ui::show_order(1);
   save(directory, language, "order_serial");
   g_state.battery_order.node = "solar-sim";
@@ -264,6 +268,7 @@ ui::Actions setup_actions() {
   actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
+  actions.orders_switch = [](bool) { return true; };
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {
     HistoryReply reply;
