@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-22%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.0-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-24%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (22 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und nichts hier sendet einen Befehl an eine Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (24 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.0` |
+| Version | `0.1.1` |
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 22 Host-Programme |
+| Tests | 24 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -87,6 +87,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * Zellen, Module und Stapel haben eine Stufe mit Symbol und Wort; nur ein Alarm blinkt, höchstens zweimal pro Sekunde.
 * PIN als gesalzener Hash, mit wachsenden Sperren und kurzer Sitzung.
 * Eine Batterieaktion wird nur angeboten, wenn der Server es erlaubt, die Daten frisch sind, die PIN offen ist und die Person bestätigt hat.
+* Ein Befehl lässt sich senden: die Zähler einer Batterie löschen. Standardmäßig aus und nur am Bildschirm mit PIN einschaltbar; der Server behält alle Schutzmaßnahmen; Anschluss, Seriennummer und Konto-PIN werden in zwei Schritten eingegeben; der Bildschirm meldet gesendet, angenommen, abgelehnt, nicht gesendet oder unbekannt und wiederholt nie einen Befehl.
 * Wer das Gerät baute und was die Batterie in drei Stufen meldet: Hinweis, Schutz und Fehler der Elektronik, der rot und ruhig steht.
 * Simulator mit sechs Szenarien, gegen die Nachrichtenschemas geprüft.
 * Bildschirme in 1024 x 600 in acht Sprachen, am Computer mit demselben Code wie die Firmware gezeichnet.
@@ -123,6 +124,7 @@ python -I tools/armor_ci_validate.py
 | `test_solar_view.cpp` | alte Daten, Stufen, Blinken |
 | `test_pin_gate.cpp` | PIN-Hash, Sperren, Sitzung |
 | `test_write_gate.cpp` | jeder Grund, der eine Aktion verhindert |
+| `test_battery_order.cpp` | der Batteriebefehl: zwei Schritte, Absagen, Schweigen, nichts doppelt |
 | `test_plant.cpp` | die sechs Szenarien |
 | `test_screen_text.cpp` | jeder Text in acht Sprachen |
 | `test_server_link.cpp` | das Lesen des Servers: Abbrüche, Absagen |
@@ -151,6 +153,7 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── solar_data.hpp       was vom Server gelesen wird
 │   ├── solar_view.hpp       alte Daten, Stufen, Blinken
 │   ├── pin_gate.hpp         die PIN des Bildschirms
+│   ├── battery_order.hpp    der Batteriebefehl
 │   ├── write_gate.hpp       wann eine Batterieaktion erscheint
 │   ├── screen_text.hpp      Texte in 8 Sprachen
 │   ├── screen_model.hpp     Alarme und Zahlen
@@ -209,13 +212,13 @@ ARMOR-NODE-SOLAR-HMI/
 **Bekannte Grenzen heute**
 
 * **Was es tut**: Zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter von ARMOR-SERVER auf der Platine, mit dem Aussehen der Handy-App; speichert seine Einstellungen im Flash, verbindet sich mit dem WLAN (sucht die Netze in der Nähe), nimmt eine feste Adresse, zeigt die Uhrzeit in der gewählten Zone, wird nach einer Zeit dunkel, fragt nach einer PIN und sucht einmal am Tag ein signiertes Update, das eine Person per Fingertipp installiert. Ein Prüfer für Batterien und Wechselrichter (nur Lesen, aus, bis die Warnung gelesen ist) gibt ein Urteil mit den Gründen und den vom Gerät gemeldeten Fehlern, über den RS485 der Platine und mit einer Adapterplatine über RS232, einen TTL-UART und CAN; bisher nur mit simulierten Geräten getestet.
-* **Was es nicht tut**: Befehle an eine Batterie senden (keiner ist geschrieben), die WLAN-Funkprobleme schon lösen oder ein Update von allein installieren.
+* **Was es nicht tut**: Einer Batterie einen anderen Befehl als das Löschen der Zähler senden (und dieser lief nie mit echten Geräten), die WLAN-Funkprobleme schon lösen oder ein Update von allein installieren.
 
 **Als Nächstes**
 
-* Das erste Einschalten auf der Platine mit dem Platinentest.
-* Anmeldung, Leseanbindung, WLAN und ein Update auf der Platine erproben.
+* Ein über das Netz installiertes Update auf der Platine erproben.
 * Die Einrichtung mit der Bildschirmtastatur auf der Platine erproben.
+* Den Befehl zum Zählerlöschen auf der Platine mit Server und Batterie erproben.
 * Die mit ARMOR-NODE-HMI gemeinsame Platinenschicht.
 * Den Prüfer mit echten Batterien und Wechselrichtern und der Adapterplatine erproben.
 
