@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-22%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.0-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-24%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (22 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and nothing here sends an order to a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (24 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.0` |
+| Version | `0.1.1` |
 | Maturity | Functional |
 | Role | Solar touch screen of A.R.M.O.R. (family: Clients, parent: ARMOR-SERVER) |
 | Stack | C++17 core and simulator, CMake; Python checks |
-| Tests | 22 host programs |
+| Tests | 24 host programs |
 | Board | Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600); runs on it, Wi-Fi with known limits |
 | Runs on | A computer with CMake, a C++17 compiler and Python 3.11+ |
 | On real hardware | It runs: the screens, the server link, the setup and the update check |
@@ -87,6 +87,7 @@ Each line is one part of this repository and the light says how far it is today.
 * Cells, modules and stacks have a level with an icon and a word; only an alarm blinks, at most twice a second.
 * A PIN kept as a salted hash, with growing locks and a short session.
 * A battery operation is offered only when the server allows it, the data is fresh, the PIN is open and the person confirmed.
+* One order can be sent: reset the counters of a battery. Off by default and turned on only at the screen with the PIN; the server keeps every guard; port, serial number and account PIN are typed, in two steps; the screen says sent, accepted, refused, not sent or unknown, and never repeats an order.
 * Who made the equipment, and what a battery says of itself in three levels: a notice, a protection and a fault of its electronics, which is red and still.
 * A simulator with six scenarios, checked against the message schemas.
 * Screens at 1024 x 600 in eight languages, drawn on a computer by the same code as the firmware.
@@ -123,6 +124,7 @@ python -I tools/armor_ci_validate.py
 | `test_solar_view.cpp` | old data, levels, blinking |
 | `test_pin_gate.cpp` | PIN hash, locks, session |
 | `test_write_gate.cpp` | every reason that stops an operation |
+| `test_battery_order.cpp` | the order to a battery: two steps, refusals, silences, nothing sent twice |
 | `test_plant.cpp` | the six scenarios |
 | `test_screen_text.cpp` | every word in the eight languages |
 | `test_server_link.cpp` | the reading of the server: cuts, refusals |
@@ -151,6 +153,7 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── solar_data.hpp       what is read of the server
 │   ├── solar_view.hpp       old data, levels, blinking
 │   ├── pin_gate.hpp         the PIN of the screen
+│   ├── battery_order.hpp    the order to a battery
 │   ├── write_gate.hpp       when a battery operation is offered
 │   ├── screen_text.hpp      words in 8 languages
 │   ├── screen_model.hpp     alarms and numbers
@@ -209,13 +212,13 @@ ARMOR-NODE-SOLAR-HMI/
 **Known limits today**
 
 * **What it does**: Shows the totals, the batteries with their cells and the inverters from ARMOR-SERVER on the board, with the look of the phone app; keeps its settings in flash, joins Wi-Fi (it looks for the networks around), takes a fixed address, shows the time in the chosen zone, goes dark after a time, asks for a PIN, and looks once a day for a signed update that a person installs by a touch. A checker of batteries and inverters (read only, off until its warning is read) gives a verdict with the reasons and the faults the unit lists, over the RS485 of the board and, with an adapter board, RS232, a TTL UART and CAN; so far tested only against simulated units.
-* **What it does not do**: Send an order to a battery (none is written), solve the problems of the Wi-Fi radio yet, or install an update by itself.
+* **What it does not do**: Send any other order to a battery than resetting its counters (and that one has never run against real equipment), solve the problems of the Wi-Fi radio yet, or install an update by itself.
 
 **Next**
 
-* The first power-up on the board with the board check screen.
-* Try the sign-in, the reading link, Wi-Fi and an update on the board.
+* Try an update installed over the network on the board.
 * Try the setup with the keyboard on the screen on the board.
+* Try the order that resets the counters on the board, with a server and a battery.
 * The board layer shared with ARMOR-NODE-HMI.
 * Try the checker on real batteries and inverters with the adapter board.
 
