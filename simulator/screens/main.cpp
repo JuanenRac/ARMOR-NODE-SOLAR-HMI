@@ -188,6 +188,22 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::edit("server.host");
   save(directory, language, "setup_keyboard");
   ui::close_overlay();
+  // the drop-down lists of the setup pages, closed and open
+  const auto list_scene = [&](ui::Page page, const char* key, const char* closed, const char* open) {
+    ui::show(page);
+    if (closed != nullptr) save(directory, language, closed);
+    ui::open_choice(key);
+    advance(400);
+    save(directory, language, open);
+    ui::show(page);   // the list goes with the page drawn again
+  };
+  list_scene(ui::Page::kSetup, "server.port", nullptr, "setup_list_port");
+  list_scene(ui::Page::kSetup, "language", nullptr, "setup_list_language");
+  list_scene(ui::Page::kSystem, "time.zone", "system", "system_list_zone");
+  list_scene(ui::Page::kSystem, "screen.off", nullptr, "system_list_screen_off");
+  list_scene(ui::Page::kSystem, "screen.brightness", nullptr, "system_list_brightness");
+  list_scene(ui::Page::kSystem, "time.ntp", nullptr, "system_list_ntp");
+  list_scene(ui::Page::kNetwork, "eth.mask", "network", "network_list_mask");
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
@@ -271,7 +287,11 @@ void take_language(const std::string& directory, const std::string& language) {
 // The setup page with made-up values; nothing is kept.
 ui::Actions setup_actions() {
   ui::Actions actions;
-  actions.value = [](const std::string& key) { return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : ""); };
+  actions.value = [](const std::string& key) {
+    // screen.off is a value set by hand, which its list shows as it is
+    return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "screen.off" ? "90" : key == "time.zone" ? "Europe/Madrid"
+                       : key == "time.ntp" ? "pool.ntp.org" : key == "eth.mask" ? "255.255.255.0" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : "");
+  };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
   actions.orders_switch = [](bool) { return true; };

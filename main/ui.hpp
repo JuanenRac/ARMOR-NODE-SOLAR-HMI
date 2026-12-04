@@ -107,6 +107,7 @@ void ask(Operation operation);              // the question before an operation 
 void close_overlay();
 void show_order(int step);                   // 0 the port, 1 the serial number, 2 the PIN of the account, 3 where the order stands
 void edit(const std::string& key);           // the keyboard, for one field of the setup page
+void open_choice(const std::string& key);    // opens the drop-down list of a field, when the page shown has it
 void refresh();
 
 }  // namespace armor::solarhmi::ui
