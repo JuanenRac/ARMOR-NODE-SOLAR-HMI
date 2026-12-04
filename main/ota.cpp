@@ -166,12 +166,12 @@ std::string slot_hash(const esp_partition_t* slot, std::size_t* length = nullptr
   return ok ? server_pin::to_hex(digest, sizeof digest) : std::string();
 }
 
-void keep_record(const esp_partition_t* slot, const slots::Record& record) {
-  if (!store::save_slot_record(slot->label, slots::record_json(record))) ESP_LOGW(TAG, "the record of %s could not be saved", slot->label);
+void keep_record(const esp_partition_t* slot, const armor::solarhmi::slots::Record& record) {
+  if (!store::save_slot_record(slot->label, armor::solarhmi::slots::record_json(record))) ESP_LOGW(TAG, "the record of %s could not be saved", slot->label);
 }
 
 // A slot that is about to be written says nothing any more.
-void forget_record(const esp_partition_t* slot) { keep_record(slot, slots::Record{}); }
+void forget_record(const esp_partition_t* slot) { keep_record(slot, armor::solarhmi::slots::Record{}); }
 
 // An image that was written and is not accepted is made unable to start: its first sector (the header) is erased. Never the slot that runs.
 void spoil(const esp_partition_t* slot) {
@@ -457,9 +457,9 @@ void remember_running() {
   if (running == nullptr) return;
   const std::string hash = slot_hash(running);
   if (hash.empty()) return;
-  const slots::Record before = slots::read_record(store::load_slot_record(running->label));
+  const armor::solarhmi::slots::Record before = armor::solarhmi::slots::read_record(store::load_slot_record(running->label));
   if (before.ran && before.sha256 == hash) return;
-  keep_record(running, slots::confirmed(before, hash));
+  keep_record(running, armor::solarhmi::slots::confirmed(before, hash));
 }
 
 const char* state_name(const esp_partition_t* slot) {
@@ -520,8 +520,14 @@ std::string copy_now() {
     return "image_invalid";
   }
   // the same bytes as the one that runs, so the same proof
-  keep_record(target, slots::confirmed(slots::read_record(store::load_slot_record(running->label)), hash));
+  keep_record(target, armor::solarhmi::slots::confirmed(armor::solarhmi::slots::read_record(store::load_slot_record(running->label)), hash));
   return "";
+}
+
+void copy_task(void*) {
+  const std::string error = copy_now();
+  copy_said(error.empty() ? "done" : error);
+  vTaskDelete(nullptr);
 }
 }  // namespace
 
@@ -575,13 +581,7 @@ std::string start_copy() {
     g_copy_result = "copying";
   }
   // its stack stays in the internal memory: the task writes the flash
-  const BaseType_t made = xTaskCreate(
-      [](void*) {
-        const std::string error = copy_now();
-        copy_said(error.empty() ? "done" : error);
-        vTaskDelete(nullptr);
-      },
-      "slot-copy", 8192, nullptr, 3, nullptr);
+  const BaseType_t made = xTaskCreate(copy_task, "slot-copy", 8192, nullptr, 3, nullptr);
   if (made != pdPASS) {
     copy_said("low_memory");
     return "low_memory";

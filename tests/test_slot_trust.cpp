@@ -38,10 +38,10 @@ int main() {
 
   // the console and the web know the orders
   PanelConfig config;
-  CHECK(console_line("slots", config).action == ConsoleAction::kSlots);
-  CHECK(console_line("slot copy", config).action == ConsoleAction::kSlotCopy);
-  CHECK(console_line("slot switch", config).action == ConsoleAction::kSlotSwitch);
-  CHECK(console_line("slot erase", config).action == ConsoleAction::kNone);
+  CHECK(console_line(config, "slots").action == ConsoleAction::kSlots);
+  CHECK(console_line(config, "slot copy").action == ConsoleAction::kSlotCopy);
+  CHECK(console_line(config, "slot switch").action == ConsoleAction::kSlotSwitch);
+  CHECK(console_line(config, "slot erase").action == ConsoleAction::kNone);
   CHECK(web::route_of("/api/v1/slots/switch") == web::Route::kSlotSwitch);
   CHECK(web::route_of("/api/v1/slots/copy") == web::Route::kSlotCopy);
 
