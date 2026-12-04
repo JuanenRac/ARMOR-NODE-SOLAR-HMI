@@ -166,12 +166,12 @@ std::string slot_hash(const esp_partition_t* slot, std::size_t* length = nullptr
   return ok ? server_pin::to_hex(digest, sizeof digest) : std::string();
 }
 
-void keep_record(const esp_partition_t* slot, const armor::solarhmi::slots::Record& record) {
-  if (!store::save_slot_record(slot->label, armor::solarhmi::slots::record_json(record))) ESP_LOGW(TAG, "the record of %s could not be saved", slot->label);
+void keep_record(const esp_partition_t* slot, const armor::slots::Record& record) {
+  if (!store::save_slot_record(slot->label, armor::slots::record_json(record))) ESP_LOGW(TAG, "the record of %s could not be saved", slot->label);
 }
 
 // A slot that is about to be written says nothing any more.
-void forget_record(const esp_partition_t* slot) { keep_record(slot, armor::solarhmi::slots::Record{}); }
+void forget_record(const esp_partition_t* slot) { keep_record(slot, armor::slots::Record{}); }
 
 // An image that was written and is not accepted is made unable to start: its first sector (the header) is erased. Never the slot that runs.
 void spoil(const esp_partition_t* slot) {
@@ -457,9 +457,9 @@ void remember_running() {
   if (running == nullptr) return;
   const std::string hash = slot_hash(running);
   if (hash.empty()) return;
-  const armor::solarhmi::slots::Record before = armor::solarhmi::slots::read_record(store::load_slot_record(running->label));
+  const armor::slots::Record before = armor::slots::read_record(store::load_slot_record(running->label));
   if (before.ran && before.sha256 == hash) return;
-  keep_record(running, armor::solarhmi::slots::confirmed(before, hash));
+  keep_record(running, armor::slots::confirmed(before, hash));
 }
 
 const char* state_name(const esp_partition_t* slot) {
@@ -520,7 +520,7 @@ std::string copy_now() {
     return "image_invalid";
   }
   // the same bytes as the one that runs, so the same proof
-  keep_record(target, armor::solarhmi::slots::confirmed(armor::solarhmi::slots::read_record(store::load_slot_record(running->label)), hash));
+  keep_record(target, armor::slots::confirmed(armor::slots::read_record(store::load_slot_record(running->label)), hash));
   return "";
 }
 
@@ -556,7 +556,7 @@ std::string switch_slot() {
   if (on_probation()) return "on_probation";
   const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
   if (other == nullptr) return "no_slot";
-  armor::solarhmi::slots::Image image;
+  armor::slots::Image image;
   esp_app_desc_t description{};
   if (esp_ota_get_partition_description(other, &description) == ESP_OK) {
     image.present = true;
@@ -564,7 +564,7 @@ std::string switch_slot() {
     image.version = description.version;
     image.hash = slot_hash(other);
   }
-  const std::string reason = armor::solarhmi::slots::refusal(image, armor::solarhmi::slots::read_record(store::load_slot_record(other->label)), board_name(kRevision3, kOldPanel, kWifi),
+  const std::string reason = armor::slots::refusal(image, armor::slots::read_record(store::load_slot_record(other->label)), board_name(kRevision3, kOldPanel, kWifi),
                                                             esp_app_get_description()->project_name);
   if (!reason.empty()) return reason;
   if (esp_ota_set_boot_partition(other) != ESP_OK) return "ota_boot";
