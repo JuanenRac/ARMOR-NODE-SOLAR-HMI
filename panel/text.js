@@ -4,6 +4,9 @@
 
 const LANGUAGES = ['en', 'es', 'de', 'fr', 'it', 'ja', 'zh', 'pt'];
 const TEXT = {
+  batteries: ['Batteries', 'Baterías', 'Batterien', 'Batteries', 'Batterie', '電池', '电池', 'Baterias'],
+  inverters: ['Inverters', 'Inversores', 'Wechselrichter', 'Onduleurs', 'Inverter', 'インバーター', '逆变器', 'Inversores'],
+  alarms_list: ['Alarms', 'Alarmas', 'Alarme', 'Alarmes', 'Allarmi', '警報', '警报', 'Alarmes'],
   cpu_clock: ['Processor clock', 'Frecuencia del procesador', 'Prozessortakt', 'Fréquence du processeur', 'Frequenza del processore', 'CPU クロック', '处理器频率', 'Frequência do processador'],
   last_reset: ['Last restart', 'Último reinicio', 'Letzter Neustart', 'Dernier redémarrage', 'Ultimo riavvio', '前回の再起動', '上次重启', 'Último reinício'],
   radio_differs: ['Differs', 'No coincide', 'Weicht ab', 'Différent', 'Diverso', '不一致', '不一致', 'Não coincide'],

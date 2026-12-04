@@ -14,7 +14,7 @@ function demoBadge(on) {
   const there = document.getElementById('demo-badge');
   if (on && !there) {
     const badge = el('div', { id: 'demo-badge', role: 'status' }, 'DEMO');
-    badge.style.cssText = 'position:fixed;top:.4rem;left:50%;transform:translateX(-50%);z-index:99;background:#ef4444;color:#fff;font-weight:700;letter-spacing:.15em;padding:.3rem 1.4rem;border-radius:.5rem;pointer-events:none';
+    Object.assign(badge.style, { position: 'fixed', top: '.4rem', left: '50%', transform: 'translateX(-50%)', zIndex: '99', background: '#ef4444', color: '#fff', fontWeight: '700', letterSpacing: '.15em', padding: '.3rem 1.4rem', borderRadius: '.5rem', pointerEvents: 'none' });
     document.body.append(badge);
   } else if (!on && there) there.remove();
 }
