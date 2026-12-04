@@ -90,7 +90,7 @@ struct Actions {
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail };
 
 // The start-up picture: the name of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
@@ -108,6 +108,7 @@ void close_overlay();
 void show_order(int step);                   // 0 the port, 1 the serial number, 2 the PIN of the account, 3 where the order stands
 void edit(const std::string& key);           // the keyboard, for one field of the setup page
 void open_choice(const std::string& key);    // opens the drop-down list of a field, when the page shown has it
+void scroll_to(int y);                       // moves a page that scrolls (the pictures of the simulator)
 void refresh();
 
 }  // namespace armor::solarhmi::ui

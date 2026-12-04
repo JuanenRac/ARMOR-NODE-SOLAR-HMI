@@ -204,7 +204,7 @@ void on_module(lv_event_t* event) {
   const auto data = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event));
   g_battery = static_cast<std::size_t>(data / 100);
   g_module = static_cast<int>(data % 100);
-  g_page = Page::kCells;
+  g_page = Page::kDetail;
   later();
 }
 
@@ -354,7 +354,28 @@ void on_open_detail(lv_event_t*) {
 
 void on_back_detail(lv_event_t*) {
   touched();
+  g_page = Page::kBatteries;
+  later();
+}
+
+void on_detail_cells(lv_event_t*) {
+  touched();
   g_page = Page::kCells;
+  later();
+}
+
+// An inverter touched: all it says. Its place in the list goes in g_battery, which only the battery pages read otherwise.
+std::size_t g_inverter = 0;
+void on_open_inverter(lv_event_t* event) {
+  touched();
+  g_inverter = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_page = Page::kInverterDetail;
+  later();
+}
+
+void on_back_inverter(lv_event_t*) {
+  touched();
+  g_page = Page::kInverters;
   later();
 }
 
@@ -1183,6 +1204,40 @@ void stat(lv_obj_t* parent, int x, int y, int w, const std::string& name, const 
   label(cell, 10, 30, w - 20, value, Size::kNormal, colour);
 }
 
+// Everything the server told of one piece of equipment (core/device_facts.hpp), from `y` down; returns where the next thing goes.
+std::string fact_text(const std::string& value) { return !value.empty() && value.front() == '@' ? word(value.substr(1)) : value; }
+
+int draw_facts(int y, const Facts& facts) {
+  int column = 0;
+  for (const Fact& fact : facts) {
+    const std::string name = word(fact.word) + (fact.suffix.empty() ? std::string() : " " + fact_text(fact.suffix));
+    if (fact.value.empty()) {   // the title of a section
+      if (column != 0) y += 34;
+      column = 0;
+      label(g_content, 16, y + 8, 980, name, Size::kNormal, kAccent);
+      y += 44;
+      continue;
+    }
+    const std::string value = fact_text(fact.value);
+    if (value.size() > 34 || name.size() > 30) {   // across the page, wrapped under its name
+      if (column != 0) y += 34;
+      column = 0;
+      label(g_content, 16, y, 400, name, Size::kSmall, kSoft);
+      lv_obj_t* long_value = paragraph(g_content, 424, y, 576, value, Size::kSmall, kInk);
+      lv_obj_set_style_text_align(long_value, LV_TEXT_ALIGN_LEFT, 0);
+      lv_obj_update_layout(long_value);
+      y += std::max(34, static_cast<int>(lv_obj_get_height(long_value)) + 8);
+      continue;
+    }
+    const int x = 16 + column * 500;
+    label(g_content, x, y, 270, name, Size::kSmall, kSoft);
+    label(g_content, x + 276, y, 208, value, Size::kSmall, kInk);
+    column = 1 - column;
+    if (column == 0) y += 34;
+  }
+  return column != 0 ? y + 34 : y;
+}
+
 void page_batteries() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
@@ -1296,6 +1351,7 @@ void page_cells() {
       const double volts = module->cells_v[static_cast<std::size_t>(c)];
       const bool unread = is_unread(module->cells_unread, static_cast<std::size_t>(c));
       Level own = unread ? Level::kFault : cell_level(volts, g_state.limits);
+      if (std::find(module->soh_abnormal.begin(), module->soh_abnormal.end(), c) != module->soh_abnormal.end()) own = worst(own, Level::kWarn);
       for (const BatteryState& state : module->states)
         if (state.cell == c) own = worst(own, state_level(state));
       const int x = 8 + c * step, full = 206, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
@@ -1505,6 +1561,7 @@ void page_detail() {
 
   const Level level = battery.stale ? Level::kWarn : module_level(*module, g_state.limits);
   button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_detail, 0);
+  button(g_content, 820, 8, 192, 52, word("cells"), kPanelHigh, on_detail_cells, 0, Size::kSmall);
   label(g_content, 160, 8, 470, word("details") + " - " + word("module") + " " + std::to_string(module->n) + " - " + battery.node + " / " + battery.device, Size::kNormal);
   std::string who = maker_text(module->maker.name.empty() ? stack_maker(battery) : module->maker, word("deduced"));
   if (!module->model.empty()) who += (who.empty() ? "" : " - ") + module->model;
@@ -1535,6 +1592,18 @@ void page_detail() {
     label(g_content, 16, y, 990, word("temperature") + "   " + sensors, Size::kSmall, kSoft);
     y += 32;
   }
+  // every cell, with what is said of it: balancing (*), poor health (!), not read (--)
+  for (std::size_t c = 0; c < module->cells_v.size(); ++c) {
+    const int x = 12 + static_cast<int>(c % 8) * 126, cell_y = y + static_cast<int>(c / 8) * 54;
+    const bool unread = is_unread(module->cells_unread, c);
+    const bool poor = std::find(module->soh_abnormal.begin(), module->soh_abnormal.end(), static_cast<int>(c)) != module->soh_abnormal.end();
+    const bool balancing = module->balancing_known && std::find(module->cells_balancing.begin(), module->cells_balancing.end(), static_cast<int>(c)) != module->cells_balancing.end();
+    const Level own = unread ? Level::kFault : cell_level(module->cells_v[c], g_state.limits);
+    lv_obj_t* cell = box(g_content, x, cell_y, 120, 48, kPanel, 8);
+    label(cell, 6, 2, 108, std::to_string(c + 1) + (balancing ? " *" : "") + (poor ? " !" : ""), Size::kSmall, poor ? kWarn : balancing ? 0xF5B942 : kSoft);
+    label(cell, 6, 24, 108, unread ? std::string("--") : format_number(module->cells_v[c], 3) + " V", Size::kSmall, own >= Level::kAlarm ? kAlarm : own == Level::kWarn || poor ? kWarn : kInk);
+  }
+  if (!module->cells_v.empty()) y += static_cast<int>((module->cells_v.size() + 7) / 8) * 54 + 4;
   // what the battery says is not normal
   for (const BatteryState& state : module->states) {
     const Level own = state_level(state);
@@ -1542,6 +1611,9 @@ void page_detail() {
     label(g_content, 60, y + 2, 940, std::string(word(own == Level::kFault ? "bms_fault" : own == Level::kAlarm ? "bms_protect" : "bms_notice")) + ": " + state.column + " " + state.word + (state.cell >= 0 ? " (" + word("cells") + " " + std::to_string(state.cell + 1) + ")" : std::string()), Size::kSmall, colour_of(own));
     y += 34;
   }
+
+  y = draw_facts(y, module->facts);
+  y = draw_facts(y, battery.facts);
 
   // the counters of protections and errors, the severe ones first; one above zero is marked with an icon as well as a colour
   y += 6;
@@ -1563,6 +1635,25 @@ void page_detail() {
   box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last row, so that it can be scrolled clear of the navigation bar
 }
 
+void page_inverter_detail() {
+  if (g_inverter >= g_state.snapshot.inverters.size()) return page_inverters();
+  const Inverter& inverter = g_state.snapshot.inverters[g_inverter];
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_inverter, 0);
+  label(g_content, 160, 8, 640, inverter.node + " / " + inverter.device, Size::kNormal);
+  const std::string maker = maker_text(inverter.maker, word("deduced"));
+  label(g_content, 160, 40, 640, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
+  mark(g_content, 820, 22, 190, inverter_level(inverter));
+  std::string warnings;
+  for (const std::string& warning : inverter.warnings) warnings += (warnings.empty() ? "" : ", ") + warning;
+  lv_obj_t* told = paragraph(g_content, 16, 76, 984, word("warnings") + ": " + (warnings.empty() ? word("none") : warnings), Size::kSmall, warnings.empty() ? kSoft : kWarn);
+  lv_obj_set_style_text_align(told, LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_update_layout(told);
+  const int y = draw_facts(76 + static_cast<int>(lv_obj_get_height(told)) + 8, inverter.facts);
+  box(g_content, 12, y + 8, 1, 1, kBack, 0);
+}
+
 void page_inverters() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
@@ -1571,19 +1662,22 @@ void page_inverters() {
   for (const Inverter& inverter : g_state.snapshot.inverters) {
     if (place++ == g_jump_to) g_jump_y = y - 8;
     lv_obj_t* panel = card(g_content, 12, y, 1000, 330);
+    lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(panel, on_open_inverter, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(place - 1)));
     const std::string maker = maker_text(inverter.maker, word("deduced"));
     const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
     badge(panel, 16, 14, 56, LV_SYMBOL_CHARGE, tint);
     label(panel, 88, 10, 690, inverter.node + " / " + inverter.device, Size::kNormal, kInk);
     label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
-    mark(panel, 800, 18, 190, inverter_level(inverter));
+    mark(panel, 640, 18, 160, inverter_level(inverter));
+    button(panel, 808, 12, 176, 56, word("details"), kPanelHigh, on_open_inverter, static_cast<std::intptr_t>(place - 1), Size::kSmall);
     // the figures of the inverter, each in its own box: the line, what it gives, the panels and the battery side
-    stat(panel, 16, 84, 184, word("grid"), format_value(inverter.grid_v, 0, "V"));
+    stat(panel, 16, 84, 184, word("grid"), format_value(inverter.grid_v, 0, "V") + (inverter.grid_hz ? "  " + format_value(inverter.grid_hz, 1, "Hz") : std::string()));
     stat(panel, 210, 84, 184, word("output"), format_power(inverter.out_w));
     stat(panel, 404, 84, 184, word("pv"), format_power(inverter.pv_w), kSun);
     stat(panel, 598, 84, 184, word("battery_power"), format_value(inverter.battery_v, 1, "V"), kAccent);
     stat(panel, 792, 84, 192, word("current"), format_value(inverter.battery_a, 1, "A"), kAccent);
-    stat(panel, 16, 156, 300, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C"));
+    stat(panel, 16, 156, 300, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C") + (inverter.battery_percent ? "   " + word("soc") + " " + format_percent(inverter.battery_percent) : std::string()));
     lv_obj_t* load = box(panel, 326, 156, 658, 62, kPanelHigh, 10);
     label(load, 10, 6, 400, word("load_percent"), Size::kSmall, kSoft);
     label(load, 478, 6, 170, format_percent(inverter.load_percent), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
@@ -1843,6 +1937,7 @@ void rebuild() {
     case Page::kWeb: page_web(); break;
     case Page::kHistory: page_history(); break;
     case Page::kDetail: page_detail(); break;
+    case Page::kInverterDetail: page_inverter_detail(); break;
   }
   const int scroll_to = g_jump_to >= 0 ? g_jump_y : keep_scroll;   // the equipment touched in the summary, or back where the person had scrolled it
   g_jump_to = -1;
@@ -2181,6 +2276,11 @@ void show_order(int step) {
 void close_overlay() {
   g_overlay = Overlay::kNone;
   refresh();
+}
+
+void scroll_to(int y) {
+  lv_obj_update_layout(g_content);
+  lv_obj_scroll_to_y(g_content, y, LV_ANIM_OFF);
 }
 
 void open_choice(const std::string& key) {

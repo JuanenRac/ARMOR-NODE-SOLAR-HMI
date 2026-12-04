@@ -128,6 +128,19 @@ class ServerLink {
       battery.stack.clear();
       battery.stale = true;
     }
+    // each inverter on its own too: all its figures, ratings and parallel units. One that does not answer keeps what the list said.
+    for (Inverter& inverter : next.inverters) {
+      if (!safe_name(inverter.node) || !safe_name(inverter.device)) continue;
+      const HttpAnswer one = transport_(device_path(inverter.node, inverter.device));
+      if (one.status == 401) return LinkResult::kSignIn;
+      Snapshot detail;
+      if (one.status != 200 || read_snapshot(one.body, detail) != ReadError::kNone) continue;
+      for (Inverter& whole : detail.inverters) {
+        if (whole.node != inverter.node || whole.device != inverter.device) continue;
+        inverter = std::move(whole);
+        break;
+      }
+    }
     snapshot_ = std::move(next);
     last_answer_ms_ = now_ms;
     return LinkResult::kOk;

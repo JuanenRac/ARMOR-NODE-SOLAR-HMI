@@ -219,6 +219,12 @@ void take_language(const std::string& directory, const std::string& language) {
   // the detail of a battery and the charts of its stack, read from the server
   ui::show(ui::Page::kDetail, 0, 3);
   save(directory, language, "detail");
+  ui::scroll_to(420);
+  save(directory, language, "detail_facts");
+  ui::show(ui::Page::kInverterDetail);
+  save(directory, language, "inverter_detail");
+  ui::scroll_to(420);
+  save(directory, language, "inverter_detail_facts");
   load(sim::Scenario::kNormal);
   load_history(sim::Scenario::kNormal, 60);
   ui::choose_chart(0, 0);

@@ -34,7 +34,7 @@ int main() {
   ServerLink link(server.transport());
   CHECK(link.link(0) == Link::kNever);
   CHECK(link.poll(1000) == LinkResult::kOk);
-  CHECK(server.asked.size() == 2 && server.asked[0] == kPanelSolarPath && server.asked[1] == battery);
+  CHECK(server.asked.size() == 3 && server.asked[0] == kPanelSolarPath && server.asked[1] == battery);   // then the inverter on its own
   CHECK(link.link(1000) == Link::kOnline);
   CHECK(link.link(16000) == Link::kOnline);   // a turn with many batteries takes its time: not old yet
   CHECK(link.link(31000) == Link::kStale);
