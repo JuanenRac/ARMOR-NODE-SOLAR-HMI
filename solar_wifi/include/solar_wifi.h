@@ -44,6 +44,16 @@ esp_err_t solar_wifi_rescue_open(const char* ssid, const char* password);
 // Takes the access point away again; the station and its address stay as they were.
 void solar_wifi_rescue_close(void);
 
+// The signal (dBm) and channel of the network that is joined. An error while none is.
+esp_err_t solar_wifi_signal(int* rssi, int* channel);
+
+typedef struct {
+  uint32_t host[3];          // the esp_hosted library of this image: major, minor, patch (always filled in)
+  uint32_t coprocessor[3];   // the firmware of the ESP32-C6
+} solar_wifi_versions_t;
+// ESP_ERR_INVALID_STATE while the radio was never started; another error when the ESP32-C6 does not say.
+esp_err_t solar_wifi_versions(solar_wifi_versions_t* out);
+
 #ifdef __cplusplus
 }
 #endif

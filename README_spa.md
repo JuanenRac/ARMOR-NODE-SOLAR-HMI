@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-24%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Pruebas">
   <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (24 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (25 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 24 programas de host |
+| Pruebas | 25 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
 | En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
@@ -60,7 +60,7 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 | Pruebas | 🟡 | Programas de host y dos comprobaciones contra ARMOR-COMMON; la placa se prueba a mano. |
 | Interfaz | 🟡 | Las pantallas se dibujan en el panel y con un simulador en el ordenador; el aspecto sigue el de la app del móvil. |
 | Hardware | 🟡 | Funciona en la Guition JC1060P470C (chip revisión 3.2, panel nuevo); la radio Wi-Fi es irregular. |
-| Seguridad | 🟠 | PIN, ajustes sellados y actualizaciones firmadas están escritos y probados en la placa y en el ordenador; sin revisión independiente. |
+| Seguridad | 🟠 | El PIN y los ajustes sellados se usan en la placa; las actualizaciones firmadas solo se han probado en el ordenador; sin revisión independiente. |
 | Actualizaciones | 🟠 | La búsqueda diaria de una versión nueva y la instalación con un toque están escritas; hay imágenes firmadas publicadas, pero todavía no se ha instalado una actualización en la placa. |
 | Integración | 🟡 | Inicia sesión en ARMOR-SERVER desde la placa y lee el equipo solar, por el cable o por Wi-Fi. |
 | Documentación | 🟡 | README en ocho idiomas y la nota de diseño. |
@@ -236,7 +236,7 @@ El README y los textos existen en inglés, español, francés, italiano, alemán
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Nodo eléctrico: medidores, el mensaje de las lecturas de la red y las reglas de maniobra
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Nodo y panel de alarma: zonas, armado, retardos, sirena y PIN, con el servidor o sin él
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Panel táctil: el estado del sistema en una pantalla de pared, armar y reconocer, y el hogar del asistente de voz
-* **ARMOR-NODE-SOLAR-HMI** (este repositorio) - Pantalla táctil solar: las baterías y los inversores tal como los conoce ARMOR-SERVER (fase inicial: un firmware compila, nunca ejecutado en una placa)
+* **ARMOR-NODE-SOLAR-HMI** (este repositorio) - Pantalla táctil solar: las baterías y los inversores tal como los conoce ARMOR-SERVER (funciona en su placa real; la actualización por red no se ha probado en ella)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - La red local: sus dispositivos, internet y lo que cambia
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Coordinador central: telemetría, alarmas, dispositivos, lecturas solares y cámaras
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Consola web: cámaras, radar, alarmas, energía solar y el diseñador 2D/3D del emplazamiento

@@ -7,6 +7,7 @@
 #include "ota.hpp"
 #include "panel_config.hpp"
 #include "web_api.hpp"
+#include "web_board.hpp"
 #include "web_config.hpp"
 #include "web_data.hpp"
 
@@ -24,6 +25,8 @@ struct Sources {
   std::function<BoardFacts()> facts;
   std::function<Change(const std::string& body, std::uint32_t source)> change;   // checks, saves and takes a change of the settings
   std::function<bool()> install;     // starts the install of the newer release; false when there is none
+  std::function<Board()> board;      // the chips, memory, network and slots, as read now
+  std::function<bool()> forget;      // erases the settings, the PIN, the web account and the certificate
   std::function<bool()> check;       // looks at GitHub now; false while a look or an install is under way
   std::function<std::string(std::size_t length, const std::string& signature, const ota::Receive& receive)> upload;   // installs an image the browser sends: "" or why not
   std::function<void()> restart;     // asks for a restart, made after the answer has left

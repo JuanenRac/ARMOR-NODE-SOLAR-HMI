@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "admin_sources.hpp"
+#include "board_info.hpp"
 #include "body_guard.hpp"
 #include "crash_report.hpp"
 #include "esp_app_desc.h"
@@ -28,6 +29,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "link.hpp"
+#include "log_buffer.hpp"
 #include "mbedtls/md.h"
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/platform.h"
@@ -236,6 +238,47 @@ esp_err_t change_password(httpd_req_t* request, const std::string& user, const s
   return send_json(request, status_line(200), "{\"ok\":true}");
 }
 
+// Everything back to the start. Besides the switch of the screen (post_answer) it asks for the word RESET and the current password, with the waits of a sign-in.
+esp_err_t factory_reset(httpd_req_t* request, const std::string& user, const std::string& body) {
+  json::Value document;
+  if (!json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != "RESET") return send_json(request, status_line(400), error_json("confirm_required"));
+  json::Writer check;
+  check.begin_object().field("user", user).field("password", document.string_or("current", "")).end_object();
+  LoginAnswer answer;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
+    if (answer.status == 200) g_gate->logout(answer.token);
+  }
+  if (answer.status == 401) return send_json(request, status_line(403), error_json("wrong_credentials"));
+  if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+  ESP_LOGW(TAG, "factory reset asked by a signed-in browser");
+  if (!g_pages.forget()) return send_json(request, status_line(500), error_json("not_saved"));
+  const esp_err_t sent = send_json(request, status_line(200), "{\"ok\":true}");
+  g_pages.restart();
+  return sent;
+}
+
+// The core dump of the last crash holds the memory the screen had, which can include a secret: signed in, changes from the web switched on and over HTTPS only.
+esp_err_t send_dump(httpd_req_t* request) {
+  if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+  if (!secure_of(request)) return send_json(request, status_line(403), error_json("https_only"));
+  const std::size_t size = board_info::dump_size();
+  if (size == 0) return send_json(request, status_line(404), error_json("no_dump"));
+  ESP_LOGW(TAG, "the core dump is being downloaded");
+  httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+  httpd_resp_set_hdr(request, "Content-Disposition", "attachment; filename=\"coredump.bin\"");
+  common_headers(request);
+  httpd_resp_set_type(request, "application/octet-stream");
+  char piece[1024];
+  for (std::size_t at = 0; at < size;) {
+    const std::size_t now = size - at < sizeof piece ? size - at : sizeof piece;
+    if (!board_info::dump_read(at, piece, now) || httpd_resp_send_chunk(request, piece, static_cast<ssize_t>(now)) != ESP_OK) return ESP_FAIL;
+    at += now;
+  }
+  return httpd_resp_send_chunk(request, nullptr, 0);
+}
+
 // The thresholds file of the checker: stored only when every line of it is taken.
 esp_err_t change_thresholds(httpd_req_t* request, const std::string& body) {
   json::Value document;
@@ -292,7 +335,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   std::string body;
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
-      route != Route::kUpload)
+      route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -301,6 +344,11 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kUpload) return upload_image(request);   // its body is the image: it is not read into memory
   if (!read_body(request, kMaxEditBody, body, answered)) return answered;
   if (route == Route::kPassword) return change_password(request, user, body);
+  if (route == Route::kFactoryReset) return factory_reset(request, user, body);
+  if (route == Route::kDumpErase) {
+    if (!board_info::dump_erase()) return send_json(request, status_line(404), error_json("no_dump"));
+    return send_json(request, status_line(200), "{\"ok\":true}");
+  }
   if (route == Route::kThresholds) return change_thresholds(request, body);
   if (route == Route::kConfig) {
     const Change change = g_pages.change(body, source_of(request));
@@ -363,6 +411,18 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
     json::Writer w;
     w.begin_object().field("text", text).end_object();
     body = w.str();
+  } else if (route == Route::kBoard) {
+    body = board_json(g_pages.board());
+  } else if (route == Route::kLog) {
+    std::uint32_t next = 0;
+    const std::string text = logbuf::read(log_from(request->uri), next);
+    json::Writer w;
+    w.begin_object().field("next", static_cast<long long>(next)).field("text", text).end_object();
+    body = w.str();
+  } else if (route == Route::kDumpInfo) {
+    json::Writer w;
+    w.begin_object().field("size", static_cast<long long>(board_info::dump_size())).field("allowed", g_pages.settings().web_edit && secure_of(request)).end_object();
+    body = w.str();
   } else {
     body = about_json(g_pages.facts());
   }
@@ -406,7 +466,13 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kChecker:
     case Route::kConfig:
     case Route::kThresholds:
+    case Route::kBoard:
+    case Route::kLog:
+    case Route::kDumpInfo:
       return send_data(request, route_of(request->uri));
+    case Route::kDump:
+      if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+      return send_dump(request);
     default:
       return send_json(request, "404 Not Found", error_json("not_found"));
   }

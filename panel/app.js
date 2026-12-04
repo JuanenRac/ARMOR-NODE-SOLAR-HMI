@@ -3,10 +3,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'about'];
-const ICONS = { summary: '◎', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', about: 'ⓘ' };
+const PAGES = ['summary', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
+const ICONS = { summary: '◎', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
 // The groups of the menu, as in the field nodes.
-const GROUP_OF = { summary: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', about: 'system' };
+const GROUP_OF = { summary: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
 // The page written in the address (#/network), so that a reload stays where it was.
@@ -15,7 +15,7 @@ function pageOfAddress() {
   return PAGES.includes(asked) ? asked : 'summary';
 }
 
-const state = { language: 'en', session: null, page: pageOfAddress(), timer: 0, following: false, uploading: false, link: '' };
+const state = { language: 'en', session: null, page: pageOfAddress(), timer: 0, following: false, uploading: false, link: '', topic: 'summary', log: { next: 0, text: '' } };
 
 function t(key) {
   const row = TEXT[key];
@@ -34,7 +34,7 @@ function el(tag, attributes, ...children) {
   return node;
 }
 
-async function api(path, body) {
+async function api(path, body) {   // `path` may carry a query
   const options = { credentials: 'same-origin', headers: { 'X-Requested-With': 'armor' } };
   if (body !== undefined) {
     options.method = 'POST';
@@ -68,7 +68,44 @@ const held = (set) => (set ? t('set') : t('not_set'));
 
 // ---- the pages -----------------------------------------------------------------------------------------------------------------
 
-function summaryPage(data) {
+const size = (bytes) => (bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.round(bytes / 1024) + ' kB');
+
+function uptime(seconds) {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return (d ? d + ' d ' : '') + (d || h ? h + ' h ' : '') + m + ' min';
+}
+
+// The radio chip: its firmware beside the library of this image, and a clear warning when they differ.
+function radioCard(radio) {
+  if (radio.state === 'none') return card(t('radio_chip'), el('p', { class: 'muted' }, t('radio_none')));
+  const bad = radio.state === 'major' || radio.state === 'minor';
+  return card(t('radio_chip'), bad ? el('div', { class: radio.state === 'major' ? 'note bad' : 'note' }, t('radio_' + radio.state)) : null,
+    list([[t('radio_host'), radio.host], [t('radio_coprocessor'), radio.coprocessor], [t('state'), bad ? t('radio_differs') : t('radio_' + radio.state)]]));
+}
+
+function boardCards(b) {
+  const m = b.memory;
+  const parts = (free, least, largest) => [[t('mem_free'), size(free)], [t('mem_least'), size(least)], [t('mem_largest'), size(largest)]];
+  const cards = [
+    card(t('board_title'), list([[t('chip'), b.chip], [t('cores'), b.cores], [t('cpu_clock'), b.cpu_mhz + ' MHz'], [t('version'), b.version], ['ESP-IDF', b.idf], [t('variant'), b.variant],
+      [t('uptime'), uptime(b.uptime_s)], [t('last_reset'), t('reset_' + b.reset.replaceAll(' ', '_'))], [t('temperature'), b.temperature_c === null ? t('not_read') : b.temperature_c.toFixed(1) + ' °C']])),
+    radioCard(b.radio),
+    card(t('internal_memory'), list(parts(m.internal_free, m.internal_min, m.internal_largest))),
+    card('PSRAM', list([[t('mem_total'), size(m.psram_total)], ...parts(m.psram_free, m.psram_min, m.psram_largest)])),
+    card('Flash', list([[t('mem_total'), size(b.flash_bytes)], ...b.slots.filter((s) => s.running).map((s) => [t('running_from'), s.name])]))];
+  for (const i of b.interfaces) {
+    const rows = [[t('address'), i.address], [t('mask'), i.mask], [t('gateway'), i.gateway], ['MAC', i.mac]];
+    if (i.rssi !== undefined) rows.push([t('signal'), i.rssi + ' dBm'], [t('channel'), i.channel]);
+    cards.push(card(i.name, list(rows)));
+  }
+  cards.push(card(t('server'), list([[t('address'), b.server || t('not_set')], [t('tls'), yes(b.server_tls)], [t('state'), b.link]])));
+  cards.push(card(t('time_title'), list([[t('time_now'), b.local_time], [t('time_zone'), b.time_zone]])));
+  return cards;
+}
+
+function summaryPage(data, board) {
   const totals = data.totals;
   const cards = [card(t('totals'), list([
     [t('solar_power'), figure(totals.pv_w, 'W')], [t('consumption'), figure(totals.load_w, 'W')], [t('battery_power'), figure(totals.battery_w, 'W')],
@@ -84,7 +121,7 @@ function summaryPage(data) {
         [t('solar_power'), figure(i.pv_w, 'W')], [t('warnings'), i.warnings]])));
   }
   const notes = data.link === 'online' ? [] : [above(el('div', { class: 'note' }, t(data.link === 'stale' ? 'old_data' : 'waiting')))];
-  return [...notes, el('div', { class: 'grid' }, ...cards)];
+  return [...notes, el('div', { class: 'grid' }, ...cards), above(el('div', {})), el('div', { class: 'grid' }, ...boardCards(board))];
 }
 
 // ---- changing settings ---------------------------------------------------------------------------------------------------------
@@ -341,7 +378,54 @@ function uploadCard(data, edit) {
     el('div', { class: 'progress' }, bar), said, actions(button));
 }
 
-function updatePage(data, config) {
+// The two application slots, read only: a slot can hold an image that was refused after it was written, so the web never starts one by hand.
+function slotsCard(slots) {
+  return card(t('slots_title'), list(slots.map((s) => [s.name, (s.version ? 'v' + s.version : t('slot_empty')) + (s.running ? ' · ' + t('slot_running') : s.next_boot ? ' · ' + t('slot_next') : '')])),
+    el('p', { class: 'muted' }, t('slots_help')));
+}
+
+function resetCard(edit) {
+  const said = el('div', {});
+  const word = el('input', { maxlength: '5', placeholder: 'RESET', autocapitalize: 'characters' });
+  const current = passwordBox({ autocomplete: 'current-password', maxlength: '64' });
+  const button = el('button', { type: 'button', class: 'b danger', onclick: () => {
+    if (window.confirm(t('reset_confirm'))) send(said, 'factory-reset', { confirm: word.value, current: current.input.value });
+  } }, t('reset_title'));
+  word.disabled = !edit;
+  current.input.disabled = !edit;
+  button.disabled = !edit;
+  return card(t('reset_title'), el('p', { class: 'muted' }, t('reset_help')), field(t('reset_word'), word), field(t('current_password'), current.view), actions(button), said);
+}
+
+function dumpCard(dump) {
+  const said = el('div', {});
+  const parts = [el('p', { class: 'muted' }, t('dump_help')), el('p', {}, dump.size ? t('dump_found') + ' ' + size(dump.size) : t('dump_none'))];
+  if (dump.size && !dump.allowed) parts.push(el('div', { class: 'note' }, t('https_only')));
+  if (dump.size && dump.allowed) {
+    parts.push(actions(el('a', { class: 'b', href: '/api/v1/coredump', download: 'coredump.bin' }, t('dump_download')),
+      el('button', { type: 'button', class: 'b danger', onclick: async () => {
+        if (!window.confirm(t('dump_confirm'))) return;
+        await send(said, 'coredump/erase', { erase: true });
+        draw();
+      } }, t('dump_erase'))));
+  }
+  return card(t('dump_title'), ...parts, said);
+}
+
+function logCard() {
+  const box = el('pre', { class: 'log' }, state.log.text);
+  const more = async () => {
+    const answer = await api('log?from=' + state.log.next);
+    if (answer.status !== 200) return;
+    state.log = { next: answer.data.next, text: (state.log.text + answer.data.text).slice(-24000) };
+    box.textContent = state.log.text;
+    box.scrollTop = box.scrollHeight;
+  };
+  if (!state.log.next) more();
+  return card(t('log_title'), box, actions(el('button', { type: 'button', class: 'b', onclick: more }, t('refresh'))));
+}
+
+function updatePage(data, config, board, dump) {
   const said = el('div', {});
   const checkSaid = el('div', {});
   const busy = data.progress.active || ['installing', 'restarting'].includes(data.update_state);
@@ -365,7 +449,8 @@ function updatePage(data, config) {
   return [...(config.edit ? [] : [editNote(config)]), wide(
     uploadCard(data, config.edit && !busy),
     card(t('github_title'), list([[t('version'), data.version], [t('newer'), data.update_available || t('none')], [t('last_look'), lookText(data)], [t('state'), updateStateText(data.update_state)]]),
-      found, actions(check, install), checkSaid, progress, said, el('div', { class: 'note info' }, t('install_signed'))))];
+      found, actions(check, install), checkSaid, progress, said, el('div', { class: 'note info' }, t('install_signed'))),
+    slotsCard(board.slots), resetCard(config.edit && !busy), dumpCard(dump), logCard())];
 }
 
 // The last report of the checker of batteries and inverters, as text and as a JSON file to keep. Read only: a check is started at the screen.
@@ -392,8 +477,17 @@ function aboutPage(data) {
     list(data.facts.map((f) => [t(f.name), f.value])), el('p', { class: 'muted mono' }, 'github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI')))];
 }
 
+const HELP_TOPICS = ['summary', 'checker', 'network', 'config', 'system', 'update', 'diagnostics'];
+
+function helpPage() {
+  const topic = state.topic;
+  return [el('div', { class: 'help' },
+    el('div', { class: 'help-nav' }, ...HELP_TOPICS.map((name) => el('button', { type: 'button', class: name === topic ? 'active' : '', onclick: () => { state.topic = name; draw(); } }, t(name)))),
+    card(t(topic), ...t('help_' + topic).split('\n\n').map((paragraph) => el('p', {}, paragraph))))];
+}
+
 // What each page asks the board for, and how it is drawn from the answers.
-const SOURCES = { summary: [['solar'], summaryPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config'], updatePage],
+const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
   checker: [['checker', 'thresholds'], checkerPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------

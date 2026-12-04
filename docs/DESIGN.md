@@ -26,7 +26,7 @@ The pages (`panel/`, inside the image) only read: Summary (refreshed every five 
 
 ### Changing settings from a browser
 
-A second switch, `web.edit` (off by default, only at the screen or on the console), lets a signed-in browser change the settings listed in `core/web_config.hpp` (`GET` and `POST /api/v1/config`), with the checks of the keyboard of the screen. A change is taken as a whole or not at all, secrets are never given back (an empty field keeps one, `-` erases it), and a `web.sources` list that would shut out the browser that sends it is refused. The same switch guards `POST /api/v1/password` (the current password is asked again), `/api/v1/thresholds` (the file of the checker, stored only when every line is taken), `/api/v1/update` (the signed newer release, never an address typed in a browser) `/api/v1/update/check` (look at GitHub now, also with the daily look off), `/api/v1/update/image` and `/api/v1/restart`. An image sent by a browser (the body, with the text of its `.sig2` file in the header `X-Armor-Signature`) is written to the other slot and set to start only if it is signed with the key of the releases for this variant, is this program and is newer than the one that runs; there is no switch that skips the signature, and the rollback of an image that does not come up is the same as for a download. The PIN, the first web account and `web.edit` itself cannot be set over the web.
+A second switch, `web.edit` (off by default, only at the screen or on the console), lets a signed-in browser change the settings listed in `core/web_config.hpp` (`GET` and `POST /api/v1/config`), with the checks of the keyboard of the screen. A change is taken as a whole or not at all, secrets are never given back (an empty field keeps one, `-` erases it), and a `web.sources` list that would shut out the browser that sends it is refused. The same switch guards `POST /api/v1/password` (the current password is asked again), `/api/v1/thresholds` (the file of the checker, stored only when every line is taken), `/api/v1/update` (the signed newer release, never an address typed in a browser) `/api/v1/factory-reset` (the word RESET and the current password; it erases the settings, the PIN, the web account and the certificate), `/api/v1/coredump/erase` (the download of the core dump asks for the switch and HTTPS), `/api/v1/update/check` (look at GitHub now, also with the daily look off), `/api/v1/update/image` and `/api/v1/restart`. An image sent by a browser (the body, with the text of its `.sig2` file in the header `X-Armor-Signature`) is written to the other slot and set to start only if it is signed with the key of the releases for this variant, is this program and is newer than the one that runs; there is no switch that skips the signature, and the rollback of an image that does not come up is the same as for a download. The PIN, the first web account and `web.edit` itself cannot be set over the web.
 
 ### When it does not answer
 
@@ -93,16 +93,16 @@ Tested on a computer against made-up server answers (`tests/test_battery_order.c
 | The simulator | the computer | its readings are checked against the schemas of ARMOR-COMMON (`tests/check_simulator.py`) |
 | The files taken from the shared firmware base | the computer | `tests/check_base_copies.py` |
 | The screens | the computer | `simulator/screens` draws them (workflow `Screen pictures (simulator)`) |
-| The firmware | GitHub Actions | it compiles (workflow `Firmware check (ESP32-P4)`); **it has never run on a board** |
+| The firmware | GitHub Actions | it compiles (workflow `Firmware check (ESP32-P4)`); on the board it boots, reads the server, draws the charts and serves the web access |
 
 ## The board
 
-The pins in `core/board_p4_jc1060.h` and the settings in `main/Kconfig.projbuild` come from the maker's documents; none is verified on a board. Where the documents disagree (the reset of
+The pins in `core/board_p4_jc1060.h` and the settings in `main/Kconfig.projbuild` come from the maker's documents; the screen, the touch, the cable network and Wi-Fi are used on the real board (revision 3.2, new panel). Where the documents disagree (the reset of
 the screen, the interrupt and reset of the touch, the size the touch controller is set up for) the value is a build setting. The panel is started with the default commands of the component
 `esp_lcd_jd9165`; the maker's own table is not used.
 
 The ordinary images do not start the ESP32-C6, so that a radio chip with another firmware version cannot stop the board from starting. Wi-Fi is in an image of its own
-(`rev1-newpanel-wifi`) that has never been tried with the radio: the pins of the SDIO link are the ones of Espressif's own board and the C6 may need its firmware updated.
+(`rev1-newpanel-wifi`); on the real board the radio works but irregularly, and the C6 may need its firmware updated.
 
 ## Plan
 
