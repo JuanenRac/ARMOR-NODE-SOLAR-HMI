@@ -50,4 +50,14 @@ inline std::string refusal(const ImageFacts& facts) {
   return "";
 }
 
+// The smallest file that can be an image of this firmware.
+inline constexpr std::size_t kMinImageBytes = 100u * 1024u;
+
+// An image sent by a browser has no `.sha256` beside it: the hash is the one of what arrived and the signature has to cover it. Everything else is as for a download.
+inline std::string upload_refusal(ImageFacts facts) {
+  if (facts.signature.empty()) return "no_signature";
+  facts.published = facts.hash;
+  return refusal(facts);
+}
+
 }  // namespace armor::solarhmi

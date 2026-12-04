@@ -2,6 +2,8 @@
 // core/update_policy.hpp accepts it (signed with the key of the A.R.M.O.R. releases, for this board, newer than the one that runs). NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <cstddef>
+#include <functional>
 #include <string>
 
 #include "update_progress.hpp"
@@ -17,6 +19,16 @@ bool wait_for_memory();
 
 // Blocks for as long as the download takes. "" when the new image is set to start at the next restart; otherwise a short reason.
 std::string install(const std::string& url);
+
+// Gives the next piece of an image that a browser sends: the bytes written to `buffer` (more than 0), 0 to be asked again, or less than 0 when no more will come (kCut: the connection
+// ended; kSlow: it sends too little to be waited for).
+constexpr int kCut = -1;
+constexpr int kSlow = -2;
+using Receive = std::function<int(char* buffer, std::size_t size)>;
+
+// Installs an image of `length` bytes sent by a browser, with the signature of its manifest (the text of `<image>.sig2`). The same slot, watch and checks as a download: the signature,
+// this program, this board and a newer version; nothing is set to start unless all of them pass. "" when it will start at the next restart; otherwise a short reason.
+std::string install_upload(std::size_t length, const std::string& signature, const Receive& receive);
 
 // How far the install that is under way has gone (idle when none is). May be asked from any task: the screen draws it from its own.
 update_progress::Progress progress();

@@ -35,7 +35,9 @@ def main() -> int:
     asked = set(re.findall(r"\bt\('(\w+)'\)", app))
     asked |= set(re.findall(r"PAGES = \[([^\]]*)\]", app)[0].replace("'", "").replace(" ", "").split(","))
     asked |= {"outside_network", "busy", "wrong_credentials", "too_many_attempts", "setup_required", "failed", "forbidden", "invalid", "too_large", "not_signed_in", "not_found",
-              "edit_off", "refused", "would_lock_out", "not_saved", "password_refused", "nothing_to_install"}   # the error codes the board answers
+              "edit_off", "refused", "would_lock_out", "not_saved", "password_refused", "nothing_to_install",
+              "bad_signature", "no_signature", "other_program", "not_newer", "image_invalid", "too_big", "stalled", "cut", "no_slot", "ota_begin", "ota_write", "ota_boot", "installing", "restarting",
+              "never", "grp_screen", "grp_solar"}   # the error codes the board answers and the words asked by name
     # the words of the settings forms: [key, word, kind]
     asked |= set(re.findall(r"\['[\w.]+', '(\w+)'(?:, '\w+')?\](?=[,\]])", app.split("const addressFields", 1)[-1].split("// The bar of an install", 1)[0]))
     # the sign-in and passwordBox are the only places that make a password input, and both give it the eye

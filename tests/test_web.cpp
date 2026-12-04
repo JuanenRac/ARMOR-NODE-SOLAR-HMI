@@ -221,6 +221,8 @@ void states() {
   CHECK(std::string(web::state_word(State::kRunning)).empty());
   CHECK(web::route_of("/api/v1/password") == web::Route::kPassword && web::route_of("/api/v1/restart") == web::Route::kRestart);
   CHECK(web::route_of("/api/v1/update") == web::Route::kInstall && web::route_of("/api/v1/thresholds") == web::Route::kThresholds);
+  CHECK(web::route_of("/api/v1/update/check") == web::Route::kCheckNow && web::route_of("/api/v1/update/image") == web::Route::kUpload);
+  CHECK(web::route_of("/api/v1/update/other") == web::Route::kNotFound);
 }
 
 }  // namespace
