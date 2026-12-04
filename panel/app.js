@@ -3,10 +3,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
-const ICONS = { summary: '◎', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
+const PAGES = ['summary', 'batteries', 'inverters', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
+const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
 // The groups of the menu, as in the field nodes.
-const GROUP_OF = { summary: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
+const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
 // DEMO, fixed over every page (also the sign-in) while the screen shows made-up readings. The word is the same in the eight languages.
@@ -115,23 +115,86 @@ function boardCards(b) {
   return cards;
 }
 
+// ---- the equipment: everything the screen holds, already named by the board in the language asked (data.view) -----------------
+const opened = new Set();   // what a person unfolded stays unfolded when the page is read again
+
+const pill = (level, text) => el('span', { class: 'pill ' + level }, text);
+const rowsOf = (rows) => list(rows.map(([name, value]) => [name, value]));
+
+function fold(key, title, ...children) {
+  const node = el('details', {}, el('summary', {}, title), ...children);
+  node.open = opened.has(key);
+  node.addEventListener('toggle', () => { if (node.open) opened.add(key); else opened.delete(key); });
+  return node;
+}
+
+function factsOf(facts) {
+  const parts = [];
+  let rows = [];
+  const flush = () => { if (rows.length) parts.push(list(rows)); rows = []; };
+  for (const [name, value] of facts) {
+    if (value === '') { flush(); parts.push(el('h3', {}, name)); } else rows.push([name, value]);
+  }
+  flush();
+  return parts;
+}
+
+function headOf(item) {
+  return [el('div', { class: 'pills' }, pill(item.level, item.mark)), item.note ? el('div', { class: item.level === 'bad' ? 'note bad' : 'note' }, item.note) : null];
+}
+
+function cellsOf(cells) {
+  const colour = { ok: 'var(--line)', warn: 'var(--warn)', bad: 'var(--bad)' };
+  const grid = el('div', {});
+  Object.assign(grid.style, { display: 'grid', gap: '.35rem', gridTemplateColumns: 'repeat(auto-fill, minmax(82px, 1fr))' });
+  for (const cell of cells) {
+    const box = el('div', {}, el('div', { class: 'hint' }, cell.n + (cell.balancing ? ' *' : '') + (cell.poor ? ' !' : '')), el('div', { class: 'mono' }, cell.v));
+    Object.assign(box.style, { border: '1px solid ' + colour[cell.level], borderRadius: '8px', padding: '.3rem .45rem', fontSize: '.78rem' });
+    grid.append(box);
+  }
+  return grid;
+}
+
+function moduleView(view, battery, module) {
+  const key = battery.title + '/' + module.title;
+  return card(module.title, ...headOf(module), rowsOf(module.rows),
+    module.cells.length ? el('div', {}, el('h3', {}, view.cells), cellsOf(module.cells)) : null,
+    module.facts.length ? fold(key + '/facts', view.details, ...factsOf(module.facts)) : null,
+    module.counters.length ? fold(key + '/counters', view.counters, rowsOf(module.counters.map((c) => [(c.raised ? '⚠ ' : '') + c.name, c.value]))) : null);
+}
+
+function linkNotes(data) {
+  return data.link === 'online' ? [] : [above(el('div', { class: 'note' }, t(data.link === 'stale' ? 'old_data' : 'waiting')))];
+}
+
+function batteriesPage(data) {
+  const view = data.view;
+  const out = linkNotes(data);
+  if (!view.batteries.length) out.push(el('p', { class: 'muted' }, view.empty));
+  for (const battery of view.batteries) {
+    out.push(above(card(battery.title, ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null)));
+    out.push(above(el('div', { class: 'grid' }, ...battery.modules.map((module) => moduleView(view, battery, module)))));
+  }
+  return out;
+}
+
+function invertersPage(data) {
+  const view = data.view;
+  const cards = view.inverters.map((inverter) => card(inverter.title, ...headOf(inverter), rowsOf(inverter.rows),
+    inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null));
+  return [...linkNotes(data), cards.length ? el('div', { class: 'grid' }, ...cards) : el('p', { class: 'muted' }, view.empty)];
+}
+
 function summaryPage(data, board) {
-  const totals = data.totals;
-  const cards = [card(t('totals'), list([
-    [t('solar_power'), figure(totals.pv_w, 'W')], [t('consumption'), figure(totals.load_w, 'W')], [t('battery_power'), figure(totals.battery_w, 'W')],
-    [t('charge'), figure(totals.soc_percent, '%')], [t('stored'), figure(totals.energy_kwh, 'kWh', 2)]]))];
-  for (const b of data.batteries) {
-    cards.push(card(b.node + ' · ' + b.device, b.alarm || b.protecting ? el('div', { class: 'note bad' }, t('alarm')) : null, b.stale ? el('div', { class: 'note' }, t('old_data')) : null,
-      list([[t('model'), b.model], [t('charge'), figure(b.soc_percent, '%')], [t('voltage'), figure(b.voltage_v, 'V', 2)], [t('current'), figure(b.current_a, 'A', 1)],
-        [t('power'), figure(b.power_w, 'W')], [t('modules'), b.modules]])));
-  }
-  for (const i of data.inverters) {
-    cards.push(card(i.node + ' · ' + i.device, i.stale ? el('div', { class: 'note' }, t('old_data')) : null,
-      list([[t('mode'), i.mode], [t('grid'), figure(i.grid_v, 'V', 1)], [t('output'), figure(i.out_w, 'W')], [t('load'), figure(i.load_percent, '%')],
-        [t('solar_power'), figure(i.pv_w, 'W')], [t('warnings'), i.warnings]])));
-  }
-  const notes = data.link === 'online' ? [] : [above(el('div', { class: 'note' }, t(data.link === 'stale' ? 'old_data' : 'waiting')))];
-  return [...notes, el('div', { class: 'grid' }, ...cards), above(el('div', {})), el('div', { class: 'grid' }, ...boardCards(board))];
+  const view = data.view;
+  const alarms = view.alarms.length
+    ? view.alarms.map((a) => el('div', { class: a.level === 'bad' ? 'note bad' : 'note' }, a.text + ' · ' + a.where + (a.detail ? ' · ' + a.detail : '')))
+    : [el('p', { class: 'muted' }, view.quiet)];
+  const brief = (item, page, rows) => card(item.title, ...headOf(item), rowsOf(rows),
+    actions(el('button', { type: 'button', class: 'b', onclick: () => go(page) }, t(page))));
+  const cards = [card(t('totals'), rowsOf(view.totals)), card(t('alarms_list'), ...alarms),
+    ...view.batteries.map((b) => brief(b, 'batteries', b.rows.slice(0, 6))), ...view.inverters.map((i) => brief(i, 'inverters', i.rows.slice(0, 8)))];
+  return [...linkNotes(data), above(el('div', { class: 'grid' }, ...cards)), el('div', { class: 'grid' }, ...boardCards(board))];
 }
 
 // ---- changing settings ---------------------------------------------------------------------------------------------------------
@@ -510,7 +573,7 @@ function helpPage() {
 }
 
 // What each page asks the board for, and how it is drawn from the answers.
-const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
+const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
   checker: [['checker', 'thresholds'], checkerPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
@@ -628,10 +691,10 @@ async function draw() {
   let content;
   try {
     const answers = [];
-    for (const path of paths) answers.push(await api(path));   // one after the other: the board serves two connections
+    for (const path of paths) answers.push(await api(path === 'solar' ? 'solar?lang=' + state.language : path));   // one after the other: the board serves two connections
     if (answers.some((a) => a.status === 401)) { start(); return; }
     const refused = answers.find((a) => a.status !== 200);
-    if (!refused && page === 'summary') state.link = answers[0].data.link;
+    if (!refused && paths[0] === 'solar') state.link = answers[0].data.link;
     content = refused ? [el('div', { class: 'note bad' }, t(refused.data.error || 'failed'))] : build(...answers.map((a) => a.data));
   } catch (error) {
     content = [el('div', { class: 'note bad' }, t('no_answer'))];
@@ -639,7 +702,7 @@ async function draw() {
   if (page !== state.page) return;   // another page was chosen while this one was asked for
   root.replaceChildren(shell(content));
   // the summary follows the installation; the other pages are read when they are opened
-  if (page === 'summary') state.timer = window.setTimeout(draw, 5000);
+  if (page === 'summary' || page === 'batteries' || page === 'inverters') state.timer = window.setTimeout(draw, 5000);
   else if (page === 'update' && state.following) state.timer = window.setTimeout(draw, 1000);   // also while the screen restarts
 }
 

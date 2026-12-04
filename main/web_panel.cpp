@@ -408,7 +408,8 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
   std::string body;
   if (route == Route::kSolar) {
     const net::View view = net::view();
-    body = solar_json(view.snapshot, view.link);
+    const std::string asked = language_of(request->uri);
+    body = solar_json(view.snapshot, view.link, asked.empty() ? std::string_view(g_language) : std::string_view(asked));
   } else if (route == Route::kNetwork) {
     body = network_json(g_pages.settings(), g_pages.facts());
   } else if (route == Route::kSettings) {
