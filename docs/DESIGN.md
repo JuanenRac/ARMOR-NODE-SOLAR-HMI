@@ -50,6 +50,18 @@ counts once the cable or the Wi-Fi network is there). Without that for five minu
 image and restarts; a restart during the probation does the same. So a router that is off for longer than the deadline undoes an update, which is then installed again by hand. A normal
 start, an image written by cable and a confirmed one are never rolled back (`core/update_confirm.hpp`). The log says why. Tried on a computer only, not on a board.
 
+## The two firmware slots by hand
+
+A page of the screen (System, with the PIN), the update page of the web access (signed in, changes from the web switched on, asked again) and the console (`slots`, `slot switch`, `slot copy`) show the version and state of `ota_0` and `ota_1`, start the other one and copy the running one into it. Before the other slot is set to start, the screen reads all of it and asks for the signature of the releases for this variant, or for the very bytes of an image that already ran here and was confirmed (`core/slot_trust.hpp`). An image refused after it was written, or cut half way, is erased at its header, so it cannot start. The start of the other slot is rolled back as an update is. A slot written by cable that never ran cannot be started from here. Tested on a computer; not tried on a board.
+
+## Maintenance on the screen
+
+Behind the PIN, from the page of the firmware slots: time on, last restart, internal and external memory, chip and temperature, whether a crash report is kept (and erasing it), the last lines of the log with passwords hidden, and the factory reset. Each destructive order is touched twice. Drawn by the simulator; not tried on a board.
+
+## Emblem and movement
+
+The start-up picture, the About page and the web access show one emblem drawn with shapes (`main/emblem.cpp`, the same file as in the shared firmware base). The summary and the power flow page move marks the way of the real power; nothing moves for a missing or old figure, off screen or while the picture is dark. The setting `screen.animations` (on by default) stops all movement and leaves a still arrow. Drawn by the simulator; the cost has not been measured on a board.
+
 ## Rules
 
 | Rule | Where |
@@ -89,7 +101,7 @@ Tested on a computer against made-up server answers (`tests/test_battery_order.c
 
 | Part | Where | How |
 | --- | --- | --- |
-| The core | the computer | `ctest`: the nine host programs |
+| The core | the computer | `ctest`: the host programs |
 | The simulator | the computer | its readings are checked against the schemas of ARMOR-COMMON (`tests/check_simulator.py`) |
 | The files taken from the shared firmware base | the computer | `tests/check_base_copies.py` |
 | The screens | the computer | `simulator/screens` draws them (workflow `Screen pictures (simulator)`) |

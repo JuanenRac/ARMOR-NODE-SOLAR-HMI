@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Pruebas">
-  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/Tests-27%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (25 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (27 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versión | `0.1.1` |
+| Versión | `0.1.2` |
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 25 programas de host |
+| Pruebas | 27 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
 | En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
@@ -81,6 +81,70 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
   <img src="images/architecture.svg" alt="Arquitectura de ARMOR-NODE-SOLAR-HMI: el simulador, el núcleo probado y el servidor" width="100%">
 </p>
 
+## 🖼️ Capturas de pantalla
+
+Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna instalación real detrás.
+
+<p align="center">
+  <img src="images/screenshots/summary.png" alt="Resumen" width="100%">
+</p>
+
+<p align="center"><em>Resumen: paneles, baterías y consumo unidos por líneas que siguen la potencia real.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/flow.png" alt="Flujo de energía" width="100%">
+</p>
+
+<p align="center"><em>Flujo de energía: paneles, red, inversor, casa y baterías.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/batteries.png" alt="Baterías" width="100%">
+</p>
+
+<p align="center"><em>Baterías: el conjunto y cada una de sus baterías.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/detail.png" alt="Detalle de batería" width="100%">
+</p>
+
+<p align="center"><em>Detalle de una batería: cada celda, temperaturas y sus avisos.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/inverters.png" alt="Inversores" width="100%">
+</p>
+
+<p align="center"><em>Inversores: red, salida, paneles, batería y carga.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/alarms.png" alt="Alarmas" width="100%">
+</p>
+
+<p align="center"><em>Alarmas: lo que hay que mirar, con icono y palabra.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/slots.png" alt="Ranuras de firmware" width="100%">
+</p>
+
+<p align="center"><em>Las dos ranuras de firmware: versión, estado, arrancar la otra o copiar la que corre.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/maintenance.png" alt="Mantenimiento" width="100%">
+</p>
+
+<p align="center"><em>Mantenimiento: datos de la placa, informe de fallo, registro y borrado de fábrica.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/system.png" alt="Sistema" width="100%">
+</p>
+
+<p align="center"><em>Sistema: reloj, brillo y los demás ajustes de la pantalla.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/about.png" alt="Acerca de" width="100%">
+</p>
+
+<p align="center"><em>Acerca de: el nuevo emblema de la familia.</em></p>
+
 ## ✨ Funciones
 
 * Un valor que falta o es imposible no se muestra, nunca como cero.
@@ -93,6 +157,10 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 * Pantallas a 1024 x 600 en ocho idiomas, dibujadas en el ordenador con el mismo código que el firmware.
 * Pantalla de comprobación para el primer día: chip, memoria, panel, táctil, I2C, red por cable, barras de color y esquinas.
 * Una web de la pantalla (apagada por defecto): muestra las mismas cifras y, con un segundo interruptor, configura la pantalla desde el navegador; la pantalla enseña la dirección o por qué no responde.
+* Las dos ranuras de firmware a mano (pantalla, acceso web y consola): la otra solo se arranca con una imagen probada, y un arranque fallido se deshace. Probado en un ordenador, no en una placa.
+* Una página de mantenimiento tras el PIN: datos de la placa, informe de fallo, registro con las contraseñas ocultas y borrado de fábrica. Dibujada por el simulador, no probada en una placa.
+* La potencia se ve moverse en el resumen y en una página de flujo de energía; el ajuste `screen.animations` detiene todo el movimiento.
+* Un solo emblema, dibujado con formas, en la imagen de arranque, en Acerca de y en el acceso web.
 
 ## 🔒 Seguridad y protección
 
@@ -130,6 +198,8 @@ python -I tools/armor_ci_validate.py
 | `test_server_link.cpp` | la lectura del servidor: cortes, rechazos |
 | `test_panel.cpp` | ajustes, consola serie, sesión, comprobación de actualización |
 | `test_screen_model.cpp` | las alarmas listadas, cifras, pines |
+| `test_slot_trust.cpp` | qué ranura de firmware se puede arrancar |
+| `test_flow_model.cpp` | hacia dónde se ve ir la potencia |
 | `check_font_glyphs.py` | las fuentes tienen cada carácter |
 | `check_simulator.py` | el simulador cumple los esquemas |
 | `check_base_copies.py` | los ficheros compartidos coinciden con su origen |
@@ -163,6 +233,10 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── web_config.hpp       cambios desde el navegador
 │   ├── panel_*.hpp          ajustes, consola, sesión
 │   ├── update_policy.hpp    qué imagen se instala
+│   ├── slot_trust.hpp       qué ranura puede arrancar
+│   ├── flow_model.hpp       hacia dónde va la potencia
+│   ├── device_facts.hpp     lo que el equipo dice de sí
+│   ├── crash_store.hpp      el informe de fallo guardado
 │   ├── board_p4_jc1060.h    pines de la placa
 │   ├── json.hpp             de la base de firmware común
 │   ├── hmac_sha256.hpp      de la base de firmware común
@@ -176,6 +250,9 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── store.cpp            ajustes en flash
 │   ├── serial_console.cpp   la consola serie
 │   ├── ota.cpp              actualizaciones firmadas
+│   ├── web_panel.cpp        el acceso web
+│   ├── emblem.cpp           el emblema, dibujado
+│   ├── motion.cpp           el movimiento en pantalla
 │   ├── app_main.cpp         arranque y registro
 │   ├── fonts/               fuentes de pantalla
 │   └── tester_ui.cpp        pantalla del comprobador
@@ -221,6 +298,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Probar en la placa la orden de borrar contadores, con un servidor y una batería.
 * La capa de placa compartida con ARMOR-NODE-HMI.
 * Probar el comprobador con baterías e inversores reales y la placa de adaptación.
+* Probar en la placa las ranuras de firmware y la página de mantenimiento.
 
 ## 🌍 Idiomas
 

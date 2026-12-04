@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT.parent / "ARMOR-COMMON" / "firmware_base"
 SHARED = ("core/json.hpp", "core/hmac_sha256.hpp", "core/secret_seal.hpp", "core/fw_trust.hpp", "core/ed25519_verify.hpp", "core/semver.hpp", "core/auth.hpp", "core/admin_sources.hpp",
-          "main/tls_cert.cpp", "main/tls_cert.hpp", "panel/index.html", "panel/style.css")
+          "main/tls_cert.cpp", "main/tls_cert.hpp", "main/emblem.cpp", "main/emblem.hpp", "panel/index.html", "panel/style.css")
 # the readers of the solar node that the battery and inverter checker uses as they are (core/tester_drivers.hpp): the same files as ARMOR-NODE-SOLAR/core, byte for byte
 NODE = ROOT.parent / "ARMOR-NODE-SOLAR" / "core"
 NODE_COPIES = ("pylontech.hpp", "battery_info.hpp", "voltronic.hpp", "voltronic_pi18.hpp", "equipment_driver.hpp", "driver_bms.hpp", "driver_modbus.hpp", "modbus_table.hpp",

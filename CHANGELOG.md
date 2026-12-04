@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.2] - Firmware slots by hand, a maintenance page, a new emblem and the power seen moving
+
 - **A maintenance page on the screen:** behind the PIN, from the page of the firmware slots: time on, last restart, internal and external memory, chip and temperature, whether a crash report is kept (and erasing it), the last lines of the log with passwords hidden, and the factory reset, each destructive order touched twice. Drawn by the simulator; not tried on a board.
 - **The two firmware slots can be used by hand, never with an image that is not proved:** a page of the screen (System, with the PIN), the update page of the web access (signed in, changes from the web switched on, asked again) and the console (`slots`, `slot switch`, `slot copy`) show the version and state of ota_0 and ota_1, start the other one and copy the running one into it. Before the other slot is set to start the screen reads all of it and asks for the signature of the releases for this variant, or for the very bytes of an image that already ran here and was confirmed. An image that is refused after it was written, or cut half way, is now erased at its header, so it cannot start. The start of the other slot is rolled back as an update is if it does not come up. A slot written by cable that never ran cannot be started from here. Tested on a computer (the rules); not tried on a board.
 - **A new emblem for the start-up picture and the About page:** the shield, rings and radar sweep of the A.R.M.O.R. banners with a sun in its core, drawn with shapes (no picture in flash), turning softly; the web access shows the same emblem. Drawn by the simulator; not tried on a board.

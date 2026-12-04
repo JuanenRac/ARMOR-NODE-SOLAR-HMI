@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-27%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**正直さのチェック - 今日動いているもの:** 画面は実機（Guition JC1060P470C、ESP32-P4 と ESP32-C6）で動作します。ケーブルまたは Wi-Fi で ARMOR-SERVER にサインインし、合計、セル付きのバッテリー、インバーターを表示します。設定、時計、PIN、更新確認は画面上で行います。ロジックと画面はコンピュータでもテストしています（ホストプログラム 25 本）。**既知の制限：Wi-Fi の無線は不安定で、更新はまだ基板に導入しておらず、バッテリーへの唯一の命令（カウンタ消去、初期設定はオフ）はテスト用の代役でのみ実行しており、基板・サーバー・電池では一度も実行していません。**
+**正直さのチェック - 今日動いているもの:** 画面は実機（Guition JC1060P470C、ESP32-P4 と ESP32-C6）で動作します。ケーブルまたは Wi-Fi で ARMOR-SERVER にサインインし、合計、セル付きのバッテリー、インバーターを表示します。設定、時計、PIN、更新確認は画面上で行います。ロジックと画面はコンピュータでもテストしています（ホストプログラム 27 本）。**既知の制限：Wi-Fi の無線は不安定で、更新はまだ基板に導入しておらず、バッテリーへの唯一の命令（カウンタ消去、初期設定はオフ）はテスト用の代役でのみ実行しており、基板・サーバー・電池では一度も実行していません。**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| バージョン | `0.1.1` |
+| バージョン | `0.1.2` |
 | 成熟度 | 機能する |
 | 役割 | A.R.M.O.R. の太陽光タッチ画面（ファミリー：Clients、親：ARMOR-SERVER） |
 | 技術 | C++17 のコアとシミュレータ、CMake、Python の検査 |
-| テスト | ホストプログラム 25 本 |
+| テスト | ホストプログラム 27 本 |
 | 基板 | Guition JC1060P470C（ESP32-P4 と ESP32-C6、7 インチ 1024 x 600）。基板上で動作、Wi-Fi には既知の制限あり |
 | 動作環境 | CMake、C++17 コンパイラ、Python 3.11+ を備えた PC |
 | 実機で | 動作中：画面、サーバー接続、設定、更新確認 |
@@ -81,6 +81,70 @@
   <img src="images/architecture.svg" alt="ARMOR-NODE-SOLAR-HMI の構成：シミュレータ、テスト済みコア、サーバー" width="100%">
 </p>
 
+## 🖼️ スクリーンショット
+
+テストベンチで架空のサンプルデータを使って撮影したもので、実際の設備は接続されていません。
+
+<p align="center">
+  <img src="images/screenshots/summary.png" alt="概要" width="100%">
+</p>
+
+<p align="center"><em>概要：パネル、バッテリー、消費を実際の電力の向きに動く線で結びます。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/flow.png" alt="電力の流れ" width="100%">
+</p>
+
+<p align="center"><em>電力の流れ：パネル、系統、インバーター、家、バッテリー。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/batteries.png" alt="バッテリー" width="100%">
+</p>
+
+<p align="center"><em>バッテリー：スタックと各バッテリー。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/detail.png" alt="バッテリー詳細" width="100%">
+</p>
+
+<p align="center"><em>バッテリー詳細：各セル、温度、警告。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/inverters.png" alt="インバーター" width="100%">
+</p>
+
+<p align="center"><em>インバーター：系統、出力、パネル、バッテリー、負荷。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/alarms.png" alt="警報" width="100%">
+</p>
+
+<p align="center"><em>警報：確認が必要な項目をアイコンと言葉で示します。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/slots.png" alt="ファームウェアスロット" width="100%">
+</p>
+
+<p align="center"><em>2 つのファームウェアスロット：バージョン、状態、もう一方の起動と実行中のコピー。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/maintenance.png" alt="保守" width="100%">
+</p>
+
+<p align="center"><em>保守：基板の数値、障害報告、ログ、初期化。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/system.png" alt="システム" width="100%">
+</p>
+
+<p align="center"><em>システム：時計、明るさなど画面の設定。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/about.png" alt="このアプリについて" width="100%">
+</p>
+
+<p align="center"><em>このアプリについて：ファミリーの新しいエンブレム。</em></p>
+
 ## ✨ 機能
 
 * 欠けている値やあり得ない値は表示せず、ゼロにもしません。
@@ -93,6 +157,10 @@
 * 1024 x 600 の画面を 8 言語で表示。ファームウェアと同じコードをコンピュータ上で描画します。
 * 初日用の基板確認画面：チップ、メモリ、パネル、タッチ、I2C、有線ネットワーク、カラーバーと四隅。
 * 画面の Web ページ（初期状態はオフ）：同じ数値を表示し、2 つ目のスイッチを入れるとブラウザーから画面を設定できます。画面にはアドレス、または応答しない理由が表示されます。
+* ファームウェアの 2 つのスロットを手動で扱えます（画面、Web、コンソール）。もう一方は証明されたイメージのときだけ起動し、失敗した起動は元に戻ります。PC で試験済み、基板では未試験。
+* PIN の内側の保守ページ：基板の数値、障害報告、パスワードを隠したログ、初期化。シミュレータで描画、基板では未試験。
+* 概要と電力の流れのページで電力の動きが見えます。設定 `screen.animations` で動きをすべて止められます。
+* 起動画面、このアプリについて、Web アクセスに、図形で描いた共通のエンブレム。
 
 ## 🔒 セキュリティと安全
 
@@ -130,6 +198,8 @@ python -I tools/armor_ci_validate.py
 | `test_server_link.cpp` | サーバー読取：切断と拒否 |
 | `test_panel.cpp` | 設定、シリアルコンソール、セッション、更新の確認 |
 | `test_screen_model.cpp` | 警報一覧、数値、ピン |
+| `test_slot_trust.cpp` | 起動できるスロット |
+| `test_flow_model.cpp` | 表示する電力の向き |
 | `check_font_glyphs.py` | フォントに全文字がある |
 | `check_simulator.py` | シミュレータがスキーマに従う |
 | `check_base_copies.py` | 共有ファイルが元と一致 |
@@ -163,6 +233,10 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── web_config.hpp       ブラウザーからの変更
 │   ├── panel_*.hpp          設定・コンソール・接続
 │   ├── update_policy.hpp    導入できるイメージ
+│   ├── slot_trust.hpp       起動できるスロット
+│   ├── flow_model.hpp       電力の流れる向き
+│   ├── device_facts.hpp     機器が伝える情報
+│   ├── crash_store.hpp      保存した障害報告
 │   ├── board_p4_jc1060.h    基板のピン
 │   ├── json.hpp             共通ファームウェア基盤から
 │   ├── hmac_sha256.hpp      共通ファームウェア基盤から
@@ -176,6 +250,9 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── store.cpp            フラッシュの設定
 │   ├── serial_console.cpp   シリアルコンソール
 │   ├── ota.cpp              署名付き更新
+│   ├── web_panel.cpp        Web アクセス
+│   ├── emblem.cpp           描画するエンブレム
+│   ├── motion.cpp           画面の動き
 │   ├── app_main.cpp         起動とログ
 │   ├── fonts/               画面フォント
 │   └── tester_ui.cpp        チェッカー画面
@@ -221,6 +298,7 @@ ARMOR-NODE-SOLAR-HMI/
 * 基板、サーバー、電池を使ってカウンタ消去の命令を試す。
 * ARMOR-NODE-HMI と共有する基板レイヤー。
 * 変換基板を使って実際のバッテリーとインバーターでチェッカーを試す。
+* 基板でファームウェアスロットと保守ページを試す。
 
 ## 🌍 言語
 

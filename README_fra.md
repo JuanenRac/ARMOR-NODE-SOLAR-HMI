@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-27%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (25 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (27 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 25 programmes hôte |
+| Tests | 27 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -81,6 +81,70 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
   <img src="images/architecture.svg" alt="Architecture d'ARMOR-NODE-SOLAR-HMI : le simulateur, le cœur testé et le serveur" width="100%">
 </p>
 
+## 🖼️ Captures d'écran
+
+Capturées sur un banc d'essai avec des données d'exemple fictives et sans installation réelle derrière.
+
+<p align="center">
+  <img src="images/screenshots/summary.png" alt="Résumé" width="100%">
+</p>
+
+<p align="center"><em>Résumé : panneaux, batteries et consommation reliés par des lignes qui suivent la puissance réelle.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/flow.png" alt="Flux d'énergie" width="100%">
+</p>
+
+<p align="center"><em>Flux d'énergie : panneaux, réseau, onduleur, maison et batteries.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/batteries.png" alt="Batteries" width="100%">
+</p>
+
+<p align="center"><em>Batteries : l'ensemble et chacune de ses batteries.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/detail.png" alt="Détail d'une batterie" width="100%">
+</p>
+
+<p align="center"><em>Détail d'une batterie : chaque cellule, températures et avertissements.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/inverters.png" alt="Onduleurs" width="100%">
+</p>
+
+<p align="center"><em>Onduleurs : réseau, sortie, panneaux, batterie et charge.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/alarms.png" alt="Alarmes" width="100%">
+</p>
+
+<p align="center"><em>Alarmes : ce qu'il faut regarder, avec icône et mot.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/slots.png" alt="Emplacements du micrologiciel" width="100%">
+</p>
+
+<p align="center"><em>Les deux emplacements : version, état, démarrer l'autre ou copier celui en cours.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/maintenance.png" alt="Maintenance" width="100%">
+</p>
+
+<p align="center"><em>Maintenance : chiffres de la carte, rapport de plantage, journal et réinitialisation.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/system.png" alt="Système" width="100%">
+</p>
+
+<p align="center"><em>Système : horloge, luminosité et autres réglages de l'écran.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/about.png" alt="À propos" width="100%">
+</p>
+
+<p align="center"><em>À propos : le nouvel emblème de la famille.</em></p>
+
 ## ✨ Fonctionnalités
 
 * Une valeur absente ou impossible n'est pas affichée, jamais comme un zéro.
@@ -93,6 +157,10 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 * Écrans 1024 x 600 en huit langues, dessinés sur ordinateur par le même code que le firmware.
 * Écran de contrôle pour le premier jour : puce, mémoire, dalle, tactile, I2C, réseau filaire, barres de couleur et coins.
 * Une page web de l'écran (désactivée par défaut) : elle montre les mêmes chiffres et, avec un second interrupteur, configure l'écran depuis un navigateur ; l'écran affiche l'adresse ou la raison du silence.
+* Les deux emplacements du micrologiciel à la main (écran, accès web et console) : l'autre ne démarre qu'avec une image prouvée, et un démarrage raté est annulé. Testé sur ordinateur, pas sur une carte.
+* Une page de maintenance derrière le PIN : chiffres de la carte, rapport de plantage, journal aux mots de passe masqués et réinitialisation. Dessinée par le simulateur, pas essayée sur une carte.
+* La puissance se voit bouger sur le résumé et sur une page de flux d'énergie ; le réglage `screen.animations` arrête tout mouvement.
+* Un seul emblème, dessiné avec des formes, pour l'image de démarrage, la page À propos et l'accès web.
 
 ## 🔒 Sécurité et protection
 
@@ -130,6 +198,8 @@ python -I tools/armor_ci_validate.py
 | `test_server_link.cpp` | la lecture du serveur : coupures, refus |
 | `test_panel.cpp` | réglages, console série, session, contrôle de mise à jour |
 | `test_screen_model.cpp` | alarmes listées, chiffres, broches |
+| `test_slot_trust.cpp` | quel emplacement peut démarrer |
+| `test_flow_model.cpp` | le sens montré de la puissance |
 | `check_font_glyphs.py` | les polices ont chaque caractère |
 | `check_simulator.py` | le simulateur respecte les schémas |
 | `check_base_copies.py` | les fichiers partagés correspondent à leur source |
@@ -163,6 +233,10 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── web_config.hpp       changements du navigateur
 │   ├── panel_*.hpp          réglages, console, session
 │   ├── update_policy.hpp    quelle image installer
+│   ├── slot_trust.hpp       quel emplacement démarre
+│   ├── flow_model.hpp       sens de la puissance
+│   ├── device_facts.hpp     ce que l'appareil dit de lui
+│   ├── crash_store.hpp      le rapport de plantage gardé
 │   ├── board_p4_jc1060.h    broches de la carte
 │   ├── json.hpp             de la base de firmware commune
 │   ├── hmac_sha256.hpp      de la base de firmware commune
@@ -176,6 +250,9 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── store.cpp            réglages en flash
 │   ├── serial_console.cpp   la console série
 │   ├── ota.cpp              mises à jour signées
+│   ├── web_panel.cpp        l'accès web
+│   ├── emblem.cpp           l'emblème, dessiné
+│   ├── motion.cpp           le mouvement à l'écran
 │   ├── app_main.cpp         démarrage et journal
 │   ├── fonts/               polices de l'écran
 │   └── tester_ui.cpp        écran du testeur
@@ -221,6 +298,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Essayer sur la carte l'ordre d'effacement des compteurs, avec un serveur et une batterie.
 * La couche carte partagée avec ARMOR-NODE-HMI.
 * Essayer le testeur sur de vraies batteries et de vrais onduleurs avec la carte d'adaptation.
+* Essayer sur la carte les emplacements du micrologiciel et la page de maintenance.
 
 ## 🌍 Langues
 

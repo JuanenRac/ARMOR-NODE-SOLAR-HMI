@@ -1,0 +1,234 @@
+{
+  "screens": [
+    {
+      "file": "summary.png",
+      "alt": {
+        "en": "Summary",
+        "es": "Resumen",
+        "de": "Übersicht",
+        "fr": "Résumé",
+        "it": "Riepilogo",
+        "ja": "概要",
+        "zh": "概览",
+        "pt": "Resumo"
+      },
+      "caption": {
+        "en": "Summary: panels, batteries and consumption joined by lines that follow the real power.",
+        "es": "Resumen: paneles, baterías y consumo unidos por líneas que siguen la potencia real.",
+        "de": "Übersicht: Module, Batterien und Verbrauch, verbunden durch Linien, die der echten Leistung folgen.",
+        "fr": "Résumé : panneaux, batteries et consommation reliés par des lignes qui suivent la puissance réelle.",
+        "it": "Riepilogo: pannelli, batterie e consumo uniti da linee che seguono la potenza reale.",
+        "ja": "概要：パネル、バッテリー、消費を実際の電力の向きに動く線で結びます。",
+        "zh": "概览：光伏板、电池和用电由随实际功率流动的线条连接。",
+        "pt": "Resumo: painéis, baterias e consumo unidos por linhas que seguem a potência real."
+      }
+    },
+    {
+      "file": "flow.png",
+      "alt": {
+        "en": "Power flow",
+        "es": "Flujo de energía",
+        "de": "Energiefluss",
+        "fr": "Flux d'énergie",
+        "it": "Flusso di energia",
+        "ja": "電力の流れ",
+        "zh": "能量流向",
+        "pt": "Fluxo de energia"
+      },
+      "caption": {
+        "en": "Power flow: panels, grid, inverter, house and batteries.",
+        "es": "Flujo de energía: paneles, red, inversor, casa y baterías.",
+        "de": "Energiefluss: Module, Netz, Wechselrichter, Haus und Batterien.",
+        "fr": "Flux d'énergie : panneaux, réseau, onduleur, maison et batteries.",
+        "it": "Flusso di energia: pannelli, rete, inverter, casa e batterie.",
+        "ja": "電力の流れ：パネル、系統、インバーター、家、バッテリー。",
+        "zh": "能量流向：光伏板、电网、逆变器、住宅和电池。",
+        "pt": "Fluxo de energia: painéis, rede, inversor, casa e baterias."
+      }
+    },
+    {
+      "file": "batteries.png",
+      "alt": {
+        "en": "Batteries",
+        "es": "Baterías",
+        "de": "Batterien",
+        "fr": "Batteries",
+        "it": "Batterie",
+        "ja": "バッテリー",
+        "zh": "电池",
+        "pt": "Baterias"
+      },
+      "caption": {
+        "en": "Batteries: the stack and each of its batteries.",
+        "es": "Baterías: el conjunto y cada una de sus baterías.",
+        "de": "Batterien: der Stapel und jede seiner Batterien.",
+        "fr": "Batteries : l'ensemble et chacune de ses batteries.",
+        "it": "Batterie: il pacco e ciascuna delle sue batterie.",
+        "ja": "バッテリー：スタックと各バッテリー。",
+        "zh": "电池：电池组及其中每块电池。",
+        "pt": "Baterias: o conjunto e cada uma das suas baterias."
+      }
+    },
+    {
+      "file": "detail.png",
+      "alt": {
+        "en": "Battery detail",
+        "es": "Detalle de batería",
+        "de": "Batteriedetail",
+        "fr": "Détail d'une batterie",
+        "it": "Dettaglio batteria",
+        "ja": "バッテリー詳細",
+        "zh": "电池详情",
+        "pt": "Detalhe da bateria"
+      },
+      "caption": {
+        "en": "Detail of a battery: every cell, temperatures and its warnings.",
+        "es": "Detalle de una batería: cada celda, temperaturas y sus avisos.",
+        "de": "Detail einer Batterie: jede Zelle, Temperaturen und ihre Warnungen.",
+        "fr": "Détail d'une batterie : chaque cellule, températures et avertissements.",
+        "it": "Dettaglio di una batteria: ogni cella, temperature e avvisi.",
+        "ja": "バッテリー詳細：各セル、温度、警告。",
+        "zh": "电池详情：每个电芯、温度和告警。",
+        "pt": "Detalhe de uma bateria: cada célula, temperaturas e avisos."
+      }
+    },
+    {
+      "file": "inverters.png",
+      "alt": {
+        "en": "Inverters",
+        "es": "Inversores",
+        "de": "Wechselrichter",
+        "fr": "Onduleurs",
+        "it": "Inverter",
+        "ja": "インバーター",
+        "zh": "逆变器",
+        "pt": "Inversores"
+      },
+      "caption": {
+        "en": "Inverters: grid, output, panels, battery and load.",
+        "es": "Inversores: red, salida, paneles, batería y carga.",
+        "de": "Wechselrichter: Netz, Ausgang, Module, Batterie und Last.",
+        "fr": "Onduleurs : réseau, sortie, panneaux, batterie et charge.",
+        "it": "Inverter: rete, uscita, pannelli, batteria e carico.",
+        "ja": "インバーター：系統、出力、パネル、バッテリー、負荷。",
+        "zh": "逆变器：电网、输出、光伏板、电池和负载。",
+        "pt": "Inversores: rede, saída, painéis, bateria e carga."
+      }
+    },
+    {
+      "file": "alarms.png",
+      "alt": {
+        "en": "Alarms",
+        "es": "Alarmas",
+        "de": "Alarme",
+        "fr": "Alarmes",
+        "it": "Allarmi",
+        "ja": "警報",
+        "zh": "警报",
+        "pt": "Alarmes"
+      },
+      "caption": {
+        "en": "Alarms: what needs a look, with an icon and a word.",
+        "es": "Alarmas: lo que hay que mirar, con icono y palabra.",
+        "de": "Alarme: was anzusehen ist, mit Symbol und Wort.",
+        "fr": "Alarmes : ce qu'il faut regarder, avec icône et mot.",
+        "it": "Allarmi: ciò che va guardato, con icona e parola.",
+        "ja": "警報：確認が必要な項目をアイコンと言葉で示します。",
+        "zh": "警报：需要查看的内容，带图标和文字。",
+        "pt": "Alarmes: o que precisa de atenção, com ícone e palavra."
+      }
+    },
+    {
+      "file": "slots.png",
+      "alt": {
+        "en": "Firmware slots",
+        "es": "Ranuras de firmware",
+        "de": "Firmware-Slots",
+        "fr": "Emplacements du micrologiciel",
+        "it": "Slot del firmware",
+        "ja": "ファームウェアスロット",
+        "zh": "固件槽位",
+        "pt": "Ranhuras de firmware"
+      },
+      "caption": {
+        "en": "The two firmware slots: version, state, start the other one or copy the running one.",
+        "es": "Las dos ranuras de firmware: versión, estado, arrancar la otra o copiar la que corre.",
+        "de": "Die zwei Firmware-Slots: Version, Zustand, den anderen starten oder den laufenden kopieren.",
+        "fr": "Les deux emplacements : version, état, démarrer l'autre ou copier celui en cours.",
+        "it": "I due slot del firmware: versione, stato, avviare l'altro o copiare quello attivo.",
+        "ja": "2 つのファームウェアスロット：バージョン、状態、もう一方の起動と実行中のコピー。",
+        "zh": "两个固件槽位：版本、状态、启动另一个或复制正在运行的固件。",
+        "pt": "As duas ranhuras de firmware: versão, estado, arrancar a outra ou copiar a que corre."
+      }
+    },
+    {
+      "file": "maintenance.png",
+      "alt": {
+        "en": "Maintenance",
+        "es": "Mantenimiento",
+        "de": "Wartung",
+        "fr": "Maintenance",
+        "it": "Manutenzione",
+        "ja": "保守",
+        "zh": "维护",
+        "pt": "Manutenção"
+      },
+      "caption": {
+        "en": "Maintenance: figures of the board, crash report, log and factory reset.",
+        "es": "Mantenimiento: datos de la placa, informe de fallo, registro y borrado de fábrica.",
+        "de": "Wartung: Werte der Platine, Absturzbericht, Protokoll und Werksreset.",
+        "fr": "Maintenance : chiffres de la carte, rapport de plantage, journal et réinitialisation.",
+        "it": "Manutenzione: dati della scheda, rapporto di crash, registro e ripristino.",
+        "ja": "保守：基板の数値、障害報告、ログ、初期化。",
+        "zh": "维护：电路板数据、崩溃报告、日志和恢复出厂设置。",
+        "pt": "Manutenção: dados da placa, relatório de falha, registo e reposição de fábrica."
+      }
+    },
+    {
+      "file": "system.png",
+      "alt": {
+        "en": "System",
+        "es": "Sistema",
+        "de": "System",
+        "fr": "Système",
+        "it": "Sistema",
+        "ja": "システム",
+        "zh": "系统",
+        "pt": "Sistema"
+      },
+      "caption": {
+        "en": "System: clock, brightness and the other settings of the screen.",
+        "es": "Sistema: reloj, brillo y los demás ajustes de la pantalla.",
+        "de": "System: Uhr, Helligkeit und weitere Einstellungen des Bildschirms.",
+        "fr": "Système : horloge, luminosité et autres réglages de l'écran.",
+        "it": "Sistema: orologio, luminosità e altre impostazioni dello schermo.",
+        "ja": "システム：時計、明るさなど画面の設定。",
+        "zh": "系统：时钟、亮度及屏幕的其他设置。",
+        "pt": "Sistema: relógio, brilho e as outras definições do ecrã."
+      }
+    },
+    {
+      "file": "about.png",
+      "alt": {
+        "en": "About",
+        "es": "Acerca de",
+        "de": "Info",
+        "fr": "À propos",
+        "it": "Informazioni",
+        "ja": "このアプリについて",
+        "zh": "关于",
+        "pt": "Acerca de"
+      },
+      "caption": {
+        "en": "About: the new emblem of the family.",
+        "es": "Acerca de: el nuevo emblema de la familia.",
+        "de": "Info: das neue Emblem der Familie.",
+        "fr": "À propos : le nouvel emblème de la famille.",
+        "it": "Informazioni: il nuovo emblema della famiglia.",
+        "ja": "このアプリについて：ファミリーの新しいエンブレム。",
+        "zh": "关于：系列的新徽标。",
+        "pt": "Acerca de: o novo emblema da família."
+      }
+    }
+  ]
+}

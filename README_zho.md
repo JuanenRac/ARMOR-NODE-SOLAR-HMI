@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-27%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（25 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
+**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（27 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| 版本 | `0.1.1` |
+| 版本 | `0.1.2` |
 | 成熟度 | 可用 |
 | 角色 | A.R.M.O.R. 的太阳能触摸屏（家族：Clients，上级：ARMOR-SERVER） |
 | 技术栈 | C++17 核心与模拟器、CMake；Python 检查 |
-| 测试 | 25 个主机程序 |
+| 测试 | 27 个主机程序 |
 | 电路板 | Guition JC1060P470C（ESP32-P4 搭配 ESP32-C6，7 英寸 1024 x 600）；已在板上运行，Wi-Fi 有已知限制 |
 | 运行环境 | 装有 CMake、C++17 编译器和 Python 3.11+ 的电脑 |
 | 真实硬件上 | 已运行：界面、服务器连接、设置和更新检查 |
@@ -81,6 +81,70 @@
   <img src="images/architecture.svg" alt="ARMOR-NODE-SOLAR-HMI 架构：模拟器、经过测试的核心和服务器" width="100%">
 </p>
 
+## 🖼️ 屏幕截图
+
+在测试台上使用虚构的示例数据截取，背后没有真实的安装。
+
+<p align="center">
+  <img src="images/screenshots/summary.png" alt="概览" width="100%">
+</p>
+
+<p align="center"><em>概览：光伏板、电池和用电由随实际功率流动的线条连接。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/flow.png" alt="能量流向" width="100%">
+</p>
+
+<p align="center"><em>能量流向：光伏板、电网、逆变器、住宅和电池。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/batteries.png" alt="电池" width="100%">
+</p>
+
+<p align="center"><em>电池：电池组及其中每块电池。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/detail.png" alt="电池详情" width="100%">
+</p>
+
+<p align="center"><em>电池详情：每个电芯、温度和告警。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/inverters.png" alt="逆变器" width="100%">
+</p>
+
+<p align="center"><em>逆变器：电网、输出、光伏板、电池和负载。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/alarms.png" alt="警报" width="100%">
+</p>
+
+<p align="center"><em>警报：需要查看的内容，带图标和文字。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/slots.png" alt="固件槽位" width="100%">
+</p>
+
+<p align="center"><em>两个固件槽位：版本、状态、启动另一个或复制正在运行的固件。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/maintenance.png" alt="维护" width="100%">
+</p>
+
+<p align="center"><em>维护：电路板数据、崩溃报告、日志和恢复出厂设置。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/system.png" alt="系统" width="100%">
+</p>
+
+<p align="center"><em>系统：时钟、亮度及屏幕的其他设置。</em></p>
+
+<p align="center">
+  <img src="images/screenshots/about.png" alt="关于" width="100%">
+</p>
+
+<p align="center"><em>关于：系列的新徽标。</em></p>
+
 ## ✨ 功能
 
 * 缺失或不可能的数值不显示，也绝不显示为零。
@@ -93,6 +157,10 @@
 * 八种语言的 1024 x 600 界面，用与固件相同的代码在电脑上绘制。
 * 首日使用的电路板检查界面：芯片、内存、面板、触摸、I2C、有线网络、色条和四角。
 * 屏幕的网页（默认关闭）：显示相同的数值，打开第二个开关后可在浏览器中配置屏幕；屏幕会显示网址或无法访问的原因。
+* 可手动使用两个固件槽位（屏幕、网页和控制台）：另一个槽位只有在映像通过验证时才会启动，启动失败会回退。已在电脑上测试，未在电路板上试过。
+* PIN 之后的维护页面：电路板数据、崩溃报告、隐藏密码的日志和恢复出厂设置。由模拟器绘制，未在电路板上试过。
+* 在概览页和能量流向页可以看到功率流动；设置 `screen.animations` 可停止所有动效。
+* 启动画面、关于页面和网页访问使用同一个以图形绘制的徽标。
 
 ## 🔒 安全与防护
 
@@ -130,6 +198,8 @@ python -I tools/armor_ci_validate.py
 | `test_server_link.cpp` | 读取服务器：中断与拒绝 |
 | `test_panel.cpp` | 设置、串口控制台、会话、更新校验 |
 | `test_screen_model.cpp` | 警报列表、数值、引脚 |
+| `test_slot_trust.cpp` | 哪个固件槽位可以启动 |
+| `test_flow_model.cpp` | 功率流动方向 |
 | `check_font_glyphs.py` | 字体包含全部字符 |
 | `check_simulator.py` | 模拟器符合模式 |
 | `check_base_copies.py` | 共享文件与来源一致 |
@@ -163,6 +233,10 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── web_config.hpp       浏览器中的修改
 │   ├── panel_*.hpp          设置、控制台、会话
 │   ├── update_policy.hpp    可安装哪个映像
+│   ├── slot_trust.hpp       哪个槽位可启动
+│   ├── flow_model.hpp       功率流向
+│   ├── device_facts.hpp     设备自述信息
+│   ├── crash_store.hpp      保存的崩溃报告
 │   ├── board_p4_jc1060.h    电路板引脚
 │   ├── json.hpp             来自共享固件基础
 │   ├── hmac_sha256.hpp      来自共享固件基础
@@ -176,6 +250,9 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── store.cpp            闪存中的设置
 │   ├── serial_console.cpp   串口控制台
 │   ├── ota.cpp              签名更新
+│   ├── web_panel.cpp        网页访问
+│   ├── emblem.cpp           绘制的徽标
+│   ├── motion.cpp           画面动效
 │   ├── app_main.cpp         启动与日志
 │   ├── fonts/               屏幕字体
 │   └── tester_ui.cpp        检测器界面
@@ -221,6 +298,7 @@ ARMOR-NODE-SOLAR-HMI/
 * 在电路板上配合服务器和电池试验清零计数器指令。
 * 与 ARMOR-NODE-HMI 共享的板级层。
 * 用转接板在真实的电池和逆变器上试用检测器。
+* 在电路板上试验固件槽位和维护页面。
 
 ## 🌍 语言
 

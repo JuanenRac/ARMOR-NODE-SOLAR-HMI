@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-27%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (25 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (27 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Maturity | Functional |
 | Role | Solar touch screen of A.R.M.O.R. (family: Clients, parent: ARMOR-SERVER) |
 | Stack | C++17 core and simulator, CMake; Python checks |
-| Tests | 25 host programs |
+| Tests | 27 host programs |
 | Board | Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600); runs on it, Wi-Fi with known limits |
 | Runs on | A computer with CMake, a C++17 compiler and Python 3.11+ |
 | On real hardware | It runs: the screens, the server link, the setup and the update check |
@@ -81,6 +81,70 @@ Each line is one part of this repository and the light says how far it is today.
   <img src="images/architecture.svg" alt="ARMOR-NODE-SOLAR-HMI architecture: the simulator, the tested core and the server" width="100%">
 </p>
 
+## 🖼️ Screenshots
+
+Captured on a test bench with made-up sample data and no real installation behind them.
+
+<p align="center">
+  <img src="images/screenshots/summary.png" alt="Summary" width="100%">
+</p>
+
+<p align="center"><em>Summary: panels, batteries and consumption joined by lines that follow the real power.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/flow.png" alt="Power flow" width="100%">
+</p>
+
+<p align="center"><em>Power flow: panels, grid, inverter, house and batteries.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/batteries.png" alt="Batteries" width="100%">
+</p>
+
+<p align="center"><em>Batteries: the stack and each of its batteries.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/detail.png" alt="Battery detail" width="100%">
+</p>
+
+<p align="center"><em>Detail of a battery: every cell, temperatures and its warnings.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/inverters.png" alt="Inverters" width="100%">
+</p>
+
+<p align="center"><em>Inverters: grid, output, panels, battery and load.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/alarms.png" alt="Alarms" width="100%">
+</p>
+
+<p align="center"><em>Alarms: what needs a look, with an icon and a word.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/slots.png" alt="Firmware slots" width="100%">
+</p>
+
+<p align="center"><em>The two firmware slots: version, state, start the other one or copy the running one.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/maintenance.png" alt="Maintenance" width="100%">
+</p>
+
+<p align="center"><em>Maintenance: figures of the board, crash report, log and factory reset.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/system.png" alt="System" width="100%">
+</p>
+
+<p align="center"><em>System: clock, brightness and the other settings of the screen.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/about.png" alt="About" width="100%">
+</p>
+
+<p align="center"><em>About: the new emblem of the family.</em></p>
+
 ## ✨ Features
 
 * A value that is missing or impossible is not shown, never as a zero.
@@ -93,6 +157,10 @@ Each line is one part of this repository and the light says how far it is today.
 * Screens at 1024 x 600 in eight languages, drawn on a computer by the same code as the firmware.
 * A board check screen for the first day: chip, memory, panel, touch, I2C, cable network, colour bars and corners.
 * A web page for the screen (off by default): it shows the same figures and, with a second switch, configures the screen from a browser; the screen shows the address or why it does not answer.
+* The two firmware slots by hand (screen, web access and console): the other one is started only when its image is proved, and a start that fails is rolled back. Tested on a computer, not on a board.
+* A maintenance page behind the PIN: board figures, crash report, log with passwords hidden and factory reset. Drawn by the simulator, not tried on a board.
+* The power is seen moving on the summary and on a power flow page; the setting `screen.animations` stops all movement.
+* One emblem, drawn with shapes, for the start-up picture, the About page and the web access.
 
 ## 🔒 Security & Safety
 
@@ -130,6 +198,8 @@ python -I tools/armor_ci_validate.py
 | `test_server_link.cpp` | the reading of the server: cuts, refusals |
 | `test_panel.cpp` | settings, serial console, session, update check |
 | `test_screen_model.cpp` | the alarms listed, numbers, board pins |
+| `test_slot_trust.cpp` | which firmware slot may be started |
+| `test_flow_model.cpp` | which way the power is shown to move |
 | `check_font_glyphs.py` | the fonts hold every character |
 | `check_simulator.py` | the simulator follows the schemas |
 | `check_base_copies.py` | shared files match their source |
@@ -163,6 +233,10 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── web_config.hpp       changes from a browser
 │   ├── panel_*.hpp          settings, console, session
 │   ├── update_policy.hpp    which image installs
+│   ├── slot_trust.hpp       which slot may start
+│   ├── flow_model.hpp       which way the power goes
+│   ├── device_facts.hpp     what a unit says of itself
+│   ├── crash_store.hpp      the kept crash report
 │   ├── board_p4_jc1060.h    pins of the board
 │   ├── json.hpp             from the shared firmware base
 │   ├── hmac_sha256.hpp      from the shared firmware base
@@ -176,6 +250,9 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── store.cpp            settings in flash
 │   ├── serial_console.cpp   the serial console
 │   ├── ota.cpp              signed updates
+│   ├── web_panel.cpp        the web access
+│   ├── emblem.cpp           the emblem, drawn
+│   ├── motion.cpp           the movement on screen
 │   ├── app_main.cpp         the start and the log
 │   ├── fonts/               fonts of the screen
 │   └── tester_ui.cpp        checker screen
@@ -221,6 +298,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Try the order that resets the counters on the board, with a server and a battery.
 * The board layer shared with ARMOR-NODE-HMI.
 * Try the checker on real batteries and inverters with the adapter board.
+* Try the firmware slots and the maintenance page on the board.
 
 ## 🌍 Languages
 

@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-25%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.1-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-27%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (25 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (27 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 25 Host-Programme |
+| Tests | 27 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -81,6 +81,70 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
   <img src="images/architecture.svg" alt="Architektur von ARMOR-NODE-SOLAR-HMI: Simulator, getesteter Kern und Server" width="100%">
 </p>
 
+## 🖼️ Screenshots
+
+Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echte Anlage dahinter.
+
+<p align="center">
+  <img src="images/screenshots/summary.png" alt="Übersicht" width="100%">
+</p>
+
+<p align="center"><em>Übersicht: Module, Batterien und Verbrauch, verbunden durch Linien, die der echten Leistung folgen.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/flow.png" alt="Energiefluss" width="100%">
+</p>
+
+<p align="center"><em>Energiefluss: Module, Netz, Wechselrichter, Haus und Batterien.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/batteries.png" alt="Batterien" width="100%">
+</p>
+
+<p align="center"><em>Batterien: der Stapel und jede seiner Batterien.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/detail.png" alt="Batteriedetail" width="100%">
+</p>
+
+<p align="center"><em>Detail einer Batterie: jede Zelle, Temperaturen und ihre Warnungen.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/inverters.png" alt="Wechselrichter" width="100%">
+</p>
+
+<p align="center"><em>Wechselrichter: Netz, Ausgang, Module, Batterie und Last.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/alarms.png" alt="Alarme" width="100%">
+</p>
+
+<p align="center"><em>Alarme: was anzusehen ist, mit Symbol und Wort.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/slots.png" alt="Firmware-Slots" width="100%">
+</p>
+
+<p align="center"><em>Die zwei Firmware-Slots: Version, Zustand, den anderen starten oder den laufenden kopieren.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/maintenance.png" alt="Wartung" width="100%">
+</p>
+
+<p align="center"><em>Wartung: Werte der Platine, Absturzbericht, Protokoll und Werksreset.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/system.png" alt="System" width="100%">
+</p>
+
+<p align="center"><em>System: Uhr, Helligkeit und weitere Einstellungen des Bildschirms.</em></p>
+
+<p align="center">
+  <img src="images/screenshots/about.png" alt="Info" width="100%">
+</p>
+
+<p align="center"><em>Info: das neue Emblem der Familie.</em></p>
+
 ## ✨ Funktionen
 
 * Ein fehlender oder unmöglicher Wert wird nicht angezeigt, nie als Null.
@@ -93,6 +157,10 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 * Bildschirme in 1024 x 600 in acht Sprachen, am Computer mit demselben Code wie die Firmware gezeichnet.
 * Platinentest für den ersten Tag: Chip, Speicher, Panel, Touch, I2C, Kabelnetz, Farbbalken und Ecken.
 * Eine Webseite des Bildschirms (standardmäßig aus): zeigt dieselben Werte und konfiguriert mit einem zweiten Schalter den Bildschirm im Browser; der Bildschirm zeigt die Adresse oder warum sie nicht antwortet.
+* Die zwei Firmware-Slots von Hand (Bildschirm, Webzugang und Konsole): Der andere startet nur mit geprüftem Abbild, ein misslungener Start wird zurückgenommen. Am Computer getestet, nicht auf einer Platine.
+* Eine Wartungsseite hinter der PIN: Werte der Platine, Absturzbericht, Protokoll mit verdeckten Passwörtern und Werksreset. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
+* Die Leistung ist auf der Übersicht und einer Energieflussseite in Bewegung zu sehen; die Einstellung `screen.animations` stoppt jede Bewegung.
+* Ein Emblem, aus Formen gezeichnet, für Startbild, Info-Seite und Webzugang.
 
 ## 🔒 Sicherheit und Schutz
 
@@ -130,6 +198,8 @@ python -I tools/armor_ci_validate.py
 | `test_server_link.cpp` | das Lesen des Servers: Abbrüche, Absagen |
 | `test_panel.cpp` | Einstellungen, serielle Konsole, Sitzung, Update-Prüfung |
 | `test_screen_model.cpp` | gelistete Alarme, Zahlen, Pins |
+| `test_slot_trust.cpp` | welcher Firmware-Slot starten darf |
+| `test_flow_model.cpp` | in welche Richtung die Leistung läuft |
 | `check_font_glyphs.py` | die Schriften haben jedes Zeichen |
 | `check_simulator.py` | der Simulator folgt den Schemas |
 | `check_base_copies.py` | gemeinsame Dateien entsprechen der Quelle |
@@ -163,6 +233,10 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── web_config.hpp       Änderungen aus dem Browser
 │   ├── panel_*.hpp          Einstellungen, Konsole, Sitzung
 │   ├── update_policy.hpp    welches Abbild installiert
+│   ├── slot_trust.hpp       welcher Slot starten darf
+│   ├── flow_model.hpp       wohin die Leistung fließt
+│   ├── device_facts.hpp     was ein Gerät über sich sagt
+│   ├── crash_store.hpp      der gespeicherte Absturzbericht
 │   ├── board_p4_jc1060.h    Pins der Platine
 │   ├── json.hpp             aus der gemeinsamen Firmware-Basis
 │   ├── hmac_sha256.hpp      aus der gemeinsamen Firmware-Basis
@@ -176,6 +250,9 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── store.cpp            Einstellungen im Flash
 │   ├── serial_console.cpp   die serielle Konsole
 │   ├── ota.cpp              signierte Updates
+│   ├── web_panel.cpp        der Webzugang
+│   ├── emblem.cpp           das Emblem, gezeichnet
+│   ├── motion.cpp           die Bewegung im Bild
 │   ├── app_main.cpp         Start und Protokoll
 │   ├── fonts/               Schriften
 │   └── tester_ui.cpp        Prüfer-Bildschirm
@@ -221,6 +298,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Den Befehl zum Zählerlöschen auf der Platine mit Server und Batterie erproben.
 * Die mit ARMOR-NODE-HMI gemeinsame Platinenschicht.
 * Den Prüfer mit echten Batterien und Wechselrichtern und der Adapterplatine erproben.
+* Die Firmware-Slots und die Wartungsseite auf der Platine erproben.
 
 ## 🌍 Sprachen
 

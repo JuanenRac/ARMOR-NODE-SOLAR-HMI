@@ -332,7 +332,7 @@ ui::Actions setup_actions() {
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
   actions.slots = [] {
-    return std::vector<web::Slot>{{"ota_0", "0.1.1", true, true, "valid"}, {"ota_1", "0.1.0", false, false, "valid"}};
+    return std::vector<web::Slot>{{"ota_0", "0.1.2", true, true, "valid"}, {"ota_1", "0.1.1", false, false, "valid"}};
   };
   actions.slot_switch = [] { return std::string("not_verified"); };
   actions.slot_copy = [] { return std::string(); };
