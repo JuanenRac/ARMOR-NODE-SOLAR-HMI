@@ -372,7 +372,6 @@ constexpr Row kRows[] = {
     {"tester_brand", {"Make and model", "Marca y modelo", "Marke und Modell", "Marque et modèle", "Marca e modello", "メーカーと型式", "品牌与型号", "Marca e modelo"}},
     {"tester_make", {"Make", "Marca", "Marke", "Marque", "Marca", "メーカー", "品牌", "Marca"}},
     {"tester_model", {"Model", "Modelo", "Modell", "Modèle", "Modello", "型式", "型号", "Modelo"}},
-    {"tester_port", {"Port", "Puerto", "Anschluss", "Port", "Porta", "ポート", "端口", "Porta"}},
     {"tester_speed", {"Speed", "Velocidad", "Tempo (Baud)", "Vitesse", "Velocità", "ボーレート", "bit/s", "Velocidade"}},
     {"tester_needs_adapter", {"This port needs the adapter board", "Este puerto necesita la placa de adaptación", "Dieser Anschluss braucht die Adapterplatine", "Ce port nécessite la carte d'adaptation", "Questa porta richiede la scheda di adattamento", "このポートには変換基板が必要です", "此端口需要转接板", "Esta porta precisa da placa de adaptação"}},
     {"tester_community", {"(?) Community description: not verified", "(?) Descripción comunitaria: no verificada", "(?) Beschreibung aus der Community: nicht geprüft", "(?) Description communautaire : non vérifiée", "(?) Descrizione della comunità: non verificata", "(?) メーカー以外の記録：未確認", "(?) 社区资料：未经验证", "(?) Descrição da comunidade: não verificada"}},
