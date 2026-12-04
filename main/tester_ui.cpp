@@ -274,8 +274,9 @@ void on_press(lv_event_t* event) {
 // ---- the stages ------------------------------------------------------------------------------------------------------------------------------------
 
 void title(const std::string& value) {
-  label(g_screen, 24, 12, 700, value, normal_font(), 0x38BDF8);
-  label(g_screen, 760, 16, 240, "RS485 / RS232 / UART / CAN", small_font(), 0x9FB0C7);
+  label(g_screen, 24, 12, 640, value, normal_font(), 0x38BDF8);
+  lv_obj_t* ports = label(g_screen, 680, 16, 320, "RS485 / RS232 / UART / CAN", small_font(), 0x9FB0C7);
+  lv_obj_set_style_text_align(ports, LV_TEXT_ALIGN_RIGHT, 0);
 }
 
 void page_warning() {
@@ -310,7 +311,11 @@ void list_row(int row, const char* name, const std::string& options, std::size_t
   lv_obj_set_style_text_color(open, lv_color_hex(0xF1F5F9), 0);
   lv_obj_set_style_bg_color(open, lv_color_hex(0x162033), 0);
   lv_obj_set_style_max_height(open, 340, 0);
-  if (count < 2) lv_obj_add_state(list, LV_STATE_DISABLED);   // only one value is admitted
+  if (count < 2) {   // only one value is admitted: it looks like the others, without the arrow, and does not open
+    lv_obj_add_state(list, LV_STATE_DISABLED);
+    lv_dropdown_set_symbol(list, nullptr);
+    lv_obj_set_style_color_filter_opa(list, LV_OPA_TRANSP, static_cast<lv_style_selector_t>(LV_PART_MAIN) | static_cast<lv_style_selector_t>(LV_STATE_DISABLED));
+  }
   lv_obj_add_event_cb(list, on_list, LV_EVENT_VALUE_CHANGED, reinterpret_cast<void*>(static_cast<std::intptr_t>(row)));
 }
 
@@ -375,7 +380,7 @@ void page_setup() {
   // what the chosen reader was written from (a community description says so), then what the port needs
   label(g_screen, 24, 380, 976, word(community ? "tester_community" : "tester_documented"), small_font(), community ? 0xF59E0B : 0x9FB0C7);
   if (missing) label(g_screen, 24, 412, 976, word("tester_needs_adapter"), small_font(), 0xF59E0B);
-  if (g_context.simulated) label(g_screen, 24, 444, 976, word("tester_simulated"), small_font(), 0xF59E0B);
+  if (g_context.simulated && choice::needs_adapter(g_choice.port)) label(g_screen, 24, 444, 976, word("tester_simulated"), small_font(), 0xF59E0B);
   // the address of a Modbus unit
   const tester::ProtocolInfo& chosen = tester::kProtocols[g_protocol];
   if (std::string(chosen.key).rfind("modbus-", 0) == 0) {
