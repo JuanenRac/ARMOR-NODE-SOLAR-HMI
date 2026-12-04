@@ -22,4 +22,8 @@ bool save_report(const std::string& kind, const std::string& text, const std::st
 std::string load_report_text(const std::string& kind);
 std::string load_report_json(const std::string& kind);
 
+// The last choice of the lists of a kind, as one text; saving an unchanged one writes nothing.
+std::string load_choice(const std::string& kind);
+void save_choice(const std::string& kind, const std::string& value);
+
 }  // namespace armor::solarhmi::tester::store
