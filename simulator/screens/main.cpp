@@ -198,6 +198,28 @@ void take_language(const std::string& directory, const std::string& language) {
   }
   ui::show(ui::Page::kBatteries);
   save(directory, language, "batteries");
+  const auto frames = [&](const char* second, const char* third) {
+    if (language != "en") return;
+    for (const char* frame : {second, third}) {
+      advance(260);
+      save(directory, language, frame);
+    }
+  };
+  frames("batteries_charging_frame2", "batteries_charging_frame3");
+  // the same installation with the current the other way, and then with none
+  for (const double turned : {-1.0, 0.0}) {
+    for (Battery& battery : g_state.snapshot.batteries) {
+      if (battery.current_a) battery.current_a = turned < 0 ? -24.0 : 0.0;
+      if (battery.power_w) battery.power_w = turned < 0 ? -1200.0 : 0.0;
+      for (Module& module : battery.stack)
+        if (module.current_a) module.current_a = turned < 0 ? -8.0 : 0.0;
+    }
+    ++g_state.generation;
+    ui::show(ui::Page::kBatteries);
+    save(directory, language, turned < 0 ? "batteries_discharging" : "batteries_idle");
+    if (turned < 0) frames("batteries_discharging_frame2", "batteries_discharging_frame3");
+  }
+  load(sim::Scenario::kNormal);
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverters");
   ui::show(ui::Page::kSettings);

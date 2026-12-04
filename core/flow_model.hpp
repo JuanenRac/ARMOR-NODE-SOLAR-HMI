@@ -41,6 +41,17 @@ inline Flow of(const Reading& signed_watts, bool fresh) {
   return {*signed_watts > 0 ? Direction::kForward : Direction::kBackward, period_of(*signed_watts)};
 }
 
+// A battery by its own current: forward charges, backward discharges. The speed is in proportion to the current (a travel of `full_amps` takes the fastest time), within the two limits.
+constexpr double kStillAmps = 0.5;
+constexpr double kBankFullAmps = 50.0, kModuleFullAmps = 25.0;
+
+inline Flow of_current(const Reading& amps, bool fresh, double full_amps) {
+  if (!fresh || !amps || !std::isfinite(*amps) || std::fabs(*amps) <= kStillAmps) return {};
+  const double period = kFastestMs * full_amps / std::fabs(*amps);
+  const double slowest = 2.0 * kSlowestMs;
+  return {*amps > 0 ? Direction::kForward : Direction::kBackward, static_cast<std::uint32_t>(period < kFastestMs ? kFastestMs : period > slowest ? slowest : period)};
+}
+
 // The sums are only believed while the server answers and at least one piece of equipment of that kind is not old.
 inline bool inverters_fresh(const Snapshot& snapshot, Link link) {
   if (link != Link::kOnline) return false;
