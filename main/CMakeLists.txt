@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
   file(WRITE "${SOLAR_PANEL_APP}" "${SOLAR_PANEL_TEXT}
 ${SOLAR_PANEL_CODE}")
 endif()
-idf_component_register(SRCS "app_main.cpp" "board.c" "board_info.cpp" "log_buffer.cpp" "crash_report.cpp" "diag_ui.cpp" "gateway_rescue.cpp" "link.cpp" "ota.cpp" "serial_console.cpp" "store.cpp" "tester_port.cpp" "tester_store.cpp" "tester_ui.cpp" "ui.cpp" "update_check.cpp" "tls_cert.cpp" "web_panel.cpp" ${SOLAR_FONTS}
+idf_component_register(SRCS "app_main.cpp" "board.c" "board_info.cpp" "log_buffer.cpp" "crash_report.cpp" "diag_ui.cpp" "emblem.cpp" "gateway_rescue.cpp" "link.cpp" "motion.cpp" "ota.cpp" "serial_console.cpp" "store.cpp" "tester_port.cpp" "tester_store.cpp" "tester_ui.cpp" "ui.cpp" "update_check.cpp" "tls_cert.cpp" "web_panel.cpp" ${SOLAR_FONTS}
                        INCLUDE_DIRS "." "../core" ".."
                        EMBED_TXTFILES "../panel/index.html" "${SOLAR_PANEL_APP}" "../panel/text.js" "../panel/style.css")
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)

@@ -244,7 +244,7 @@ function configPage(data) {
   return [editNote(data), el('div', { class: 'grid' },
     settingsForm(t('server'), data, [['server.host', 'address'], ['server.port', 'port'], ['server.tls', 'tls', 'switch'], ['server.fingerprint', 'fingerprint'], ['server.user', 'user'],
       ['server.password', 'password', 'secret'], ['link', 'read_server', 'switch']]),
-    settingsForm(t('screen'), data, [['language', 'language', 'language'], ['screen.brightness', 'brightness', 'brightness'], ['screen.off', 'screen_off', 'screenoff'], ['time.zone', 'time_zone', 'zone'],
+    settingsForm(t('screen'), data, [['language', 'language', 'language'], ['screen.brightness', 'brightness', 'brightness'], ['screen.animations', 'animations', 'switch'], ['screen.off', 'screen_off', 'screenoff'], ['time.zone', 'time_zone', 'zone'],
       ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds', 'watchdog']]))];
 }
 
@@ -473,7 +473,7 @@ function checkerPage(data, thresholds) {
 }
 
 function aboutPage(data) {
-  return [wide(card('A.R.M.O.R. Solar HMI', el('p', { class: 'eyebrow' }, 'AUTONOMOUS RADAR & MULTIMODAL OBSERVATION RANGE'), el('p', { class: 'muted' }, 'JuanenRac (Electro Hobby 3D) · GPL-3.0-or-later'),
+  return [wide(card('A.R.M.O.R. Solar HMI', emblem(160), el('p', { class: 'eyebrow' }, 'AUTONOMOUS RADAR & MULTIMODAL OBSERVATION RANGE'), el('p', { class: 'muted' }, 'JuanenRac (Electro Hobby 3D) · GPL-3.0-or-later'),
     list(data.facts.map((f) => [t(f.name), f.value])), el('p', { class: 'muted mono' }, 'github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI')))];
 }
 
@@ -492,8 +492,29 @@ const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPag
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
 
+// The emblem of the family, as on the screen and on the banners: built node by node, with no text turned into a page.
+function emblem(size) {
+  const make = (tag, attributes) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    return node;
+  };
+  const green = '#00FF88';
+  const svg = make('svg', { viewBox: '-96 -96 192 192', width: String(size), height: String(size), role: 'img', 'aria-label': 'A.R.M.O.R.' });
+  svg.append(make('circle', { r: '92', fill: 'none', stroke: green, 'stroke-opacity': '.4', 'stroke-width': '3', 'stroke-dasharray': '14,9' }),
+    make('circle', { r: '82', fill: 'none', stroke: '#00E5FF', 'stroke-opacity': '.45', 'stroke-width': '2', 'stroke-dasharray': '6,8' }),
+    make('circle', { r: '70', fill: '#141A22', stroke: green, 'stroke-width': '3' }),
+    make('polygon', { points: '0,-58 50,-29 50,29 0,58 -50,29 -50,-29', fill: 'none', stroke: '#00E5FF', 'stroke-opacity': '.6', 'stroke-width': '2', 'stroke-dasharray': '12,6' }),
+    make('path', { d: 'M0,-48 L38,-30 V10 L33,24 L22,36 L0,48 L-22,36 L-33,24 L-38,10 V-30 Z', fill: '#07090C', stroke: green, 'stroke-width': '4', 'stroke-linejoin': 'round' }),
+    make('path', { d: 'M0,0 L0,-30 A30,30 0 0 1 23.6,-18.5 Z', fill: green, 'fill-opacity': '.4' }),
+    make('path', { d: 'M-50,0 H-26 M26,0 H50 M0,-50 V-26 M0,26 V50', stroke: green, 'stroke-width': '3' }),
+    make('circle', { r: '8', fill: '#FFB020' }),
+    make('path', { d: 'M12,0 H17 M8.5,8.5 L12,12 M0,12 V17 M-8.5,8.5 L-12,12 M-12,0 H-17 M-8.5,-8.5 L-12,-12 M0,-12 V-17 M8.5,-8.5 L12,-12', stroke: '#FFB020', 'stroke-width': '3.5', 'stroke-linecap': 'round' }));
+  return svg;
+}
+
 function brand() {
-  return el('div', { class: 'brand' }, el('div', { class: 'brand-mark' }, 'A'), el('div', {}, el('strong', {}, 'A.R.M.O.R.'), el('small', {}, 'SOLAR HMI')));
+  return el('div', { class: 'brand' }, emblem(40), el('div', {}, el('strong', {}, 'A.R.M.O.R.'), el('small', {}, 'SOLAR HMI')));
 }
 
 function languageSelect() {

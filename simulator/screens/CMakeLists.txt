@@ -17,7 +17,7 @@ FetchContent_MakeAvailable(lvgl)
 
 set(ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../..")
 file(GLOB FONTS "${ROOT}/main/fonts/*.c")
-add_executable(solar_screens main.cpp "${ROOT}/main/ui.cpp" "${ROOT}/main/diag_ui.cpp" "${ROOT}/main/tester_ui.cpp" ${FONTS})
+add_executable(solar_screens main.cpp "${ROOT}/main/ui.cpp" "${ROOT}/main/diag_ui.cpp" "${ROOT}/main/emblem.cpp" "${ROOT}/main/motion.cpp" "${ROOT}/main/tester_ui.cpp" ${FONTS})
 target_include_directories(solar_screens PRIVATE "${ROOT}/main" "${ROOT}/core" "${ROOT}/simulator")
 target_compile_options(solar_screens PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra -Werror>)
 target_compile_definitions(solar_screens PRIVATE LV_CONF_PATH="${CMAKE_CURRENT_SOURCE_DIR}/lv_conf.h")

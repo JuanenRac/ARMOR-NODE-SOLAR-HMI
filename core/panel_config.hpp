@@ -53,6 +53,7 @@ struct PanelConfig {
   std::string web_sources;          // the networks that may use it, "" for the private ones of a house (core/admin_sources.hpp)
   bool web_edit = false;            // with the access on: a signed-in browser may also change settings (switched only at the screen or on the console)
   int screen_brightness = 80;       // the backlight while the picture is on, in percent (kMinBrightness to 100)
+  bool animations = true;           // things move on the screen (energy flow, sun, battery, soft pulse, transitions, start-up picture)
   bool battery_orders = false;      // send the order that resets the counters of a battery; off by default, turned on only at the screen with the PIN (never from the console or the web)
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
@@ -162,6 +163,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("web_sources", config.web_sources)
       .field("web_edit", config.web_edit)
       .field("screen_brightness", config.screen_brightness)
+      .field("animations", config.animations)
       .field("battery_orders", config.battery_orders)
       .end_object();
   return w.str();
@@ -213,6 +215,7 @@ inline PanelConfig read_config(std::string_view text) {
   config.web_sources = document.string_or("web_sources", "");
   config.web_edit = document.bool_or("web_edit", false);
   config.screen_brightness = static_cast<int>(document.integer_or("screen_brightness", 80, kMinBrightness, 100));
+  config.animations = document.bool_or("animations", true);
   config.battery_orders = document.bool_or("battery_orders", false);
   if (!adminsrc::valid_list(config.web_sources)) {   // a list that cannot be read never becomes "everybody": the access goes off
     config.web_sources.clear();

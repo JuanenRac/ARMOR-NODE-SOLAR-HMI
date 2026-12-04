@@ -54,6 +54,9 @@ inline List of(std::string_view key, std::string_view current) {
     list.manual = true;
   } else if (key == "screen.brightness") {
     for (int percent = 10; percent <= 100; percent += 10) add(list, std::to_string(percent), std::to_string(percent) + " %");
+  } else if (key == "screen.animations") {
+    add(list, "on", {}, "value_on");
+    add(list, "off", {}, "value_off");
   } else if (key == "time.ntp") {
     for (const char* host : {"pool.ntp.org", "europe.pool.ntp.org", "es.pool.ntp.org", "time.google.com", "time.cloudflare.com", "time.windows.com"}) add(list, host);
     list.manual = true;

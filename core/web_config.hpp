@@ -18,7 +18,7 @@ namespace armor::solarhmi::web {
 constexpr const char* kPlainKeys[] = {
     "server.host", "server.port", "server.tls", "server.fingerprint", "server.user", "link",
     "wifi", "wifi.ssid", "eth.dhcp", "eth.ip", "eth.mask", "eth.gw", "eth.dns", "wifi.dhcp", "wifi.ip", "wifi.mask", "wifi.gw", "wifi.dns",
-    "language", "screen.off", "screen.brightness", "time.zone", "time.ntp", "update.check", "watchdog", "watchdog.seconds", "rescue", "rescue.seconds",
+    "language", "screen.off", "screen.brightness", "screen.animations", "time.zone", "time.ntp", "update.check", "watchdog", "watchdog.seconds", "rescue", "rescue.seconds",
     "web", "web.http", "web.sources"};
 constexpr const char* kSecretKeys[] = {"server.password", "wifi.password"};
 
@@ -57,7 +57,7 @@ struct Change {
 
 // Whether a setting is used at once (the rest at the next start).
 inline bool applies_at_once(std::string_view key) {
-  return key == "language" || key == "screen.off" || key == "screen.brightness" || key == "time.zone" || key == "web" || key == "web.http" || key == "web.sources";
+  return key == "language" || key == "screen.off" || key == "screen.brightness" || key == "screen.animations" || key == "time.zone" || key == "web" || key == "web.http" || key == "web.sources";
 }
 
 // `body` is {"values":{key:text, ...}}. For a text setting "" clears it; for a secret "" leaves it as it was and "-" clears it. `source` is the address of the browser, so that a list
