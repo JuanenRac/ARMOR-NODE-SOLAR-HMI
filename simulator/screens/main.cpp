@@ -225,6 +225,8 @@ void take_language(const std::string& directory, const std::string& language) {
   list_scene(ui::Page::kNetwork, "eth.mask", "network", "network_list_mask");
   ui::show(ui::Page::kSlots);   // with made-up slots
   save(directory, language, "slots");
+  ui::show(ui::Page::kMaintenance);
+  save(directory, language, "maintenance");
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
@@ -335,6 +337,14 @@ ui::Actions setup_actions() {
   actions.slot_switch = [] { return std::string("not_verified"); };
   actions.slot_copy = [] { return std::string(); };
   actions.slot_copy_result = [] { return std::string(); };
+  actions.board_figures = [] {
+    return std::vector<std::pair<std::string, std::string>>{{"figure_uptime", "3 d 04:12"}, {"figure_reset", "simulator"}, {"figure_internal", "180 KB (min 120 KB)"},
+                                                            {"figure_psram", "28000 KB / 32768 KB"}, {"figure_chip", "simulator (no chip)"}, {"figure_temperature", "--"}};
+  };
+  actions.log_tail = [] { return std::string("I (100) solar: made-up lines of a log\nI (200) solar: nothing here ran on a board\n"); };
+  actions.dump_size = [] { return std::size_t{4096}; };
+  actions.dump_erase = [] { return true; };
+  actions.factory_reset = [] { return true; };
   actions.orders_switch = [](bool) { return true; };
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {

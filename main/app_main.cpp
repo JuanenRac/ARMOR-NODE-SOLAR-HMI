@@ -29,6 +29,7 @@
 #include "fw_trust.hpp"
 #include "link.hpp"
 #include "log_buffer.hpp"
+#include "screen_model.hpp"
 #include "gateway_rescue.hpp"
 #include "ota.hpp"
 #include "update_check.hpp"
@@ -643,6 +644,35 @@ void start_screen() {
   actions.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };
   actions.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
   actions.slot_copy_result = [] { return armor::solarhmi::ota::copy_result(); };
+  actions.board_figures = [] {
+    const armor::solarhmi::web::Board board = armor::solarhmi::board_info::read();
+    const auto kib = [](std::uint32_t bytes) { return std::to_string(bytes / 1024u) + " KB"; };
+    std::vector<std::pair<std::string, std::string>> figures;
+    figures.emplace_back("figure_uptime", uptime_text());
+    const std::string end = armor::solarhmi::crash::last_end();
+    figures.emplace_back("figure_reset", end.empty() ? board.reset : end);
+    figures.emplace_back("figure_internal", kib(board.internal_free) + " (min " + kib(board.internal_min) + ")");
+    figures.emplace_back("figure_psram", kib(board.psram_free) + " / " + kib(board.psram_total));
+    figures.emplace_back("figure_chip", board.chip);
+    figures.emplace_back("figure_temperature", board.temperature_c ? armor::solarhmi::format_number(*board.temperature_c, 1) + " °C" : std::string("--"));
+    return figures;
+  };
+  actions.log_tail = [] {
+    std::uint32_t next = 0;
+    std::string tail;
+    for (int piece = 0; piece < 64; ++piece) {
+      std::uint32_t after = next;
+      const std::string text = armor::solarhmi::logbuf::read(next, after);
+      if (text.empty()) break;
+      tail += text;
+      if (tail.size() > 3000) tail.erase(0, tail.size() - 3000);
+      next = after;
+    }
+    return tail;
+  };
+  actions.dump_size = [] { return armor::solarhmi::board_info::dump_size(); };
+  actions.dump_erase = [] { return armor::solarhmi::board_info::dump_erase(); };
+  actions.factory_reset = [] { return armor::solarhmi::store::forget(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   actions.clock = clock_text;

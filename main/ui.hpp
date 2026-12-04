@@ -88,6 +88,12 @@ struct Actions {
   std::function<std::string()> slot_switch;
   std::function<std::string()> slot_copy;
   std::function<std::string()> slot_copy_result;   // "", "copying", "done" or why it failed
+  // The page of maintenance: the figures of the board (word, value), the last lines of the log (passwords hidden), the core dump and the reset to the factory state (it restarts).
+  std::function<std::vector<std::pair<std::string, std::string>>()> board_figures;
+  std::function<std::string()> log_tail;
+  std::function<std::size_t()> dump_size;
+  std::function<bool()> dump_erase;
+  std::function<bool()> factory_reset;
   // The time for the header as "14:05", or "--:--" while the clock has not been set. Absent: no clock.
   std::function<std::string()> clock;
   // The history of one battery stack for the charts page (GET /api/v1/panel/solar/history): `history_ask` says which stack and how many minutes (the link reads it with its next turn);
@@ -96,7 +102,7 @@ struct Actions {
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
