@@ -20,6 +20,7 @@ std::string state();
 struct Look {
   long age_s = -1;
   std::string reason;
+  std::string latest;   // the tag of the latest release the last good look read, newer or not
 };
 Look last_look();
 

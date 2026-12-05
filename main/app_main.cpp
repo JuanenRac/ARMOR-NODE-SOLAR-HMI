@@ -370,6 +370,8 @@ armor::solarhmi::ui::State screen_state() {
     const armor::solarhmi::update_check::Look look = armor::solarhmi::update_check::last_look();
     state.update_look_age_s = look.age_s;
     state.update_look_reason = look.reason;
+    state.update_latest = look.latest;
+    state.update_checking = armor::solarhmi::update_check::checking();
   }
   state.update_progress_now = armor::solarhmi::ota::progress();
   char address[20];
@@ -390,7 +392,7 @@ armor::solarhmi::ui::State screen_state() {
   if (state.demo) state.orders_on = false;
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
-  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked");
+  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked") + state.update_latest + (state.update_checking ? "|asking" : "");
   if (state.address != last_address || view.generation != last_answer || update_now != last_update) {
     last_address = state.address;
     last_answer = view.generation;
@@ -650,6 +652,7 @@ void start_screen() {
   };
   actions.order_dismiss = [] { armor::solarhmi::net::order_dismiss(); };
   actions.update_install = [] { return armor::solarhmi::update_check::install(); };
+  actions.update_check_now = [] { return armor::solarhmi::update_check::check_now(); };
   actions.slots = [] { return armor::solarhmi::ota::slots(); };
   actions.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };
   actions.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };

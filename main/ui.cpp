@@ -984,6 +984,15 @@ void page_web() {
   button(g_content, 12, 414, 316, 48, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
 }
 
+// Asks GitHub for the latest release, now, because a person touched the button. Nothing is installed.
+void on_update_check(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.update_check_now) return;
+  g_actions.update_check_now();
+  take_state();
+  later();
+}
+
 // A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
 bool g_update_armed = false;
 void on_update(lv_event_t*) {
@@ -1049,6 +1058,13 @@ void page_system() {
   } else if (state.rfind("failed:", 0) == 0) {
     label(g_content, 340, 406, 372, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
   }
+  if (state != "installing" && state != "restarting") {
+    if (g_state.update_available.empty() && g_actions.update_check_now)
+      button(g_content, 340, 398, 372, 52, word(g_state.update_checking ? "update_checking" : "update_check_now"), kPanelHigh, on_update_check, 0, Size::kSmall);
+    // the version that runs and the latest one GitHub told
+    label(g_content, 12, 458, 1000, word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "   " + word("update_latest") + " " +
+                                       (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), Size::kSmall, kInk);
+  }
   // when GitHub was last asked and why it did not answer: a screen that never learns of a release says so here, not only in the log
   if (state != "installing" && state != "restarting") {
     const std::string language(text::effective_language(g_state.language));
@@ -1058,7 +1074,7 @@ void page_system() {
   button(g_content, 12, 398, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
   if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) button(g_content, 724, 318, 288, 48, word("slots_button"), kPanelHigh, on_open_slots, 0, Size::kSmall);
-  int y = 464;
+  int y = 488;
   for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
     lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
     lv_obj_set_style_text_align(text_of_help, LV_TEXT_ALIGN_LEFT, 0);
