@@ -40,6 +40,9 @@ inline seal::Key key_of(std::string_view passphrase, const std::string& salt, st
   return key;
 }
 
+// A password itself: screen_value only says whether one is set.
+inline const std::string& secret_of(const PanelConfig& config, std::string_view key) { return key == "server.password" ? config.password : config.wifi_password; }
+
 // What is authenticated with the secrets: the header and every plain setting of the file, in the order of the table.
 inline std::string bound_text(std::uint32_t iterations, const std::string& salt_hex, const json::Value& values) {
   std::string out = std::string(kFormat) + ":1:" + std::to_string(iterations) + ":" + salt_hex + "\n";
@@ -71,7 +74,7 @@ inline std::string save(const PanelConfig& config, std::string_view passphrase, 
     if (!json::parse(values, parsed)) return "";
     json::Writer secrets;
     secrets.begin_object();
-    for (const char* key : web::kSecretKeys) secrets.field(key, screen_value(config, key));
+    for (const char* key : web::kSecretKeys) secrets.field(key, detail::secret_of(config, key));
     secrets.end_object();
     const std::string salt_bytes = detail::bytes_text(salt, kSaltBytes);
     const std::string salt_hex = hash::to_hex(salt, kSaltBytes);
@@ -141,7 +144,7 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
       const std::string& name = secrets.names[i];
       const json::Value& value = secrets.items[i];
       if (!web::secret_key(name) || !value.is_string()) return fail("refused", name);
-      if (screen_value(out.next, name) == value.text) continue;
+      if (detail::secret_of(out.next, name) == value.text) continue;
       if (!screen_set(out.next, name, value.text)) return fail("refused", name);
       out.secrets_replaced.push_back(name);
     }
