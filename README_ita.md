@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-28%20host%20programs-2ea44f.svg" alt="Test">
-  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Versione">
+  <img src="https://img.shields.io/badge/Tests-29%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (28 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (29 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versione | `0.1.2` |
+| Versione | `0.1.3` |
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 28 programmi host |
+| Test | 29 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -161,6 +161,9 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Una pagina di manutenzione dietro il PIN: dati della scheda, rapporto di crash, registro con password nascoste e ripristino di fabbrica. Disegnata dal simulatore, non provata su una scheda.
 * La potenza si vede muovere nel riepilogo e in una pagina del flusso di energia; l'impostazione `screen.animations` ferma ogni movimento.
 * Un solo emblema, disegnato con forme, per l'immagine di avvio, la pagina Informazioni e l'accesso web.
+* Ogni inverter mostra tensione e frequenza di rete e di uscita, ogni ingresso dei pannelli (uno o due) con il totale e l'energia del giorno, se la casa è alimentata dalla rete, dal sole o dalla batteria, e la priorità di uscita impostata. Solo visualizzazione. Disegnato dal simulatore.
+* Una modalità dimostrativa con letture inventate, contrassegnata DEMO in ogni pagina.
+* Un gestore dei file della scheda microSD nelle pagine web, spento di default. Non provato su una scheda.
 
 ## 🔒 Sicurezza e protezione
 

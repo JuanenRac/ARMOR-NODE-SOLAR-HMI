@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-28%20host%20programs-2ea44f.svg" alt="Pruebas">
-  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/Tests-29%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (28 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (29 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versión | `0.1.2` |
+| Versión | `0.1.3` |
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 28 programas de host |
+| Pruebas | 29 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
 | En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
@@ -161,6 +161,9 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 * Una página de mantenimiento tras el PIN: datos de la placa, informe de fallo, registro con las contraseñas ocultas y borrado de fábrica. Dibujada por el simulador, no probada en una placa.
 * La potencia se ve moverse en el resumen y en una página de flujo de energía; el ajuste `screen.animations` detiene todo el movimiento.
 * Un solo emblema, dibujado con formas, en la imagen de arranque, en Acerca de y en el acceso web.
+* Cada inversor muestra la tensión y la frecuencia de red y de salida, cada entrada de paneles (una o dos) con el total y la energía del día, si la casa se alimenta de la red, del sol o de la batería, y la prioridad de salida configurada. Solo se muestra. Dibujado por el simulador.
+* Un modo de demostración con lecturas inventadas, marcado DEMO en todas las páginas.
+* Un administrador de ficheros de la tarjeta microSD en las páginas web, apagado por defecto. No probado en una placa.
 
 ## 🔒 Seguridad y protección
 
