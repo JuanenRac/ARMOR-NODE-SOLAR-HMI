@@ -1394,7 +1394,7 @@ void page_summary() {
     badge(tile_card, 14, 18, 52, symbol, tint);
     label(tile_card, 78, 14, 160, name, Size::kSmall, kInk);
     label(tile_card, 78, 40, 160, what, Size::kSmall, kSoft);
-    label(tile_card, 216, 14, 100, value, Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
+    label(tile_card, 216, 14, 100, value, value.size() > 6 ? Size::kSmall : Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);   // a long figure does not run into the name
     mark(tile_card, 216, 56, 100, level, false);
   };
   int battery_at = 0, inverter_at = 0;
@@ -1944,7 +1944,7 @@ void page_inverters() {
   int place = 0;
   for (const Inverter& inverter : g_state.snapshot.inverters) {
     if (place++ == g_jump_to) g_jump_y = y - 8;
-    lv_obj_t* panel = card(g_content, 12, y, 1000, 474);
+    lv_obj_t* panel = card(g_content, 12, y, 1000, 440);
     lv_obj_add_flag(panel, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(panel, on_open_inverter, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(place - 1)));
     const std::string maker = maker_text(inverter.maker, word("deduced"));
@@ -1955,36 +1955,36 @@ void page_inverters() {
     mark(panel, 640, 18, 160, inverter_level(inverter));
     button(panel, 808, 12, 176, 56, word("details"), kPanelHigh, on_open_inverter, static_cast<std::intptr_t>(place - 1), Size::kSmall);
     // the figures of the inverter, each in its own box: the line and the output, where the house is fed from, each panel input, the battery side
-    stat(panel, 16, 84, 318, word("grid"), ac_text(inverter, inverter.grid_v, inverter.grid_hz));
-    stat(panel, 342, 84, 318, word("output"), ac_text(inverter, inverter.out_v, inverter.out_hz));
-    stat(panel, 668, 84, 316, word("load_power"), format_power(inverter.out_w));
-    stat(panel, 16, 156, 480, word("supply"), supply_text(inverter), kAccent);
-    stat(panel, 504, 156, 480, word("x_output_priority"), priority_text(inverter));
+    stat(panel, 16, 76, 318, word("grid"), ac_text(inverter, inverter.grid_v, inverter.grid_hz));
+    stat(panel, 342, 76, 318, word("output"), ac_text(inverter, inverter.out_v, inverter.out_hz));
+    stat(panel, 668, 76, 316, word("load_power"), format_power(inverter.out_w));
+    stat(panel, 16, 142, 480, word("supply"), supply_text(inverter), kAccent);
+    stat(panel, 504, 142, 480, word("x_output_priority"), priority_text(inverter));
     if (two_inputs(inverter)) {
-      stat(panel, 16, 228, 318, word("pv") + " 1", input_text(inverter.pv_v, inverter.pv_a, first_input_w(inverter)), kSun);
-      stat(panel, 342, 228, 318, word("pv") + " 2", input_text(inverter.pv2_v, inverter.pv2_a, inverter.pv2_w), kSun);
-      stat(panel, 668, 228, 316, word("pv_total"), format_power(inverter.pv_w), kSun);
+      stat(panel, 16, 208, 318, word("pv") + " 1", input_text(inverter.pv_v, inverter.pv_a, first_input_w(inverter)), kSun);
+      stat(panel, 342, 208, 318, word("pv") + " 2", input_text(inverter.pv2_v, inverter.pv2_a, inverter.pv2_w), kSun);
+      stat(panel, 668, 208, 316, word("pv_total"), format_power(inverter.pv_w), kSun);
     } else {
-      stat(panel, 16, 228, 646, word("pv"), input_text(inverter.pv_v, inverter.pv_a, inverter.pv_w), kSun);
-      stat(panel, 668, 228, 316, word("pv_total"), format_power(inverter.pv_w), kSun);
+      stat(panel, 16, 208, 646, word("pv"), input_text(inverter.pv_v, inverter.pv_a, inverter.pv_w), kSun);
+      stat(panel, 668, 208, 316, word("pv_total"), format_power(inverter.pv_w), kSun);
     }
-    stat(panel, 16, 300, 318, word("battery_power"), format_value(inverter.battery_v, 1, "V") + (inverter.battery_percent ? "  " + format_percent(inverter.battery_percent) : std::string()), kAccent);
-    stat(panel, 342, 300, 318, word("current"), format_value(inverter.battery_a, 1, "A"), kAccent);
-    stat(panel, 668, 300, 316, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C"));
-    lv_obj_t* load = box(panel, 16, 372, 968, 40, kPanelHigh, 10);
+    stat(panel, 16, 274, 318, word("battery_power"), format_value(inverter.battery_v, 1, "V") + (inverter.battery_percent ? "  " + format_percent(inverter.battery_percent) : std::string()), kAccent);
+    stat(panel, 342, 274, 318, word("current"), format_value(inverter.battery_a, 1, "A"), kAccent);
+    stat(panel, 668, 274, 316, word("heatsink"), format_value(inverter.heatsink_c, 0, "°C"));
+    lv_obj_t* load = box(panel, 16, 340, 968, 40, kPanelHigh, 10);
     label(load, 10, 4, 400, word("load_percent"), Size::kSmall, kSoft);
     label(load, 788, 2, 170, format_percent(inverter.load_percent), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
     meter(load, 10, 28, 948, 8, inverter.load_percent, inverter.load_percent && *inverter.load_percent >= 90 ? kWarn : kAccent);
     std::string warnings;
     for (const std::string& warning : inverter.warnings) warnings += (warnings.empty() ? "" : ", ") + warning;
-    label(panel, 16, 420, 970, word("warnings") + ": " + (warnings.empty() ? word("none") : warnings), Size::kSmall, warnings.empty() ? kSoft : kWarn);
+    label(panel, 16, 386, 970, word("warnings") + ": " + (warnings.empty() ? word("none") : warnings), Size::kSmall, warnings.empty() ? kSoft : kWarn);
     // what the inverter counts itself, only when it said it
     const auto counted = [](const std::string& name, const Reading& today, const Reading& total) {
       return name + ": " + word("energy_today") + " " + format_energy(today) + ", " + word("energy_total") + " " + format_energy(total);
     };
-    if (inverter.pv_today_wh || inverter.pv_total_wh) label(panel, 16, 444, 480, counted(word("solar_power"), inverter.pv_today_wh, inverter.pv_total_wh), Size::kSmall, kSun);
-    if (inverter.load_today_wh || inverter.load_total_wh) label(panel, 504, 444, 480, counted(word("load_power"), inverter.load_today_wh, inverter.load_total_wh), Size::kSmall, kSoft);
-    y += 484;
+    if (inverter.pv_today_wh || inverter.pv_total_wh) label(panel, 16, 412, 480, counted(word("solar_power"), inverter.pv_today_wh, inverter.pv_total_wh), Size::kSmall, kSun);
+    if (inverter.load_today_wh || inverter.load_total_wh) label(panel, 504, 412, 480, counted(word("load_power"), inverter.load_today_wh, inverter.load_total_wh), Size::kSmall, kSoft);
+    y += 450;
   }
   if (g_state.snapshot.inverters.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
