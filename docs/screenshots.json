@@ -47,6 +47,29 @@
       }
     },
     {
+      "file": "clock.png",
+      "alt": {
+        "en": "Clock view",
+        "es": "Vista reloj",
+        "de": "Uhrenansicht",
+        "fr": "Vue horloge",
+        "it": "Vista orologio",
+        "ja": "時計表示",
+        "zh": "时钟视图",
+        "pt": "Vista relógio"
+      },
+      "caption": {
+        "en": "Clock view (demonstration): time, batteries, mode of the inverter, panels and house.",
+        "es": "Vista reloj (demostración): hora, baterías, modo del inversor, paneles y casa.",
+        "de": "Uhrenansicht (Demonstration): Uhrzeit, Batterien, Modus des Wechselrichters, Module und Haus.",
+        "fr": "Vue horloge (démonstration) : heure, batteries, mode de l'onduleur, panneaux et maison.",
+        "it": "Vista orologio (dimostrazione): ora, batterie, modalità dell'inverter, pannelli e casa.",
+        "ja": "時計表示（デモ）：時刻、バッテリー、インバーターのモード、パネル、家。",
+        "zh": "时钟视图（演示）：时间、电池、逆变器模式、光伏板和住宅。",
+        "pt": "Vista relógio (demonstração): hora, baterias, modo do inversor, painéis e casa."
+      }
+    },
+    {
       "file": "batteries.png",
       "alt": {
         "en": "Batteries",
@@ -139,49 +162,26 @@
       }
     },
     {
-      "file": "slots.png",
+      "file": "settings_card.png",
       "alt": {
-        "en": "Firmware slots",
-        "es": "Ranuras de firmware",
-        "de": "Firmware-Slots",
-        "fr": "Emplacements du micrologiciel",
-        "it": "Slot del firmware",
-        "ja": "ファームウェアスロット",
-        "zh": "固件槽位",
-        "pt": "Ranhuras de firmware"
+        "en": "Settings on the card",
+        "es": "Ajustes en la tarjeta",
+        "de": "Einstellungen auf der Karte",
+        "fr": "Réglages sur la carte",
+        "it": "Impostazioni sulla scheda",
+        "ja": "カードの設定",
+        "zh": "卡上的设置",
+        "pt": "Definições no cartão"
       },
       "caption": {
-        "en": "The two firmware slots: version, state, start the other one or copy the running one.",
-        "es": "Las dos ranuras de firmware: versión, estado, arrancar la otra o copiar la que corre.",
-        "de": "Die zwei Firmware-Slots: Version, Zustand, den anderen starten oder den laufenden kopieren.",
-        "fr": "Les deux emplacements : version, état, démarrer l'autre ou copier celui en cours.",
-        "it": "I due slot del firmware: versione, stato, avviare l'altro o copiare quello attivo.",
-        "ja": "2 つのファームウェアスロット：バージョン、状態、もう一方の起動と実行中のコピー。",
-        "zh": "两个固件槽位：版本、状态、启动另一个或复制正在运行的固件。",
-        "pt": "As duas ranhuras de firmware: versão, estado, arrancar a outra ou copiar a que corre."
-      }
-    },
-    {
-      "file": "maintenance.png",
-      "alt": {
-        "en": "Maintenance",
-        "es": "Mantenimiento",
-        "de": "Wartung",
-        "fr": "Maintenance",
-        "it": "Manutenzione",
-        "ja": "保守",
-        "zh": "维护",
-        "pt": "Manutenção"
-      },
-      "caption": {
-        "en": "Maintenance: figures of the board, crash report, log and factory reset.",
-        "es": "Mantenimiento: datos de la placa, informe de fallo, registro y borrado de fábrica.",
-        "de": "Wartung: Werte der Platine, Absturzbericht, Protokoll und Werksreset.",
-        "fr": "Maintenance : chiffres de la carte, rapport de plantage, journal et réinitialisation.",
-        "it": "Manutenzione: dati della scheda, rapporto di crash, registro e ripristino.",
-        "ja": "保守：基板の数値、障害報告、ログ、初期化。",
-        "zh": "维护：电路板数据、崩溃报告、日志和恢复出厂设置。",
-        "pt": "Manutenção: dados da placa, relatório de falha, registo e reposição de fábrica."
+        "en": "Settings on the microSD card: save them with or without passwords and load them back.",
+        "es": "Ajustes en la tarjeta microSD: guardarlos con o sin contraseñas y volver a cargarlos.",
+        "de": "Einstellungen auf der microSD-Karte: mit oder ohne Passwörter speichern und wieder laden.",
+        "fr": "Réglages sur la carte microSD : les enregistrer avec ou sans mots de passe et les recharger.",
+        "it": "Impostazioni sulla scheda microSD: salvarle con o senza password e ricaricarle.",
+        "ja": "microSD カードの設定：パスワードの有無を選んで保存し、読み戻します。",
+        "zh": "microSD 卡上的设置：含或不含密码保存，并可重新载入。",
+        "pt": "Definições no cartão microSD: guardá-las com ou sem palavras-passe e voltar a carregá-las."
       }
     },
     {
@@ -228,52 +228,6 @@
         "ja": "このアプリについて：ファミリーの新しいエンブレム。",
         "zh": "关于：系列的新徽标。",
         "pt": "Acerca de: o novo emblema da família."
-      }
-    },
-    {
-      "file": "clock.png",
-      "alt": {
-        "en": "Clock view",
-        "es": "Vista reloj",
-        "de": "Uhrenansicht",
-        "fr": "Vue horloge",
-        "it": "Vista orologio",
-        "ja": "時計表示",
-        "zh": "时钟视图",
-        "pt": "Vista relógio"
-      },
-      "caption": {
-        "en": "Clock view (demonstration): time, batteries, mode of the inverter, panels and house.",
-        "es": "Vista reloj (demostración): hora, baterías, modo del inversor, paneles y casa.",
-        "de": "Uhrenansicht (Demonstration): Uhrzeit, Batterien, Modus des Wechselrichters, Module und Haus.",
-        "fr": "Vue horloge (démonstration) : heure, batteries, mode de l'onduleur, panneaux et maison.",
-        "it": "Vista orologio (dimostrazione): ora, batterie, modalità dell'inverter, pannelli e casa.",
-        "ja": "時計表示（デモ）：時刻、バッテリー、インバーターのモード、パネル、家。",
-        "zh": "时钟视图（演示）：时间、电池、逆变器模式、光伏板和住宅。",
-        "pt": "Vista relógio (demonstração): hora, baterias, modo do inversor, painéis e casa."
-      }
-    },
-    {
-      "file": "settings_card.png",
-      "alt": {
-        "en": "Settings on the card",
-        "es": "Ajustes en la tarjeta",
-        "de": "Einstellungen auf der Karte",
-        "fr": "Réglages sur la carte",
-        "it": "Impostazioni sulla scheda",
-        "ja": "カードの設定",
-        "zh": "卡上的设置",
-        "pt": "Definições no cartão"
-      },
-      "caption": {
-        "en": "Settings on the microSD card: save them with or without passwords and load them back.",
-        "es": "Ajustes en la tarjeta microSD: guardarlos con o sin contraseñas y volver a cargarlos.",
-        "de": "Einstellungen auf der microSD-Karte: mit oder ohne Passwörter speichern und wieder laden.",
-        "fr": "Réglages sur la carte microSD : les enregistrer avec ou sans mots de passe et les recharger.",
-        "it": "Impostazioni sulla scheda microSD: salvarle con o senza password e ricaricarle.",
-        "ja": "microSD カードの設定：パスワードの有無を選んで保存し、読み戻します。",
-        "zh": "microSD 卡上的设置：含或不含密码保存，并可重新载入。",
-        "pt": "Definições no cartão microSD: guardá-las com ou sem palavras-passe e voltar a carregá-las."
       }
     }
   ]
