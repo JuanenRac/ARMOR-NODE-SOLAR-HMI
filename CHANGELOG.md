@@ -12,6 +12,7 @@ Drawn by the simulator and tested on a computer; not tried on a board.
 - The card of a battery stack shows both cell voltages whole, and its power is named as a power.
 - The system page has its lines in order, with the animations above the Back button.
 - Chinese and Japanese wording fixed: the power chart, the brightness and the About button.
+- **The source priorities of an inverter are worded as in Studio and the phone apps:** the output and charger priority and their labels, on the screen and on its web pages, in the eight languages ("Output source priority", "Grid first", "Solar, then battery, then grid"...). Only the words change.
 
 ## [0.1.3] - Inverters in full, microSD files, equipment web pages and demonstration
 
