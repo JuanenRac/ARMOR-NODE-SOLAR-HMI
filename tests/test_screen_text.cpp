@@ -43,6 +43,10 @@ int main() {
   CHECK(text::reason_text("no_answer", "es") == "GitHub no responde");
   CHECK(text::reason_text("hash_missing", "en") == "hash file missing");
   CHECK(text::reason_text("low_memory", "en") != text::reason_text("no_answer", "en"));   // not told as one another
+  // the source priorities of an inverter are told with the words of Studio and the phone apps
+  CHECK(text::word("x_output_priority", "en") == "Output source priority");
+  CHECK(text::word("opri_utility_first", "en") == "Grid first" && text::word("opri_sbu", "en") == "Solar, then battery, then grid");
+  CHECK(text::word("opri_sbu", "es") == "Sol, luego batería, luego red");
   // filling the values of a text
   CHECK(text::fill("a {} b", "X") == "a X b");
   CHECK(text::fill("{} then {}", "1", "2") == "1 then 2");
