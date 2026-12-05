@@ -1378,6 +1378,22 @@ std::uint32_t mode_colour(const std::string& mode) {
   return kSoft;
 }
 
+// What an inverter is doing, seen moving: a fault blinks, a bypass breathes, two dots go round while it feeds the house. Nothing moves for an old reading or a figure that is unknown or
+// zero; with the animations off the same marks stand still.
+void inverter_activity(lv_obj_t* parent, int x, int y, const Inverter& inverter) {
+  const std::string& mode = shown_mode(inverter);
+  const bool working = !inverter.stale && mode != "fault" && inverter.out_w && *inverter.out_w > flow::kStillWatts;
+  const std::uint32_t tint = inverter.stale ? kWarn : mode_colour(mode);
+  if (!inverter.stale && mode == "fault") motion::halo(parent, x + 10, y + 10, 30, kAlarm, 1000);
+  else if (says_bypass(inverter)) motion::halo(parent, x + 10, y + 10, 30, kWarn, 1800);
+  if (working) {
+    motion::balancing(parent, x, y, tint, true);
+  } else {
+    lv_obj_t* still = box(parent, x + 4, y + 4, 12, 12, tint, 6);
+    lv_obj_remove_flag(still, LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+
 // One inverter of the summary. A reading that is old says so instead of a mode and its figures are dimmed.
 template <typename Touch>
 void inverter_card(int y, const Inverter& inverter, Touch touch) {
@@ -1386,7 +1402,8 @@ void inverter_card(int y, const Inverter& inverter, Touch touch) {
   const std::string& mode = shown_mode(inverter);
   const std::uint32_t tint = inverter.stale ? kWarn : mode_colour(mode);
   const std::uint32_t ink = inverter.stale ? kSoft : kInk;
-  label(panel, 14, 10, 290, inverter.node + " / " + inverter.device, Size::kSmall, kInk);
+  inverter_activity(panel, 282, 11, inverter);
+  label(panel, 14, 10, 260, inverter.node + " / " + inverter.device, Size::kSmall, kInk);
   const bool filled = !inverter.stale && (mode == "bypass" || mode == "fault");
   lv_obj_t* pill = box(panel, 314, 5, 380, 32, filled ? tint : kPanelHigh, 16);
   lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
@@ -1401,6 +1418,13 @@ void inverter_card(int y, const Inverter& inverter, Touch touch) {
          format_value(ac_figure(inverter, inverter.out_v), 0, "V") + "  " + format_current(output_current(inverter)) + "  " + format_value(ac_figure(inverter, inverter.out_hz), 1, "Hz"), ink);
   const auto input = [](const Reading& volts, const Reading& amps) { return format_value(volts, 0, "V") + "  " + format_value(amps, 1, "A"); };
   const std::uint32_t sun = inverter.stale ? kSoft : kSun;
+  // a soft light beside each panel input that gives current, quicker the more it gives
+  const auto giving = [&](int x, const Reading& amps) {
+    const flow::Flow power = flow::of_current(amps, !inverter.stale, flow::kModuleFullAmps);
+    if (power.direction == flow::Direction::kForward) motion::halo(panel, x, 52, 18, kSun, power.period_ms);
+  };
+  giving(660, inverter.pv_a);
+  if (two_inputs(inverter)) giving(966, inverter.pv2_a);
   if (two_inputs(inverter)) {
     figure(390, 290, word("pv") + " 1", input(inverter.pv_v, inverter.pv_a), sun);
     figure(696, 290, word("pv") + " 2", input(inverter.pv2_v, inverter.pv2_a), sun);
@@ -1432,6 +1456,7 @@ void page_summary() {
   badge(home, 16, 16, 48, LV_SYMBOL_HOME, kAccent);
   label(home, 76, 26, 140, word("load_power"), Size::kSmall, kSoft);
   label(home, 16, 84, 196, format_power(totals.load_w), Size::kLarge, kInk);
+  if (flow::moving(plant.home)) motion::halo(home, 40, 40, 60, kAccent, plant.home.period_ms);   // the house taking power
   const motion::Spot from_sun[] = {{246, 81}, {294, 81}};
   motion::line(g_content, from_sun, 2, plant.panels, kSun);
   const motion::Spot to_home[] = {{730, 81}, {778, 81}};
@@ -1457,7 +1482,9 @@ void page_summary() {
     const std::uint32_t tint = battery.stale ? kWarn : colour_of(level);
     lv_obj_t* tile_card = card(g_content, 12 + (index % 3) * 336, y + (index / 3) * 100, 328, 92);
     touchable(tile_card, Page::kBatteries, index);
-    badge(tile_card, 14, 18, 52, battery_symbol(battery.soc_percent), tint);
+    lv_obj_t* symbol = badge(tile_card, 14, 18, 52, battery_symbol(battery.soc_percent), tint);
+    if (!battery.stale && g_state.link == Link::kOnline)   // fills while charging, empties while discharging
+      motion::battery_icon(lv_obj_get_child(symbol, 0), battery.current_a ? flow::of_current(battery.current_a, true, flow::kBankFullAmps) : flow::of(battery.power_w, true));
     label(tile_card, 78, 14, 160, battery.node + " / " + battery.device, Size::kSmall, kInk);
     label(tile_card, 78, 40, 160, battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), Size::kSmall, kSoft);
     label(tile_card, 216, 14, 100, format_percent(battery.soc_percent), Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
@@ -2021,6 +2048,7 @@ void page_inverters() {
     const std::string maker = maker_text(inverter.maker, word("deduced"));
     const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
     badge(panel, 16, 14, 56, LV_SYMBOL_CHARGE, tint);
+    inverter_activity(panel, 60, 54, inverter);
     label(panel, 88, 10, 690, inverter.node + " / " + inverter.device, Size::kNormal, kInk);
     label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(shown_mode(inverter)))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
     mark(panel, 640, 18, 160, inverter_level(inverter));
