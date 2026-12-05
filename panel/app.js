@@ -282,7 +282,8 @@ function summaryPage(data, board) {
   const brief = (item, page, rows) => card(item.title, ...headOf(item), rowsOf(rows),
     actions(el('button', { type: 'button', class: 'b', onclick: () => go(page) }, t(page))));
   const cards = [card(t('totals'), rowsOf(view.totals)), card(t('alarms_list'), ...alarms),
-    ...view.batteries.map((b) => brief(b, 'batteries', b.rows.slice(0, 6))), ...view.inverters.map((i) => brief(i, 'inverters', i.rows.slice(0, 8)))];
+    ...view.batteries.map((b) => brief(b, 'batteries', b.rows.slice(0, 6))), ...view.inverters.map((i) => card(i.title, ...headOf(i), ...(i.bypass ? [el('div', { class: 'note' }, i.bypass)] : []), rowsOf(i.brief),
+      actions(el('button', { type: 'button', class: 'b', onclick: () => go('inverters') }, t('inverters')))))];
   return [...linkNotes(data), above(el('div', { class: 'grid' }, ...cards)), el('div', { class: 'grid' }, ...boardCards(board))];
 }
 

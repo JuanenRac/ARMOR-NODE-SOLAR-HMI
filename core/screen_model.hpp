@@ -66,9 +66,15 @@ inline Maker stack_maker(const Battery& battery) {
 
 // The key of the word for the mode of an inverter; a mode the screen does not know says "unknown".
 inline std::string mode_key(const std::string& mode) {
-  for (const char* known : {"power_on", "standby", "line", "battery", "fault", "power_saving", "shutdown"})
+  for (const char* known : {"power_on", "standby", "line", "battery", "fault", "power_saving", "shutdown", "bypass", "charging", "hybrid", "eco", "battery_test"})
     if (mode == known) return "mode_" + mode;
   return "mode_unknown";
+}
+
+// The output current of an inverter; one worked out from apparent power and voltage carries the "about" sign.
+inline std::string format_current(const Current& current) {
+  if (!current.amps) return "--";
+  return std::string(current.computed ? "\xE2\x89\x88 " : "") + format_number(*current.amps, 1) + " A";
 }
 
 inline const char* flow_key(const Reading& watts) {

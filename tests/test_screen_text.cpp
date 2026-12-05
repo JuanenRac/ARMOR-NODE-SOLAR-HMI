@@ -24,7 +24,7 @@ int main() {
   CHECK(text::word("no_such_key", "es") == "no_such_key");
 
   // every key the model can answer has a row
-  for (const char* mode : {"power_on", "standby", "line", "battery", "fault", "power_saving", "shutdown", "something else"}) CHECK(text::known_key(mode_key(mode)));
+  for (const char* mode : {"power_on", "standby", "line", "battery", "fault", "power_saving", "shutdown", "bypass", "charging", "hybrid", "eco", "battery_test", "something else"}) CHECK(text::known_key(mode_key(mode)));
   for (const WriteBlock block : {WriteBlock::kNotFromScreen, WriteBlock::kServerOff, WriteBlock::kNoPermission, WriteBlock::kNoServer, WriteBlock::kOldData, WriteBlock::kExample,
                                  WriteBlock::kNoPin})
     CHECK(text::known_key(block_key(block)));

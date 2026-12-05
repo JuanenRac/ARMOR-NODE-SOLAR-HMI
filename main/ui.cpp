@@ -1353,6 +1353,47 @@ std::string supply_text(const Inverter& inverter) { return word(std::string("sup
 
 std::string priority_text(const Inverter& inverter) { return inverter.output_priority.empty() ? std::string("--") : word("opri_" + inverter.output_priority); }
 
+// The colour that tells the mode of an inverter at a glance; bypass stands out.
+std::uint32_t mode_colour(const std::string& mode) {
+  if (mode == "fault") return kAlarm;
+  if (mode == "bypass") return kWarn;
+  if (mode == "battery" || mode == "battery_test") return kAccent;
+  if (mode == "line" || mode == "charging" || mode == "hybrid") return kOk;
+  return kSoft;
+}
+
+// One inverter of the summary. A reading that is old says so instead of a mode and its figures are dimmed.
+template <typename Touch>
+void inverter_card(int y, const Inverter& inverter, Touch touch) {
+  lv_obj_t* panel = card(g_content, 12, y, 1000, 100);
+  touch(panel);
+  const std::string& mode = shown_mode(inverter);
+  const std::uint32_t tint = inverter.stale ? kWarn : mode_colour(mode);
+  const std::uint32_t ink = inverter.stale ? kSoft : kInk;
+  label(panel, 14, 10, 290, inverter.node + " / " + inverter.device, Size::kSmall, kInk);
+  const bool filled = !inverter.stale && (mode == "bypass" || mode == "fault");
+  lv_obj_t* pill = box(panel, 314, 5, 380, 32, filled ? tint : kPanelHigh, 16);
+  lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
+  label(pill, 8, 5, 364, inverter.stale ? word("device_old") : word("x_mode") + ": " + word(mode_key(mode)), Size::kSmall, filled ? kBack : tint, LV_TEXT_ALIGN_CENTER);
+  label(panel, 704, 10, 232, supply_text(inverter), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  mark(panel, 944, 10, 44, inverter_level(inverter), false);
+  const auto figure = [panel](int x, int w, const std::string& name, const std::string& value, std::uint32_t colour) {
+    label(panel, x, 42, w, name, Size::kSmall, kSoft);
+    label(panel, x, 66, w, value, Size::kNormal, colour);
+  };
+  figure(14, 360, word("output"),
+         format_value(ac_figure(inverter, inverter.out_v), 0, "V") + "  " + format_current(output_current(inverter)) + "  " + format_value(ac_figure(inverter, inverter.out_hz), 1, "Hz"), ink);
+  const auto input = [](const Reading& volts, const Reading& amps) { return format_value(volts, 0, "V") + "  " + format_value(amps, 1, "A"); };
+  const std::uint32_t sun = inverter.stale ? kSoft : kSun;
+  if (two_inputs(inverter)) {
+    figure(390, 290, word("pv") + " 1", input(inverter.pv_v, inverter.pv_a), sun);
+    figure(696, 290, word("pv") + " 2", input(inverter.pv2_v, inverter.pv2_a), sun);
+  } else {
+    figure(390, 290, word("pv"), input(inverter.pv_v, inverter.pv_a), sun);
+    figure(696, 290, word("solar_power"), format_power(inverter.pv_w), sun);
+  }
+}
+
 void page_summary() {
   const Totals& totals = g_state.snapshot.totals;
   const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
@@ -1380,35 +1421,35 @@ void page_summary() {
   const motion::Spot to_home[] = {{730, 81}, {778, 81}};
   motion::line(g_content, to_home, 2, plant.home, kAccent);
 
-  // the equipment: one card each, a touch opens its page
-  int index = 0;
-  const auto device = [&index](const char* symbol, std::uint32_t tint, const std::string& name, const std::string& what, const std::string& value, Level level, Page page, int which) {
-    const int column = index % 3, row = index / 3;
-    const int x = 12 + column * 336, y = 166 + row * 100;
-    if (y + 92 > kContent) return;
-    ++index;
-    lv_obj_t* tile_card = card(g_content, x, y, 328, 92);
-    lv_obj_add_flag(tile_card, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(tile_card, on_card_page, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(page) + 256 * static_cast<std::intptr_t>(which + 1)));
-    lv_obj_set_style_bg_opa(tile_card, LV_OPA_70, LV_STATE_PRESSED);
-    badge(tile_card, 14, 18, 52, symbol, tint);
-    label(tile_card, 78, 14, 160, name, Size::kSmall, kInk);
-    label(tile_card, 78, 40, 160, what, Size::kSmall, kSoft);
-    label(tile_card, 216, 14, 100, value, value.size() > 6 ? Size::kSmall : Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);   // a long figure does not run into the name
-    mark(tile_card, 216, 56, 100, level, false);
+  // the equipment, a touch opens its page: a wide card for each inverter (its mode as it reports it, its output and its panels), then the batteries
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  const auto touchable = [](lv_obj_t* object, Page page, int which) {
+    lv_obj_add_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(object, on_card_page, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(page) + 256 * static_cast<std::intptr_t>(which + 1)));
+    lv_obj_set_style_bg_opa(object, LV_OPA_70, LV_STATE_PRESSED);
   };
-  int battery_at = 0, inverter_at = 0;
+  int y = 162, inverter_at = 0;
+  for (const Inverter& inverter : g_state.snapshot.inverters) {
+    inverter_card(y, inverter, [&](lv_obj_t* object) { touchable(object, Page::kInverters, inverter_at); });
+    ++inverter_at;
+    y += 104;
+  }
+  int index = 0;
   for (const Battery& battery : g_state.snapshot.batteries) {
     const Level level = battery_level(battery, g_state.limits);
-    device(battery_symbol(battery.soc_percent), battery.stale ? kWarn : colour_of(level), battery.node + " / " + battery.device,
-           battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), format_percent(battery.soc_percent), level, Page::kBatteries, battery_at++);
+    const std::uint32_t tint = battery.stale ? kWarn : colour_of(level);
+    lv_obj_t* tile_card = card(g_content, 12 + (index % 3) * 336, y + (index / 3) * 100, 328, 92);
+    touchable(tile_card, Page::kBatteries, index);
+    badge(tile_card, 14, 18, 52, battery_symbol(battery.soc_percent), tint);
+    label(tile_card, 78, 14, 160, battery.node + " / " + battery.device, Size::kSmall, kInk);
+    label(tile_card, 78, 40, 160, battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), Size::kSmall, kSoft);
+    label(tile_card, 216, 14, 100, format_percent(battery.soc_percent), Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
+    mark(tile_card, 216, 56, 100, level, false);
+    ++index;
   }
-  for (const Inverter& inverter : g_state.snapshot.inverters) {
-    const Level level = inverter_level(inverter);
-    device(LV_SYMBOL_CHARGE, inverter.stale ? kWarn : kSun, inverter.node + " / " + inverter.device, inverter.stale ? word("device_old") : std::string(supply_of(inverter)) == "unknown" ? word(mode_key(inverter.mode)) : supply_text(inverter), format_power(inverter.pv_w), level,
-           Page::kInverters, inverter_at++);
-  }
-  if (g_state.snapshot.skipped > 0) label(g_content, 16, kContent - 28, 980, word("not_shown"), Size::kSmall, kWarn);
+  y += ((index + 2) / 3) * 100;
+  if (g_state.snapshot.skipped > 0) label(g_content, 16, y, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
     paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
@@ -1428,9 +1469,11 @@ void page_flow() {
   lv_obj_t* grid = node(12, 250, 270, 96, word("grid"), plant.grid_volts ? format_value(plant.grid_volts, 0, "V") + (plant.grid_hz ? "  " + format_value(plant.grid_hz, 1, "Hz") : std::string()) : std::string("--"), flow::grid_present(plant) ? kInk : kSoft);
   badge(grid, 18, 22, 52, LV_SYMBOL_POWER, flow::grid_present(plant) ? kAccent : kSoft);
   std::string modes, supply;
+  bool bypass = false;   // some inverter says it is in bypass: that one is told by the box and the house is joined to the grid
+  for (const Inverter& inverter : g_state.snapshot.inverters) bypass = bypass || (plant.live && says_bypass(inverter));
   for (const Inverter& inverter : g_state.snapshot.inverters) {
-    if (!inverter.stale) {
-      modes = word(mode_key(inverter.mode));
+    if (!inverter.stale && (!bypass || says_bypass(inverter))) {
+      modes = word(mode_key(shown_mode(inverter)));
       supply = supply_text(inverter);
       break;
     }
@@ -1439,6 +1482,7 @@ void page_flow() {
   lv_obj_t* hub = node(377, 110, 270, 130, word("nav_inverters"), modes.empty() ? std::string("--") : modes, plant.live ? kInk : kWarn);
   badge(hub, 18, 39, 52, LV_SYMBOL_CHARGE, plant.live ? kOk : kWarn);
   if (plant.live && !supply.empty()) label(hub, 84, 80, 174, supply, Size::kSmall, kSoft);
+  if (bypass) lv_obj_set_style_border_color(hub, lv_color_hex(kWarn), 0), lv_obj_set_style_border_width(hub, 3, 0);
   lv_obj_t* home = node(742, 126, 270, 96, word("load_power"), format_power(totals.load_w), kInk);
   badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
   const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
@@ -1450,7 +1494,14 @@ void page_flow() {
   const motion::Spot from_sun[] = {{284, 72}, {330, 72}, {330, 150}, {375, 150}};
   motion::line(g_content, from_sun, 4, plant.panels, kSun);
   const motion::Spot from_grid[] = {{284, 298}, {330, 298}, {330, 200}, {375, 200}};
-  motion::line(g_content, from_grid, 4, flow::Flow{}, kAccent);
+  if (bypass) {
+    // straight from the grid to the house, round the inverter
+    const motion::Spot around[] = {{284, 298}, {877, 298}, {877, 224}};
+    motion::line(g_content, around, 3, plant.home, kWarn);
+    label(g_content, 520, 266, 220, word("mode_bypass"), Size::kNormal, kWarn, LV_TEXT_ALIGN_CENTER);
+  } else {
+    motion::line(g_content, from_grid, 4, flow::Flow{}, kAccent);
+  }
   const motion::Spot to_home[] = {{649, 174}, {740, 174}};
   motion::line(g_content, to_home, 2, plant.home, kAccent);
   const motion::Spot to_bank[] = {{512, 242}, {512, 320}};
@@ -1926,7 +1977,7 @@ void page_inverter_detail() {
   button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_inverter, 0);
   label(g_content, 160, 8, 640, inverter.node + " / " + inverter.device, Size::kNormal);
   const std::string maker = maker_text(inverter.maker, word("deduced"));
-  label(g_content, 160, 40, 640, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
+  label(g_content, 160, 40, 640, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(shown_mode(inverter)))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
   mark(g_content, 668, 22, 150, inverter_level(inverter));
   button(g_content, 828, 8, 184, 52, word("charts"), kPanelHigh, on_open_inverter_charts, 0, Size::kSmall);
   std::string warnings;
@@ -1955,12 +2006,12 @@ void page_inverters() {
     const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
     badge(panel, 16, 14, 56, LV_SYMBOL_CHARGE, tint);
     label(panel, 88, 10, 690, inverter.node + " / " + inverter.device, Size::kNormal, kInk);
-    label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(inverter.mode))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
+    label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(shown_mode(inverter)))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
     mark(panel, 640, 18, 160, inverter_level(inverter));
     button(panel, 808, 12, 176, 56, word("details"), kPanelHigh, on_open_inverter, static_cast<std::intptr_t>(place - 1), Size::kSmall);
     // the figures of the inverter, each in its own box: the line and the output, where the house is fed from, each panel input, the battery side
     stat(panel, 16, 76, 318, word("grid"), ac_text(inverter, inverter.grid_v, inverter.grid_hz));
-    stat(panel, 342, 76, 318, word("output"), ac_text(inverter, inverter.out_v, inverter.out_hz));
+    stat(panel, 342, 76, 318, word("output"), format_value(ac_figure(inverter, inverter.out_v), 0, "V") + "  " + format_current(output_current(inverter)) + "  " + format_value(ac_figure(inverter, inverter.out_hz), 1, "Hz"));
     stat(panel, 668, 76, 316, word("load_power"), format_power(inverter.out_w));
     stat(panel, 16, 142, 480, word("supply"), supply_text(inverter), kAccent);
     stat(panel, 504, 142, 480, word("x_output_priority"), priority_text(inverter));
