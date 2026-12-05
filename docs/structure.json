@@ -788,14 +788,14 @@
         {
           "name": "images/",
           "desc": {
-            "en": "README pictures",
-            "es": "figuras de los README",
-            "de": "README-Bilder",
-            "fr": "images des README",
-            "it": "immagini dei README",
-            "ja": "README の図",
-            "zh": "README 图片",
-            "pt": "imagens dos README"
+            "en": "banner, pictures, screenshots",
+            "es": "banner, figuras, capturas",
+            "de": "Banner, Bilder, Screenshots",
+            "fr": "bannière, images, captures",
+            "it": "banner, immagini, schermate",
+            "ja": "バナー、図、スクリーンショット",
+            "zh": "横幅、图片、屏幕截图",
+            "pt": "faixa, imagens, capturas de ecrã"
           }
         },
         {
