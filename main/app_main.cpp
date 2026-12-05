@@ -40,6 +40,8 @@
 #include "tester_port.hpp"
 #include "tester_store.hpp"
 #include "tester_ui.hpp"
+#include "config_sd.hpp"
+#include "web_backup.hpp"
 #include "simulator/tester_sim.hpp"
 #include "screen_watchdog.hpp"
 #include "sd_card.hpp"
@@ -163,6 +165,15 @@ void apply_time_zone(const std::string& id) {
   const armor::solarhmi::tz::Zone& zone = armor::solarhmi::tz::find(id);
   setenv("TZ", std::string(zone.posix).c_str(), 1);
   tzset();
+}
+
+// Stores settings taken from a file of the card and puts into use what is used at once. With g_config_lock held.
+bool keep_settings(const armor::solarhmi::PanelConfig& next) {
+  if (!armor::solarhmi::store::save_config(next)) return false;
+  g_edited = next;
+  armor::solarhmi::net::allow_orders(g_edited.battery_orders);
+  apply_time_zone(g_edited.time_zone);
+  return true;
 }
 
 // The time of the header, "14:05"; before the clock is set it reads 1970, and then there is no time to show.
@@ -357,6 +368,29 @@ armor::solarhmi::web::Sources web_sources() {
     return board;
   };
   sources.forget = [] { return armor::solarhmi::store::forget(); };
+  sources.backup_list = [] {
+    armor::json::Writer w;
+    w.begin_object().field("ready", armor::solarhmi::configsd::ready());
+    w.key("files").begin_array();
+    for (const std::string& name : armor::solarhmi::configsd::list()) w.string(name);
+    w.end_array().end_object();
+    return w.str();
+  };
+  sources.backup = [](const std::string& body, std::uint32_t source, bool secure) {
+    armor::solarhmi::web::BackupBoard board;
+    armor::solarhmi::PanelConfig config;
+    {
+      std::lock_guard<std::mutex> guard(g_config_lock);
+      config = g_edited;
+    }
+    board.read = [](const std::string& name, std::string& text) { return armor::solarhmi::configsd::read(name, text); };
+    board.save = [&config](const std::string& passphrase) { return armor::solarhmi::configsd::save(config, passphrase); };
+    board.keep = [](const armor::solarhmi::PanelConfig& next) {
+      std::lock_guard<std::mutex> guard(g_config_lock);
+      return keep_settings(next);
+    };
+    return armor::solarhmi::web::backup_order(config, body, source, secure, board);
+  };
   sources.check = [] { return armor::solarhmi::update_check::check_now(); };
   sources.upload = [](std::size_t length, const std::string& signature, const armor::solarhmi::ota::Receive& receive) {
     if (!armor::solarhmi::update_check::begin_upload()) return std::string("busy");
@@ -710,6 +744,34 @@ void start_screen() {
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   // preparing a firmware update from the card: it is read and noted, never sent
+  actions.backup_list = [] { return armor::solarhmi::configsd::list(); };
+  actions.backup_save = [](const std::string& passphrase) {
+    armor::solarhmi::PanelConfig now;
+    {
+      std::lock_guard<std::mutex> guard(g_config_lock);
+      now = g_edited;
+    }
+    return armor::solarhmi::configsd::save(now, passphrase);
+  };
+  actions.backup_check = [](const std::string& name, const std::string& passphrase) {
+    armor::solarhmi::backup::Loaded loaded;
+    std::string text;
+    if (!armor::solarhmi::configsd::read(name, text)) {
+      loaded.error = "card";
+      return loaded;
+    }
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    return armor::solarhmi::backup::load(g_edited, text, passphrase);
+  };
+  actions.backup_apply = [](const std::string& name, const std::string& passphrase) {
+    std::string text;
+    if (!armor::solarhmi::configsd::read(name, text)) return std::string("card");
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    const armor::solarhmi::backup::Loaded loaded = armor::solarhmi::backup::load(g_edited, text, passphrase);
+    if (!loaded.error.empty()) return loaded.error;
+    if (!keep_settings(loaded.next)) return std::string("write");
+    return std::string();
+  };
   actions.fw_list = [] { return armor::solarhmi::fwfiles::list(); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
