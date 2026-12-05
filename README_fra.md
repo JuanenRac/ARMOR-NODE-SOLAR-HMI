@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-28%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.2-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-29%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (28 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (29 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.2` |
+| Version | `0.1.3` |
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 28 programmes hôte |
+| Tests | 29 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -161,6 +161,9 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Une page de maintenance derrière le PIN : chiffres de la carte, rapport de plantage, journal aux mots de passe masqués et réinitialisation. Dessinée par le simulateur, pas essayée sur une carte.
 * La puissance se voit bouger sur le résumé et sur une page de flux d'énergie ; le réglage `screen.animations` arrête tout mouvement.
 * Un seul emblème, dessiné avec des formes, pour l'image de démarrage, la page À propos et l'accès web.
+* Chaque onduleur montre la tension et la fréquence du réseau et de sortie, chaque entrée solaire (une ou deux) avec le total et l'énergie du jour, si la maison est alimentée par le réseau, le soleil ou la batterie, et la priorité de sortie réglée. Affichage seul. Dessiné par le simulateur.
+* Un mode de démonstration avec des mesures inventées, marqué DEMO sur chaque page.
+* Un gestionnaire de fichiers de la carte microSD dans les pages web, désactivé par défaut. Pas essayé sur une carte.
 
 ## 🔒 Sécurité et protection
 
