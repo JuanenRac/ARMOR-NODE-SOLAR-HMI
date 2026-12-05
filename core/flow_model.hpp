@@ -71,6 +71,7 @@ struct Plant {
   Flow home;      // forward: the house takes power
   Flow battery;   // forward: charging; backward: discharging
   bool live = false;                  // the server answers
+  std::optional<double> grid_hz;      // of the same inverter
   std::optional<double> grid_volts;   // of the first inverter that is not old and says it; the server tells no power of the grid, so the grid line never moves
 };
 
@@ -90,6 +91,7 @@ inline Plant plant_of(const Snapshot& snapshot, Link link) {
     for (const Inverter& inverter : snapshot.inverters) {
       if (!inverter.stale && inverter.grid_v) {
         plant.grid_volts = inverter.grid_v;
+        plant.grid_hz = inverter.grid_hz;
         break;
       }
     }

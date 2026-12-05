@@ -117,16 +117,24 @@ inline void inverter(json::Writer& w, const Words& word, const Inverter& i) {
   const std::string maker = maker_text(i.maker, word("deduced"));
   row(w, word("x_identity"), maker);
   row(w, word("x_mode"), word(mode_key(i.mode)));
-  row(w, word("grid"), format_value(i.grid_v, 1, "V"));
-  row(w, word("grid") + " (Hz)", format_value(i.grid_hz, 2, "Hz"));
+  row(w, word("supply"), word(std::string("sup_") + supply_of(i)));
+  row(w, word("x_output_priority"), i.output_priority.empty() ? std::string() : word("opri_" + i.output_priority));
+  row(w, word("grid"), format_value(ac_figure(i, i.grid_v), 1, "V"));
+  row(w, word("grid") + " (Hz)", format_value(ac_figure(i, i.grid_hz), 2, "Hz"));
   row(w, word("output"), format_power(i.out_w));
-  row(w, word("output") + " (V)", format_value(i.out_v, 1, "V"));
-  row(w, word("output") + " (Hz)", format_value(i.out_hz, 2, "Hz"));
+  row(w, word("output") + " (V)", format_value(ac_figure(i, i.out_v), 1, "V"));
+  row(w, word("output") + " (Hz)", format_value(ac_figure(i, i.out_hz), 2, "Hz"));
   row(w, word("output") + " (VA)", format_value(i.out_va, 0, "VA"));
   row(w, word("load_percent"), format_percent(i.load_percent));
   row(w, word("solar_power"), format_power(i.pv_w));
   row(w, word("pv") + " (V)", format_value(i.pv_v, 1, "V"));
   row(w, word("pv") + " (A)", format_value(i.pv_a, 1, "A"));
+  if (two_inputs(i)) {
+    row(w, word("pv") + " 1 (W)", format_power(first_input_w(i)));
+    row(w, word("pv") + " 2 (V)", format_value(i.pv2_v, 1, "V"));
+    row(w, word("pv") + " 2 (A)", format_value(i.pv2_a, 1, "A"));
+    row(w, word("pv") + " 2 (W)", format_power(i.pv2_w));
+  }
   row(w, word("battery_power") + " (V)", format_value(i.battery_v, 2, "V"));
   row(w, word("battery_power") + " (A)", format_value(i.battery_a, 1, "A"));
   row(w, word("soc"), format_percent(i.battery_percent));

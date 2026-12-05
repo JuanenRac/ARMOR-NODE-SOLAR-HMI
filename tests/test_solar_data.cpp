@@ -16,7 +16,26 @@ std::string answer(const std::string& devices, const std::string& totals = "{\"i
 }
 }  // namespace
 
+// where the house is fed from: each rule of the contract, and the two panel inputs
+static void test_supply() {
+  Inverter i;
+  i.mode = "battery"; i.load_on = true; i.grid_v = 230; i.grid_hz = 50; i.out_v = 230; i.out_hz = 50; i.pv_w = 1500; i.battery_a = 5;
+  const auto is = [](const Inverter& unit, const char* want) { return std::string(supply_of(unit)) == want; };
+  CHECK(is(i, "solar") && !two_inputs(i) && *first_input_w(i) == 1500);
+  i.battery_a = -9; CHECK(is(i, "solar_battery"));
+  i.pv_w = 0; CHECK(is(i, "battery"));
+  i.mode = "line"; CHECK(is(i, "grid"));
+  i.load_on = false; CHECK(is(i, "off"));
+  i.load_on = true; i.mode = "standby"; CHECK(is(i, "off"));
+  i.mode = "fault"; CHECK(is(i, "unknown"));
+  i.mode = "line"; i.stale = true; CHECK(is(i, "unknown"));
+  i.stale = false; i.mode = "battery"; i.out_v = 10; CHECK(is(i, "off"));
+  i.grid_v = 0; i.grid_hz = 0; i.out_v = 0; i.out_hz = 0; CHECK(is(i, "unknown") && !ac_figure(i, i.grid_v));
+  i.pv_w = 900; i.pv2_v = 200; i.pv2_w = 300; CHECK(two_inputs(i) && *first_input_w(i) == 600);
+}
+
 int main() {
+  test_supply();
   Snapshot snapshot;
 
   CHECK(read_snapshot("", snapshot) == ReadError::kNotJson);

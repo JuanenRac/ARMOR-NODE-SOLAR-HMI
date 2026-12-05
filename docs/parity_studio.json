@@ -9,6 +9,16 @@
   "scope_pattern": "^src/(api/(solar|battery|energy)\\.ts|solarDesign/[^/]+\\.(ts|tsx|json)|(Battery|Energy|Solar)[A-Za-z]*\\.tsx|(battery|energy|solar)[A-Za-z]*\\.tsx?)$",
   "items": [
     {
+      "id": "P16",
+      "what": "The inverters' output and panel inputs and where the house is fed from",
+      "status": "HECHO",
+      "route": "GET /api/v1/panel/solar",
+      "reason": "Worked out on the screen with the same rule as Studio (core/solar_data.hpp), shown on the inverters, summary, flow, detail and web pages.",
+      "studio_files": [
+        "src/solarSupply.ts"
+      ]
+    },
+    {
       "id": "P01",
       "what": "Bank figures: sockets, batteries, cells, charge, capacity, energy, current, power, lowest and highest cell, spread, temperatures",
       "status": "PARCIAL",

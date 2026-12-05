@@ -9,6 +9,7 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include "json.hpp"
@@ -204,8 +205,11 @@ inline void rating_facts(Facts& list, std::string_view title, const json::Value&
   take(list, "x_max_ac_charge", *ratings, "max_ac_charge_a", "A");
   take(list, "x_battery_type", *ratings, "battery_type");
   take(list, "x_input_range", *ratings, "input_range");
-  take(list, "x_output_priority", *ratings, "output_priority");
-  take(list, "x_charger_priority", *ratings, "charger_priority");
+  for (const auto& [row, member_name, prefix] : {std::tuple{"x_output_priority", "output_priority", "@opri_"}, std::tuple{"x_charger_priority", "charger_priority", "@cpri_"}}) {
+    const std::string said = text_of(*ratings, member_name);
+    const bool known = said == "utility_first" || said == "solar_first" || said == "sbu" || said == "solar_and_utility" || said == "solar_only";
+    add(list, row, known ? prefix + said : said);
+  }
   close_section(list, at);
 }
 
@@ -222,7 +226,9 @@ inline Facts inverter_facts(const json::Value& device, const json::Value& readin
   add(list, "grid", joined({text_of(reading, "grid_v", "V"), text_of(reading, "grid_hz", "Hz")}));
   add(list, "output", joined({text_of(reading, "out_v", "V"), text_of(reading, "out_hz", "Hz"), text_of(reading, "out_va", "VA"), text_of(reading, "out_w", "W")}));
   take(list, "load_percent", reading, "load_percent", "%");
-  add(list, "pv", joined({text_of(reading, "pv_v", "V"), text_of(reading, "pv_a", "A"), text_of(reading, "pv_w", "W")}));
+  const bool two = member(reading, "pv2_v") != nullptr;   // pv_w is then the sum, said apart from the first input's volts and amps
+  add(list, "pv", joined({text_of(reading, "pv_v", "V"), text_of(reading, "pv_a", "A"), two ? std::string() : text_of(reading, "pv_w", "W")}));
+  if (two) add(list, "pv_total", text_of(reading, "pv_w", "W"));
   add(list, "x_pv2", joined({text_of(reading, "pv2_v", "V"), text_of(reading, "pv2_a", "A"), text_of(reading, "pv2_w", "W")}));
   add(list, "battery_power", joined({text_of(reading, "battery_v", "V"), text_of(reading, "battery_a", "A"), text_of(reading, "battery_percent", "%")}));
   take(list, "x_bus", reading, "bus_v", "V");
