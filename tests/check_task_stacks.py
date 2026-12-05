@@ -22,6 +22,7 @@ TASKS = {
     "solar-console": ("main/serial_console.cpp", INTERNAL, "a command saves settings to flash"),
     "gw-rescue": ("main/gateway_rescue.cpp", INTERNAL, "sets up the radio, which may reach the flash"),
     "wifi-scan": ("main/app_main.cpp", INTERNAL, "ends itself and sets up the radio"),
+    "sdcard": ("main/sd_card.cpp", INTERNAL, "the card is read and written by DMA, and the task runs even when the external RAM is busy"),
 }
 FLASH = re.compile(r"\b(nvs_|esp_partition_|esp_ota_|store::)")
 WANTED = {

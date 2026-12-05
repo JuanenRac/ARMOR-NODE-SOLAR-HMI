@@ -185,6 +185,9 @@ void take_language(const std::string& directory, const std::string& language) {
 
   g_state.link = Link::kOnline;
   g_state.address = "192.168.1.60";
+  g_state.sd_state = 2;
+  g_state.sd_total = 31914983424ULL;
+  g_state.sd_free = 29803675648ULL;
   load(sim::Scenario::kNormal);
   ui::show(ui::Page::kSummary);
   save(directory, language, "summary");

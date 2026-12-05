@@ -2,6 +2,7 @@
 // allowed networks only; the buffers of TLS live in the external memory.
 // NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include "web_files.hpp"
 #include "web_panel.hpp"
 
 #include <arpa/inet.h>
@@ -336,13 +337,17 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
-      route != Route::kSlotSwitch && route != Route::kSlotCopy)
+      route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
   if (user.empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
   if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
   if (route == Route::kUpload) return upload_image(request);   // its body is the image: it is not read into memory
+  if (route == Route::kSdUpload) {   // a piece of a file: written to the card as it arrives
+    const files::Answer answer = files::upload(request);
+    return send_json(request, status_line(answer.status), answer.body);
+  }
   if (!read_body(request, kMaxEditBody, body, answered)) return answered;
   if (route == Route::kPassword) return change_password(request, user, body);
   if (route == Route::kFactoryReset) return factory_reset(request, user, body);
@@ -351,6 +356,10 @@ esp_err_t post_answer(httpd_req_t* request) {
     return send_json(request, status_line(200), "{\"ok\":true}");
   }
   if (route == Route::kThresholds) return change_thresholds(request, body);
+  if (route == Route::kSdMkdir || route == Route::kSdRename || route == Route::kSdDelete) {
+    const files::Answer answer = files::change(route, body);
+    return send_json(request, status_line(answer.status), answer.body);
+  }
   if (route == Route::kSlotSwitch || route == Route::kSlotCopy) {
     // the word is typed by the page after the person has said yes: a request by mistake changes nothing
     const bool copy = route == Route::kSlotCopy;
@@ -489,6 +498,14 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kDump:
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       return send_dump(request);
+    case Route::kSdList:
+    case Route::kSdFile: {   // the card: signed in and changes from the web on, also to read
+      if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+      if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+      if (route_of(request->uri) == Route::kSdFile) return files::download(request, common_headers);
+      const files::Answer answer = files::list(request->uri);
+      return send_json(request, status_line(answer.status), answer.body);
+    }
     default:
       return send_json(request, "404 Not Found", error_json("not_found"));
   }

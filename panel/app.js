@@ -3,10 +3,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'batteries', 'inverters', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
-const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
+const PAGES = ['summary', 'batteries', 'inverters', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
+const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
 // The groups of the menu, as in the field nodes.
-const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
+const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
 // DEMO, fixed over every page (also the sign-in) while the screen shows made-up readings. The word is the same in the eight languages.
@@ -183,6 +183,95 @@ function invertersPage(data) {
   const cards = view.inverters.map((inverter) => card(inverter.title, ...headOf(inverter), rowsOf(inverter.rows),
     inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null));
   return [...linkNotes(data), cards.length ? el('div', { class: 'grid' }, ...cards) : el('p', { class: 'muted' }, view.empty)];
+}
+
+// ---- the files of the microSD card -----------------------------------------------------------------------------------------------
+// Everything goes through the screen: signed in, with changes from the web switched on. A file is only ever downloaded, never opened as a page.
+const files = { path: '/' };
+const PIECE = 256 * 1024;
+const joined = (folder, name) => (folder === '/' ? '' : folder) + '/' + name;
+const fileQuery = (path) => 'path=' + encodeURIComponent(path);
+
+function filesPage() {
+  const said = el('div', {});
+  const where = el('div', { class: 'mono' }, files.path);
+  const room = el('p', { class: 'muted' });
+  const body = el('tbody', {});
+  const tell = (code, bad) => { said.className = bad ? 'err' : 'note info'; said.textContent = t(code); };
+
+  async function read() {
+    const answer = await api('sd/list?' + fileQuery(files.path));
+    body.replaceChildren();
+    where.textContent = files.path;
+    if (answer.status !== 200) {
+      room.textContent = '';
+      if (answer.status === 404 && files.path !== '/') { files.path = '/'; return read(); }
+      return tell(answer.data.error || 'failed', true);
+    }
+    room.textContent = t('sd_free') + ': ' + size(answer.data.free) + ' / ' + size(answer.data.total) + (answer.data.more ? ' · ' + t('sd_more') : '');
+    const entries = answer.data.entries.sort((a, b) => (a.folder === b.folder ? a.name.localeCompare(b.name) : a.folder ? -1 : 1));
+    for (const entry of entries) body.append(row(entry));
+    return undefined;
+  }
+
+  async function order(path, data) {
+    const answer = await api('sd/' + path, data);
+    if (answer.status !== 200) tell(answer.data.error || 'failed', true);
+    else tell('sd_done', false);
+    await read();
+  }
+
+  function row(entry) {
+    const path = joined(files.path, entry.name);
+    const button = (label, action, kind) => el('button', { type: 'button', class: 'b ' + (kind || ''), onclick: action }, t(label));
+    const name = entry.folder
+      ? el('button', { type: 'button', class: 'b', onclick: () => { files.path = path; read(); } }, '▸ ' + entry.name)
+      : el('a', { href: '/api/v1/sd/file?' + fileQuery(path), download: entry.name }, entry.name);
+    return el('tr', {}, el('td', {}, name), el('td', {}, entry.folder ? '' : size(entry.size)), el('td', {}, actions(
+      button('sd_rename', () => {
+        const to = window.prompt(t('sd_new_path'), path);
+        if (to !== null && to !== path) order('rename', { path, to });
+      }),
+      button('sd_delete', () => { if (window.confirm(t('sd_confirm_delete') + '\n' + path)) order('delete', { path, confirm: 'DELETE' }); }, 'danger'))));
+  }
+
+  async function send(file) {
+    const path = joined(files.path, file.name);
+    state.uploading = true;
+    try {
+      let at = 0;
+      do {
+        const piece = file.slice(at, at + PIECE);
+        const last = at + piece.size >= file.size ? 1 : 0;
+        const answer = await fetch('/api/v1/sd/upload?' + fileQuery(path) + '&at=' + at + '&last=' + last,
+          { method: 'POST', credentials: 'same-origin', headers: { 'X-Requested-With': 'armor', 'Content-Type': 'application/octet-stream' }, body: piece });
+        if (answer.status !== 200) {
+          const data = await answer.json().catch(() => ({}));
+          tell(data.error || 'failed', true);
+          return;
+        }
+        at += piece.size;
+        said.className = 'note info';
+        said.textContent = file.name + ' ' + (file.size ? Math.round((at * 100) / file.size) : 100) + ' %';
+      } while (at < file.size);
+      tell('sd_done', false);
+    } catch (error) {
+      tell('no_answer', true);
+    } finally {
+      state.uploading = false;
+      await read();
+    }
+  }
+
+  const input = el('input', { type: 'file', onchange: (event) => { const file = event.target.files[0]; event.target.value = ''; if (file) send(file); } });
+  const up = el('button', { type: 'button', class: 'b', onclick: () => { files.path = files.path.slice(0, files.path.lastIndexOf('/')) || '/'; read(); } }, t('sd_up'));
+  const folder = el('button', { type: 'button', class: 'b', onclick: () => {
+    const name = window.prompt(t('sd_folder_name'), '');
+    if (name) order('mkdir', { path: joined(files.path, name) });
+  } }, t('sd_new_folder'));
+  read().catch(() => tell('no_answer', true));
+  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input)), said,
+    el('div', { class: 'scroll' }, el('table', {}, body)))];
 }
 
 function summaryPage(data, board) {
@@ -573,7 +662,7 @@ function helpPage() {
 }
 
 // What each page asks the board for, and how it is drawn from the answers.
-const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
+const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], files: [[], filesPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
   checker: [['checker', 'thresholds'], checkerPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------

@@ -96,6 +96,10 @@ add_executable(test_crash_store test_crash_store.cpp)
 target_include_directories(test_crash_store PRIVATE "${CORE}")
 add_test(NAME test_crash_store COMMAND test_crash_store)
 add_test(NAME test_web COMMAND test_web)
+# the paths of the file manager of the microSD card
+add_executable(test_sd_path test_sd_path.cpp)
+target_include_directories(test_sd_path PRIVATE "${CORE}")
+add_test(NAME test_sd_path COMMAND test_sd_path)
 # the demonstration mode: a made-up installation, off by default
 add_executable(test_demo_plant test_demo_plant.cpp)
 target_include_directories(test_demo_plant PRIVATE "${CORE}")
