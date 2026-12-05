@@ -281,6 +281,10 @@ void on_press(lv_event_t* event) {
 // ---- the stages ------------------------------------------------------------------------------------------------------------------------------------
 
 void title(const std::string& value) {
+  if (g_context.demo) {   // DEMO stands where the title starts (main/ui.cpp draw_demo_badge) and no port is opened: the title goes after it
+    label(g_screen, 372, 12, 628, value, normal_font(), 0x38BDF8);
+    return;
+  }
   label(g_screen, 24, 12, 640, value, normal_font(), 0x38BDF8);
   lv_obj_t* ports = label(g_screen, 680, 16, 320, "RS485 / RS232 / UART / CAN", small_font(), 0x9FB0C7);
   lv_obj_set_style_text_align(ports, LV_TEXT_ALIGN_RIGHT, 0);

@@ -1062,9 +1062,12 @@ void page_system() {
   if (state != "installing" && state != "restarting") {
     if (g_state.update_available.empty() && g_actions.update_check_now)
       button(g_content, 340, 398, 372, 52, word(g_state.update_checking ? "update_checking" : "update_check_now"), kPanelHigh, on_update_check, 0, Size::kSmall);
-    // the version that runs and the latest one GitHub told
-    label(g_content, 12, 458, 1000, word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "   " + word("update_latest") + " " +
-                                       (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), Size::kSmall, kInk);
+    // the version that runs and the latest one GitHub told, in the right column (an install button takes that place and says both itself)
+    if (g_state.update_available.empty() || !g_actions.update_install) {
+      lv_obj_t* versions = paragraph(g_content, 724, 386, 288, word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "\n" + word("update_latest") + " " +
+                                                                 (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), Size::kSmall, kInk);
+      lv_obj_set_style_text_align(versions, LV_TEXT_ALIGN_LEFT, 0);
+    }
   }
   // when GitHub was last asked and why it did not answer: a screen that never learns of a release says so here, not only in the log
   if (state != "installing" && state != "restarting") {
