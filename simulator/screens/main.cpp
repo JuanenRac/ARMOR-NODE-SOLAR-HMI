@@ -254,6 +254,8 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "slots");
   ui::show(ui::Page::kMaintenance);
   save(directory, language, "maintenance");
+  ui::show(ui::Page::kBackup);
+  save(directory, language, "settings_card");
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
@@ -408,6 +410,14 @@ ui::Actions setup_actions() {
   };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
+  actions.backup_list = [] { return std::vector<std::string>{"screen-01.json", "screen-02.json"}; };
+  actions.backup_save = [](const std::string&) { return std::string(); };
+  actions.backup_check = [](const std::string&, const std::string&) {
+    backup::Loaded loaded;
+    loaded.changed = {"server.host", "language", "screen.brightness"};
+    loaded.secrets_replaced = {"server.password"};
+    return loaded;
+  };
   actions.update_check_now = [] { return true; };
   actions.slots = [] {
     return std::vector<web::Slot>{{"ota_0", "0.1.2", true, true, "valid"}, {"ota_1", "0.1.1", false, false, "valid"}};

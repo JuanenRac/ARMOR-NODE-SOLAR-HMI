@@ -411,6 +411,52 @@ function configPage(data) {
       ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds', 'watchdog']]))];
 }
 
+// The settings files of the microSD card: save one, see what one would change, apply it. A passphrase goes only over HTTPS.
+function sdSettingsCard(editable) {
+  const secure = window.location.protocol === 'https:';
+  const said = el('div', {});
+  const phrase = passwordBox({ autocomplete: 'off' });
+  const files = el('select', {});
+  const review = el('div', {});
+  phrase.input.disabled = !secure;
+  const tell = (code, bad) => { said.className = bad ? 'err' : 'note info'; said.textContent = t(code); };
+  const read = async () => {
+    const answer = await api('sd/settings');
+    files.textContent = '';
+    for (const name of (answer.data && answer.data.files) || []) files.append(el('option', { value: name }, name));
+    if (answer.data && answer.data.ready === false) tell('no_card', true);
+  };
+  const ask = async (action) => {
+    review.textContent = '';
+    try {
+      const answer = await api('sd/settings', { action, file: files.value, passphrase: phrase.input.value });
+      if (answer.status !== 200) {
+        tell(answer.data.error === 'card' ? 'no_card' : answer.data.error || 'failed', true);
+        return;
+      }
+      if (action === 'check') {
+        said.textContent = '';
+        const apply = el('button', { type: 'button', class: 'b danger', onclick: () => ask('apply') }, t('sd_apply'));
+        review.append(el('p', {}, t('sd_changes') + ': ' + (answer.data.changed.join(', ') || t('none'))),
+          el('p', {}, t('sd_passwords') + ': ' + (answer.data.secrets.join(', ') || t('none'))), actions(apply));
+      } else {
+        tell(action === 'save' ? 'sd_done' : 'saved_restart', false);
+        phrase.input.value = '';
+        await read();
+      }
+    } catch (error) {
+      tell('no_answer', true);
+    }
+  };
+  const save = el('button', { type: 'button', class: 'b', onclick: () => ask('save') }, t('sd_save'));
+  const check = el('button', { type: 'button', class: 'b', onclick: () => ask('check') }, t('sd_load'));
+  save.disabled = !editable;
+  check.disabled = !editable;
+  read().catch(() => tell('no_answer', true));
+  return card(t('sd_settings'), el('p', { class: 'muted' }, t('sd_settings_help')), ...(secure ? [] : [el('div', { class: 'note' }, t('https_only'))]),
+    field(t('passphrase'), phrase.view), actions(save), field(t('files'), files), actions(check), review, said);
+}
+
 // A copy of the settings (no password is in it) and its way back; the password of the web access; a restart.
 function systemPage(data) {
   const said = el('div', {});
@@ -437,7 +483,7 @@ function systemPage(data) {
     card(t('web_password'), el('form', {
       onsubmit: (event) => { event.preventDefault(); send(passwordSaid, 'password', { current: current.input.value, password: next.input.value }); },
     }, field(t('current_password'), current.view), field(t('new_password'), next.view), actions(change), passwordSaid)),
-    card(t('backup_title'), el('p', {}, copy), field(t('restore'), file), actions(restart), said))];
+    card(t('backup_title'), el('p', {}, copy), field(t('restore'), file), actions(restart), said), sdSettingsCard(data.edit))];
 }
 
 function diagnosticsPage(data) {

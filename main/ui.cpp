@@ -7,6 +7,7 @@
 #include "flow_model.hpp"
 #include "motion.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <utility>
@@ -43,7 +44,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder, kPhrase };
 
 std::function<State()> g_source;
 
@@ -2144,6 +2145,171 @@ void page_alarms() {
 
 void on_open_firmware(lv_event_t*);   // the page of the equipment firmware, below
 
+// ---- the settings files of the microSD card -------------------------------------------------------------------------------------------------------------------------------------------
+std::vector<std::string> g_bk_files;
+std::string g_bk_file, g_bk_phrase, g_bk_note;   // the passphrase is held only while the page is open
+backup::Loaded g_bk_review;
+bool g_bk_reviewing = false, g_bk_bad = false, g_bk_saving = false;
+
+void backup_forget() {
+  std::fill(g_bk_phrase.begin(), g_bk_phrase.end(), '\0');
+  g_bk_phrase.clear();
+  g_bk_reviewing = false;
+  g_bk_review = backup::Loaded{};
+}
+
+void backup_say(const std::string& why, const char* done) {
+  g_bk_bad = !why.empty();
+  g_bk_note = why.empty() ? word(done) : word("bk_err_" + why);
+}
+
+void backup_save_now() {
+  if (!may_set_up() || !g_actions.backup_save) return;
+  backup_say(g_actions.backup_save(g_bk_phrase), "bk_saved");
+  backup_forget();
+  g_bk_files = g_actions.backup_list();
+}
+
+void backup_open_now() {
+  if (!may_set_up() || !g_actions.backup_check) return;
+  g_bk_review = g_actions.backup_check(g_bk_file, g_bk_phrase);
+  g_bk_reviewing = g_bk_review.error.empty();
+  if (g_bk_review.error == "needs_passphrase") {
+    g_bk_saving = false;
+    g_bk_note.clear();
+    g_overlay = Overlay::kPhrase;
+  } else if (!g_bk_reviewing) {
+    backup_say(g_bk_review.error, "bk_saved");
+    backup_forget();
+  } else {
+    g_bk_note.clear();
+  }
+}
+
+void on_open_backup(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.backup_list) return;
+  backup_forget();
+  g_bk_note.clear();
+  g_bk_files = g_actions.backup_list();
+  g_page = Page::kBackup;
+  later();
+}
+
+enum BackupOrder : int { kBkSavePlain, kBkSaveSecret, kBkApply, kBkCancel, kBkFile = 100 };
+
+void on_backup(lv_event_t* event) {
+  touched();
+  if (!may_set_up()) return;
+  const int order = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (order == kBkSavePlain) {
+    backup_forget();
+    backup_save_now();
+  } else if (order == kBkSaveSecret) {
+    backup_forget();
+    g_bk_saving = true;
+    g_bk_note.clear();
+    g_overlay = Overlay::kPhrase;
+  } else if (order == kBkApply && g_actions.backup_apply) {
+    backup_say(g_actions.backup_apply(g_bk_file, g_bk_phrase), "bk_done");
+    backup_forget();
+  } else if (order == kBkCancel) {
+    backup_forget();
+  } else if (order >= kBkFile && static_cast<std::size_t>(order - kBkFile) < g_bk_files.size()) {
+    backup_forget();
+    g_bk_file = g_bk_files[static_cast<std::size_t>(order - kBkFile)];
+    backup_open_now();
+  }
+  later();
+}
+
+std::string backup_names(const std::vector<std::string>& names) {
+  std::string out;
+  for (const std::string& name : names) out += (out.empty() ? "" : ", ") + name;
+  return out.empty() ? word("none") : out;
+}
+
+void page_backup() {
+  if (!may_set_up()) {
+    backup_forget();
+    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSettings), Size::kSmall);
+  label(g_content, 160, 18, 840, word("bk_button"), Size::kNormal, kInk);
+  if (g_state.sd_state != 2) {
+    label(g_content, 20, 90, 980, word("bk_err_card"), Size::kNormal, kWarn);
+    return;
+  }
+  if (!g_bk_note.empty()) label(g_content, 20, 70, 980, g_bk_note, Size::kSmall, g_bk_bad ? kWarn : kOk);
+  if (g_bk_reviewing) {
+    // what the file would change: the names of the settings, and of the passwords never their values
+    label(g_content, 20, 100, 980, g_bk_file, Size::kNormal, kInk);
+    label(g_content, 20, 140, 980, word("bk_changes"), Size::kSmall, kSoft);
+    lv_obj_t* changes = paragraph(g_content, 20, 166, 984, backup_names(g_bk_review.changed), Size::kSmall, kInk);
+    lv_obj_set_style_text_align(changes, LV_TEXT_ALIGN_LEFT, 0);
+    label(g_content, 20, 280, 980, word("bk_passwords"), Size::kSmall, kSoft);
+    label(g_content, 20, 306, 980, backup_names(g_bk_review.secrets_replaced), Size::kSmall, g_bk_review.secrets_replaced.empty() ? kInk : kWarn);
+    button(g_content, 12, 380, 480, 64, word("bk_apply"), kWarn, on_backup, kBkApply, Size::kSmall);
+    button(g_content, 520, 380, 492, 64, word("cancel"), kPanelHigh, on_backup, kBkCancel, Size::kSmall);
+    return;
+  }
+  button(g_content, 12, 100, 496, 64, word("bk_save_plain"), kPanelHigh, on_backup, kBkSavePlain, Size::kSmall);
+  button(g_content, 516, 100, 496, 64, word("bk_save_secret"), kPanelHigh, on_backup, kBkSaveSecret, Size::kSmall);
+  label(g_content, 20, 180, 980, word(g_bk_files.empty() ? "bk_none" : "bk_files"), Size::kSmall, kSoft);
+  for (std::size_t i = 0; i < g_bk_files.size(); ++i)
+    button(g_content, 12 + static_cast<int>(i % 3) * 336, 210 + static_cast<int>(i / 3) * 60, 328, 52, g_bk_files[i], kPanel, on_backup, kBkFile + static_cast<int>(i), Size::kSmall, kInk);
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+}
+
+void on_phrase(lv_event_t* event) {
+  touched();
+  if (lv_event_get_code(event) == LV_EVENT_READY && g_typed != nullptr) {
+    g_bk_phrase = lv_textarea_get_text(g_typed);
+    if (g_bk_phrase.size() < backup::kMinPassphrase) {
+      g_refused = true;
+      later();
+      return;
+    }
+    g_overlay = Overlay::kNone;
+    if (g_bk_saving) backup_save_now();
+    else backup_open_now();
+  } else {
+    g_overlay = Overlay::kNone;
+    backup_forget();
+  }
+  g_refused = false;
+  later();
+}
+
+void draw_phrase() {
+  label(g_layer, 20, 20, 984, word("bk_phrase"), Size::kNormal, g_refused ? kWarn : kInk);
+  g_typed = lv_textarea_create(g_layer);
+  lv_obj_set_pos(g_typed, 20, 70);
+  lv_obj_set_size(g_typed, 880, 60);
+  lv_obj_t* eye = box(g_layer, 914, 70, 90, 60, kPanelHigh);
+  lv_obj_add_flag(eye, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* icon = lv_label_create(eye);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_text_color(icon, lv_color_hex(kInk), 0);
+  lv_label_set_text(icon, LV_SYMBOL_EYE_OPEN);
+  lv_obj_center(icon);
+  lv_obj_add_event_cb(eye, on_reveal, LV_EVENT_CLICKED, icon);
+  lv_obj_set_style_text_font(g_typed, &lv_font_montserrat_24, 0);
+  lv_textarea_set_one_line(g_typed, true);
+  lv_textarea_set_password_mode(g_typed, true);
+  lv_textarea_set_max_length(g_typed, backup::kMaxPassphrase);
+  lv_obj_t* keyboard = lv_keyboard_create(g_layer);
+  lv_obj_set_size(keyboard, kWidth, 360);
+  lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_24, 0);
+  lv_keyboard_set_textarea(keyboard, g_typed);
+  lv_obj_add_event_cb(keyboard, [](lv_event_t*) { touched(); }, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(keyboard, on_phrase, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(keyboard, on_phrase, LV_EVENT_CANCEL, nullptr);
+}
+
 void page_settings() {
   lv_obj_t* card = box(g_content, 12, 8, 1000, 240, kPanel);
   label(card, 20, 20, 300, word("language"), Size::kNormal, kSoft);
@@ -2158,6 +2324,7 @@ void page_settings() {
   label(card, 20, 210, 960, card_line, Size::kSmall, g_state.sd_state == 1 ? kWarn : kSoft);
   label(card, 20, 180, 960, g_state.pin_set ? (g_state.pin_session ? "PIN: " + word("level_ok") : "PIN: " + word("block_no_pin")) : word("pin_none"), Size::kSmall, kSoft);
   if (g_actions.fw_list && g_state.sd_state != 0) button(g_content, 716, 110, 280, 64, word("fwp_button"), kPanelHigh, on_open_firmware, 0, Size::kSmall);
+  if (g_actions.backup_list && g_state.sd_state == 2 && may_set_up()) button(g_content, 716, 30, 280, 64, word("bk_button"), kPanelHigh, on_open_backup, 0, Size::kSmall);
   if (g_actions.diagnostics) button(g_content, 12, 262, 340, 72, word("diag_button"), kPanelHigh, on_diagnostics, 0);
   if (g_actions.value && g_actions.apply) {
     button(g_content, 364, 262, 340, 72, word("setup_button"), kPanelHigh, on_setup, 0);
@@ -2385,7 +2552,11 @@ void draw_overlay() {
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kOrderSerial ? LV_OPA_COVER : LV_OPA_80, 0);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kPhrase || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kOrderSerial ? LV_OPA_COVER : LV_OPA_80, 0);
+  if (g_overlay == Overlay::kPhrase) {
+    draw_phrase();
+    return;
+  }
   if (g_overlay == Overlay::kEdit) {
     draw_edit();
     return;
@@ -2470,7 +2641,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware || g_page == Page::kBackup) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2501,6 +2672,7 @@ void rebuild() {
   last_page = g_page;
   last_battery = g_battery;
   last_module = g_module;
+  if (g_page != Page::kBackup) backup_forget();   // the passphrase does not outlive its page
   motion::enable(animations_on());
   motion::reset();   // what moved belongs to the page that goes
   draw_header();
@@ -2528,6 +2700,7 @@ void rebuild() {
     case Page::kSlots: page_slots(); break;
     case Page::kMaintenance: page_maintenance(); break;
     case Page::kFirmware: page_firmware(); break;
+    case Page::kBackup: page_backup(); break;
   }
   // another page comes in softly; the same page drawn again with new readings does not
   if (!same_page && animations_on()) lv_obj_fade_in(g_content, 160, 0);
@@ -2731,7 +2904,7 @@ void tick(lv_timer_t*) {
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (list_open() && may_set_up()) return;   // an open list is not drawn over; it goes when the PIN session ends
-  if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
+  if ((g_overlay == Overlay::kEdit || g_overlay == Overlay::kPhrase) && may_set_up()) return;   // what is being typed is not drawn over
   const bool typing_order = g_overlay == Overlay::kOrderPort || g_overlay == Overlay::kOrderSerial || g_overlay == Overlay::kOrderPin;
   if (typing_order && !g_state.pin_session) {   // the session of the screen ended: what was typed is forgotten (an armed order expires by itself)
     forget_typed();
@@ -2743,7 +2916,7 @@ void tick(lv_timer_t*) {
   if (g_page == Page::kMaintenance && now == g_drawn_signature && g_overlay == Overlay::kNone) return;   // it is read at leisure; opening it again reads it again
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation || g_history_dirty) {
     g_history_dirty = false;
-    if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
+    if (g_overlay == Overlay::kEdit || g_overlay == Overlay::kPhrase) g_overlay = Overlay::kNone;
     if (!g_state.pin_session && g_overlay == Overlay::kAsk) g_overlay = Overlay::kNone;   // the session ended while the question was open
     g_drawn_signature = now;
     g_drawn_generation = g_state.generation;

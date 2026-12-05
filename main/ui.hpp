@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "config_backup.hpp"
 #include "battery_order.hpp"
 #include "fw_prepare.hpp"
 #include "web_api.hpp"
@@ -114,9 +115,15 @@ struct Actions {
   std::function<void(const std::string& name)> fw_choose;
   std::function<fw::Reading()> fw_reading;
   std::function<bool(const std::string& line)> fw_record;
+  // The settings files of the microSD card (core/config_backup.hpp): their names; saving one, with the passwords only when a passphrase is given ("" or why not); what one would change;
+  // and applying it ("" or why not). Absent: no page.
+  std::function<std::vector<std::string>()> backup_list;
+  std::function<std::string(const std::string& passphrase)> backup_save;
+  std::function<backup::Loaded(const std::string& name, const std::string& passphrase)> backup_check;
+  std::function<std::string(const std::string& name, const std::string& passphrase)> backup_apply;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock, kBackup };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

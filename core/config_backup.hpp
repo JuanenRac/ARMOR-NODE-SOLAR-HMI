@@ -16,6 +16,7 @@
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "pin_gate.hpp"
+#include "sd_path.hpp"
 #include "secret_seal.hpp"
 #include "web_config.hpp"
 
@@ -28,6 +29,9 @@ constexpr std::size_t kSaltBytes = 16;
 constexpr std::size_t kMaxFile = 16 * 1024;
 
 inline bool passphrase_usable(std::string_view passphrase) { return passphrase.size() >= kMinPassphrase && passphrase.size() <= kMaxPassphrase; }
+
+// A name of a settings file: a clean name of the card that ends in ".json".
+inline bool file_name_ok(std::string_view name) { return sdpath::name_ok(name) && name.size() > 5 && name.substr(name.size() - 5) == ".json"; }
 
 namespace detail {
 

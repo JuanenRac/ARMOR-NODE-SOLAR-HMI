@@ -7,6 +7,7 @@
 #include "ota.hpp"
 #include "panel_config.hpp"
 #include "web_api.hpp"
+#include "web_backup.hpp"
 #include "web_board.hpp"
 #include "web_config.hpp"
 #include "web_data.hpp"
@@ -31,6 +32,8 @@ struct Sources {
   std::function<std::string(std::size_t length, const std::string& signature, const ota::Receive& receive)> upload;   // installs an image the browser sends: "" or why not
   std::function<std::string()> slot_switch;   // proves the other slot and sets it to start: "" or why not (the restart is asked by the caller)
   std::function<std::string()> slot_copy;     // starts the copy of the running image into the other slot: "" or why not
+  std::function<std::string()> backup_list;   // the settings files of the card, as JSON
+  std::function<BackupAnswer(const std::string& body, std::uint32_t source, bool secure)> backup;
   std::function<void()> restart;     // asks for a restart, made after the answer has left
 };
 

@@ -337,7 +337,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
-      route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete)
+      route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete && route != Route::kSdSettings)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -356,6 +356,10 @@ esp_err_t post_answer(httpd_req_t* request) {
     return send_json(request, status_line(200), "{\"ok\":true}");
   }
   if (route == Route::kThresholds) return change_thresholds(request, body);
+  if (route == Route::kSdSettings) {
+    const BackupAnswer answer = g_pages.backup(body, source_of(request), secure_of(request));
+    return send_json(request, status_line(answer.status), answer.body);
+  }
   if (route == Route::kSdMkdir || route == Route::kSdRename || route == Route::kSdDelete) {
     const files::Answer answer = files::change(route, body);
     return send_json(request, status_line(answer.status), answer.body);
@@ -436,6 +440,8 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
     json::Writer w;
     w.begin_object().field("text", text).end_object();
     body = w.str();
+  } else if (route == Route::kSdSettings) {
+    body = g_pages.backup_list();
   } else if (route == Route::kBoard) {
     body = board_json(g_pages.board());
   } else if (route == Route::kLog) {
@@ -494,6 +500,7 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kBoard:
     case Route::kLog:
     case Route::kDumpInfo:
+    case Route::kSdSettings:
       return send_data(request, route_of(request->uri));
     case Route::kDump:
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));

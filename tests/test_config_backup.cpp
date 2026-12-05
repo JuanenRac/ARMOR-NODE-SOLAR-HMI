@@ -4,6 +4,7 @@
 
 #include "check.hpp"
 #include "config_backup.hpp"
+#include "web_backup.hpp"
 
 using namespace armor::solarhmi;
 
@@ -73,5 +74,27 @@ int main() {
   CHECK(nothing(backup::load(PanelConfig{}, "not json", ""), "invalid"));
   CHECK(nothing(backup::load(PanelConfig{}, replaced(open, "\"language\":\"es\"", "\"language\":\"xx\""), ""), "refused"));
   CHECK(nothing(backup::load(PanelConfig{}, replaced(open, "\"language\"", "\"web.edit\""), ""), "refused"));
+  // from a browser: nothing without changes allowed, no passphrase over plain HTTP, and a file is applied only when it was stored
+  CHECK(backup::file_name_ok("screen-01.json") && !backup::file_name_ok("../a.json") && !backup::file_name_ok("a.bin"));
+  PanelConfig held;
+  bool stored = true;
+  web::BackupBoard board;
+  board.save = [](const std::string&) { return std::string(); };
+  board.read = [&sealed](const std::string&, std::string& text) {
+    text = sealed;
+    return true;
+  };
+  board.keep = [&stored](const PanelConfig&) { return stored; };
+  const std::string apply = std::string("{\"action\":\"apply\",\"file\":\"screen-01.json\",\"passphrase\":\"") + kPhrase + "\"}";
+  CHECK(web::backup_order(held, apply, 0, true, board).status == 403);
+  held.web_edit = true;
+  CHECK(web::backup_order(held, apply, 0, false, board).body.find("https_only") != std::string::npos && held.host.empty());
+  CHECK(web::backup_order(held, "{\"action\":\"save\"}", 0, false, board).status == 200);
+  stored = false;
+  CHECK(web::backup_order(held, apply, 0, true, board).status == 500 && held.host.empty());
+  stored = true;
+  const web::BackupAnswer seen = web::backup_order(held, replaced(apply, "apply", "check"), 0, true, board);
+  CHECK(seen.status == 200 && seen.body.find("server.password") != std::string::npos && seen.body.find("secret-") == std::string::npos && held.host.empty());
+  CHECK(web::backup_order(held, apply, 0, true, board).status == 200 && held.host == "192.0.2.10");
   FINISH("test_config_backup");
 }
