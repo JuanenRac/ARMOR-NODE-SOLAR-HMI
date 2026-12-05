@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The source priorities of an inverter are worded as in Studio and the phone apps:** the output and charger priority and their labels, on the screen and on its web pages, in the eight languages ("Output source priority", "Grid first", "Solar, then battery, then grid"...). Only the words change.
+
 ## [0.1.3] - Inverters in full, microSD files, equipment web pages and demonstration
 
 The new inverter values are verified with the simulator only; the CAN battery reading of the solar node is also verified with the simulator only.
