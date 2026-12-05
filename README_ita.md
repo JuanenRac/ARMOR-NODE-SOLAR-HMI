@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-30%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-31%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (30 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (31 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 30 programmi host |
+| Test | 31 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -98,6 +98,12 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 <p align="center"><em>Flusso di energia: pannelli, rete, inverter, casa e batterie.</em></p>
 
 <p align="center">
+  <img src="images/screenshots/clock.png" alt="Vista orologio" width="100%">
+</p>
+
+<p align="center"><em>Vista orologio (dimostrazione): ora, batterie, modalità dell'inverter, pannelli e casa.</em></p>
+
+<p align="center">
   <img src="images/screenshots/batteries.png" alt="Batterie" width="100%">
 </p>
 
@@ -122,16 +128,10 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 <p align="center"><em>Allarmi: ciò che va guardato, con icona e parola.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Slot del firmware" width="100%">
+  <img src="images/screenshots/settings_card.png" alt="Impostazioni sulla scheda" width="100%">
 </p>
 
-<p align="center"><em>I due slot del firmware: versione, stato, avviare l'altro o copiare quello attivo.</em></p>
-
-<p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Manutenzione" width="100%">
-</p>
-
-<p align="center"><em>Manutenzione: dati della scheda, rapporto di crash, registro e ripristino.</em></p>
+<p align="center"><em>Impostazioni sulla scheda microSD: salvarle con o senza password e ricaricarle.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="Sistema" width="100%">
@@ -165,6 +165,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Una modalità dimostrativa con letture inventate, contrassegnata DEMO in ogni pagina.
 * Un gestore dei file della scheda microSD nelle pagine web, spento di default. Non provato su una scheda.
 * Il firmware di un apparecchio si prepara da un file della scheda microSD (dimensione, SHA-256, descrizione e controlli per batteria o inverter), senza inviare nulla ad alcun apparecchio. Un inverter con due ingressi dei pannelli ha un grafico per ciascuno. Solo simulatore e test su computer.
+* Vista orologio, segni in movimento, un pulsante che cerca una versione nuova, i due verificatori nella dimostrazione con apparecchi inventati e le impostazioni salvate sulla scheda microSD (password solo cifrate). L'accesso web disegna anche il flusso di energia e l'orologio, mostra i grafici dello storico e prepara il firmware degli apparecchi senza inviare nulla; ordini alla batteria, PIN, account web e permesso di modifica restano fuori dal web. Disegnato dal simulatore e provato su computer, non su una scheda.
 
 ## 🔒 Sicurezza e protezione
 

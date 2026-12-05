@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-30%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-31%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (30 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (31 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 30 Host-Programme |
+| Tests | 31 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -98,6 +98,12 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 <p align="center"><em>Energiefluss: Module, Netz, Wechselrichter, Haus und Batterien.</em></p>
 
 <p align="center">
+  <img src="images/screenshots/clock.png" alt="Uhrenansicht" width="100%">
+</p>
+
+<p align="center"><em>Uhrenansicht (Demonstration): Uhrzeit, Batterien, Modus des Wechselrichters, Module und Haus.</em></p>
+
+<p align="center">
   <img src="images/screenshots/batteries.png" alt="Batterien" width="100%">
 </p>
 
@@ -122,16 +128,10 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 <p align="center"><em>Alarme: was anzusehen ist, mit Symbol und Wort.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Firmware-Slots" width="100%">
+  <img src="images/screenshots/settings_card.png" alt="Einstellungen auf der Karte" width="100%">
 </p>
 
-<p align="center"><em>Die zwei Firmware-Slots: Version, Zustand, den anderen starten oder den laufenden kopieren.</em></p>
-
-<p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Wartung" width="100%">
-</p>
-
-<p align="center"><em>Wartung: Werte der Platine, Absturzbericht, Protokoll und Werksreset.</em></p>
+<p align="center"><em>Einstellungen auf der microSD-Karte: mit oder ohne Passwörter speichern und wieder laden.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="System" width="100%">
@@ -165,6 +165,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Ein Vorführmodus mit erfundenen Messwerten, auf jeder Seite mit DEMO gekennzeichnet.
 * Eine Dateiverwaltung der microSD-Karte auf den Webseiten, ab Werk ausgeschaltet. Nicht auf einer Platine erprobt.
 * Gerätefirmware lässt sich aus einer Datei der microSD-Karte vorbereiten (Größe, SHA-256, Beschreibung und Prüfungen je Batterie oder Wechselrichter), ohne etwas an ein Gerät zu senden. Ein Wechselrichter mit zwei Moduleingängen hat ein Diagramm für jeden. Nur Simulator und Tests am Computer.
+* Uhrenansicht, bewegte Zeichen, ein Knopf, der nach einer neuen Version sucht, die beiden Prüfer in der Demonstration mit erfundenen Geräten und die Einstellungen auf der microSD-Karte (Passwörter nur verschlüsselt). Der Webzugang zeichnet außerdem den Energiefluss und die Uhr, zeigt die Verlaufsdiagramme und bereitet Gerätefirmware vor, ohne etwas zu senden; Batteriebefehle, PIN, Webkonto und Änderungserlaubnis bleiben außerhalb des Webs. Vom Simulator gezeichnet und am Computer getestet, nicht auf einer Platine.
 
 ## 🔒 Sicherheit und Schutz
 

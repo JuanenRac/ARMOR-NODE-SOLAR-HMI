@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-30%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-31%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (30 programas de host). **Limites conhecidos: a rádio Wi-Fi é irregular, ainda não foi instalada uma atualização na placa e a única ordem a uma bateria (apagar os contadores, desligada por omissão) só correu com duplos de teste, nunca com uma placa, um servidor ou uma bateria.**
+**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (31 programas de host). **Limites conhecidos: a rádio Wi-Fi é irregular, ainda não foi instalada uma atualização na placa e a única ordem a uma bateria (apagar os contadores, desligada por omissão) só correu com duplos de teste, nunca com uma placa, um servidor ou uma bateria.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturidade | Funcional |
 | Função | Ecrã tátil solar do A.R.M.O.R. (família: Clients, principal: ARMOR-SERVER) |
 | Tecnologia | Núcleo e simulador em C++17, CMake; verificações em Python |
-| Testes | 30 programas de host |
+| Testes | 31 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 com ESP32-C6, 7 polegadas, 1024 x 600); funciona nela, Wi-Fi com limites conhecidos |
 | Funciona em | Um computador com CMake, um compilador C++17 e Python 3.11+ |
 | Em hardware real | Funciona: os ecrãs, a ligação ao servidor, as definições e a procura de atualizações |
@@ -98,6 +98,12 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 <p align="center"><em>Fluxo de energia: painéis, rede, inversor, casa e baterias.</em></p>
 
 <p align="center">
+  <img src="images/screenshots/clock.png" alt="Vista relógio" width="100%">
+</p>
+
+<p align="center"><em>Vista relógio (demonstração): hora, baterias, modo do inversor, painéis e casa.</em></p>
+
+<p align="center">
   <img src="images/screenshots/batteries.png" alt="Baterias" width="100%">
 </p>
 
@@ -122,16 +128,10 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 <p align="center"><em>Alarmes: o que precisa de atenção, com ícone e palavra.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Ranhuras de firmware" width="100%">
+  <img src="images/screenshots/settings_card.png" alt="Definições no cartão" width="100%">
 </p>
 
-<p align="center"><em>As duas ranhuras de firmware: versão, estado, arrancar a outra ou copiar a que corre.</em></p>
-
-<p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Manutenção" width="100%">
-</p>
-
-<p align="center"><em>Manutenção: dados da placa, relatório de falha, registo e reposição de fábrica.</em></p>
+<p align="center"><em>Definições no cartão microSD: guardá-las com ou sem palavras-passe e voltar a carregá-las.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="Sistema" width="100%">
@@ -165,6 +165,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 * Um modo de demonstração com leituras inventadas, marcado DEMO em todas as páginas.
 * Um gestor de ficheiros do cartão microSD nas páginas web, desligado de origem. Não testado numa placa.
 * O firmware de um equipamento pode ser preparado a partir de um ficheiro do cartão microSD (tamanho, SHA-256, descrição e verificações por bateria ou inversor), sem enviar nada a nenhum equipamento. Um inversor com duas entradas de painéis tem um gráfico de cada uma. Apenas simulador e testes em computador.
+* Vista relógio, marcas em movimento, um botão que procura uma versão nova, os dois verificadores na demonstração com equipamentos inventados e as definições guardadas no cartão microSD (palavras-passe só cifradas). O acesso web desenha também o fluxo de energia e o relógio, mostra os gráficos do histórico e prepara o firmware dos equipamentos sem enviar nada; as ordens à bateria, o PIN, a conta web e a permissão de alteração ficam fora da web. Desenhado pelo simulador e testado num computador, não numa placa.
 
 ## 🔒 Segurança e proteção
 
