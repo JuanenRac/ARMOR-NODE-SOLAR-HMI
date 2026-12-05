@@ -254,6 +254,8 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "slots");
   ui::show(ui::Page::kMaintenance);
   save(directory, language, "maintenance");
+  ui::show(ui::Page::kBackup);
+  save(directory, language, "settings_card");
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
