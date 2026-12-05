@@ -1349,6 +1349,40 @@ void on_open_flow(lv_event_t*) {
   later();
 }
 
+// The clock view, to be read from across a room like a watch: the time, the charge of the batteries, what the panels give, what the house takes and the mode of the inverter.
+void page_clock() {
+  const Totals& totals = g_state.snapshot.totals;
+  const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
+  lv_obj_t* face = box(g_content, 286, 8, 452, 452, kPanel, 226);
+  const auto line = [face](int y, const std::string& text, Size size, std::uint32_t colour) { label(face, 26, y, 400, text, size, colour, LV_TEXT_ALIGN_CENTER); };
+  line(56, g_actions.clock ? g_actions.clock() : std::string("--:--"), Size::kLarge, kInk);
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  line(130, word("nav_batteries"), Size::kSmall, kSoft);
+  line(156, format_percent(totals.soc_percent), Size::kLarge, soc_tint);
+  motion::bar(face, 96, 220, 260, 18, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
+  // the inverter that says it is in bypass, or else the first one whose reading is not old
+  const Inverter* told = nullptr;
+  for (const Inverter& inverter : g_state.snapshot.inverters)
+    if (!inverter.stale && (told == nullptr || (says_bypass(inverter) && !says_bypass(*told)))) told = &inverter;
+  const bool live = g_state.link == Link::kOnline;
+  line(266, !live ? word("old_data") : told != nullptr ? word(mode_key(shown_mode(*told))) : std::string("--"), Size::kNormal, !live ? kWarn : told != nullptr ? mode_colour(shown_mode(*told)) : kSoft);
+  label(face, 56, 318, 170, word("solar_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(face, 56, 346, 170, format_power(totals.pv_w), Size::kNormal, kSun, LV_TEXT_ALIGN_CENTER);
+  label(face, 226, 318, 170, word("load_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(face, 226, 346, 170, format_power(totals.load_w), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
+  motion::sun(g_content, 110, 180, 110, kSun, flow::moving(plant.panels));
+  lv_obj_t* home = badge(g_content, 804, 180, 110, LV_SYMBOL_HOME, kAccent);
+  lv_obj_remove_flag(home, LV_OBJ_FLAG_CLICKABLE);
+  if (flow::moving(plant.home)) motion::halo(g_content, 859, 235, 140, kAccent, plant.home.period_ms);
+  button(g_content, 842, 398, 170, 60, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
+}
+
+void on_open_clock(lv_event_t*) {
+  touched();
+  g_page = Page::kClock;
+  later();
+}
+
 // A card of the summary that opens the page of the energy flow.
 void opens_flow(lv_obj_t* object) {
   lv_obj_add_flag(object, LV_OBJ_FLAG_CLICKABLE);
@@ -2424,6 +2458,10 @@ void draw_header() {
   mark(g_header, 690, 16, 30, level, false);
   label(g_header, 726, 17, 170, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
   g_clock = label(g_header, 880, 12, 132, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+  // a touch on the time opens the clock view
+  lv_obj_add_flag(g_clock, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(g_clock, 20);
+  lv_obj_add_event_cb(g_clock, on_open_clock, LV_EVENT_CLICKED, nullptr);
 }
 
 void draw_nav() {
@@ -2432,7 +2470,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2486,6 +2524,7 @@ void rebuild() {
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
+    case Page::kClock: page_clock(); break;
     case Page::kSlots: page_slots(); break;
     case Page::kMaintenance: page_maintenance(); break;
     case Page::kFirmware: page_firmware(); break;
@@ -2669,7 +2708,10 @@ void tick(lv_timer_t*) {
   power_tick();
   if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing
     const std::string time = g_actions.clock();
-    if (time != lv_label_get_text(g_clock)) lv_label_set_text(g_clock, time.c_str());
+    if (time != lv_label_get_text(g_clock)) {
+      lv_label_set_text(g_clock, time.c_str());
+      if (g_page == Page::kClock) later();
+    }
   }
   const std::string now = signature(g_state);
   // the page of charts keeps reading the history while it is open, and is drawn again when a new reading or a failure arrives

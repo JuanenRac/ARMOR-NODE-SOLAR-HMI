@@ -373,6 +373,8 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "demo_bypass");
   ui::show(ui::Page::kFlow);
   save(directory, language, "demo_bypass_flow");
+  ui::show(ui::Page::kClock);
+  save(directory, language, "demo_clock");
   g_state.demo = false;
   ui::show(ui::Page::kSummary);
 }
