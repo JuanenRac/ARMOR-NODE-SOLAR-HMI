@@ -40,7 +40,7 @@ inline List of(std::string_view key, std::string_view current) {
   List list;
   using detail::add;
   if (key == "server.port") {
-    for (const char* port : {"18080", "80", "443", "8080", "8443"}) add(list, port);
+    for (const char* port : {"18080", "80", "443", "8443"}) add(list, port);
     list.manual = true;
   } else if (key == "screen.off") {
     add(list, "0", {}, "choice_never");
