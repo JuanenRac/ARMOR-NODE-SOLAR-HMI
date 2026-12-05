@@ -1349,40 +1349,6 @@ void on_open_flow(lv_event_t*) {
   later();
 }
 
-// The clock view, to be read from across a room like a watch: the time, the charge of the batteries, what the panels give, what the house takes and the mode of the inverter.
-void page_clock() {
-  const Totals& totals = g_state.snapshot.totals;
-  const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
-  lv_obj_t* face = box(g_content, 286, 8, 452, 452, kPanel, 226);
-  const auto line = [face](int y, const std::string& text, Size size, std::uint32_t colour) { label(face, 26, y, 400, text, size, colour, LV_TEXT_ALIGN_CENTER); };
-  line(56, g_actions.clock ? g_actions.clock() : std::string("--:--"), Size::kLarge, kInk);
-  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
-  line(130, word("nav_batteries"), Size::kSmall, kSoft);
-  line(156, format_percent(totals.soc_percent), Size::kLarge, soc_tint);
-  motion::bar(face, 96, 220, 260, 18, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
-  // the inverter that says it is in bypass, or else the first one whose reading is not old
-  const Inverter* told = nullptr;
-  for (const Inverter& inverter : g_state.snapshot.inverters)
-    if (!inverter.stale && (told == nullptr || (says_bypass(inverter) && !says_bypass(*told)))) told = &inverter;
-  const bool live = g_state.link == Link::kOnline;
-  line(266, !live ? word("old_data") : told != nullptr ? word(mode_key(shown_mode(*told))) : std::string("--"), Size::kNormal, !live ? kWarn : told != nullptr ? mode_colour(shown_mode(*told)) : kSoft);
-  label(face, 56, 318, 170, word("solar_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
-  label(face, 56, 346, 170, format_power(totals.pv_w), Size::kNormal, kSun, LV_TEXT_ALIGN_CENTER);
-  label(face, 226, 318, 170, word("load_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
-  label(face, 226, 346, 170, format_power(totals.load_w), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
-  motion::sun(g_content, 110, 180, 110, kSun, flow::moving(plant.panels));
-  lv_obj_t* home = badge(g_content, 804, 180, 110, LV_SYMBOL_HOME, kAccent);
-  lv_obj_remove_flag(home, LV_OBJ_FLAG_CLICKABLE);
-  if (flow::moving(plant.home)) motion::halo(g_content, 859, 235, 140, kAccent, plant.home.period_ms);
-  button(g_content, 842, 398, 170, 60, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
-}
-
-void on_open_clock(lv_event_t*) {
-  touched();
-  g_page = Page::kClock;
-  later();
-}
-
 // A card of the summary that opens the page of the energy flow.
 void opens_flow(lv_obj_t* object) {
   lv_obj_add_flag(object, LV_OBJ_FLAG_CLICKABLE);
@@ -1529,6 +1495,40 @@ void page_summary() {
   if (g_state.snapshot.skipped > 0) label(g_content, 16, y, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
     paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+}
+
+// The clock view, to be read from across a room like a watch: the time, the charge of the batteries, what the panels give, what the house takes and the mode of the inverter.
+void page_clock() {
+  const Totals& totals = g_state.snapshot.totals;
+  const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
+  lv_obj_t* face = box(g_content, 286, 8, 452, 452, kPanel, 226);
+  const auto line = [face](int y, const std::string& text, Size size, std::uint32_t colour) { label(face, 26, y, 400, text, size, colour, LV_TEXT_ALIGN_CENTER); };
+  line(56, g_actions.clock ? g_actions.clock() : std::string("--:--"), Size::kLarge, kInk);
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  line(130, word("nav_batteries"), Size::kSmall, kSoft);
+  line(156, format_percent(totals.soc_percent), Size::kLarge, soc_tint);
+  motion::bar(face, 96, 220, 260, 18, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
+  // the inverter that says it is in bypass, or else the first one whose reading is not old
+  const Inverter* told = nullptr;
+  for (const Inverter& inverter : g_state.snapshot.inverters)
+    if (!inverter.stale && (told == nullptr || (says_bypass(inverter) && !says_bypass(*told)))) told = &inverter;
+  const bool live = g_state.link == Link::kOnline;
+  line(266, !live ? word("old_data") : told != nullptr ? word(mode_key(shown_mode(*told))) : std::string("--"), Size::kNormal, !live ? kWarn : told != nullptr ? mode_colour(shown_mode(*told)) : kSoft);
+  label(face, 56, 318, 170, word("solar_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(face, 56, 346, 170, format_power(totals.pv_w), Size::kNormal, kSun, LV_TEXT_ALIGN_CENTER);
+  label(face, 226, 318, 170, word("load_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(face, 226, 346, 170, format_power(totals.load_w), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
+  motion::sun(g_content, 110, 180, 110, kSun, flow::moving(plant.panels));
+  lv_obj_t* home = badge(g_content, 804, 180, 110, LV_SYMBOL_HOME, kAccent);
+  lv_obj_remove_flag(home, LV_OBJ_FLAG_CLICKABLE);
+  if (flow::moving(plant.home)) motion::halo(g_content, 859, 235, 140, kAccent, plant.home.period_ms);
+  button(g_content, 842, 398, 170, 60, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
+}
+
+void on_open_clock(lv_event_t*) {
+  touched();
+  g_page = Page::kClock;
+  later();
 }
 
 // The energy flow: panels, inverter, batteries, house and grid. A line moves only for a power the server gave and that is not old; the grid has none (the server tells no power of it).
