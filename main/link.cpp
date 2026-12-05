@@ -44,11 +44,15 @@ struct HistoryAsk {
   int minutes = 0;
   bool pending = false;
 };
-HistoryAsk g_ask;
-History g_history;
-std::uint32_t g_history_generation = 0;
-LinkResult g_history_result = LinkResult::kOk;
-bool g_history_loading = false;
+struct HistorySlot {
+  HistoryAsk ask;
+  History history;
+  std::uint32_t generation = 0;
+  LinkResult result = LinkResult::kOk;
+  bool loading = false;
+};
+HistorySlot g_slots[2];   // by Reader
+HistorySlot& slot_of(Reader reader) { return g_slots[reader == Reader::kWeb ? 1 : 0]; }
 order::BatteryOrder g_order;              // under g_lock
 std::atomic<bool> g_orders_allowed{false};
 std::atomic<bool> g_running{false};
@@ -193,25 +197,26 @@ void task(void*) {
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
-    // the page of charts asked for a history: it is read first, over the same session, so the chart does not wait for a whole turn of every battery
-    HistoryAsk ask;
-    {
-      std::lock_guard<std::mutex> guard(g_lock);
-      if (g_ask.pending) {
-        ask = g_ask;
-        g_ask.pending = false;
-        g_history_loading = true;
+    // a page of charts asked for a history: it is read first, over the same session, so the chart does not wait for a whole turn of every battery
+    for (HistorySlot& slot : g_slots) {
+      HistoryAsk ask;
+      {
+        std::lock_guard<std::mutex> guard(g_lock);
+        if (slot.ask.pending) {
+          ask = slot.ask;
+          slot.ask.pending = false;
+          slot.loading = true;
+        }
       }
-    }
-    if (ask.pending) {
+      if (!ask.pending) continue;
       History fetched;
       const LinkResult read = fetch_history([&session](const std::string& path) { return session.get(path, now_ms()); }, ask.node, ask.device, ask.minutes, fetched);
       std::lock_guard<std::mutex> guard(g_lock);
-      g_history_loading = g_ask.pending;   // a newer ask arrived meanwhile: it is still waiting
-      g_history_result = read;
+      slot.loading = slot.ask.pending;   // a newer ask arrived meanwhile: it is still waiting
+      slot.result = read;
       if (read == LinkResult::kOk) {
-        g_history = std::move(fetched);
-        ++g_history_generation;
+        slot.history = std::move(fetched);
+        ++slot.generation;
       }
       if (read != LinkResult::kOk) ESP_LOGW(TAG, "history of %s/%s: %s", ask.node.c_str(), ask.device.c_str(), name_of(read));
     }
@@ -275,33 +280,37 @@ View view(std::uint32_t known_generation) {
   return out;
 }
 
-void ask_history(const std::string& node, const std::string& device, int minutes) {
+bool reading() { return g_running.load() || g_demo.load(); }
+
+void ask_history(const std::string& node, const std::string& device, int minutes, Reader reader) {
   std::lock_guard<std::mutex> guard(g_lock);
-  g_ask = HistoryAsk{node, device, minutes, true};
-  g_history_loading = true;
+  HistorySlot& slot = slot_of(reader);
+  slot.ask = HistoryAsk{node, device, minutes, true};
+  slot.loading = true;
 }
 
-HistoryReply history_reply(std::uint32_t known_generation) {
+HistoryReply history_reply(std::uint32_t known_generation, Reader reader) {
   std::lock_guard<std::mutex> guard(g_lock);
+  HistorySlot& slot = slot_of(reader);
   HistoryReply out;
   if (g_demo.load()) {
-    if (g_ask.pending) {
-      g_ask.pending = false;
-      read_history(armor::solarhmi::demo::history_answer(g_ask.device, g_ask.minutes, static_cast<std::int64_t>(std::time(nullptr)) * 1000), g_history);
-      g_history.node = g_ask.node;
-      g_history.device = g_ask.device;
-      g_history.minutes = g_ask.minutes;
-      ++g_history_generation;
-      g_history_loading = false;
+    if (slot.ask.pending) {
+      slot.ask.pending = false;
+      read_history(armor::solarhmi::demo::history_answer(slot.ask.device, slot.ask.minutes, static_cast<std::int64_t>(std::time(nullptr)) * 1000), slot.history);
+      slot.history.node = slot.ask.node;
+      slot.history.device = slot.ask.device;
+      slot.history.minutes = slot.ask.minutes;
+      ++slot.generation;
+      slot.loading = false;
     }
   }
-  out.generation = g_history_generation;
-  out.loading = g_history_loading;
-  out.result = g_history_result;
-  out.failed = g_history_result != LinkResult::kOk;
+  out.generation = slot.generation;
+  out.loading = slot.loading;
+  out.result = slot.result;
+  out.failed = slot.result != LinkResult::kOk;
   // the screen asks twice a second: the points are copied only when a new reading came
-  if (known_generation == g_history_generation) out.kept = true;
-  else out.history = g_history;
+  if (known_generation == slot.generation) out.kept = true;
+  else out.history = slot.history;
   return out;
 }
 

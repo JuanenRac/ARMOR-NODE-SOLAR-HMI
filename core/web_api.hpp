@@ -84,7 +84,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdSettings, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdSettings, kHistory, kFirmware, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -114,6 +114,8 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/slots/copy") return Route::kSlotCopy;
   if (path == "/api/v1/thresholds") return Route::kThresholds;
   if (path == "/api/v1/sd/settings") return Route::kSdSettings;
+  if (path == "/api/v1/history") return Route::kHistory;
+  if (path == "/api/v1/firmware") return Route::kFirmware;
   if (path == "/api/v1/sd/list") return Route::kSdList;
   if (path == "/api/v1/sd/file") return Route::kSdFile;
   if (path == "/api/v1/sd/upload") return Route::kSdUpload;

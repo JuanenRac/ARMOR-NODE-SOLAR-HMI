@@ -27,8 +27,12 @@ bool start(const PanelConfig& config, bool (*online)());   // `online`: an inter
 bool demo();
 // The history of one stack for the page of charts: asking sets what the link task reads after its next turn (only the last ask counts), and the reply says what came. A caller that
 // already holds `known_generation` is not given the history again.
-void ask_history(const std::string& node, const std::string& device, int minutes);
-HistoryReply history_reply(std::uint32_t known_generation = UINT32_MAX);
+// The screen and the web access each have their own place, so that a browser never takes the chart away from the screen.
+enum class Reader { kScreen, kWeb };
+void ask_history(const std::string& node, const std::string& device, int minutes, Reader reader = Reader::kScreen);
+HistoryReply history_reply(std::uint32_t known_generation = UINT32_MAX, Reader reader = Reader::kScreen);
+// Whether the server is being read (or a demonstration stands in): without it no history ever comes.
+bool reading();
 View view(std::uint32_t known_generation = UINT32_MAX);   // a caller that already holds `known_generation` is not given the data again
 // The order to a battery (core/battery_order.hpp). The two steps are queued here and sent by the link task; both answer false when nothing can be sent (the link is not running, the
 // switch is off, one is on its way or a value is wrong). `allow_orders` is the switch of the screen, asked again before each step leaves.

@@ -51,6 +51,7 @@
 #include "psram_task.hpp"
 #include "ui.hpp"
 #include "update_policy.hpp"
+#include "web_history.hpp"
 #include "web_panel.hpp"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
@@ -397,6 +398,48 @@ armor::solarhmi::web::Sources web_sources() {
     const std::string error = armor::solarhmi::ota::install_upload(length, signature, receive);
     armor::solarhmi::update_check::end_upload(error);
     return error;
+  };
+  sources.history = [](const std::string& uri, std::string_view language) {
+    namespace net = armor::solarhmi::net;
+    static std::mutex lock;   // the two servers have a task each
+    static std::string last_subject;
+    static std::size_t last_range = 0;
+    static std::int64_t asked_ms = 0;
+    const std::lock_guard<std::mutex> guard(lock);
+    const net::View view = net::view();
+    const armor::solarhmi::web::HistoryQuery query = armor::solarhmi::web::history_query(uri);
+    std::string node, device;
+    armor::solarhmi::HistoryReply reply;
+    if (!net::reading()) {
+      reply.failed = true;
+      reply.result = armor::solarhmi::LinkResult::kNotAllowed;
+    } else if (armor::solarhmi::web::history_subject(view.snapshot, query, node, device)) {
+      const std::string subject = node + "\n" + device;
+      const std::int64_t now = esp_timer_get_time() / 1000;
+      if (subject != last_subject || query.range != last_range || now - asked_ms >= armor::solarhmi::web::kHistoryAgainMs) {
+        net::ask_history(node, device, armor::solarhmi::kRangeMinutes[query.range], net::Reader::kWeb);
+        last_subject = subject;
+        last_range = query.range;
+        asked_ms = now;
+      }
+      reply = net::history_reply(UINT32_MAX, net::Reader::kWeb);
+    }
+    return armor::solarhmi::web::history_json(view.snapshot, query, reply, language);
+  };
+  sources.firmware = [](std::string_view language) {
+    const armor::solarhmi::net::View view = armor::solarhmi::net::view();
+    const bool live = view.link == armor::solarhmi::Link::kOnline && !armor::solarhmi::net::demo();
+    return armor::solarhmi::web::firmware_json(armor::solarhmi::fwfiles::list(), armor::solarhmi::fwfiles::reading(), view.snapshot, live, language);
+  };
+  sources.firmware_order = [](const std::string& body) {
+    const armor::solarhmi::net::View view = armor::solarhmi::net::view();
+    const bool demo = armor::solarhmi::net::demo();
+    armor::solarhmi::web::FirmwareBoard board;
+    board.list = [] { return armor::solarhmi::fwfiles::list(); };
+    board.reading = [] { return armor::solarhmi::fwfiles::reading(); };
+    board.choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
+    board.record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
+    return armor::solarhmi::web::firmware_order(body, demo, view.snapshot, view.link == armor::solarhmi::Link::kOnline && !demo, board);
   };
   sources.restart = [] { g_restart_asked.store(true); };
   sources.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };

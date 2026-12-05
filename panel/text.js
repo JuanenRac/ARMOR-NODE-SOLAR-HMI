@@ -4,6 +4,14 @@
 
 const LANGUAGES = ['en', 'es', 'de', 'fr', 'it', 'ja', 'zh', 'pt'];
 const TEXT = {
+  flow: ['Energy flow', 'Flujo de energía', 'Energiefluss', 'Flux d’énergie', 'Flusso di energia', 'エネルギーの流れ', '能量流向', 'Fluxo de energia'],
+  clock: ['Clock view', 'Vista reloj', 'Uhrenansicht', 'Vue horloge', 'Vista orologio', '時計表示', '时钟视图', 'Vista relógio'],
+  charts: ['Charts', 'Gráficas', 'Diagramme', 'Graphiques', 'Grafici', 'グラフ', '图表', 'Gráficos'],
+  firmware: ['Equipment firmware', 'Firmware de equipos', 'Geräte-Firmware', 'Micrologiciel des appareils', 'Firmware dei dispositivi', '機器のファームウェア', '设备固件', 'Firmware dos equipamentos'],
+  fw_recorded: ['Recorded in armor-fw-record.txt', 'Anotado en armor-fw-record.txt', 'In armor-fw-record.txt vermerkt', 'Noté dans armor-fw-record.txt', 'Annotato in armor-fw-record.txt', 'armor-fw-record.txt に記録しました', '已记录到 armor-fw-record.txt', 'Registado em armor-fw-record.txt'],
+  fw_demo: ['Demonstration: nothing is recorded', 'Demostración: no se anota nada', 'Demonstration: nichts wird vermerkt', 'Démonstration : rien n’est noté', 'Dimostrazione: nulla viene annotato', 'デモ：何も記録しません', '演示：不记录任何内容', 'Demonstração: nada é registado'],
+  fw_not_recorded: ['The record could not be written', 'No se pudo escribir la anotación', 'Der Vermerk konnte nicht geschrieben werden', 'La note n’a pas pu être écrite', 'Impossibile scrivere l’annotazione', '記録を書き込めませんでした', '无法写入记录', 'Não foi possível escrever o registo'],
+  card: ['The card could not be used', 'No se pudo usar la tarjeta', 'Die Karte konnte nicht benutzt werden', 'La carte n’a pas pu être utilisée', 'Impossibile usare la scheda', 'カードを使えませんでした', '无法使用存储卡', 'Não foi possível usar o cartão'],
   sd_settings: ['Settings on the microSD card', 'Ajustes en la tarjeta microSD', 'Einstellungen auf der microSD-Karte', 'Réglages sur la carte microSD', 'Impostazioni sulla scheda microSD', 'microSDカードの設定', 'microSD 卡上的设置', 'Definições no cartão microSD'],
   sd_settings_help: ['Passwords are saved only with a passphrase of 10 characters or more, encrypted. The passphrase is not kept.', 'Las contraseñas solo se guardan cifradas, con una frase de 10 caracteres o más. La frase no se conserva.', 'Passwörter werden nur mit einem Kennsatz ab 10 Zeichen verschlüsselt gespeichert. Der Kennsatz wird nicht behalten.', 'Les mots de passe ne sont enregistrés que chiffrés, avec une phrase de 10 caractères ou plus. La phrase n’est pas conservée.', 'Le password si salvano solo cifrate, con una frase di almeno 10 caratteri. La frase non viene conservata.', 'パスワードは10文字以上のパスフレーズで暗号化した場合のみ保存します。パスフレーズは保持しません。', '只有输入至少10个字符的口令时才加密保存密码。口令不会保留。', 'As palavras-passe só são guardadas cifradas, com uma frase de 10 caracteres ou mais. A frase não é conservada.'],
   passphrase: ['Passphrase', 'Frase de paso', 'Kennsatz', 'Phrase secrète', 'Frase segreta', 'パスフレーズ', '口令', 'Frase-passe'],

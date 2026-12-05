@@ -3,10 +3,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'batteries', 'inverters', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
-const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
+const PAGES = ['summary', 'flow', 'clock', 'batteries', 'inverters', 'charts', 'firmware', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
+const ICONS = { summary: '◎', flow: '⇆', clock: '◷', charts: '⌇', firmware: '▣', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
 // The groups of the menu, as in the field nodes.
-const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
+const GROUP_OF = { summary: 'grp_screen', flow: 'grp_solar', clock: 'grp_screen', charts: 'grp_solar', firmware: 'grp_solar', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
 // DEMO, fixed over every page (also the sign-in) while the screen shows made-up readings. The word is the same in the eight languages.
@@ -171,8 +171,8 @@ function batteriesPage(data) {
   const view = data.view;
   const out = linkNotes(data);
   if (!view.batteries.length) out.push(el('p', { class: 'muted' }, view.empty));
-  for (const battery of view.batteries) {
-    out.push(above(card(battery.title, ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null)));
+  for (const [n, battery] of view.batteries.entries()) {
+    out.push(above(card(battery.title, batteryMark(data.energy, n), ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null)));
     out.push(above(el('div', { class: 'grid' }, ...battery.modules.map((module) => moduleView(view, battery, module)))));
   }
   return out;
@@ -180,7 +180,7 @@ function batteriesPage(data) {
 
 function invertersPage(data) {
   const view = data.view;
-  const cards = view.inverters.map((inverter) => card(inverter.title, ...headOf(inverter), rowsOf(inverter.rows),
+  const cards = view.inverters.map((inverter, n) => card(inverter.title, activity(data.energy, n), ...headOf(inverter), rowsOf(inverter.rows),
     inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null));
   return [...linkNotes(data), cards.length ? el('div', { class: 'grid' }, ...cards) : el('p', { class: 'muted' }, view.empty)];
 }
@@ -279,12 +279,186 @@ function summaryPage(data, board) {
   const alarms = view.alarms.length
     ? view.alarms.map((a) => el('div', { class: a.level === 'bad' ? 'note bad' : 'note' }, a.text + ' · ' + a.where + (a.detail ? ' · ' + a.detail : '')))
     : [el('p', { class: 'muted' }, view.quiet)];
-  const brief = (item, page, rows) => card(item.title, ...headOf(item), rowsOf(rows),
+  const brief = (item, page, rows, mark) => card(item.title, mark, ...headOf(item), rowsOf(rows),
     actions(el('button', { type: 'button', class: 'b', onclick: () => go(page) }, t(page))));
   const cards = [card(t('totals'), rowsOf(view.totals)), card(t('alarms_list'), ...alarms),
-    ...view.batteries.map((b) => brief(b, 'batteries', b.rows.slice(0, 6))), ...view.inverters.map((i) => card(i.title, ...headOf(i), ...(i.bypass ? [el('div', { class: 'note' }, i.bypass)] : []), rowsOf(i.brief),
+    ...view.batteries.map((b, n) => brief(b, 'batteries', b.rows.slice(0, 6), batteryMark(data.energy, n))), ...view.inverters.map((i, n) => card(i.title, activity(data.energy, n), ...headOf(i), ...(i.bypass ? [el('div', { class: 'note' }, i.bypass)] : []), rowsOf(i.brief),
       actions(el('button', { type: 'button', class: 'b', onclick: () => go('inverters') }, t('inverters')))))];
   return [...linkNotes(data), above(el('div', { class: 'grid' }, ...cards)), el('div', { class: 'grid' }, ...boardCards(board))];
+}
+
+// ---- what moves: the rules are the board's (data.energy); a period of 0, or animations off, is the same mark standing still ---------
+const TINTS = { bad: 'var(--bad)', warn: 'var(--warn)', ok: 'var(--ok)', accent: 'var(--accent)', soft: 'var(--muted)' };
+
+function moving(node, name, ms, on) {
+  if (on && ms) node.style.animation = name + ' ' + ms + 'ms linear infinite';
+  return node;
+}
+
+// Two dots that go round while an inverter feeds the house, a halo for a fault or a bypass, and a light for each panel input that gives current.
+function activity(energy, n) {
+  const i = energy.inverters[n];
+  if (!i) return null;
+  const mark = el('span', { class: i.working ? 'act' : 'act still' }, el('i', {}), el('i', {}));
+  mark.style.color = TINTS[i.tint];
+  if (i.halo) moving(mark, 'halo', i.halo === 'fault' ? 1000 : 1800, energy.animate);
+  else if (i.working) moving(mark, 'turn', 1600, energy.animate);
+  const lights = [i.pv1_ms, i.pv2_ms].filter(Boolean).map((ms) => moving(el('span', { class: 'light' }), 'breathe', ms, energy.animate));
+  return el('div', { class: 'marks' }, mark, ...lights);
+}
+
+// A battery that fills while it charges and empties while it discharges.
+function levelBar(percent, dir, ms, animate, wider) {
+  const level = el('i', {});
+  level.style.width = Math.max(0, percent) + '%';
+  if (dir) moving(level, dir === 'forward' ? 'fill' : 'drain', ms, animate);
+  return el('span', { class: wider ? 'cellbar wide' : 'cellbar' }, level);
+}
+
+function batteryMark(energy, n) {
+  const b = energy.batteries[n];
+  return b ? el('div', { class: 'marks' }, levelBar(b.soc_percent, b.dir, b.ms, energy.animate)) : null;
+}
+
+function svg(tag, attributes, ...children) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [name, value] of Object.entries(attributes || {})) node.setAttribute(name, value);
+  for (const child of children) if (child !== null && child !== undefined) node.append(child);
+  return node;
+}
+
+const svgText = (x, y, content, size, colour, anchor) => svg('text', { x, y, 'font-size': size, fill: colour || 'var(--text)', 'text-anchor': anchor || 'middle' }, String(content));
+
+// The energy flow of the screen: panels, inverter, batteries, house and grid. In bypass the grid is joined straight to the house.
+function flowPage(data) {
+  const e = data.energy;
+  const w = e.words;
+  const box = (x, y, name, value, colour, extra) => svg('g', {}, svg('rect', { x, y, width: 270, height: extra ? 120 : 96, rx: 12, class: 'node' }), svgText(x + 135, y + 34, name, 18, 'var(--muted)'),
+    svgText(x + 135, y + 70, value, 24, colour), extra ? svgText(x + 135, y + 102, extra, 16, 'var(--muted)') : null);
+  const line = (path, move, colour) => {
+    const base = svg('path', { d: path, class: 'wire' });
+    if (!move || !move.dir) return svg('g', {}, base);
+    const dots = svg('path', { d: path, class: 'dots' });
+    dots.style.stroke = colour;
+    moving(dots, move.dir === 'forward' ? 'run' : 'back', move.ms, e.animate);
+    return svg('g', {}, base, dots);
+  };
+  const hub = box(377, 110, w.inverters, e.mode, TINTS[e.mode_tint], e.supply || ' ');
+  if (e.bypass) hub.firstChild.style.stroke = 'var(--warn)';
+  const picture = svg('svg', { viewBox: '0 0 1024 470', class: 'flow', role: 'img', 'aria-label': t('flow') },
+    line('M284 72H330V150H375', e.panels, '#FFB020'),
+    e.bypass ? line('M284 298H877V224', e.home, 'var(--warn)') : line('M284 298H330V200H375', null),
+    line('M649 174H740', e.home, '#00E5FF'), line('M512 232V320', e.battery, e.battery.dir === 'backward' ? '#FFB020' : '#5DF0C4'),
+    e.bypass ? svgText(630, 285, e.bypass_word, 22, 'var(--warn)') : null,
+    box(12, 24, w.panels, e.panels.value, '#FFB020'), box(12, 250, w.grid, e.grid, e.grid_present ? 'var(--text)' : 'var(--muted)'), hub,
+    box(742, 126, w.home, e.home.value), box(377, 322, w.batteries + '  ' + e.soc, e.battery.value, e.soc_low ? 'var(--warn)' : 'var(--ok)', e.battery_word));
+  return [...linkNotes(data), card(t('flow'), el('div', { class: 'scroll' }, picture))];
+}
+
+// The clock view of the screen, to be read from across a room: the time is the one of the screen.
+function clockPage(data, board) {
+  const e = data.energy;
+  const mode = el('div', { class: 'face-mode' }, e.mode);
+  mode.style.color = TINTS[e.mode_tint];
+  const side = (name, move) => el('div', {}, el('div', { class: 'hint' }, name), moving(el('div', { class: 'face-value' }, move.value), 'breathe', move.ms, e.animate));
+  return [...linkNotes(data), el('div', { class: 'face' }, el('div', { class: 'face-time' }, board.local_time), el('div', { class: 'hint' }, e.words.batteries), el('div', { class: 'face-soc' }, e.soc),
+    levelBar(e.soc_percent, e.battery.dir, e.battery.ms, e.animate, true), mode, el('div', { class: 'face-sides' }, side(e.words.panels, e.panels), side(e.words.home, e.home)))];
+}
+
+// ---- the charts: the board works out the plot (as for its own screen), the browser draws it ---------------------------------------
+const chart = { kind: 0, i: 0, chart: 0, range: 0, zoom: 0, pan: 0 };
+const chartQuery = () => Object.entries(chart).map(([name, value]) => name + '=' + value).join('&');
+
+function plotView(data) {
+  const p = data.plot;
+  const low = Number(p.low);
+  const high = Number(p.high);
+  const step = Number(p.step);
+  const last = p.series[0].points.length - 1;
+  const across = (bin) => 60 + (bin * 940) / Math.max(1, last);
+  const up = (value) => 270 - ((value - low) * 250) / (high - low || 1);
+  const picture = svg('svg', { viewBox: '0 0 1010 300', class: 'plot' });
+  for (let n = 0; n <= 20 && low + n * step <= high + step / 2; n += 1) {
+    const value = low + n * step;
+    picture.append(svg('path', { d: 'M60 ' + up(value) + 'H1000', class: 'grid-line' }), svgText(52, up(value) + 5, Number(value.toFixed(3)), 14, 'var(--muted)', 'end'));
+  }
+  for (const level of p.lines) {
+    const mark = svg('path', { d: 'M60 ' + up(Number(level.value)) + 'H1000', class: 'level' });
+    mark.style.stroke = level.bad ? 'var(--bad)' : 'var(--warn)';
+    picture.append(mark);
+  }
+  for (const series of p.series) {
+    let path = '';
+    let open = false;
+    series.points.forEach((value, bin) => {
+      if (value === '') { open = false; return; }
+      path += (open ? 'L' : 'M') + across(bin).toFixed(1) + ' ' + up(Number(value)).toFixed(1) + (open ? '' : 'h0.1');
+      open = true;
+    });
+    picture.append(svg('path', { d: path, fill: 'none', stroke: series.colour, 'stroke-width': '2.5', 'stroke-linecap': 'round' }));
+  }
+  picture.append(svgText(60, 292, '-' + p.minutes + ' min', 14, 'var(--muted)', 'start'), svgText(1000, 292, data.pan ? ' ' : data.now, 14, 'var(--muted)', 'end'));
+  const read = el('p', { class: 'muted' }, ' ');
+  picture.addEventListener('pointermove', (event) => {
+    const frame = picture.getBoundingClientRect();
+    const share = (((event.clientX - frame.left) / frame.width) * 1010 - 60) / 940;
+    const bin = Math.round(Math.min(1, Math.max(0, share)) * last);
+    read.textContent = p.series.map((s) => s.name + ': ' + (s.points[bin] === '' ? '--' : s.points[bin] + ' ' + p.unit)).join(' · ');
+  });
+  const legend = p.series.map((s) => {
+    const dot = el('span', { class: 'light' });
+    dot.style.background = s.colour;
+    return el('p', {}, dot, ' ' + s.name + '   ' + data.last + ' ' + s.last + '   ' + data.min + ' ' + s.min + '   ' + data.max + ' ' + s.max + ' ' + p.unit);
+  });
+  return [el('div', { class: 'scroll' }, picture), read, ...legend];
+}
+
+function chartsPage(data) {
+  const button = (content, here, change, off) => {
+    const node = el('button', { type: 'button', class: here ? 'b primary' : 'b', onclick: () => { Object.assign(chart, change); draw(); } }, content);
+    node.disabled = off === true;
+    return node;
+  };
+  const subject = choice(data.subjects.map((s) => [s.kind + ':' + s.i, s.name]), chart.kind + ':' + chart.i);
+  subject.addEventListener('change', () => {
+    const [kind, i] = subject.value.split(':').map(Number);
+    Object.assign(chart, { kind, i, chart: 0, zoom: 0, pan: 0 });
+    draw();
+  });
+  state.following = data.loading;
+  return [card(t('charts'), subject, actions(...data.ranges.map((name, range) => button(name, range === chart.range, { range, zoom: 0, pan: 0 }))),
+    actions(...data.charts.map((name, n) => button(name, n === data.chart, { chart: n }))),
+    data.note ? el('p', { class: 'muted' }, data.note) : null, ...(data.plot.series ? plotView(data) : []),
+    actions(button('+', false, { zoom: data.zoom + 1 }, data.zoom >= data.max_zoom), button('−', false, { zoom: data.zoom - 1, pan: Math.floor(data.pan / 2) }, data.zoom <= 0),
+      button('◀', false, { pan: data.pan + 1 }, data.pan >= data.max_pan), button('▶', false, { pan: data.pan - 1 }, data.pan <= 0)))];
+}
+
+// ---- preparing a firmware update from the card: nothing is sent, there is no order that does -----------------------------------------
+const prepare = { step: -1, said: '' };
+
+function firmwarePage(data) {
+  const order = async (action, file) => {
+    const answer = await api('firmware', { action, file });
+    if (answer.status !== 200) prepare.said = answer.data.error || 'failed';
+    else prepare.said = action === 'record' ? 'fw_recorded' : '';
+    draw();
+  };
+  const warning = above(el('div', { class: 'note' }, data.nothing_sent));
+  state.following = data.reading;
+  if (data.note) return [warning, el('p', { class: 'muted' }, data.note)];
+  const files = data.files.map((name) => el('button', { type: 'button', class: name === data.chosen ? 'b primary' : 'b', onclick: () => { prepare.step = -1; order('choose', name); } }, name));
+  const parts = [actions(...files), data.chosen ? el('h3', {}, data.chosen) : el('p', { class: 'muted' }, data.words.pick)];
+  if (data.state) parts.push(el('p', { class: 'muted' }, data.state));
+  for (const line of data.lines) parts.push(el('p', { class: 'mono' }, line));
+  if (data.lines.length) {
+    parts.push(actions(el('button', { type: 'button', class: 'b', onclick: () => order('record', data.chosen) }, data.words.record),
+      el('button', { type: 'button', class: 'b', onclick: () => { prepare.step = (prepare.step + 1) % data.steps.length; draw(); } }, data.words.simulate)));
+    if (prepare.step >= 0) parts.push(el('div', { class: 'note' }, data.words.banner + ' · ' + data.steps[prepare.step]));
+  }
+  if (prepare.said) parts.push(el('div', { class: prepare.said === 'fw_recorded' ? 'note info' : 'err' }, t(prepare.said)));
+  for (const row of data.equipment) parts.push(el('p', {}, row.title), el('div', { class: row.prepared ? 'note info' : 'note' }, row.verdict));
+  if (data.empty) parts.push(el('p', { class: 'muted' }, data.empty));
+  return [warning, card(t('firmware'), ...parts)];
 }
 
 // ---- changing settings ---------------------------------------------------------------------------------------------------------
@@ -709,7 +883,7 @@ function helpPage() {
 }
 
 // What each page asks the board for, and how it is drawn from the answers.
-const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], files: [[], filesPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
+const SOURCES = { flow: [['solar'], flowPage], clock: [['solar', 'board'], clockPage], charts: [['history'], chartsPage], firmware: [['firmware'], firmwarePage], help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], files: [[], filesPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
   checker: [['checker', 'thresholds'], checkerPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
@@ -827,7 +1001,10 @@ async function draw() {
   let content;
   try {
     const answers = [];
-    for (const path of paths) answers.push(await api(path === 'solar' ? 'solar?lang=' + state.language : path));   // one after the other: the board serves two connections
+    for (const path of paths) {
+      const extra = path === 'history' ? '&' + chartQuery() : '';
+      answers.push(await api(['solar', 'history', 'firmware'].includes(path) ? path + '?lang=' + state.language + extra : path));
+    }   // one after the other: the board serves two connections
     if (answers.some((a) => a.status === 401)) { start(); return; }
     const refused = answers.find((a) => a.status !== 200);
     if (!refused && paths[0] === 'solar') state.link = answers[0].data.link;
@@ -838,8 +1015,10 @@ async function draw() {
   if (page !== state.page) return;   // another page was chosen while this one was asked for
   root.replaceChildren(shell(content));
   // the summary follows the installation; the other pages are read when they are opened
-  if (page === 'summary' || page === 'batteries' || page === 'inverters') state.timer = window.setTimeout(draw, 5000);
-  else if (page === 'update' && state.following) state.timer = window.setTimeout(draw, 1000);   // also while the screen restarts
+  if (page === 'update' && state.following) state.timer = window.setTimeout(draw, 1000);   // also while the screen restarts
+  else if ((page === 'charts' || page === 'firmware') && state.following) state.timer = window.setTimeout(draw, 2000);   // while something is being read
+  else if (['summary', 'flow', 'clock', 'batteries', 'inverters'].includes(page)) state.timer = window.setTimeout(draw, 5000);
+  else if (page === 'charts') state.timer = window.setTimeout(draw, 30000);
 }
 
 async function start() {

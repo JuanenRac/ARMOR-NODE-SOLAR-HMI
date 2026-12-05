@@ -11,6 +11,7 @@
 #include "web_board.hpp"
 #include "web_config.hpp"
 #include "web_data.hpp"
+#include "web_firmware.hpp"
 
 namespace armor::solarhmi::web {
 
@@ -34,6 +35,9 @@ struct Sources {
   std::function<std::string()> slot_copy;     // starts the copy of the running image into the other slot: "" or why not
   std::function<std::string()> backup_list;   // the settings files of the card, as JSON
   std::function<BackupAnswer(const std::string& body, std::uint32_t source, bool secure)> backup;
+  std::function<std::string(const std::string& uri, std::string_view language)> history;    // the charts of one equipment, as JSON
+  std::function<std::string(std::string_view language)> firmware;                          // preparing an update from the card: nothing is sent
+  std::function<FirmwareAnswer(const std::string& body)> firmware_order;                   // chooses a file or writes the record
   std::function<void()> restart;     // asks for a restart, made after the answer has left
 };
 

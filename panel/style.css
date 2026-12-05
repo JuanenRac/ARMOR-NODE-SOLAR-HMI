@@ -125,3 +125,36 @@ pre.code { margin: 0; padding: .7rem .8rem; border: 1px solid var(--line); borde
 .copy-btn svg { display: block; }
 .copy-btn .copy-note { font-size: .75rem; }
 .copy-btn.bad { color: #ff8e99; }
+
+/* What moves on the solar pages: it moves only when the board says so. */
+.marks { display: flex; align-items: center; gap: .6rem; margin: .3rem 0; }
+.act { position: relative; width: 20px; height: 20px; border-radius: 50%; }
+.act i { position: absolute; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.act i:first-child { left: 0; }
+.act i:last-child { right: 0; }
+.act.still i:first-child { left: 6px; }
+.act.still i:last-child { display: none; }
+.light { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #FFB020; }
+.cellbar { display: inline-block; width: 64px; height: 14px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.cellbar.wide { width: 60%; }
+.cellbar i { display: block; height: 100%; background: var(--ok); }
+.flow, .plot { width: 100%; min-width: 560px; height: auto; font-family: var(--sans); }
+.flow .node { fill: #0b202a; stroke: var(--line); stroke-width: 1.5; }
+.flow .wire { fill: none; stroke: var(--line); stroke-width: 4; }
+.flow .dots { fill: none; stroke-width: 9; stroke-linecap: round; stroke-dasharray: 0 28; }
+.plot .grid-line { stroke: var(--line-soft); fill: none; }
+.plot .level { fill: none; stroke-dasharray: 8 6; }
+.face { margin: 0 auto; width: min(460px, 100%); aspect-ratio: 1; border-radius: 50%; background: #0b202a; border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; text-align: center; }
+.face-time { font-size: 3.4rem; font-weight: 600; }
+.face-soc { font-size: 2.4rem; }
+.face-mode { font-size: 1.2rem; }
+.face-sides { display: flex; gap: 2.4rem; }
+.face-value { font-size: 1.15rem; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes halo { 50% { box-shadow: 0 0 0 6px currentColor; opacity: .55; } }
+@keyframes breathe { 50% { opacity: .35; } }
+@keyframes fill { from { width: 8%; } }
+@keyframes drain { to { width: 8%; } }
+@keyframes run { to { stroke-dashoffset: -28; } }
+@keyframes back { to { stroke-dashoffset: 28; } }
+@media (prefers-reduced-motion: reduce) { .marks *, .flow *, .face * { animation: none !important; } }

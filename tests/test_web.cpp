@@ -12,6 +12,8 @@
 #include "web_auth.hpp"
 #include "web_config.hpp"
 #include "web_data.hpp"
+#include "web_firmware.hpp"
+#include "web_history.hpp"
 
 using namespace armor::solarhmi;
 
@@ -138,6 +140,76 @@ void pages() {
   CHECK(web::language_of("/api/v1/solar?lang=de") == "de" && web::language_of("/api/v1/solar").empty());
 }
 
+// The clock view, the energy flow, the moving icons, the charts and the preparation of firmware of the web access: the same rules as the screen, and nothing that sends.
+void parity() {
+  Snapshot snapshot;
+  snapshot.totals.pv_w = 1500.0;
+  snapshot.totals.load_w = 700.0;
+  Inverter inverter;
+  inverter.node = "n1";
+  inverter.device = "inv";
+  inverter.mode = "line";
+  inverter.reported_mode = "bypass";
+  inverter.grid_v = 230.0;
+  inverter.out_w = 700.0;
+  snapshot.inverters.push_back(inverter);
+  armor::json::Value document;
+  const std::string live = web::solar_json(snapshot, Link::kOnline, "en");
+  CHECK(armor::json::parse(live, document) && document.get("energy") != nullptr);
+  CHECK(live.find("\"bypass\":true") != std::string::npos && live.find("\"halo\":\"bypass\"") != std::string::npos && live.find("\"animate\":true") != std::string::npos);
+  CHECK(live.find("\"dir\":\"forward\"") != std::string::npos);
+  // nothing moves for an old reading
+  const std::string old = web::solar_json(snapshot, Link::kStale, "en", false);
+  CHECK(old.find("\"dir\":\"forward\"") == std::string::npos && old.find("\"bypass\":false") != std::string::npos && old.find("\"animate\":false") != std::string::npos);
+
+  CHECK(web::route_of("/api/v1/history?i=0") == web::Route::kHistory && web::route_of("/api/v1/firmware") == web::Route::kFirmware);
+  const web::HistoryQuery q = web::history_query("/api/v1/history?lang=es&kind=1&i=0&chart=9999&range=7&zoom=9&pan=999");
+  CHECK(q.inverter && q.index == 0 && q.chart == 0 && q.range == 0 && q.zoom.level == kMaxZoom);
+  std::string node, device;
+  CHECK(web::history_subject(snapshot, q, node, device) && node == "n1" && device == "inv");
+  CHECK(!web::history_subject(snapshot, web::history_query("/api/v1/history?i=3"), node, device));
+  HistoryReply reply;
+  const web::HistoryQuery first = web::history_query("/api/v1/history?kind=1&i=0");
+  std::string charts = web::history_json(snapshot, first, reply, "en");
+  CHECK(armor::json::parse(charts, document) && charts.find("\"loading\":true") != std::string::npos && charts.find("\"plot\":{}") != std::string::npos);
+  reply.history.node = "n1";
+  reply.history.device = "inv";
+  reply.history.minutes = kRangeMinutes[0];
+  for (int i = 0; i < 5; ++i) {
+    HistoryPoint point;
+    point.t_ms = 1000000 + i * 60000;
+    point.v[static_cast<std::size_t>(Metric::kPv)] = 100.0 * i;
+    reply.history.points.push_back(point);
+  }
+  charts = web::history_json(snapshot, first, reply, "en");
+  CHECK(armor::json::parse(charts, document) && charts.find("\"series\":[") != std::string::npos && charts.find("\"loading\":false") != std::string::npos);
+
+  // firmware: only a file the card lists is read, and nothing is recorded in a demonstration
+  int chosen = 0, recorded = 0;
+  web::FirmwareBoard board;
+  board.list = [] { return fw::Listing{2, {{"/firmware/a.bin", 10}}}; };
+  board.reading = [] {
+    fw::Reading file;
+    file.phase = fw::Phase::kDone;
+    file.name = "/firmware/a.bin";
+    file.size = 10;
+    file.sha256 = std::string(64, 'a');
+    return file;
+  };
+  board.choose = [&chosen](const std::string&) { ++chosen; };
+  board.record = [&recorded](const std::string&) {
+    ++recorded;
+    return true;
+  };
+  CHECK(web::firmware_order("{\"action\":\"choose\",\"file\":\"/other\"}", false, snapshot, true, board).status == 409 && chosen == 0);
+  CHECK(web::firmware_order("{\"action\":\"choose\",\"file\":\"/firmware/a.bin\"}", false, snapshot, true, board).status == 200 && chosen == 1);
+  CHECK(web::firmware_order("{\"action\":\"send\",\"file\":\"/firmware/a.bin\"}", false, snapshot, true, board).status == 400);
+  CHECK(web::firmware_order("{\"action\":\"record\",\"file\":\"/firmware/a.bin\"}", true, snapshot, false, board).status == 409 && recorded == 0);
+  CHECK(web::firmware_order("{\"action\":\"record\",\"file\":\"/firmware/a.bin\"}", false, snapshot, true, board).status == 200 && recorded == 1);
+  const std::string page = web::firmware_json(board.list(), board.reading(), snapshot, false, "en");
+  CHECK(armor::json::parse(page, document) && page.find("fwp_") == std::string::npos && page.find("SHA-256") != std::string::npos);
+}
+
 // HTTP and HTTPS give the same access: one table of endpoints for both, the same paths and pages, HTTP/1.1 only in the handshake, and only the cookie differs.
 void http_and_https() {
   // one GET and one POST of "/*": the two servers register exactly this table, so a path exists on both or on neither
@@ -255,6 +327,7 @@ void states() {
 
 int main() {
   changes();
+  parity();
   states();
   http_and_https();
   // off by default, also for the settings of an older image
