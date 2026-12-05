@@ -271,7 +271,7 @@ ARMOR-NODE-SOLAR-HMI/
 ├── variants/                autre puce ou dalle
 ├── panel/                   pages web
 ├── tools/                   contrôles communs
-├── images/                  images des README
+├── images/                  bannière, images, captures
 ├── .github/                 workflows et formulaires
 ├── armor.project.json       manifeste
 ├── CHANGELOG.md             changements
