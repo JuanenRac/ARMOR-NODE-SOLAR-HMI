@@ -365,6 +365,13 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "demo_summary");
   ui::show(ui::Page::kBatteries);
   save(directory, language, "demo_batteries");
+  // the first inverter says it is in bypass: the summary says so and the energy flow joins the grid to the house
+  if (!demo::snapshot(24, g_state.snapshot)) ++g_failures;
+  ++g_state.generation;
+  ui::show(ui::Page::kSummary);
+  save(directory, language, "demo_bypass");
+  ui::show(ui::Page::kFlow);
+  save(directory, language, "demo_bypass_flow");
   g_state.demo = false;
   ui::show(ui::Page::kSummary);
 }

@@ -3,6 +3,7 @@
 #include <string>
 
 #include "check.hpp"
+#include "screen_model.hpp"
 #include "solar_data.hpp"
 
 using namespace armor::solarhmi;
@@ -17,6 +18,29 @@ std::string answer(const std::string& devices, const std::string& totals = "{\"i
 }  // namespace
 
 // where the house is fed from: each rule of the contract, and the two panel inputs
+static void test_current_and_mode() {
+  Inverter unit;
+  unit.mode = "line";
+  unit.out_v = 230.0;
+  unit.out_hz = 50.0;
+  CHECK(!output_current(unit).amps && format_current(output_current(unit)) == "--");
+  unit.out_va = 2300.0;
+  unit.out_w = 2000.0;
+  CHECK(format_current(output_current(unit)) == "\xE2\x89\x88 10.0 A");
+  unit.out_a = 9.5;
+  CHECK(format_current(output_current(unit)) == "9.5 A");
+  unit.out_a.reset();
+  unit.out_va = 0.0;
+  CHECK(!output_current(unit).amps);   // watts but no apparent power
+  unit.out_v = 0.0;
+  CHECK(!output_current(unit).amps);
+  CHECK(shown_mode(unit) == "line" && !says_bypass(unit));
+  unit.reported_mode = "bypass";
+  CHECK(shown_mode(unit) == "bypass" && says_bypass(unit));
+  unit.stale = true;
+  CHECK(!says_bypass(unit));
+}
+
 static void test_supply() {
   Inverter i;
   i.mode = "battery"; i.load_on = true; i.grid_v = 230; i.grid_hz = 50; i.out_v = 230; i.out_hz = 50; i.pv_w = 1500; i.battery_a = 5;
@@ -36,6 +60,7 @@ static void test_supply() {
 
 int main() {
   test_supply();
+  test_current_and_mode();
   Snapshot snapshot;
 
   CHECK(read_snapshot("", snapshot) == ReadError::kNotJson);

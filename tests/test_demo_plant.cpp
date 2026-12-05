@@ -1,5 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the demonstration mode: every phase is read by the screen's own reader and looks the way its name says, and it is off by default.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include <set>
 #include <string>
 
 #include "check.hpp"
@@ -35,6 +36,12 @@ int main() {
   CHECK(two_inputs(at(4).inverters[0]) && !two_inputs(at(4).inverters[1]) && at(4).inverters[0].output_priority == "sbu" && at(4).inverters[0].pv_today_wh);
   CHECK(std::string(supply_of(at(4).inverters[0])) == "solar" && std::string(supply_of(at(24).inverters[0])) == "grid" && std::string(supply_of(at(4).inverters[1])) == "grid");
   CHECK(std::string(supply_of(at(40).inverters[0])) == "solar_battery" && std::string(supply_of(at(80).inverters[0])) == "battery");
+  // the modes are walked as an inverter reports them, bypass included; a finer word never changes the plain mode
+  CHECK(says_bypass(at(24).inverters[0]) && !says_bypass(at(4).inverters[0]) && shown_mode(at(24).inverters[0]) == "bypass" && at(24).inverters[0].mode == "line");
+  std::set<std::string> seen;
+  for (std::uint32_t t = 0; t < static_cast<std::uint32_t>(demo::kCycleS); t += demo::kStepS) seen.insert(shown_mode(at(t).inverters[1]));
+  CHECK(seen.size() == 12 && seen.count("bypass") == 1 && seen.count("fault") == 1 && seen.count("shutdown") == 1);
+  CHECK(!output_current(at(70).inverters[1]).amps);   // output off in standby: no current is made up
   CHECK(*at(4).batteries[0].current_a > 0);                       // charging
   CHECK(!at(24).batteries[0].stack[0].cells_balancing.empty());   // balancing
   CHECK(*at(40).batteries[0].current_a < 0);                      // discharging
