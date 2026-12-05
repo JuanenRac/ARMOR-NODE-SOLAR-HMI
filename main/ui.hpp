@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "battery_order.hpp"
+#include "fw_prepare.hpp"
 #include "web_api.hpp"
 #include "web_board.hpp"
 #include "pin_gate.hpp"
@@ -103,9 +104,15 @@ struct Actions {
   // `history_take` gives what was read, and nothing is copied when the generation it is given is still the current one. Absent: the page offers no charts.
   std::function<void(const std::string& node, const std::string& device, int minutes)> history_ask;
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
+  // Preparing a firmware update of a battery or an inverter from the microSD card, with nothing sent (core/fw_prepare.hpp): the files of the card, reading one (size, SHA-256 and
+  // its description; it runs apart, `fw_reading` says where it is) and a line of the record on the card. Absent: no page.
+  std::function<fw::Listing()> fw_list;
+  std::function<void(const std::string& name)> fw_choose;
+  std::function<fw::Reading()> fw_reading;
+  std::function<bool(const std::string& line)> fw_record;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
@@ -126,6 +133,7 @@ void edit(const std::string& key);           // the keyboard, for one field of t
 void open_choice(const std::string& key);    // opens the drop-down list of a field, when the page shown has it
 void scroll_to(int y);                       // moves a page that scrolls (the pictures of the simulator)
 void show_inverter_chart();                  // the charts of the first inverter (the pictures of the simulator)
+void choose_firmware(const std::string& name);   // as a touch on a file of the firmware page (the pictures of the simulator)
 void refresh();
 
 }  // namespace armor::solarhmi::ui

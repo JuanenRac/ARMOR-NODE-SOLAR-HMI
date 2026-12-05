@@ -20,9 +20,9 @@
 namespace armor::solarhmi {
 
 // ---- the charts and their series (the names, colours and units of ARMOR-STUDIO's BatteryCharts) ----
-enum class ChartId : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCells, kSpread, kInvPower, kInvVoltage, kInvCurrent, kInvSoc, kInvGrid };
+enum class ChartId : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCells, kSpread, kInvPower, kInvVoltage, kInvCurrent, kInvSoc, kInvGrid, kInvPanels };
 constexpr std::size_t kChartCount = 7;           // the charts of a battery
-constexpr std::size_t kInverterChartCount = 5;   // and those of an inverter, after them
+constexpr std::size_t kInverterChartCount = 6;   // and those of an inverter, after them; the last one only for an inverter with two panel inputs
 
 // The colours of Studio's solar menus (SOLAR_COLOURS), as the screen draws them.
 constexpr std::uint32_t kColourPv = 0xFFB020, kColourLoad = 0x00E5FF, kColourBattery = 0x5DF0C4, kColourGrid = 0x9B8CFF, kColourBad = 0xFF7A85;
@@ -63,6 +63,7 @@ inline const std::array<ChartDef, kInverterChartCount>& inverter_chart_defs() {
       {ChartId::kInvCurrent, "current", "A", 1, 1, {{{Metric::kCurrent, "current", kColourPv}, {}}}},
       {ChartId::kInvSoc, "soc", "%", 0, 1, {{{Metric::kSoc, "soc", kColourBattery}, {}}}},
       {ChartId::kInvGrid, "grid", "V", 0, 1, {{{Metric::kGrid, "grid", kColourGrid}, {}}}},
+      {ChartId::kInvPanels, "chart_panels", "W", 0, 2, {{{Metric::kPv1, "pv1", kColourPv}, {Metric::kPv2, "pv2", kColourBattery}}}},
   }};
   return defs;
 }

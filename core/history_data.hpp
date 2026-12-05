@@ -17,8 +17,8 @@
 namespace armor::solarhmi {
 
 // The series a chart can draw, in the order of the table below. The names are the keys of the server's samples (the same as Studio's).
-enum class Metric : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCellMax, kCellMin, kSpread, kPv, kLoad, kGrid };   // the last three are an inverter's
-constexpr std::size_t kMetricCount = 11;
+enum class Metric : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCellMax, kCellMin, kSpread, kPv, kLoad, kGrid, kPv1, kPv2 };   // the last five are an inverter's; kPv1 and kPv2 only when it has two panel inputs
+constexpr std::size_t kMetricCount = 13;
 
 // The most points one answer may hold: the server cuts a history to 96, so this is a guard and not a limit that is ever reached.
 constexpr std::size_t kMaxHistoryPoints = 128;
@@ -69,6 +69,13 @@ inline HistoryError read_history(std::string_view text, History& out) {
       point.v[static_cast<std::size_t>(Metric::kCurrent)] = detail::number_in(sample, "battery_a", -1000, 1000);
       point.v[static_cast<std::size_t>(Metric::kSoc)] = detail::number_in(sample, "battery_percent", 0, 100);
       point.v[static_cast<std::size_t>(Metric::kPv)] = detail::number_in(sample, "pv_w", 0, 100000);
+      // a second panel input: pv_w stays the sum, the first input is what is left of it
+      const Reading second = detail::number_in(sample, "pv2_w", 0, 100000);
+      const Reading total = point.v[static_cast<std::size_t>(Metric::kPv)];
+      if (second && total) {
+        point.v[static_cast<std::size_t>(Metric::kPv1)] = *total > *second ? *total - *second : 0.0;
+        point.v[static_cast<std::size_t>(Metric::kPv2)] = *second;
+      }
       point.v[static_cast<std::size_t>(Metric::kLoad)] = detail::number_in(sample, "out_w", 0, 100000);
       point.v[static_cast<std::size_t>(Metric::kGrid)] = detail::number_in(sample, "grid_v", 0, 600);
       out.points.push_back(std::move(point));

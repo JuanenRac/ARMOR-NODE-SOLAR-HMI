@@ -280,6 +280,16 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::choose_chart(7, 1);
   ui::show_inverter_chart();
   save(directory, language, "inverter_history");
+  ui::choose_chart(12, 1);
+  ui::refresh();
+  save(directory, language, "inverter_panels");
+  // preparing a firmware update from the card: a made-up file and description, nothing is sent
+  load(sim::Scenario::kNormal);
+  ui::show(ui::Page::kFirmware);
+  ui::choose_firmware("/firmware/UP2500-demo.bin");
+  save(directory, language, "firmware");
+  ui::scroll_to(300);
+  save(directory, language, "firmware_checks");
   load(sim::Scenario::kNormal);
   load_history(sim::Scenario::kNormal, 60);
   ui::choose_chart(0, 0);
@@ -383,6 +393,22 @@ ui::Actions setup_actions() {
   actions.dump_erase = [] { return true; };
   actions.factory_reset = [] { return true; };
   actions.orders_switch = [](bool) { return true; };
+  actions.about = [] {
+    return std::vector<std::pair<std::string, std::string>>{{"about_version", "0.0.0 (simulator)"}, {"about_idf", "-"}, {"about_image", "simulator"}, {"about_board", "simulator (no board)"}};
+  };
+  actions.fw_list = [] { return fw::Listing{2, {{"/firmware/UP2500-demo.bin", 262144}, {"/notes.txt", 120}}}; };
+  actions.fw_choose = [](const std::string&) {};
+  actions.fw_reading = [] {
+    fw::Reading file;
+    file.phase = fw::Phase::kDone;
+    file.name = "/firmware/UP2500-demo.bin";
+    file.size = 262144;
+    file.sha256 = std::string(64, 'a');
+    if (fw::parse_manifest("{\"schema\":1,\"kind\":\"battery\",\"models\":[\"US2000C\"],\"version\":\"B66.9.0\",\"size\":262144,\"sha256\":\"" + file.sha256 + "\"}", file.manifest))
+      file.description = fw::Description::kValid;
+    return file;
+  };
+  actions.fw_record = [](const std::string&) { return true; };
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {
     HistoryReply reply;
