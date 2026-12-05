@@ -1041,24 +1041,24 @@ void page_system() {
   // the update: what GitHub says is out and the button that installs it (never by itself)
   const std::string& state = g_state.update_state;
   if (state == "installing" || state == "restarting") {
-    label(g_content, 12, 324, 1000, word(state == "installing" ? "update_installing" : "update_restarting"), Size::kSmall, kAccent);
+    label(g_content, 12, 372, 1000, word(state == "installing" ? "update_installing" : "update_restarting"), Size::kSmall, kAccent);
   } else if (!g_state.update_available.empty() && g_actions.update_install) {
-    label(g_content, 340, 358, 660, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
-    button(g_content, 724, 322, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
-    if (state.rfind("failed:", 0) == 0) label(g_content, 340, 380, 660, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
+    label(g_content, 340, 406, 372, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
+    button(g_content, 724, 398, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
+    if (state.rfind("failed:", 0) == 0) label(g_content, 340, 428, 372, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
   } else if (state.rfind("failed:", 0) == 0) {
-    label(g_content, 340, 358, 660, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
+    label(g_content, 340, 406, 372, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
   }
   // when GitHub was last asked and why it did not answer: a screen that never learns of a release says so here, not only in the log
   if (state != "installing" && state != "restarting") {
     const std::string language(text::effective_language(g_state.language));
-    label(g_content, 12, 322, 700, text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), Size::kSmall, g_state.update_look_reason.empty() ? kSoft : kWarn);
+    label(g_content, 12, 372, 700, text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), Size::kSmall, g_state.update_look_reason.empty() ? kSoft : kWarn);
   }
-  button(g_content, 12, 346, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
+  choice_row(g_content, 12, 318, 700, 48, 350, word("animations"), field_of("screen.animations"));
+  button(g_content, 12, 398, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
-  choice_row(g_content, 12, 408, 700, 48, 350, word("animations"), field_of("screen.animations"));
-  if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) button(g_content, 724, 408, 288, 48, word("slots_button"), kPanelHigh, on_open_slots, 0, Size::kSmall);
-  int y = 466;
+  if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) button(g_content, 724, 318, 288, 48, word("slots_button"), kPanelHigh, on_open_slots, 0, Size::kSmall);
+  int y = 464;
   for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
     lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
     lv_obj_set_style_text_align(text_of_help, LV_TEXT_ALIGN_LEFT, 0);
@@ -1540,18 +1540,20 @@ void page_batteries() {
     label(head, 820, 8, 164, format_percent(battery.soc_percent), Size::kLarge, tint, LV_TEXT_ALIGN_RIGHT);
     motion::bar(head, 18, 80, 964, 22, battery.soc_percent.value_or(-1), bank_flow, tint);
     // the figures of the bank
-    const int w = 152;
+    // the cells need room for both voltages
+    const int w = 136, wide_t = 156, wide_cells = 214, gap = 10;
+    const int x_t = 18 + (w + gap) * 3, x_cells = x_t + wide_t + gap, x_spread = x_cells + wide_cells + gap;
     stat(head, 18, 108, w, word("voltage"), format_value(battery.voltage_v, 2, "V"));
     stat(head, 18 + (w + 10), 108, w, word("current"), format_value(battery.current_a, 2, "A"));
-    stat(head, 18 + (w + 10) * 2, 108, w, word("battery_power"), format_power(battery.power_w),
+    stat(head, 18 + (w + 10) * 2, 108, w, word("chart_power"), format_power(battery.power_w),
          bank_flow.direction == flow::Direction::kForward ? motion::kChargeColour : bank_flow.direction == flow::Direction::kBackward ? motion::kDischargeColour : kInk);
-    stat(head, 18 + (w + 10) * 3, 108, w, word("temperature"), hot ? format_value(hottest, 1, "°C") : std::string("--"));
+    stat(head, x_t, 108, wide_t, word("temperature"), hot ? format_value(hottest, 1, "°C") : std::string("--"));
     if (hot) {
       const bool too_hot = hottest >= g_state.limits.temp_high_c, too_cold = hottest <= g_state.limits.temp_low_c;
-      motion::thermometer(head, 18 + (w + 10) * 3 + w - 22, 118, hottest, too_hot ? kAlarm : too_cold ? kAccent : kOk, too_hot || too_cold, fresh);
+      motion::thermometer(head, x_t + wide_t - 22, 118, hottest, too_hot ? kAlarm : too_cold ? kAccent : kOk, too_hot || too_cold, fresh);
     }
-    stat(head, 18 + (w + 10) * 4, 108, w, word("cells"), cells ? format_value(lowest, 3, "") + " - " + format_value(highest, 3, "V") : std::string("--"));
-    stat(head, 18 + (w + 10) * 5, 108, w, word("spread"), spread >= 0 ? std::to_string(spread) + " mV" : std::string("--"), spread > g_state.limits.spread_warn_mv ? kWarn : kInk);
+    stat(head, x_cells, 108, wide_cells, word("cells"), cells ? format_value(lowest, 3, "") + " - " + format_value(highest, 3, "V") : std::string("--"));
+    stat(head, x_spread, 108, w, word("spread"), spread >= 0 ? std::to_string(spread) + " mV" : std::string("--"), spread > g_state.limits.spread_warn_mv ? kWarn : kInk);
     // capacity, energy, health and modules
     std::string line;
     if (battery.capacity_ah) {
@@ -1712,7 +1714,7 @@ void draw_chart(const Plot& plot, const ChartDef& def) {
   lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
   lv_chart_set_point_count(chart, static_cast<uint32_t>(kBins));
   const int steps = std::clamp(static_cast<int>(std::lround((plot.scale.high - plot.scale.low) / plot.scale.step)), 1, 12);
-  lv_chart_set_div_line_count(chart, static_cast<uint8_t>(steps - 1), 3);
+  lv_chart_set_div_line_count(chart, static_cast<uint8_t>(steps + 1), 5);   // the two borders count: a line at every tick
   int factor = 1;
   for (int i = 0; i < def.decimals; ++i) factor *= 10;
   lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, static_cast<int32_t>(std::lround(plot.scale.low * factor)), static_cast<int32_t>(std::lround(plot.scale.high * factor)));
@@ -1766,7 +1768,9 @@ void page_history() {
     button(g_content, 700 + static_cast<int>(i) * 104, 6, 96, 48, text::fill(word("range_hours"), std::to_string(kRangeMinutes[i] / 60)), here ? kAccent : kPanel, on_range, static_cast<std::intptr_t>(i), Size::kSmall,
            here ? kBack : kInk);
   }
-  const std::size_t tabs = g_history_inverter ? kInverterChartCount : kChartCount;
+  // the chart of the panel inputs, the last of an inverter, only for one that has two
+  const bool two = g_history_inverter && two_inputs(g_state.snapshot.inverters[g_inverter]);
+  const std::size_t tabs = !g_history_inverter ? kChartCount : two ? kInverterChartCount : kInverterChartCount - 1;
   for (std::size_t i = 0; i < tabs; ++i) {
     const ChartDef& shown = g_history_inverter ? inverter_chart_defs()[i] : chart_defs()[i];
     const bool here = shown.id == g_chart;
@@ -2009,6 +2013,8 @@ void page_alarms() {
   if (alarms.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "all_quiet"), Size::kNormal, kSoft);
 }
 
+void on_open_firmware(lv_event_t*);   // the page of the equipment firmware, below
+
 void page_settings() {
   lv_obj_t* card = box(g_content, 12, 8, 1000, 240, kPanel);
   label(card, 20, 20, 300, word("language"), Size::kNormal, kSoft);
@@ -2022,6 +2028,7 @@ void page_settings() {
     card_line += " - " + word("sd_free") + " " + format_number(static_cast<double>(g_state.sd_free) / 1073741824.0, 2) + " / " + format_number(static_cast<double>(g_state.sd_total) / 1073741824.0, 2) + " GB";
   label(card, 20, 210, 960, card_line, Size::kSmall, g_state.sd_state == 1 ? kWarn : kSoft);
   label(card, 20, 180, 960, g_state.pin_set ? (g_state.pin_session ? "PIN: " + word("level_ok") : "PIN: " + word("block_no_pin")) : word("pin_none"), Size::kSmall, kSoft);
+  if (g_actions.fw_list && g_state.sd_state != 0) button(g_content, 716, 110, 280, 64, word("fwp_button"), kPanelHigh, on_open_firmware, 0, Size::kSmall);
   if (g_actions.diagnostics) button(g_content, 12, 262, 340, 72, word("diag_button"), kPanelHigh, on_diagnostics, 0);
   if (g_actions.value && g_actions.apply) {
     button(g_content, 364, 262, 340, 72, word("setup_button"), kPanelHigh, on_setup, 0);
@@ -2032,6 +2039,136 @@ void page_settings() {
     button(g_content, 12, 380, 484, 72, word("tester_entry_battery"), kPanelHigh, on_tester, 0);
     button(g_content, 516, 380, 496, 72, word("tester_entry_inverter"), kPanelHigh, on_tester, 1);
   }
+}
+
+// ---- preparing a firmware update of a battery or an inverter from the microSD card: nothing is sent (core/fw_prepare.hpp) ----
+fw::Listing g_fw_listing;
+std::string g_fw_chosen;            // the file touched
+fw::Phase g_fw_phase = fw::Phase::kIdle;
+const char* g_fw_note = "";         // how the last record ended
+int g_fw_step = -1;                 // the step of the simulation shown
+
+void on_open_firmware(lv_event_t*) {
+  touched();
+  g_fw_listing = g_actions.fw_list();
+  g_fw_chosen.clear();
+  g_fw_note = "";
+  g_fw_step = -1;
+  g_page = Page::kFirmware;
+  later();
+}
+void on_firmware_back(lv_event_t*) {
+  touched();
+  g_page = Page::kSettings;
+  later();
+}
+void pick_firmware(const std::string& name) {
+  g_fw_chosen = name;
+  g_fw_note = "";
+  g_fw_step = -1;
+  if (g_actions.fw_choose) g_actions.fw_choose(name);
+}
+void on_firmware_file(lv_event_t* event) {
+  touched();
+  const auto at = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (at < g_fw_listing.files.size()) pick_firmware(g_fw_listing.files[at].name);
+  later();
+}
+void on_firmware_record(lv_event_t*) {
+  touched();
+  if (g_state.demo) {
+    g_fw_note = "fwp_demo_record";   // nothing of the made-up readings is stored
+  } else {
+    const fw::Reading file = g_actions.fw_reading();
+    const bool done = file.phase == fw::Phase::kDone && file.name == g_fw_chosen && g_actions.fw_record &&
+                      g_actions.fw_record(fw::record_line(file, fw::inventory(g_state.snapshot, g_state.link == Link::kOnline)));
+    g_fw_note = done ? "fwp_recorded" : "fwp_record_failed";
+  }
+  later();
+}
+void on_firmware_simulate(lv_event_t*) {   // only words on the glass
+  touched();
+  g_fw_step = (g_fw_step + 1) % 5;
+  later();
+}
+
+// A wrapped text of the right column from `y` down; returns where the next one goes.
+int firmware_text(int y, const std::string& text, std::uint32_t colour) {
+  lv_obj_t* object = paragraph(g_content, 372, y, 636, text, Size::kSmall, colour);
+  lv_obj_set_style_text_align(object, LV_TEXT_ALIGN_LEFT, 0);
+  lv_obj_update_layout(object);
+  return y + static_cast<int>(lv_obj_get_height(object)) + 6;
+}
+
+void page_firmware() {
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_firmware_back, 0);
+  label(g_content, 156, 8, 856, word("fwp_button"), Size::kNormal);
+  label(g_content, 156, 40, 856, word("fwp_nothing_sent"), Size::kSmall, kWarn);
+  if (!g_actions.fw_list || !g_actions.fw_reading) return;
+  if (g_fw_listing.state != 2 || g_fw_listing.files.empty()) {
+    const char* why = g_fw_listing.state == 0 ? "fwp_card_off" : g_fw_listing.state == 1 ? "fwp_card_none" : "fwp_no_files";
+    paragraph(g_content, 112, 180, 800, word(why), Size::kNormal, kSoft);
+    return;
+  }
+  for (std::size_t i = 0; i < g_fw_listing.files.size(); ++i) {
+    const bool here = g_fw_listing.files[i].name == g_fw_chosen;
+    button(g_content, 12, 76 + static_cast<int>(i) * 58, 344, 52, g_fw_listing.files[i].name.substr(1), here ? kAccent : kPanel, on_firmware_file, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  }
+  const fw::Reading file = g_actions.fw_reading();
+  g_fw_phase = file.phase;
+  int y = 76;
+  if (g_fw_chosen.empty()) {
+    firmware_text(y, word("fwp_pick"), kSoft);
+    return;
+  }
+  y = firmware_text(y, g_fw_chosen, kInk);
+  if (file.name != g_fw_chosen || file.phase == fw::Phase::kReading) {
+    firmware_text(y, word("fwp_reading"), kSoft);
+    return;
+  }
+  if (file.phase != fw::Phase::kDone) {
+    firmware_text(y, word("fwp_failed"), kAlarm);
+    return;
+  }
+  y = firmware_text(y, word("fwp_size") + ": " + std::to_string(file.size) + " B", kInk);
+  y = firmware_text(y, "SHA-256: " + file.sha256.substr(0, 32) + "\n" + (file.sha256.size() > 32 ? file.sha256.substr(32) : std::string()), kInk);
+  const bool described = file.description == fw::Description::kValid;
+  if (described) {
+    std::string models;
+    for (const std::string& model : file.manifest.models) models += (models.empty() ? "" : ", ") + model;
+    y = firmware_text(y, word("fwp_description") + ": " + word(file.manifest.kind == "battery" ? "nav_batteries" : "nav_inverters") + " - " + word("version") + " " + file.manifest.version + " - " + models, kInk);
+  } else {
+    y = firmware_text(y, word(file.description == fw::Description::kBad ? "fwp_bad_description" : "fwp_no_description"), kWarn);
+  }
+  button(g_content, 372, y + 4, 312, 52, word("fwp_record"), kPanelHigh, on_firmware_record, 0, Size::kSmall);
+  button(g_content, 696, y + 4, 312, 52, word("fwp_simulate"), kPanelHigh, on_firmware_simulate, 0, Size::kSmall);
+  y += 64;
+  if (g_fw_note[0] != '\0') y = firmware_text(y, word(g_fw_note), kAccent);
+  if (g_fw_step >= 0) {
+    static const char* const steps[] = {"fwp_sim_check", "fwp_sim_prepare", "fwp_sim_transfer", "fwp_sim_verify", "fwp_sim_end"};
+    y = firmware_text(y, word("fwp_sim_banner") + "\n" + word(steps[g_fw_step]), kWarn);
+  }
+  int shown = 0;
+  for (const fw::Equipment& row : fw::inventory(g_state.snapshot, g_state.link == Link::kOnline && !g_state.demo)) {
+    if (described && row.kind != file.manifest.kind) continue;
+    if (++shown > 24) break;
+    y = firmware_text(y + 4, row.id + "   " + (row.model.empty() ? std::string("--") : row.model) + "   " + word("fwp_installed") + ": " + (row.version.empty() ? std::string("--") : row.version), kInk);
+    const std::vector<fw::Check> checks = fw::compatibility(file, row);
+    std::string failed, unknown;
+    for (const fw::Check& check : checks) {
+      if (check.result == fw::Result::kPass) continue;
+      std::string& list = check.result == fw::Result::kFail ? failed : unknown;
+      list += (list.empty() ? "" : ", ") + word(std::string("fwp_check_") + check.id);
+    }
+    std::string verdict = word(fw::prepared(checks) ? "fwp_prepared" : "fwp_not_prepared");
+    if (!failed.empty()) verdict += " - " + word("fwp_fails") + ": " + failed;
+    if (!unknown.empty()) verdict += " - " + word("fwp_unknown") + ": " + unknown;
+    y = firmware_text(y, verdict, fw::prepared(checks) ? kOk : kWarn);
+  }
+  if (shown == 0) y = firmware_text(y, word("fwp_no_equipment"), kSoft);
+  box(g_content, 12, y + 8, 1, 1, kBack, 0);
 }
 
 // The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.
@@ -2200,7 +2337,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2256,6 +2393,7 @@ void rebuild() {
     case Page::kFlow: page_flow(); break;
     case Page::kSlots: page_slots(); break;
     case Page::kMaintenance: page_maintenance(); break;
+    case Page::kFirmware: page_firmware(); break;
   }
   // another page comes in softly; the same page drawn again with new readings does not
   if (!same_page && animations_on()) lv_obj_fade_in(g_content, 160, 0);
@@ -2272,7 +2410,7 @@ void rebuild() {
 
 std::string signature(const State& state) {
   return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
-         std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured);
+         std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state);
 }
 
 // ---- the start-up picture ----
@@ -2444,6 +2582,15 @@ void tick(lv_timer_t*) {
     if (take_history()) g_history_dirty = true;   // kept until the page is drawn: a finger on the screen delays the drawing, not the news
     if (lv_tick_elaps(g_history_asked_ms) >= kPollHistoryMs) ask_history_now();
   }
+  // the firmware page follows the card and the reading of the file
+  if (g_page == Page::kFirmware && g_actions.fw_list && g_actions.fw_reading) {
+    const fw::Phase phase = g_actions.fw_reading().phase;
+    if ((g_fw_listing.state == 2) != (g_state.sd_state == 2) && phase != fw::Phase::kReading) {
+      g_fw_listing = g_actions.fw_list();
+      g_history_dirty = true;
+    }
+    if (phase != g_fw_phase) g_history_dirty = true;
+  }
   // the page is drawn again only when something changed, so that a finger on a button does not lose it
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (list_open() && may_set_up()) return;   // an open list is not drawn over; it goes when the PIN session ends
@@ -2555,8 +2702,18 @@ void refresh() {
   rebuild();
 }
 
+void choose_firmware(const std::string& name) {
+  pick_firmware(name);
+  refresh();
+}
+
 void show(Page page, std::size_t battery, int module) {
   g_page = page;
+  g_history_inverter = false;   // the charts shown by page are those of a stack
+  if (page == Page::kFirmware && g_actions.fw_list) {
+    g_fw_listing = g_actions.fw_list();
+    g_fw_chosen.clear();
+  }
   g_battery = battery;
   g_module = module;
   g_overlay = Overlay::kNone;

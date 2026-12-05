@@ -42,6 +42,7 @@
 #include "tester_ui.hpp"
 #include "screen_watchdog.hpp"
 #include "sd_card.hpp"
+#include "fw_files.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "psram_task.hpp"
@@ -684,6 +685,11 @@ void start_screen() {
   actions.factory_reset = [] { return armor::solarhmi::store::forget(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
+  // preparing a firmware update from the card: it is read and noted, never sent
+  actions.fw_list = [] { return armor::solarhmi::fwfiles::list(); };
+  actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
+  actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
+  actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
   actions.clock = clock_text;
   // the charts page reads the history of a stack from the server through the same link (and the same session) as the lists
   actions.history_ask = [](const std::string& node, const std::string& device, int minutes) { armor::solarhmi::net::ask_history(node, device, minutes); };

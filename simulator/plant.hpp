@@ -165,7 +165,7 @@ inline std::string inverter_history_answer(int minutes, std::int64_t end_ms = 17
     const double share = static_cast<double>(i) / static_cast<double>(points - 1);
     const double sun = share < 0.5 ? share * 2.0 : (1.0 - share) * 2.0;
     out.begin_object().field("t", static_cast<long long>(end_ms - static_cast<std::int64_t>((1.0 - share) * minutes * 60000.0)));
-    out.key("pv_w").number(2400.0 * sun, 0).key("out_w").number(600.0 + 300.0 * ((i / 8) % 2), 0).key("battery_v").number(50.0 + 3.0 * sun, 2).key("battery_a").number(30.0 * sun - 12.0, 1);
+    out.key("pv_w").number(2400.0 * sun, 0).key("pv2_w").number(900.0 * sun * share, 0).key("out_w").number(600.0 + 300.0 * ((i / 8) % 2), 0).key("battery_v").number(50.0 + 3.0 * sun, 2).key("battery_a").number(30.0 * sun - 12.0, 1);
     out.key("battery_percent").number(55.0 + 30.0 * share, 0).key("grid_v").number(229.0 + (i % 5), 0).field("mode", "battery").end_object();
   }
   out.end_array().end_object();

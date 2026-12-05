@@ -141,3 +141,8 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   target_compile_options(test_memory_budget PRIVATE -Wno-mismatched-new-delete)
 endif()
 add_test(NAME test_memory_budget COMMAND test_memory_budget)
+# preparing a firmware update of a battery or an inverter: the description, the checks, and that nothing can be sent
+add_executable(test_fw_prepare test_fw_prepare.cpp)
+target_include_directories(test_fw_prepare PRIVATE "${CORE}")
+target_compile_definitions(test_fw_prepare PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME test_fw_prepare COMMAND test_fw_prepare)

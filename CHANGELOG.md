@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+Drawn by the simulator and tested on a computer; not tried on a board.
+
+- **Equipment firmware can be prepared from the microSD card, with nothing sent:** with the card switched on, the settings page offers a page that lists the files of the card and of `/firmware`, reads the chosen one (size and SHA-256) and its description (`<name>.armor-fw.json`, the same format as in ARMOR-STUDIO), says for each battery or inverter which checks pass, fail or are not known, and appends a line to `armor-fw-record.txt` on the card. A simulation button only shows the words of the steps. There is no path that sends a file to a battery, an inverter, a node or the server.
+- **The charts of an inverter with two panel inputs draw each one:** a new chart, PV 1 / 2, offered only for such an inverter. It needs an ARMOR-SERVER that keeps `pv2_w` in its history; with an older one the chart says there are no readings.
+- The charts of a battery opened after those of an inverter in the screen simulator are those of the battery, and the lines of the grid of every chart now fall on the figures of the vertical axis.
+- The card of a battery stack shows both cell voltages whole, and its power is named as a power.
+- The system page has its lines in order, with the animations above the Back button.
+- Chinese and Japanese wording fixed: the power chart, the brightness and the About button.
+
 ## [0.1.3] - Inverters in full, microSD files, equipment web pages and demonstration
 
 The new inverter values are verified with the simulator only; the CAN battery reading of the solar node is also verified with the simulator only.

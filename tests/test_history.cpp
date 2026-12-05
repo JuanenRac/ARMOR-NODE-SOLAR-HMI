@@ -70,6 +70,12 @@ int main() {
   CHECK(value_of(partial.points[1], Metric::kPower) && same(*value_of(partial.points[1], Metric::kPower), 100.0) && !value_of(partial.points[1], Metric::kSoc));
   CHECK(!value_of(partial.points[1], Metric::kSpread) && value_of(partial.points[2], Metric::kSpread) && same(*value_of(partial.points[2], Metric::kSpread), 10.0));
 
+  // ---- an inverter with two panel inputs: each one apart, pv_w stays their sum; with one input there is neither ----
+  History panels;
+  CHECK(read_history(R"({"node_id":"n","device":"d","kind":"inverter","samples":[{"t":1,"pv_w":900,"pv2_w":300},{"t":2,"pv_w":900}]})", panels) == HistoryError::kNone);
+  CHECK(same(*value_of(panels.points[0], Metric::kPv1), 600.0) && same(*value_of(panels.points[0], Metric::kPv2), 300.0) && same(*value_of(panels.points[0], Metric::kPv), 900.0));
+  CHECK(!value_of(panels.points[1], Metric::kPv1) && !value_of(panels.points[1], Metric::kPv2));
+
   // ---- figures out of the range of the contract are left out, never drawn as a zero ----
   History odd;
   CHECK(read_history(R"({"node_id":"n","device":"d","minutes":60,"samples":[{"t":1000,"voltage_v":5000,"soc_percent":150,"current_a":"high","temperature_max_c":300,"cell_min_v":-1,"cell_max_v":11}]})", odd) ==
