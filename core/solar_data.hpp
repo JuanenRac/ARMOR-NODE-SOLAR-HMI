@@ -3,6 +3,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -79,7 +80,32 @@ struct Inverter {
   Reading pv_today_wh, pv_total_wh, load_today_wh, load_total_wh;   // counted by the inverter itself
   Reading grid_hz, out_v, out_hz, out_va, pv_v, pv_a;
   Facts facts;                    // all it says, for its detail page
+  Reading pv2_v, pv2_a, pv2_w;    // the second panel input: only an inverter with two says it (pv_v and pv_a are then the first, pv_w the sum)
+  std::optional<bool> load_on;
+  std::string output_priority, charger_priority;   // as configured at the unit (ratings): "utility_first", "solar_first", "sbu" ...; empty: not said
 };
+
+inline bool two_inputs(const Inverter& i) { return i.pv2_v.has_value(); }
+inline Reading first_input_w(const Inverter& i) {
+  if (!two_inputs(i) || !i.pv_w || !i.pv2_w) return two_inputs(i) ? Reading{} : i.pv_w;
+  return *i.pv_w > *i.pv2_w ? *i.pv_w - *i.pv2_w : 0.0;
+}
+
+// No AC side (a charger, a monitor): its AC figures are unavailable, not zero.
+inline bool no_ac_side(const Inverter& i) { return i.grid_v.value_or(0) == 0 && i.grid_hz.value_or(0) == 0 && i.out_v.value_or(0) == 0 && i.out_hz.value_or(0) == 0; }
+inline Reading ac_figure(const Inverter& i, const Reading& figure) { return no_ac_side(i) ? Reading{} : figure; }
+
+// Where the house is fed from, as ARMOR-COMMON docs/CONTRACTS.md ("Where the house is fed from") works it out. Shown only: the screen orders nothing of an inverter.
+// "grid", "solar", "solar_battery", "battery", "off" or "unknown".
+inline const char* supply_of(const Inverter& i) {
+  if (i.stale || i.mode.empty() || i.mode == "unknown" || i.mode == "fault") return "unknown";
+  if (i.mode == "standby" || i.mode == "power_on" || i.mode == "shutdown" || (i.load_on && !*i.load_on)) return "off";
+  if (no_ac_side(i)) return "unknown";
+  if (i.mode == "line") return "grid";
+  if (i.mode != "battery" && i.mode != "power_saving") return "unknown";
+  if (i.out_v && *i.out_v < 50) return "off";
+  if (!(i.pv_w && *i.pv_w > 20)) return "battery";
+  return i.battery_a && *i.battery_a < -1 ? "solar_battery" : "solar";
 
 // The sums are the server's: the screen does not add up the equipment itself, so that it says what Studio and the phone say.
 struct Totals {
@@ -241,8 +267,22 @@ inline Inverter inverter_of(const json::Value& reading) {
   inverter.out_v = number_in(reading, "out_v", 0, 600);
   inverter.out_hz = number_in(reading, "out_hz", 0, 100);
   inverter.out_va = number_in(reading, "out_va", 0, 1000000);
-  inverter.pv_v = number_in(reading, "pv_v", 0, 1000);
-  inverter.pv_a = number_in(reading, "pv_a", 0, 1000);
+  inverter.pv_v = number_in(reading, "pv_v", 0, 1500);
+  inverter.pv_a = number_in(reading, "pv_a", 0, 500);
+  inverter.pv2_v = number_in(reading, "pv2_v", 0, 1500);
+  inverter.pv2_a = number_in(reading, "pv2_a", 0, 500);
+  inverter.pv2_w = number_in(reading, "pv2_w", 0, 100000);
+  if (const json::Value* on = reading.get("load_on"); on != nullptr) inverter.load_on = reading.bool_or("load_on", true);
+  if (const json::Value* ratings = reading.get("ratings"); ratings != nullptr && ratings->is_object()) {
+    const auto word = [ratings](const char* name, std::initializer_list<const char*> known) {
+      const std::string said = ratings->string_or(name, "");
+      for (const char* one : known)
+        if (said == one) return said;
+      return std::string();
+    };
+    inverter.output_priority = word("output_priority", {"utility_first", "solar_first", "sbu"});
+    inverter.charger_priority = word("charger_priority", {"utility_first", "solar_first", "solar_and_utility", "solar_only"});
+  }
   const json::Value* energy = reading.get("energy");
   if (energy != nullptr && energy->is_object()) {
     inverter.pv_today_wh = number_in(*energy, "pv_today_wh", 0, 1e12);

@@ -85,7 +85,9 @@ inline std::string server_answer(Scenario scenario, std::uint32_t step = 0) {
   out.key("battery_v").number(stack_v, 2).key("battery_a").number(current, 1).key("battery_percent").number(soc, 0);
   out.field("firmware", "00072.40");
   out.key("ratings").begin_object().field("out_rating_va", 5000).field("out_rating_w", 5000).field("battery_rating_v", 48).field("battery_type", "user").field("output_priority", "solar_first").end_object();
-  out.key("pv_v").number(pv > 0 ? 312.0 : 0.0, 1).key("pv_a").number(pv > 0 ? pv / 312.0 : 0.0, 1).key("pv_w").number(pv, 0);
+  out.key("pv_v").number(pv > 0 ? 312.0 : 0.0, 1).key("pv_a").number(pv > 0 ? pv * 0.65 / 312.0 : 0.0, 1).key("pv_w").number(pv, 0);   // two inputs: pv_w is their sum
+  out.key("pv2_v").number(pv > 0 ? 248.0 : 0.0, 1).key("pv2_a").number(pv > 0 ? pv * 0.35 / 248.0 : 0.0, 1).key("pv2_w").number(pv * 0.35, 0);
+  out.key("energy").begin_object().field("pv_today_wh", 8400).field("load_today_wh", 5200).end_object();
   out.key("heatsink_c").number(fault ? 88.0 : 41.0, 0);
   out.field("ac_charging", false).field("pv_charging", pv > 0).field("load_on", !fault);
   out.field("manufacturer", "Voltronic").field("manufacturer_source", "deduced");

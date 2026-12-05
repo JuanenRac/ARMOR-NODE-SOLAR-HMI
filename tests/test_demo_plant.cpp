@@ -1,5 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the demonstration mode: every phase is read by the screen's own reader and looks the way its name says, and it is off by default.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include <string>
+
 #include "check.hpp"
 #include "demo_plant.hpp"
 #include "panel_config.hpp"
@@ -12,7 +14,7 @@ namespace {
 Snapshot at(std::uint32_t seconds) {
   Snapshot s;
   CHECK(demo::snapshot(seconds, s));
-  CHECK(s.skipped == 0 && s.batteries.size() == 2 && s.inverters.size() == 1);
+  CHECK(s.skipped == 0 && s.batteries.size() == 2 && s.inverters.size() == 2);
   return s;
 }
 bool has_level(const Snapshot& s, Level level) {
@@ -29,6 +31,10 @@ int main() {
     for (const Battery& battery : s.batteries) CHECK(battery.example && battery.node == demo::kNode);
   }
   CHECK(demo::answer(10) != demo::answer(12));
+  // two panel inputs on the first inverter, one on the second, and every way the house is fed
+  CHECK(two_inputs(at(4).inverters[0]) && !two_inputs(at(4).inverters[1]) && at(4).inverters[0].output_priority == "sbu" && at(4).inverters[0].pv_today_wh);
+  CHECK(std::string(supply_of(at(4).inverters[0])) == "solar" && std::string(supply_of(at(24).inverters[0])) == "grid" && std::string(supply_of(at(4).inverters[1])) == "grid");
+  CHECK(std::string(supply_of(at(40).inverters[0])) == "solar_battery" && std::string(supply_of(at(80).inverters[0])) == "battery");
   CHECK(*at(4).batteries[0].current_a > 0);                       // charging
   CHECK(!at(24).batteries[0].stack[0].cells_balancing.empty());   // balancing
   CHECK(*at(40).batteries[0].current_a < 0);                      // discharging

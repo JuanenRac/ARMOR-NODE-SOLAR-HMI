@@ -100,6 +100,9 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
     out.begin_object().field("n", m + 1).field("present", true).field("model", stack.model);
     out.key("voltage_v").number(module_v[m], 3).key("current_a").number(current / stack.modules, 2).key("temperature_c").number(21.0 + m + 1.5 * wave(seconds, 60, m), 1);
     out.field("soc_percent", soc).field("state", current > 0.5 ? "Charge" : current < -0.5 ? "Dischg" : "Idle");
+    out.key("temperatures_c").begin_array();
+    for (int sensor = 0; sensor < 3; ++sensor) out.number(20.5 + m + 0.7 * sensor, 1);
+    out.end_array();
     out.key("cells_v").begin_array();
     for (int c = 0; c < kCells; ++c) out.number(cells[m][c], 3);
     out.end_array();
@@ -127,32 +130,48 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
 // The text of an answer of the server for the moment `seconds`.
 inline std::string answer(std::uint32_t seconds) {
   const Phase phase = phase_at(seconds);
-  const bool sun_down = phase == Phase::kDischarging || phase == Phase::kWarning;
-  const double pv = sun_down ? 180.0 + 90.0 * detail::wave(seconds, 23) : phase == Phase::kResting ? 620.0 : 2300.0 + 450.0 * detail::wave(seconds, 29);
-  const double load = 720.0 + 260.0 * detail::wave(seconds, 37) + (phase == Phase::kDischarging ? 900.0 : 0.0);
+  // The first inverter has two panel inputs and goes through every way the house is fed: sun, grid (bypass), sun and battery, battery alone. The second has one and stays on the grid.
+  const bool dim = phase == Phase::kDischarging;      // little sun and the battery giving: sun and battery
+  const bool night = phase == Phase::kWarning;        // no sun at all: battery alone
+  const bool bypass = phase == Phase::kBalancing || phase == Phase::kResting;
+  const double pv = night ? 0.0 : dim ? 380.0 + 90.0 * detail::wave(seconds, 23) : phase == Phase::kResting ? 620.0 : 2300.0 + 450.0 * detail::wave(seconds, 29);
+  const double load = 720.0 + 260.0 * detail::wave(seconds, 37) + (dim ? 900.0 : 0.0);
+  const double battery_a = detail::current_of(phase, seconds) * 2.0;
+  const double pv_other = night ? 0.0 : 410.0 + 60.0 * detail::wave(seconds, 27);
+  const double load_other = 240.0 + 40.0 * detail::wave(seconds, 33);
   detail::Totals totals;
 
   json::Writer out;
   out.begin_object().key("devices").begin_array();
-  out.begin_object().field("node_id", kNode).field("device", "inverter-1").field("kind", "inverter").field("stale", false).field("example", true);
-  out.key("reading").begin_object().field("kind", "inverter").field("mode", sun_down ? "battery" : "line");
-  out.field("manufacturer", "Voltronic").field("manufacturer_source", "deduced");
-  out.key("grid_v").number(230.0 + 2.0 * detail::wave(seconds, 31), 1).key("grid_hz").number(50.0, 1).key("out_v").number(230.1, 1).key("out_hz").number(50.0, 1);
-  out.key("out_va").number(load * 1.08, 0).key("out_w").number(load, 0).key("load_percent").number(load / 50.0, 0);
-  out.key("battery_v").number(49.8 + 0.8 * detail::wave(seconds, kCycleS), 2).key("battery_a").number(detail::current_of(phase, seconds) * 2.0, 1).key("battery_percent").number(60.0 + 20.0 * detail::wave(seconds, kCycleS, -1.2), 0);
-  out.key("pv_v").number(312.0 + 6.0 * detail::wave(seconds, 21), 1).key("pv_a").number(pv / 312.0, 1).key("pv_w").number(pv, 0).key("heatsink_c").number(phase == Phase::kWarning ? 71.0 : 42.0 + 3.0 * detail::wave(seconds, 41), 0);
-  out.field("pv_energy_total_wh", 4210000);
-  out.key("energy").begin_object().field("pv_today_wh", static_cast<long long>(8200 + seconds % 3600)).field("load_today_wh", static_cast<long long>(5100 + seconds % 3600 / 2)).field("load_total_wh", 3980000).end_object();
-  out.key("warnings").begin_array();
-  if (phase == Phase::kWarning) out.string("over_temperature");
-  out.end_array().end_object().end_object();
+  for (int number = 0; number < 2; ++number) {
+    const bool first = number == 0;
+    const double unit_pv = first ? pv : pv_other, unit_load = first ? load : load_other;
+    const double volts = 312.0 + 6.0 * detail::wave(seconds, 21), volts2 = 246.0 + 5.0 * detail::wave(seconds, 25);
+    const double second_w = first ? unit_pv * 0.4 : 0.0, first_w = unit_pv - second_w;
+    const bool dark = unit_pv <= 0.0;
+    out.begin_object().field("node_id", kNode).field("device", first ? "inverter-1" : "inverter-2").field("kind", "inverter").field("stale", false).field("example", true);
+    out.key("reading").begin_object().field("kind", "inverter").field("mode", !first || bypass ? "line" : "battery").field("load_on", true);
+    out.field("manufacturer", "Voltronic").field("manufacturer_source", "deduced").field("firmware", first ? "00123.45" : "00098.10");
+    out.key("grid_v").number(230.0 + 2.0 * detail::wave(seconds, 31), 1).key("grid_hz").number(50.0 + 0.04 * detail::wave(seconds, 18), 2).key("out_v").number(230.1, 1).key("out_hz").number(50.0, 1);
+    out.key("out_va").number(unit_load * 1.08, 0).key("out_w").number(unit_load, 0).key("load_percent").number(unit_load / 50.0, 0);
+    out.key("battery_v").number(49.8 + 0.8 * detail::wave(seconds, kCycleS), 2).key("battery_a").number(first ? battery_a : 4.0, 1).key("battery_percent").number(60.0 + 20.0 * detail::wave(seconds, kCycleS, -1.2), 0);
+    out.key("pv_v").number(dark ? 0.0 : volts, 1).key("pv_a").number(dark ? 0.0 : first_w / volts, 1).key("pv_w").number(unit_pv, 0);
+    if (first) out.key("pv2_v").number(dark ? 0.0 : volts2, 1).key("pv2_a").number(dark ? 0.0 : second_w / volts2, 1).key("pv2_w").number(second_w, 0);
+    out.key("heatsink_c").number(first && phase == Phase::kWarning ? 71.0 : 42.0 + 3.0 * detail::wave(seconds, 41), 0);
+    out.field("pv_energy_total_wh", first ? 4210000 : 1180000);
+    out.key("energy").begin_object().field("pv_today_wh", static_cast<long long>((first ? 8200 : 2100) + seconds % 3600)).field("load_today_wh", static_cast<long long>((first ? 5100 : 1300) + seconds % 3600 / 2)).field("load_total_wh", first ? 3980000 : 900000).end_object();
+    out.key("ratings").begin_object().field("output_priority", first ? "sbu" : "utility_first").field("charger_priority", first ? "solar_first" : "solar_and_utility").end_object();
+    out.key("warnings").begin_array();
+    if (first && phase == Phase::kWarning) out.string("over_temperature");
+    out.end_array().end_object().end_object();
+  }
 
   int index = 0;
   for (const detail::Stack& stack : detail::kStacks) detail::stack_entry(out, stack, index++, seconds, totals);
 
   const int fresh = totals.batteries - totals.stale;
-  out.end_array().key("totals").begin_object().field("inverters", 1).field("batteries", totals.batteries).field("stale", totals.stale);
-  out.key("pv_w").number(pv, 0).key("load_w").number(load, 0).key("battery_w").number(totals.battery_w, 0);
+  out.end_array().key("totals").begin_object().field("inverters", 2).field("batteries", totals.batteries).field("stale", totals.stale);
+  out.key("pv_w").number(pv + pv_other, 0).key("load_w").number(load + load_other, 0).key("battery_w").number(totals.battery_w, 0);
   out.key("soc_percent").number(fresh > 0 ? totals.soc / fresh : 0.0, 0).key("energy_kwh").number(totals.energy_kwh, 2);
   out.end_object().end_object();
   return out.str();
