@@ -1584,10 +1584,10 @@ void page_batteries() {
       label(tile_card, 120, 4, 112, format_percent(module.soc_percent), Size::kNormal, colour_of(module_state), LV_TEXT_ALIGN_RIGHT);
       label(tile_card, 14, 40, 216, format_value(module.voltage_v, 2, "V") + "   " + format_value(module.temperature_c, 1, "°C"), Size::kSmall, kInk);
       const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
-      label(tile_card, 14, 68, 130, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
+      label(tile_card, 14, 68, 178, word("spread") + ": " + (stats ? std::to_string(stats->delta_mv) + " mV" : std::string("--")), Size::kSmall, kSoft);
       const bool live = fresh && module.present && !module.absent;
-      if (live && module_state != Level::kOk) motion::halo(tile_card, 162, 82, 30, colour_of(module_state), module_state >= Level::kAlarm ? 1000 : 2000);
-      mark(tile_card, 150, 70, 90, module_state, false);
+      if (live && module_state != Level::kOk) motion::halo(tile_card, 208, 82, 30, colour_of(module_state), module_state >= Level::kAlarm ? 1000 : 2000);
+      mark(tile_card, 196, 70, 40, module_state, false);
       if (module.balancing_known && !module.cells_balancing.empty()) motion::balancing(tile_card, 206, 70, 0xF5B942, live);
       motion::bar(tile_card, 14, 96, 216, 9, module.soc_percent.value_or(-1), flow::of_current(module.current_a, live, flow::kModuleFullAmps), colour_of(module_state));
       if (++column == 4) {
@@ -1744,7 +1744,7 @@ void draw_chart(const Plot& plot, const ChartDef& def) {
     const double share = (line.value - plot.scale.low) / (plot.scale.high - plot.scale.low);
     if (share < 0 || share > 1) continue;
     const int y = kChartY + kChartH - static_cast<int>(share * kChartH);
-    label(g_content, kChartX + kChartW - 120, y - 22, 112, format_axis(line.value, def.decimals) + " " + def.unit, Size::kSmall, line.bad ? 0xFCA5A5 : 0xFCD34D, LV_TEXT_ALIGN_RIGHT);
+    label(g_content, kChartX + kChartW - 120, y - 22 < kChartY ? y + 2 : y - 22, 112, format_axis(line.value, def.decimals) + " " + def.unit, Size::kSmall, line.bad ? 0xFCA5A5 : 0xFCD34D, LV_TEXT_ALIGN_RIGHT);
   }
   // the ticks of the time axis: how long before the newest reading
   for (int i = 0; i <= 4; ++i) {
@@ -1774,7 +1774,7 @@ void page_history() {
   for (std::size_t i = 0; i < tabs; ++i) {
     const ChartDef& shown = g_history_inverter ? inverter_chart_defs()[i] : chart_defs()[i];
     const bool here = shown.id == g_chart;
-    lv_obj_t* tab = button(g_content, 8 + static_cast<int>(i) * 144, 62, 140, 44, word(shown.word), here ? kAccent : kPanel, on_chart_pick, static_cast<std::intptr_t>(shown.id), Size::kSmall, here ? kBack : kInk);
+    lv_obj_t* tab = button(g_content, 8 + static_cast<int>(i) * 144, 62, 140, 44, word(std::string_view(shown.word) == "soc" ? "chart_soc" : shown.word), here ? kAccent : kPanel, on_chart_pick, static_cast<std::intptr_t>(shown.id), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
     lv_obj_set_style_border_color(tab, lv_color_hex(kOutline), 0);
   }

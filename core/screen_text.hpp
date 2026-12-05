@@ -249,6 +249,7 @@ constexpr Row kRows[] = {
     {"modules", {"Modules", "Módulos", "Module", "Modules", "Moduli", "モジュール", "模块", "Módulos"}},
     {"pv1", {"PV 1", "PV 1", "PV 1", "PV 1", "PV 1", "PV 1", "PV 1", "PV 1"}},
     {"pv2", {"PV 2", "PV 2", "PV 2", "PV 2", "PV 2", "PV 2", "PV 2", "PV 2"}},
+    {"chart_soc", {"Charge", "Carga", "Ladung", "Charge", "Carica", "充電率", "荷电状态", "Carga"}},
     {"chart_panels", {"PV 1 / 2", "PV 1 / 2", "PV 1 / 2", "PV 1 / 2", "PV 1 / 2", "PV 1 / 2", "PV 1 / 2", "PV 1 / 2"}},
     {"fwp_button", {"Equipment firmware", "Firmware de equipos", "Gerätefirmware", "Firmware des appareils", "Firmware apparecchi", "機器のファームウェア", "设备固件", "Firmware dos equipamentos"}},
     {"fwp_nothing_sent", {"Preparation only: nothing is sent to any equipment", "Solo preparación: no se envía nada a ningún equipo", "Nur Vorbereitung: Nichts wird an ein Gerät gesendet", "Préparation seulement : rien n'est envoyé", "Solo preparazione: nulla viene inviato", "準備のみ：どの機器にも何も送りません", "仅作准备：不向任何设备发送内容", "Apenas preparação: nada é enviado"}},
