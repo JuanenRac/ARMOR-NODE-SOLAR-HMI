@@ -35,6 +35,7 @@ std::atomic<bool> g_looking{false};
 // The last look, for the System page and the web page: when (seconds since the start, -1 for none yet) and why it failed ("" when it worked).
 long g_look_s = -1;
 std::string g_look_reason;
+std::string g_latest;
 int g_look_failures = 0;
 
 long uptime_s() { return static_cast<long>(esp_timer_get_time() / 1000000); }
@@ -110,7 +111,7 @@ void look_task(void*) {
     }
     if (failure.empty()) {
       const std::string newer = release_check::newer_tag(answer.body, esp_app_get_description()->version);
-      { std::lock_guard<std::mutex> guard(g_lock); g_available = newer; }
+      { std::lock_guard<std::mutex> guard(g_lock); g_available = newer; g_latest = tag; }
       if (newer.empty()) ESP_LOGI(TAG, "the release %s is not newer than this one", tag.c_str());
       else ESP_LOGI(TAG, "a newer release is out: %s", tag.c_str());
     } else {
@@ -192,6 +193,7 @@ Look last_look() {
   Look look;
   look.age_s = g_look_s < 0 ? -1 : uptime_s() - g_look_s;
   look.reason = g_look_reason;
+  look.latest = g_latest;
   return look;
 }
 

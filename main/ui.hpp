@@ -46,6 +46,8 @@ struct State {
   std::string update_state;        // "", "installing", "restarting" or "failed:<reason>"
   long update_look_age_s = -1;     // how long ago GitHub was last asked (-1: not yet)
   std::string update_look_reason;  // why that look failed ("no_answer", "low_memory"...), "" when it worked
+  std::string update_latest;       // the latest release GitHub told, "" while none was read
+  bool update_checking = false;    // GitHub is being asked now
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
   bool web_running = false;        // a server of the web access is answering
   web::State web_state = web::State::kOff;   // what runs of it and, when not everything, why
@@ -87,6 +89,8 @@ struct Actions {
   std::function<std::vector<std::pair<std::string, std::string>>()> about;
   // Installs the release that State::update_available names (the screen restarts by itself). Absent: the page offers no button.
   std::function<bool()> update_install;
+  // Asks GitHub now (it only looks, nothing is installed). Absent: the page offers no button.
+  std::function<bool()> update_check_now;
   // The two application slots; switching to the other one (proved first) and copying the running one into it: "" or why not. Absent: no page of slots.
   std::function<std::vector<web::Slot>()> slots;
   std::function<std::string()> slot_switch;
@@ -112,7 +116,7 @@ struct Actions {
   std::function<bool(const std::string& line)> fw_record;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

@@ -186,6 +186,7 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.link = Link::kOnline;
   g_state.address = "192.168.1.60";
   g_state.sd_state = 2;
+  g_state.update_latest = "v0.1.3";
   g_state.sd_total = 31914983424ULL;
   g_state.sd_free = 29803675648ULL;
   load(sim::Scenario::kNormal);
@@ -372,6 +373,28 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "demo_bypass");
   ui::show(ui::Page::kFlow);
   save(directory, language, "demo_bypass_flow");
+  ui::show(ui::Page::kClock);
+  save(directory, language, "demo_clock");
+  // the checkers of the demonstration: a made-up unit answers whatever is chosen
+  for (const bool inverters : {false, true}) {
+    tester::sim::SimLine made_up;
+    made_up.responder = inverters ? tester::sim::voltronic_pi30(tester::sim::VoltronicUnit()) : tester::sim::daly(tester::sim::unbalanced_pack());
+    tester_ui::Context context;
+    context.line = &made_up;
+    context.simulated = true;
+    context.demo = true;
+    context.now_ms = [] { return static_cast<std::uint64_t>(g_tick_ms); };
+    context.clock = [] { return std::string("DEMO"); };
+    context.thresholds = [] { return tester::Thresholds(); };
+    tester_ui::show(context, language, inverters ? tester::Kind::kInverter : tester::Kind::kBattery);
+    tester_ui::arm_now();
+    advance(60);
+    tester_ui::start_now(inverters ? "modbus-srne" : "jk", 1);
+    for (int i = 0; i < 600 && std::string(tester_ui::stage_name()) == "running"; ++i) advance(20);
+    advance(60);
+    save(directory, language, inverters ? "demo_tester_inverter" : "demo_tester_battery");
+    tester_ui::close();
+  }
   g_state.demo = false;
   ui::show(ui::Page::kSummary);
 }
@@ -385,6 +408,7 @@ ui::Actions setup_actions() {
   };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
+  actions.update_check_now = [] { return true; };
   actions.slots = [] {
     return std::vector<web::Slot>{{"ota_0", "0.1.2", true, true, "valid"}, {"ota_1", "0.1.1", false, false, "valid"}};
   };

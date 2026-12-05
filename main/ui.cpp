@@ -984,6 +984,15 @@ void page_web() {
   button(g_content, 12, 414, 316, 48, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
 }
 
+// Asks GitHub for the latest release, now, because a person touched the button. Nothing is installed.
+void on_update_check(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.update_check_now) return;
+  g_actions.update_check_now();
+  take_state();
+  later();
+}
+
 // A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
 bool g_update_armed = false;
 void on_update(lv_event_t*) {
@@ -1049,6 +1058,13 @@ void page_system() {
   } else if (state.rfind("failed:", 0) == 0) {
     label(g_content, 340, 406, 372, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
   }
+  if (state != "installing" && state != "restarting") {
+    if (g_state.update_available.empty() && g_actions.update_check_now)
+      button(g_content, 340, 398, 372, 52, word(g_state.update_checking ? "update_checking" : "update_check_now"), kPanelHigh, on_update_check, 0, Size::kSmall);
+    // the version that runs and the latest one GitHub told
+    label(g_content, 12, 458, 1000, word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "   " + word("update_latest") + " " +
+                                       (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), Size::kSmall, kInk);
+  }
   // when GitHub was last asked and why it did not answer: a screen that never learns of a release says so here, not only in the log
   if (state != "installing" && state != "restarting") {
     const std::string language(text::effective_language(g_state.language));
@@ -1058,7 +1074,7 @@ void page_system() {
   button(g_content, 12, 398, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
   // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
   if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) button(g_content, 724, 318, 288, 48, word("slots_button"), kPanelHigh, on_open_slots, 0, Size::kSmall);
-  int y = 464;
+  int y = 488;
   for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
     lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
     lv_obj_set_style_text_align(text_of_help, LV_TEXT_ALIGN_LEFT, 0);
@@ -1362,6 +1378,22 @@ std::uint32_t mode_colour(const std::string& mode) {
   return kSoft;
 }
 
+// What an inverter is doing, seen moving: a fault blinks, a bypass breathes, two dots go round while it feeds the house. Nothing moves for an old reading or a figure that is unknown or
+// zero; with the animations off the same marks stand still.
+void inverter_activity(lv_obj_t* parent, int x, int y, const Inverter& inverter) {
+  const std::string& mode = shown_mode(inverter);
+  const bool working = !inverter.stale && mode != "fault" && inverter.out_w && *inverter.out_w > flow::kStillWatts;
+  const std::uint32_t tint = inverter.stale ? kWarn : mode_colour(mode);
+  if (!inverter.stale && mode == "fault") motion::halo(parent, x + 10, y + 10, 30, kAlarm, 1000);
+  else if (says_bypass(inverter)) motion::halo(parent, x + 10, y + 10, 30, kWarn, 1800);
+  if (working) {
+    motion::balancing(parent, x, y, tint, true);
+  } else {
+    lv_obj_t* still = box(parent, x + 4, y + 4, 12, 12, tint, 6);
+    lv_obj_remove_flag(still, LV_OBJ_FLAG_CLICKABLE);
+  }
+}
+
 // One inverter of the summary. A reading that is old says so instead of a mode and its figures are dimmed.
 template <typename Touch>
 void inverter_card(int y, const Inverter& inverter, Touch touch) {
@@ -1370,7 +1402,8 @@ void inverter_card(int y, const Inverter& inverter, Touch touch) {
   const std::string& mode = shown_mode(inverter);
   const std::uint32_t tint = inverter.stale ? kWarn : mode_colour(mode);
   const std::uint32_t ink = inverter.stale ? kSoft : kInk;
-  label(panel, 14, 10, 290, inverter.node + " / " + inverter.device, Size::kSmall, kInk);
+  inverter_activity(panel, 282, 11, inverter);
+  label(panel, 14, 10, 260, inverter.node + " / " + inverter.device, Size::kSmall, kInk);
   const bool filled = !inverter.stale && (mode == "bypass" || mode == "fault");
   lv_obj_t* pill = box(panel, 314, 5, 380, 32, filled ? tint : kPanelHigh, 16);
   lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
@@ -1385,6 +1418,13 @@ void inverter_card(int y, const Inverter& inverter, Touch touch) {
          format_value(ac_figure(inverter, inverter.out_v), 0, "V") + "  " + format_current(output_current(inverter)) + "  " + format_value(ac_figure(inverter, inverter.out_hz), 1, "Hz"), ink);
   const auto input = [](const Reading& volts, const Reading& amps) { return format_value(volts, 0, "V") + "  " + format_value(amps, 1, "A"); };
   const std::uint32_t sun = inverter.stale ? kSoft : kSun;
+  // a soft light beside each panel input that gives current, quicker the more it gives
+  const auto giving = [&](int x, const Reading& amps) {
+    const flow::Flow power = flow::of_current(amps, !inverter.stale, flow::kModuleFullAmps);
+    if (power.direction == flow::Direction::kForward) motion::halo(panel, x, 52, 18, kSun, power.period_ms);
+  };
+  giving(660, inverter.pv_a);
+  if (two_inputs(inverter)) giving(966, inverter.pv2_a);
   if (two_inputs(inverter)) {
     figure(390, 290, word("pv") + " 1", input(inverter.pv_v, inverter.pv_a), sun);
     figure(696, 290, word("pv") + " 2", input(inverter.pv2_v, inverter.pv2_a), sun);
@@ -1416,6 +1456,7 @@ void page_summary() {
   badge(home, 16, 16, 48, LV_SYMBOL_HOME, kAccent);
   label(home, 76, 26, 140, word("load_power"), Size::kSmall, kSoft);
   label(home, 16, 84, 196, format_power(totals.load_w), Size::kLarge, kInk);
+  if (flow::moving(plant.home)) motion::halo(home, 40, 40, 60, kAccent, plant.home.period_ms);   // the house taking power
   const motion::Spot from_sun[] = {{246, 81}, {294, 81}};
   motion::line(g_content, from_sun, 2, plant.panels, kSun);
   const motion::Spot to_home[] = {{730, 81}, {778, 81}};
@@ -1441,7 +1482,9 @@ void page_summary() {
     const std::uint32_t tint = battery.stale ? kWarn : colour_of(level);
     lv_obj_t* tile_card = card(g_content, 12 + (index % 3) * 336, y + (index / 3) * 100, 328, 92);
     touchable(tile_card, Page::kBatteries, index);
-    badge(tile_card, 14, 18, 52, battery_symbol(battery.soc_percent), tint);
+    lv_obj_t* symbol = badge(tile_card, 14, 18, 52, battery_symbol(battery.soc_percent), tint);
+    if (!battery.stale && g_state.link == Link::kOnline)   // fills while charging, empties while discharging
+      motion::battery_icon(lv_obj_get_child(symbol, 0), battery.current_a ? flow::of_current(battery.current_a, true, flow::kBankFullAmps) : flow::of(battery.power_w, true));
     label(tile_card, 78, 14, 160, battery.node + " / " + battery.device, Size::kSmall, kInk);
     label(tile_card, 78, 40, 160, battery.stale ? word("device_old") : format_value(battery.voltage_v, 2, "V"), Size::kSmall, kSoft);
     label(tile_card, 216, 14, 100, format_percent(battery.soc_percent), Size::kNormal, tint, LV_TEXT_ALIGN_RIGHT);
@@ -1452,6 +1495,40 @@ void page_summary() {
   if (g_state.snapshot.skipped > 0) label(g_content, 16, y, 980, word("not_shown"), Size::kSmall, kWarn);
   if (g_state.snapshot.batteries.empty() && g_state.snapshot.inverters.empty())
     paragraph(g_content, 112, 260, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
+}
+
+// The clock view, to be read from across a room like a watch: the time, the charge of the batteries, what the panels give, what the house takes and the mode of the inverter.
+void page_clock() {
+  const Totals& totals = g_state.snapshot.totals;
+  const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
+  lv_obj_t* face = box(g_content, 286, 8, 452, 452, kPanel, 226);
+  const auto line = [face](int y, const std::string& text, Size size, std::uint32_t colour) { label(face, 26, y, 400, text, size, colour, LV_TEXT_ALIGN_CENTER); };
+  line(56, g_actions.clock ? g_actions.clock() : std::string("--:--"), Size::kLarge, kInk);
+  const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
+  line(130, word("nav_batteries"), Size::kSmall, kSoft);
+  line(156, format_percent(totals.soc_percent), Size::kLarge, soc_tint);
+  motion::bar(face, 96, 220, 260, 18, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
+  // the inverter that says it is in bypass, or else the first one whose reading is not old
+  const Inverter* told = nullptr;
+  for (const Inverter& inverter : g_state.snapshot.inverters)
+    if (!inverter.stale && (told == nullptr || (says_bypass(inverter) && !says_bypass(*told)))) told = &inverter;
+  const bool live = g_state.link == Link::kOnline;
+  line(266, !live ? word("old_data") : told != nullptr ? word(mode_key(shown_mode(*told))) : std::string("--"), Size::kNormal, !live ? kWarn : told != nullptr ? mode_colour(shown_mode(*told)) : kSoft);
+  label(face, 56, 318, 170, word("solar_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(face, 56, 346, 170, format_power(totals.pv_w), Size::kNormal, kSun, LV_TEXT_ALIGN_CENTER);
+  label(face, 226, 318, 170, word("load_power"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(face, 226, 346, 170, format_power(totals.load_w), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
+  motion::sun(g_content, 110, 180, 110, kSun, flow::moving(plant.panels));
+  lv_obj_t* home = badge(g_content, 804, 180, 110, LV_SYMBOL_HOME, kAccent);
+  lv_obj_remove_flag(home, LV_OBJ_FLAG_CLICKABLE);
+  if (flow::moving(plant.home)) motion::halo(g_content, 859, 235, 140, kAccent, plant.home.period_ms);
+  button(g_content, 842, 398, 170, 60, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
+}
+
+void on_open_clock(lv_event_t*) {
+  touched();
+  g_page = Page::kClock;
+  later();
 }
 
 // The energy flow: panels, inverter, batteries, house and grid. A line moves only for a power the server gave and that is not old; the grid has none (the server tells no power of it).
@@ -1481,7 +1558,7 @@ void page_flow() {
   if (!plant.live) modes = word("old_data");
   lv_obj_t* hub = node(377, 110, 270, 130, word("nav_inverters"), modes.empty() ? std::string("--") : modes, plant.live ? kInk : kWarn);
   badge(hub, 18, 39, 52, LV_SYMBOL_CHARGE, plant.live ? kOk : kWarn);
-  if (plant.live && !supply.empty()) label(hub, 84, 80, 174, supply, Size::kSmall, kSoft);
+  if (plant.live && !supply.empty() && !bypass) label(hub, 84, 80, 174, supply, Size::kSmall, kSoft);
   if (bypass) lv_obj_set_style_border_color(hub, lv_color_hex(kWarn), 0), lv_obj_set_style_border_width(hub, 3, 0);
   lv_obj_t* home = node(742, 126, 270, 96, word("load_power"), format_power(totals.load_w), kInk);
   badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
@@ -2005,6 +2082,7 @@ void page_inverters() {
     const std::string maker = maker_text(inverter.maker, word("deduced"));
     const std::uint32_t tint = inverter.stale ? kWarn : inverter.mode == "fault" ? kAlarm : kSun;
     badge(panel, 16, 14, 56, LV_SYMBOL_CHARGE, tint);
+    inverter_activity(panel, 60, 54, inverter);
     label(panel, 88, 10, 690, inverter.node + " / " + inverter.device, Size::kNormal, kInk);
     label(panel, 88, 44, 690, (maker.empty() ? std::string() : maker + " - ") + (inverter.stale ? word("device_old") : word(mode_key(shown_mode(inverter)))), Size::kSmall, inverter.mode == "fault" ? kAlarm : kSoft);
     mark(panel, 640, 18, 160, inverter_level(inverter));
@@ -2380,6 +2458,10 @@ void draw_header() {
   mark(g_header, 690, 16, 30, level, false);
   label(g_header, 726, 17, 170, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
   g_clock = label(g_header, 880, 12, 132, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+  // a touch on the time opens the clock view
+  lv_obj_add_flag(g_clock, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(g_clock, 20);
+  lv_obj_add_event_cb(g_clock, on_open_clock, LV_EVENT_CLICKED, nullptr);
 }
 
 void draw_nav() {
@@ -2388,7 +2470,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || (g_page == Page::kFlow && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2442,6 +2524,7 @@ void rebuild() {
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
+    case Page::kClock: page_clock(); break;
     case Page::kSlots: page_slots(); break;
     case Page::kMaintenance: page_maintenance(); break;
     case Page::kFirmware: page_firmware(); break;
@@ -2625,7 +2708,10 @@ void tick(lv_timer_t*) {
   power_tick();
   if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing
     const std::string time = g_actions.clock();
-    if (time != lv_label_get_text(g_clock)) lv_label_set_text(g_clock, time.c_str());
+    if (time != lv_label_get_text(g_clock)) {
+      lv_label_set_text(g_clock, time.c_str());
+      if (g_page == Page::kClock) later();
+    }
   }
   const std::string now = signature(g_state);
   // the page of charts keeps reading the history while it is open, and is drawn again when a new reading or a failure arrives
