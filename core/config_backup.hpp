@@ -1,0 +1,156 @@
+// ARMOR-NODE-SOLAR-HMI - the settings of the screen saved as a file (for the microSD card) and read back. The plain settings are those a browser may change (core/web_config.hpp); the
+// passwords go in only when a passphrase is typed, and then only encrypted: PBKDF2-HMAC-SHA256 with a random salt, ChaCha20-Poly1305 (core/secret_seal.hpp) with a random nonce, and the
+// header and the plain settings authenticated with them. The passphrase is never kept or written. A file is taken as a whole or not at all. The PIN, the web account, the certificate,
+// the switch of the battery orders, `web.edit` and the demonstration mode are never in the file. No hardware: tested on a computer.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "hmac_sha256.hpp"
+#include "json.hpp"
+#include "panel_config.hpp"
+#include "panel_console.hpp"
+#include "pin_gate.hpp"
+#include "secret_seal.hpp"
+#include "web_config.hpp"
+
+namespace armor::solarhmi::backup {
+
+constexpr const char* kFormat = "armor-solar-hmi-settings";
+constexpr std::size_t kMinPassphrase = 10, kMaxPassphrase = 128;
+constexpr std::uint32_t kDefaultIterations = 100000, kLeastIterations = 10000, kMostIterations = 500000;
+constexpr std::size_t kSaltBytes = 16;
+constexpr std::size_t kMaxFile = 16 * 1024;
+
+inline bool passphrase_usable(std::string_view passphrase) { return passphrase.size() >= kMinPassphrase && passphrase.size() <= kMaxPassphrase; }
+
+namespace detail {
+
+inline std::string bytes_text(const std::uint8_t* data, std::size_t size) { return std::string(reinterpret_cast<const char*>(data), size); }
+
+inline seal::Key key_of(std::string_view passphrase, const std::string& salt, std::uint32_t iterations) {
+  const hash::Digest digest = pbkdf2_block(passphrase, reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), iterations);
+  seal::Key key{};
+  for (std::size_t i = 0; i < key.size(); ++i) key[i] = digest[i];
+  return key;
+}
+
+// What is authenticated with the secrets: the header and every plain setting of the file, in the order of the table.
+inline std::string bound_text(std::uint32_t iterations, const std::string& salt_hex, const json::Value& values) {
+  std::string out = std::string(kFormat) + ":1:" + std::to_string(iterations) + ":" + salt_hex + "\n";
+  for (const char* key : web::kPlainKeys) {
+    const json::Value* value = values.get(key);
+    if (value != nullptr && value->is_string()) out += std::string(key) + "=" + std::to_string(value->text.size()) + ":" + value->text + "\n";
+  }
+  return out;
+}
+
+inline std::string values_json(const PanelConfig& config) {
+  json::Writer w;
+  w.begin_object();
+  for (const char* key : web::kPlainKeys) w.field(key, screen_value(config, key));
+  w.end_object();
+  return w.str();
+}
+
+}  // namespace detail
+
+// The text of the file. Without a passphrase (empty) it holds no secret. "" when the passphrase is too short or too long. `salt` and `nonce` must be new random bytes each time.
+inline std::string save(const PanelConfig& config, std::string_view passphrase, const std::uint8_t (&salt)[kSaltBytes], const std::uint8_t (&nonce)[seal::kNonceBytes],
+                        std::uint32_t iterations = kDefaultIterations) {
+  if (!passphrase.empty() && (!passphrase_usable(passphrase) || iterations < kLeastIterations || iterations > kMostIterations)) return "";
+  const std::string values = detail::values_json(config);
+  std::string out = std::string("{\"format\":\"") + kFormat + "\",\"version\":1,\"values\":" + values;
+  if (!passphrase.empty()) {
+    json::Value parsed;
+    if (!json::parse(values, parsed)) return "";
+    json::Writer secrets;
+    secrets.begin_object();
+    for (const char* key : web::kSecretKeys) secrets.field(key, screen_value(config, key));
+    secrets.end_object();
+    const std::string salt_bytes = detail::bytes_text(salt, kSaltBytes);
+    const std::string salt_hex = hash::to_hex(salt, kSaltBytes);
+    const seal::Key key = detail::key_of(passphrase, salt_bytes, iterations);
+    const std::string sealed = seal::encrypt(key, nonce, detail::bound_text(iterations, salt_hex, parsed), secrets.str());
+    out += ",\"secrets\":{\"kdf\":\"pbkdf2-sha256\",\"cipher\":\"chacha20-poly1305\",\"iterations\":" + std::to_string(iterations) + ",\"salt\":\"" + salt_hex + "\",\"nonce\":\"" +
+           hash::to_hex(nonce, seal::kNonceBytes) + "\",\"data\":\"" + hash::to_hex(reinterpret_cast<const std::uint8_t*>(sealed.data()), sealed.size()) + "\"}";
+  }
+  return out + "}";
+}
+
+struct Loaded {
+  std::string error;      // "" when the file can be applied; "invalid", "needs_passphrase", "wrong_passphrase" (also a changed file) or "refused"
+  std::string key;        // the setting that was refused
+  bool has_secrets = false;
+  PanelConfig next;       // the settings as they would be; only meaningful without an error
+  std::vector<std::string> changed;            // the plain settings that would change
+  std::vector<std::string> secrets_replaced;   // the NAMES of the passwords that would change, never their values
+};
+
+// Reads a file against the settings of now. Nothing is applied here: the caller shows `changed` and `secrets_replaced`, asks, and then keeps `next`. A file without secrets keeps the
+// passwords the screen holds.
+inline Loaded load(const PanelConfig& current, std::string_view text, std::string_view passphrase) {
+  Loaded out;
+  out.next = current;
+  const auto fail = [&out, &current](const char* why, const std::string& key = std::string()) {
+    out.error = why;
+    out.key = key;
+    out.next = current;
+    out.changed.clear();
+    out.secrets_replaced.clear();
+    return out;
+  };
+  json::Value document;
+  if (text.size() > kMaxFile || !json::parse(text, document) || !document.is_object() || document.string_or("format", "") != kFormat || document.integer_or("version", 0, 0, 1000) != 1) return fail("invalid");
+  const json::Value* values = document.get("values");
+  if (values == nullptr || !values->is_object()) return fail("invalid");
+
+  std::string opened;
+  if (const json::Value* secrets = document.get("secrets"); secrets != nullptr) {
+    out.has_secrets = true;
+    if (!secrets->is_object() || secrets->string_or("kdf", "") != "pbkdf2-sha256" || secrets->string_or("cipher", "") != "chacha20-poly1305") return fail("invalid");
+    const auto iterations = static_cast<std::uint32_t>(secrets->integer_or("iterations", 0, 0, kMostIterations));
+    const std::string salt_hex = secrets->string_or("salt", "");
+    std::string salt, nonce, sealed;
+    if (iterations < kLeastIterations || !hash::from_hex(salt_hex, salt) || salt.size() != kSaltBytes || !hash::from_hex(secrets->string_or("nonce", ""), nonce) || nonce.size() != seal::kNonceBytes ||
+        !hash::from_hex(secrets->string_or("data", ""), sealed))
+      return fail("invalid");
+    if (passphrase.empty()) return fail("needs_passphrase");
+    if (!passphrase_usable(passphrase)) return fail("wrong_passphrase");
+    const seal::Key key = detail::key_of(passphrase, salt, iterations);
+    if (!seal::decrypt(key, reinterpret_cast<const std::uint8_t*>(nonce.data()), detail::bound_text(iterations, salt_hex, *values), sealed, opened)) return fail("wrong_passphrase");
+  }
+
+  for (std::size_t i = 0; i < values->names.size(); ++i) {
+    const std::string& name = values->names[i];
+    const json::Value& value = values->items[i];
+    if (!web::plain_key(name) || !value.is_string()) return fail("refused", name);
+    if (screen_value(out.next, name) == value.text) continue;
+    if (!screen_set(out.next, name, value.text)) return fail("refused", name);
+    out.changed.push_back(name);
+  }
+  if (out.has_secrets) {
+    json::Value secrets;
+    if (!json::parse(opened, secrets) || !secrets.is_object()) return fail("invalid");
+    for (std::size_t i = 0; i < secrets.names.size(); ++i) {
+      const std::string& name = secrets.names[i];
+      const json::Value& value = secrets.items[i];
+      if (!web::secret_key(name) || !value.is_string()) return fail("refused", name);
+      if (screen_value(out.next, name) == value.text) continue;
+      if (!screen_set(out.next, name, value.text)) return fail("refused", name);
+      out.secrets_replaced.push_back(name);
+    }
+  }
+  // another server or account is somebody else to send an order to: the switch of the orders goes off
+  const PanelConfig& next = out.next;
+  if (next.host != current.host || next.port != current.port || next.tls != current.tls || next.fingerprint != current.fingerprint || next.user != current.user || next.password != current.password)
+    out.next.battery_orders = false;
+  return out;
+}
+
+}  // namespace armor::solarhmi::backup
