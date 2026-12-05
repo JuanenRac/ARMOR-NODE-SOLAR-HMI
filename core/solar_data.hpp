@@ -106,6 +106,7 @@ inline const char* supply_of(const Inverter& i) {
   if (i.out_v && *i.out_v < 50) return "off";
   if (!(i.pv_w && *i.pv_w > 20)) return "battery";
   return i.battery_a && *i.battery_a < -1 ? "solar_battery" : "solar";
+}
 
 // The sums are the server's: the screen does not add up the equipment itself, so that it says what Studio and the phone say.
 struct Totals {
