@@ -144,6 +144,12 @@ bool begin_check() {
     config.port = static_cast<int>(g_choice.port);
     config.baud = g_choice.baud;
   }
+  if (g_context.demo) {   // the made-up units of the demonstration speak these two protocols
+    config.protocol = g_inverters ? "voltronic-pi30" : "daly";
+    config.address = 1;
+    config.port = -1;
+    config.baud = 0;
+  }
   g_session.arm(true);
   g_evaluations.clear();
   g_module = 0;

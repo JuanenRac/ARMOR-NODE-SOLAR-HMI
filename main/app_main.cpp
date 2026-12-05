@@ -40,6 +40,7 @@
 #include "tester_port.hpp"
 #include "tester_store.hpp"
 #include "tester_ui.hpp"
+#include "simulator/tester_sim.hpp"
 #include "screen_watchdog.hpp"
 #include "sd_card.hpp"
 #include "fw_files.hpp"
@@ -262,7 +263,27 @@ void show_tester(bool inverters) {
     std::lock_guard<std::mutex> guard(g_config_lock);
     language = g_edited.language;
   }
+  bool demo = false;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    demo = g_config.demo;
+  }
   armor::solarhmi::tester_ui::Context context;
+  if (demo) {
+    // a made-up unit in memory: no port of the board is opened, nothing is remembered or saved, and the stamp of a report says DEMO
+    namespace sim = armor::solarhmi::tester::sim;
+    static sim::SimLine made_up;
+    made_up.sent.clear();
+    made_up.responder = inverters ? sim::voltronic_pi30(sim::VoltronicUnit()) : sim::daly(sim::unbalanced_pack());
+    context.line = &made_up;
+    context.simulated = true;
+    context.demo = true;
+    context.now_ms = [] { return static_cast<std::uint64_t>(esp_timer_get_time() / 1000); };
+    context.clock = [] { return std::string("DEMO"); };
+    context.thresholds = [] { return armor::solarhmi::tester::Thresholds(); };
+    armor::solarhmi::tester_ui::show(std::move(context), language, inverters ? armor::solarhmi::tester::Kind::kInverter : armor::solarhmi::tester::Kind::kBattery);
+    return;
+  }
   context.line = &armor::solarhmi::tester::board_line();
   context.load_choice = [](const std::string& kind) { return armor::solarhmi::tester::store::load_choice(kind); };
   context.save_choice = [](const std::string& kind, const std::string& value) { armor::solarhmi::tester::store::save_choice(kind, value); };
@@ -582,7 +603,7 @@ void start_screen() {
   if (!lvgl_port_lock(0)) return;
   armor::solarhmi::ui::Actions actions;
   actions.diagnostics = show_check;
-  if (!g_config.demo) actions.tester = show_tester;   // the checker reads real units: not offered while the screen says DEMO
+  actions.tester = show_tester;   // in the demonstration mode it answers with made-up units and touches no port
   actions.unlock = unlock;
   actions.lock = [] {
     std::lock_guard<std::mutex> guard(g_pin_lock);

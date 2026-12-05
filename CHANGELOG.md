@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 Drawn by the simulator and tested on a computer; not tried on a board.
 
+- **The two checkers can be tried in the demonstration mode:** they are offered with DEMO on every page, and whatever make and protocol are chosen a made-up battery or inverter answers. No port is opened, nothing is saved or remembered and the report is stamped DEMO. Not tried on a board.
 - **A clock view:** a touch on the time of the header shows a watch-like page with the time, the charge of the batteries, the mode of the inverter (bypass first), what the panels give and what the house takes. Drawn by the simulator; not tried on a board.
 - **Livelier summary and inverters pages:** two dots go round while an inverter feeds the house, a fault blinks, a bypass breathes, each panel input that gives current has a soft light, the house symbol breathes with the consumption and the battery symbols fill or empty. Nothing moves for an old, unknown or zero figure, and `screen.animations` off keeps the same marks still. Drawn by the simulator; the cost has not been measured on a board.
 - **A button to look for a newer release:** on the system and time page, "Check for a new version" asks GitHub now (also with the daily look switched off) and the page shows the version that runs, the latest release and why a look failed. Nothing is installed by itself. Not tried on a board.

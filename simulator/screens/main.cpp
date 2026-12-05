@@ -375,6 +375,26 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "demo_bypass_flow");
   ui::show(ui::Page::kClock);
   save(directory, language, "demo_clock");
+  // the checkers of the demonstration: a made-up unit answers whatever is chosen
+  for (const bool inverters : {false, true}) {
+    tester::sim::SimLine made_up;
+    made_up.responder = inverters ? tester::sim::voltronic_pi30(tester::sim::VoltronicUnit()) : tester::sim::daly(tester::sim::unbalanced_pack());
+    tester_ui::Context context;
+    context.line = &made_up;
+    context.simulated = true;
+    context.demo = true;
+    context.now_ms = [] { return static_cast<std::uint64_t>(g_tick_ms); };
+    context.clock = [] { return std::string("DEMO"); };
+    context.thresholds = [] { return tester::Thresholds(); };
+    tester_ui::show(context, language, inverters ? tester::Kind::kInverter : tester::Kind::kBattery);
+    tester_ui::arm_now();
+    advance(60);
+    tester_ui::start_now(inverters ? "modbus-srne" : "jk", 1);
+    for (int i = 0; i < 600 && std::string(tester_ui::stage_name()) == "running"; ++i) advance(20);
+    advance(60);
+    save(directory, language, inverters ? "demo_tester_inverter" : "demo_tester_battery");
+    tester_ui::close();
+  }
   g_state.demo = false;
   ui::show(ui::Page::kSummary);
 }
