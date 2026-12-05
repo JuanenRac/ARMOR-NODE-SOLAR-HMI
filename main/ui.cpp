@@ -1558,7 +1558,7 @@ void page_flow() {
   if (!plant.live) modes = word("old_data");
   lv_obj_t* hub = node(377, 110, 270, 130, word("nav_inverters"), modes.empty() ? std::string("--") : modes, plant.live ? kInk : kWarn);
   badge(hub, 18, 39, 52, LV_SYMBOL_CHARGE, plant.live ? kOk : kWarn);
-  if (plant.live && !supply.empty()) label(hub, 84, 80, 174, supply, Size::kSmall, kSoft);
+  if (plant.live && !supply.empty() && !bypass) label(hub, 84, 80, 174, supply, Size::kSmall, kSoft);
   if (bypass) lv_obj_set_style_border_color(hub, lv_color_hex(kWarn), 0), lv_obj_set_style_border_width(hub, 3, 0);
   lv_obj_t* home = node(742, 126, 270, 96, word("load_power"), format_power(totals.load_w), kInk);
   badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
