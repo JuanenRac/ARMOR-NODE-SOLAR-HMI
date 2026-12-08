@@ -55,5 +55,18 @@ int main() {
   CHECK(armor::json::parse("{\"serial\":[1],\"board\":7000000000000000,\"chip\":{}}", empty));
   CHECK(facts::module_facts(empty).empty());
   CHECK(facts::inverter_facts(empty, empty).empty());
+
+  // the chip is shown by its name, from the word of the message; a word the screen does not know is shown as it came
+  for (const char* word : {"older", "newer", "tm4c123", "unknown"}) {
+    armor::json::Value module;
+    CHECK(armor::json::parse(std::string("{\"chip\":\"") + word + "\"}", module));
+    const Facts chip = facts::module_facts(module);
+    CHECK(value_of(chip, "x_chip") == std::string("@x_chip_") + word);
+    check_words(chip);
+  }
+  CHECK(text::word("x_chip_older", "en") == "STM32F107" && text::word("x_chip_tm4c123", "es") == "TM4C123BH6PZI7" && text::word("x_chip_newer", "es") == "N32G455VEL7 (serie E2/C3)");
+  armor::json::Value odd;
+  CHECK(armor::json::parse("{\"chip\":\"other\"}", odd));
+  CHECK(value_of(facts::module_facts(odd), "x_chip") == "other");
   FINISH("test_device_facts");
 }

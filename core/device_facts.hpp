@@ -107,7 +107,9 @@ inline Facts module_facts(const json::Value& module) {
   take(list, "x_boot", module, "boot_version");
   take(list, "x_comm", module, "comm_version");
   take(list, "x_released", module, "release_date");
-  take(list, "x_chip", module, "chip");
+  // the chip by its name (STM32F107, N32G455VEL7, TM4C123BH6PZI7), not the word of the message; a word the screen does not know is shown as it came
+  if (const std::string chip = text_of(module, "chip"); chip == "older" || chip == "newer" || chip == "tm4c123" || chip == "unknown") add(list, "x_chip", "@x_chip_" + chip);
+  else add(list, "x_chip", chip);
   take(list, "x_spec", module, "specification");
   take(list, "x_cell_count", module, "cell_count");
   take(list, "x_max_charge", module, "max_charge_a", "A");
