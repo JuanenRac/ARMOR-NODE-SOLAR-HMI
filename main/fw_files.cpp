@@ -123,6 +123,7 @@ fw::Listing list() {
   fw::Listing out;
   const sd::Status card = sd::status();
   out.state = card.state == sd::State::kOff ? 0 : 1;
+  if (card.state == sd::State::kNoCard) sd::ask();   // the page was opened: the card is looked for once, and the page is drawn again when it is mounted
   if (card.state != sd::State::kReady || busy()) return out;   // the screen never waits for a reading
   const std::unique_lock<std::mutex> files = sd::lock();
   if (!sd::ready()) return out;

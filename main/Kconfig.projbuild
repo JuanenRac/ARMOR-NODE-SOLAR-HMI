@@ -175,3 +175,39 @@ menu "Solar screen: battery and inverter checker (not verified on a board)"
         default 33
 
 endmenu
+
+menu "Solar screen: microSD card (not verified on a board)"
+
+    config SOLAR_SD_FIRST_S
+        int "Seconds from the start to the first look for a card"
+        range 3 120
+        default 8
+        help
+            The card shares the SDMMC controller with the SDIO link to the ESP32-C6 (Wi-Fi build): it is first looked for once the link has taken its slot.
+
+    config SOLAR_SD_TRIES
+        int "Looks for a card after the start or after the switch is turned on"
+        range 0 5
+        default 2
+        help
+            An empty slot is never tried in a loop: after these looks the card is looked for again only when a person asks for it (the Files page of the web access, the firmware
+            page of the screen) or when the switch goes off and on. 0: only when asked.
+
+    config SOLAR_SD_GAP_S
+        int "Seconds between those looks"
+        range 1 120
+        default 6
+
+    config SOLAR_SD_CHECK_S
+        int "Seconds between two checks that a mounted card is still there (0: never)"
+        range 0 86400
+        default 300
+        help
+            Each check is one command on the shared controller; a use of the card counts as a check. A card that fails a check is let go and not looked for again by itself.
+
+    config SOLAR_SD_ASK_GAP_S
+        int "Seconds between two looks asked by a person"
+        range 3 600
+        default 10
+
+endmenu

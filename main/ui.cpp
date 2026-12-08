@@ -916,6 +916,7 @@ void page_setup() {
   const bool sd_on = g_actions.value("sdcard") == "on";
   button(g_content, 12 + (sd_cell % 2) * 504, 2 + (sd_cell / 2) * 48, 496, 44, word("sd_card") + ": " + word(sd_on ? "value_on" : "value_off"), sd_on ? kPanelHigh : kPanel, on_sd, 0, Size::kSmall);
   label(g_content, 12, 2 + (sd_cell / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
+  label(g_content, 12, 2 + (sd_cell / 2 + 1) * 48 + 30, 1000, word("sd_shared"), Size::kSmall, kSoft);
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
 }
@@ -2057,6 +2058,11 @@ void on_open_firmware(lv_event_t*) {
   g_page = Page::kFirmware;
   later();
 }
+void on_firmware_look(lv_event_t*) {   // the card is looked for once; the page follows when it is mounted
+  touched();
+  g_fw_listing = g_actions.fw_list();
+  later();
+}
 void on_firmware_back(lv_event_t*) {
   touched();
   g_page = Page::kSettings;
@@ -2110,6 +2116,8 @@ void page_firmware() {
   if (g_fw_listing.state != 2 || g_fw_listing.files.empty()) {
     const char* why = g_fw_listing.state == 0 ? "fwp_card_off" : g_fw_listing.state == 1 ? "fwp_card_none" : "fwp_no_files";
     paragraph(g_content, 112, 180, 800, word(why), Size::kNormal, kSoft);
+    // no card: it is looked for only when asked (it shares its controller with the radio)
+    if (g_fw_listing.state == 1) button(g_content, 362, 290, 300, 64, word("sd_look"), kPanelHigh, on_firmware_look, 0, Size::kSmall);
     return;
   }
   for (std::size_t i = 0; i < g_fw_listing.files.size(); ++i) {

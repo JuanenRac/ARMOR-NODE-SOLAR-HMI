@@ -54,6 +54,11 @@ typedef struct {
 // ESP_ERR_INVALID_STATE while the radio was never started; another error when the ESP32-C6 does not say.
 esp_err_t solar_wifi_versions(solar_wifi_versions_t* out);
 
+// The SDMMC controller carries the SDIO link to the ESP32-C6 (slot 1) and the microSD card (slot 0). Whoever mounts, checks or lets go of the card holds this lock, and every transfer
+// of the link and every sector of the card takes it too (sdmmc_share.c, through the linker), so that a command of the card never runs in the middle of one of the link. Recursive.
+void solar_wifi_bus_lock(void);
+void solar_wifi_bus_unlock(void);
+
 #ifdef __cplusplus
 }
 #endif

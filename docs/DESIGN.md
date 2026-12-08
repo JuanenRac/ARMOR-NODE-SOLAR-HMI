@@ -22,6 +22,18 @@ The charts page reads `GET /api/v1/panel/solar/history?node=&device=&minutes=` (
 taken whole or refused; a check that cannot be made is "not known" and never counts as a pass; readings of a demonstration are not recent real readings and nothing of them is recorded.
 `tests/test_fw_prepare.cpp` fails if this code ever names a network, serial, bus or flash writing interface.
 
+## The microSD card and the Wi-Fi link
+
+The card (slot 0) and the SDIO link to the ESP32-C6 (slot 1) share one SDMMC controller, and a look for a card that is not there sends commands that time out on it: the screen
+once restarted every few minutes because an empty slot was tried every ten seconds while the link moved data. `core/sd_plan.hpp` decides when the card is touched: two looks after
+the start (8 s, then 6 s later) or after the switch is turned on, then only when a person asks (the Files page of the web access, the firmware page of the screen), at most once
+every 10 s; a mounted card is checked every 300 s (a use of the card counts as a check) and let go at its first failure, without being chased. `tests/test_sd_plan.cpp` runs an
+hour of the board with and without a card and counts every command sent to the controller. The timings are `CONFIG_SOLAR_SD_*` settings of the build (main/Kconfig.projbuild).
+In the Wi-Fi build `solar_wifi/sdmmc_share.c` puts one recursive lock over the controller: the linker sends the register and block transfers of esp_hosted 3.1.0 and the sectors of
+the card through it, and the card task holds it to mount, check and let go. esp_hosted keeps its own lock to itself, so this relies on the names of its port functions: a new
+version of the component must be checked against them (the build fails if one is gone; nothing tells if one is added). The pins of the card are powered by LDO channel 4, taken
+once at 3.3 V and kept.
+
 ## Web access
 
 Off by default. When it is switched on (setup page or console) it starts without a restart: an HTTPS server on port 443 with a certificate the screen made for itself (its key is sealed in flash, and both go with `forget`). While `web.http` is on (the default once the access is on) a second server answers plain HTTP on port 80 with the very same pages, paths and rules: both register one table of endpoints (`kEndpoints` in `core/web_api.hpp`) with the same handlers, and the only difference is that the cookie of an HTTP request has no `Secure` attribute (a browser would drop it, and nobody could sign in). A password sent over HTTP is readable on the network: switch it off with `set web.http off` where that matters. The TLS handshake offers HTTP/1.1 only (never `h2`), and every answer says `Connection: close` so that a browser opening several connections for the four files of a page does not leave the two served sockets waiting. Only the private networks of a house, or the list of `web.sources`, are answered. At most two connections are served, the buffers of TLS are taken from the external RAM, the HTTPS server is not started with less than 64 KB of internal memory free (the HTTP one needs 32 KB) and answers `busy` when the largest free block is under 8 KB. Its task has a stack of 12 KB in the internal memory (it writes to flash). `GET /api/v1/status` says the free memory and what is left of that stack, and the same figures go to the log.

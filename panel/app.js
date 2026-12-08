@@ -269,8 +269,10 @@ function filesPage() {
     const name = window.prompt(t('sd_folder_name'), '');
     if (name) order('mkdir', { path: joined(files.path, name) });
   } }, t('sd_new_folder'));
+  // with no card the screen looks for it once when the list is asked for; the list is asked again a few seconds later to see what it found
+  const look = el('button', { type: 'button', class: 'b', onclick: () => { read().catch(() => tell('no_answer', true)); setTimeout(() => read().catch(() => tell('no_answer', true)), 4000); } }, t('sd_look'));
   read().catch(() => tell('no_answer', true));
-  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input)), said,
+  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input), look), said,
     el('div', { class: 'scroll' }, el('table', {}, body)))];
 }
 

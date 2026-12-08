@@ -100,6 +100,10 @@ add_test(NAME test_web COMMAND test_web)
 add_executable(test_sd_path test_sd_path.cpp)
 target_include_directories(test_sd_path PRIVATE "${CORE}")
 add_test(NAME test_sd_path COMMAND test_sd_path)
+# when the microSD card is touched: never in a loop on the controller it shares with the link to the radio chip
+add_executable(test_sd_plan test_sd_plan.cpp)
+target_include_directories(test_sd_plan PRIVATE "${CORE}")
+add_test(NAME test_sd_plan COMMAND test_sd_plan)
 # the demonstration mode: a made-up installation, off by default
 add_executable(test_demo_plant test_demo_plant.cpp)
 target_include_directories(test_demo_plant PRIVATE "${CORE}")

@@ -2,32 +2,91 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "sd_card.hpp"
 
+#include <atomic>
+
 #include "driver/sdmmc_host.h"
+#include "esp_ldo_regulator.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "sd_pwr_ctrl_by_on_chip_ldo.h"
+#include "sd_plan.hpp"
+#include "sd_pwr_ctrl_interface.h"
+#include "sdkconfig.h"
 #include "sdmmc_cmd.h"
+#if CONFIG_SOLAR_WIFI
+#include "solar_wifi.h"
+#endif
 
 namespace armor::solarhmi::sd {
 namespace {
 
 constexpr const char* TAG = "sdcard";
 constexpr int kLdoChannel = 4;
-constexpr int kLookMs = 3000;     // a mounted card is asked this often
-constexpr int kRetryMs = 10000;   // an empty slot is tried this often
+constexpr int kIoMillivolts = 3300;   // the pins of slot 0 at 3.3 V: the voltage the card starts at, and the one asked by the driver at every init
+constexpr int kTurnMs = 1000;
 
 std::mutex g_files;                   // held by whoever uses the files, and to mount or unmount
 std::mutex g_status_lock;
 Status g_status;                      // under g_status_lock
 sdmmc_card_t* g_card = nullptr;       // under g_files
-sd_pwr_ctrl_handle_t g_power = nullptr;
 bool (*g_wanted)() = nullptr;
+std::atomic<bool> g_asked{false};     // ask(), taken by the task
+std::atomic<bool> g_used{false};      // a use of the card went well
+std::atomic<bool> g_use_failed{false};// a use of the card failed: it is let go
+
+// The power of the pins: the LDO channel is taken once, at 3.3 V, and kept. The driver of ESP-IDF takes it at 0 V and warns; this one gives the voltage from the start.
+sd_pwr_ctrl_drv_t g_power_driver{};
+sd_pwr_ctrl_handle_t g_power = nullptr;
+
+esp_err_t set_io_voltage(void* context, int millivolts) {
+  return esp_ldo_channel_adjust_voltage(static_cast<esp_ldo_channel_handle_t>(context), millivolts);
+}
+
+bool power_ready() {
+  if (g_power != nullptr) return true;
+  esp_ldo_channel_config_t ldo{};
+  ldo.chan_id = kLdoChannel;
+  ldo.voltage_mv = kIoMillivolts;
+  ldo.flags.adjustable = 1;   // the driver may lower it for the fast modes
+  esp_ldo_channel_handle_t channel = nullptr;
+  if (esp_ldo_acquire_channel(&ldo, &channel) != ESP_OK) {
+    ESP_LOGE(TAG, "the power of the pins of the card (LDO %d) could not be taken", kLdoChannel);
+    return false;
+  }
+  g_power_driver.set_io_voltage = set_io_voltage;
+  g_power_driver.ctx = channel;
+  g_power = &g_power_driver;
+  return true;
+}
+
+// Every command of the card waits for the link to the radio to finish its transfer (Wi-Fi build).
+struct BusHold {
+  BusHold() {
+#if CONFIG_SOLAR_WIFI
+    solar_wifi_bus_lock();
+#endif
+  }
+  ~BusHold() {
+#if CONFIG_SOLAR_WIFI
+    solar_wifi_bus_unlock();
+#endif
+  }
+  BusHold(const BusHold&) = delete;
+  BusHold& operator=(const BusHold&) = delete;
+};
+
+std::uint32_t now_ms() { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000); }
 
 void publish(const Status& now) {
   std::lock_guard<std::mutex> guard(g_status_lock);
   g_status = now;
+}
+
+State shown() {
+  std::lock_guard<std::mutex> guard(g_status_lock);
+  return g_status.state;
 }
 
 // The radio may have started the controller already: that is not a failure of the card.
@@ -37,14 +96,7 @@ esp_err_t host_init() {
 }
 
 bool mount() {
-  if (g_power == nullptr) {
-    sd_pwr_ctrl_ldo_config_t ldo{};
-    ldo.ldo_chan_id = kLdoChannel;
-    if (sd_pwr_ctrl_new_on_chip_ldo(&ldo, &g_power) != ESP_OK) {
-      g_power = nullptr;
-      return false;
-    }
-  }
+  if (!power_ready()) return false;
   sdmmc_host_t host = SDMMC_HOST_DEFAULT();   // its deinit releases only the slot given (SDMMC_HOST_FLAG_DEINIT_ARG)
   host.slot = SDMMC_HOST_SLOT_0;
   host.max_freq_khz = SDMMC_FREQ_DEFAULT;
@@ -58,49 +110,86 @@ bool mount() {
   config.format_if_mount_failed = false;   // a card is never formatted by itself
   config.max_files = 4;
   config.allocation_unit_size = 16 * 1024;
-  return esp_vfs_fat_sdmmc_mount(kRoot, &host, &slot, &config, &g_card) == ESP_OK;
+  const BusHold bus;
+  const esp_err_t result = esp_vfs_fat_sdmmc_mount(kRoot, &host, &slot, &config, &g_card);
+  if (result != ESP_OK) g_card = nullptr;
+  return result == ESP_OK;
 }
 
 void unmount() {
   if (g_card == nullptr) return;
+  const BusHold bus;
   esp_vfs_fat_sdcard_unmount(kRoot, g_card);
   g_card = nullptr;
 }
 
-// One turn with g_files held; how long to wait before the next one.
-int look() {
-  if (g_wanted == nullptr || !g_wanted()) {
+bool still_there() {
+  const BusHold bus;
+  return sdmmc_get_status(g_card) == ESP_OK;
+}
+
+sdplan::Settings settings() {
+  sdplan::Settings s;
+  s.first_ms = static_cast<std::uint32_t>(CONFIG_SOLAR_SD_FIRST_S) * 1000u;
+  s.tries = CONFIG_SOLAR_SD_TRIES;
+  s.gap_ms = static_cast<std::uint32_t>(CONFIG_SOLAR_SD_GAP_S) * 1000u;
+  s.check_ms = static_cast<std::uint32_t>(CONFIG_SOLAR_SD_CHECK_S) * 1000u;
+  s.ask_gap_ms = static_cast<std::uint32_t>(CONFIG_SOLAR_SD_ASK_GAP_S) * 1000u;
+  return s;
+}
+
+// One turn with g_files held.
+void turn(sdplan::Plan& plan) {
+  const std::uint32_t now = now_ms();
+  const bool wanted = g_wanted != nullptr && g_wanted();
+  if (g_asked.exchange(false) && wanted) plan.ask();
+  if (g_used.exchange(false)) plan.used(now);
+  if (g_use_failed.exchange(false) && g_card != nullptr) {
+    ESP_LOGW(TAG, "the card failed while it was used: released; it is looked for again when it is asked for");
     unmount();
-    publish({State::kOff, 0, 0});
-    return kLookMs;
+    plan.checked(false, now);
+    publish({State::kNoCard, 0, 0});
   }
-  if (g_card != nullptr) {
-    if (sdmmc_get_status(g_card) != ESP_OK) {
-      ESP_LOGW(TAG, "the card stopped answering: released");
+  switch (plan.next(now, wanted, g_card != nullptr)) {
+    case sdplan::Step::kMount:
+      if (mount()) {
+        ESP_LOGI(TAG, "card mounted");
+        plan.mounted(true, now);
+        publish({State::kReady, 0, 0});
+        refresh_space();
+      } else {
+        plan.mounted(false, now);
+        ESP_LOGI(TAG, "no card%s", plan.tries_left() > 0 ? "" : ": it is looked for again when it is asked for (Files page, firmware page)");
+        publish({State::kNoCard, 0, 0});
+      }
+      return;
+    case sdplan::Step::kCheck:
+      if (still_there()) {
+        plan.checked(true, now);
+      } else {
+        ESP_LOGW(TAG, "the card stopped answering: released; it is looked for again when it is asked for");
+        unmount();
+        plan.checked(false, now);
+        publish({State::kNoCard, 0, 0});
+      }
+      return;
+    case sdplan::Step::kRelease:
       unmount();
-      publish({State::kNoCard, 0, 0});
-    }
-    return kLookMs;
+      publish({State::kOff, 0, 0});
+      return;
+    case sdplan::Step::kWait:
+      if (!wanted && shown() != State::kOff) publish({State::kOff, 0, 0});
+      else if (wanted && g_card == nullptr && shown() == State::kOff) publish({State::kNoCard, 0, 0});
+      return;
   }
-  if (mount()) {
-    ESP_LOGI(TAG, "card mounted");
-    publish({State::kReady, 0, 0});
-    refresh_space();
-    return kLookMs;
-  }
-  publish({State::kNoCard, 0, 0});
-  return kRetryMs;
 }
 
 void task(void*) {
-  vTaskDelay(pdMS_TO_TICKS(5000));   // after the radio has taken its slot
+  sdplan::Plan plan(settings(), now_ms());
   while (true) {
-    int wait = kLookMs;
-    {
-      std::unique_lock<std::mutex> files(g_files, std::try_to_lock);
-      if (files.owns_lock()) wait = look();   // while a file is being moved the card is left alone
-    }
-    vTaskDelay(pdMS_TO_TICKS(wait));
+    vTaskDelay(pdMS_TO_TICKS(kTurnMs));
+    std::unique_lock<std::mutex> files(g_files, std::try_to_lock);
+    if (files.owns_lock()) turn(plan);   // while a file is being moved the card is left alone
   }
 }
 
@@ -116,13 +205,20 @@ Status status() {
   return g_status;
 }
 
+void ask() { g_asked.store(true); }
+
 std::unique_lock<std::mutex> lock() { return std::unique_lock<std::mutex>(g_files); }
 
 bool ready() { return g_card != nullptr; }
 
 void refresh_space() {
   std::uint64_t total = 0, free = 0;
-  if (g_card == nullptr || esp_vfs_fat_info(kRoot, &total, &free) != ESP_OK) return;
+  if (g_card == nullptr) return;
+  if (esp_vfs_fat_info(kRoot, &total, &free) != ESP_OK) {
+    g_use_failed.store(true);
+    return;
+  }
+  g_used.store(true);
   publish({State::kReady, total, free});
 }
 

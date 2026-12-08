@@ -42,6 +42,8 @@ constexpr Row kRows[] = {
     {"sd_ready", {"Ready", "Lista", "Bereit", "Prête", "Pronta", "OK", "可用", "Pronto"}},
     {"sd_none", {"No card", "Sin tarjeta", "Keine Karte", "Aucune carte", "Nessuna scheda", "カードなし", "无卡", "Sem cartão"}},
     {"sd_free", {"free", "libre", "frei", "libre", "liberi", "空き", "可用空间", "livre"}},
+    {"sd_look", {"Look for the card", "Buscar la tarjeta", "Karte suchen", "Chercher la carte", "Cerca la scheda", "カードを検索", "查找卡", "Procurar o cartão"}},
+    {"sd_shared", {"The SD card shares its controller with Wi-Fi: it is looked for at start-up and when asked", "La tarjeta SD comparte controlador con el Wi-Fi: se busca al arrancar y cuando se pide", "Die SD-Karte teilt ihren Controller mit dem WLAN: gesucht wird beim Start und auf Anfrage", "La carte SD partage son contrôleur avec le Wi-Fi : cherchée au démarrage et sur demande", "La scheda SD condivide il controller con il Wi-Fi: cercata all'avvio e su richiesta", "SD カードは Wi-Fi と同じコントローラーを使用。起動時と要求時に検索", "SD 卡与 Wi-Fi 使用同一控制器：仅在启动时和请求时查找", "O cartão SD partilha o controlador com o Wi-Fi: procurado no arranque e quando pedido"}},
     {"link_demo", {"Made-up data", "Datos inventados", "Erfundene Daten", "Données fictives", "Dati inventati", "見本データ", "示例数据", "Dados inventados"}},
     {"demo_switch", {"Demonstration mode", "Modo demostración", "Demomodus", "Mode démonstration", "Modalità dimostrazione", "デモモード", "示例模式", "Modo de demonstração"}},
     {"link_online", {"Connected", "Conectado", "Verbunden", "Connecté", "Collegato", "接続中", "已连接", "Ligado"}},

@@ -47,7 +47,10 @@ Answer list(const char* uri) {
   std::string path;
   if (!asked_path(uri, path)) return fail(400, "bad_path");
   const auto held = sd::lock();
-  if (!sd::ready()) return fail(409, "no_card");
+  if (!sd::ready()) {
+    sd::ask();   // the card is looked for once (at most every few seconds), never in a loop
+    return fail(409, "no_card");
+  }
   DIR* folder = opendir(full(path).c_str());
   if (folder == nullptr) return fail(404, "not_found");
   sd::refresh_space();
