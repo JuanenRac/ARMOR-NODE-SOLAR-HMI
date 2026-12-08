@@ -471,7 +471,8 @@ function lookText(data) {
   const s = data.look_age_s;
   if (s === undefined || s < 0) return t('none');
   const age = s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d';
-  return age + (data.look_reason ? ' · ' + data.look_reason : '');
+  const reason = data.look_reason && /404/.test(data.look_reason) ? t('look_404') : data.look_reason;   // a suspended account or a missing repository answers 404: said plainly
+  return age + (reason ? ' · ' + reason : '');
 }
 
 // "failed:bad_signature" and the like, in words.
@@ -613,6 +614,9 @@ function updatePage(data, config, board, dump) {
     draw();
   } }, data.checking ? t('checking') : t('check_now'));
   check.disabled = !config.edit || data.checking || busy;
+  // why the button is grey, said under it instead of leaving the person to guess
+  const why = !config.edit ? 'check_why_edit' : busy ? 'check_why_busy' : data.checking ? 'check_why_checking' : '';
+  if (why) checkSaid.appendChild(el('p', { class: 'muted' }, t(why)));
   let found = null;
   if (!data.checking && data.look_age_s >= 0 && !data.look_reason && !data.update_available) found = el('p', { class: 'muted' }, t('up_to_date'));
   const install = data.update_available ? el('button', { type: 'button', class: 'b danger', onclick: async () => {
@@ -655,7 +659,7 @@ function aboutPage(data) {
     list(data.facts.map((f) => [t(f.name), f.value])), el('p', { class: 'muted mono' }, 'github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI')))];
 }
 
-const HELP_TOPICS = ['summary', 'checker', 'network', 'config', 'system', 'update', 'diagnostics'];
+const HELP_TOPICS = ['summary', 'batteries', 'inverters', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics'];   // one for every page but help and about (tests/check_panel.py)
 
 function helpPage() {
   const topic = state.topic;

@@ -3,6 +3,7 @@
 #include "sd_card.hpp"
 
 #include <atomic>
+#include <cstddef>
 
 #include "driver/sdmmc_host.h"
 #include "esp_ldo_regulator.h"
@@ -95,15 +96,21 @@ esp_err_t host_init() {
   return result == ESP_ERR_INVALID_STATE ? ESP_OK : result;
 }
 
-bool mount() {
-  if (!power_ready()) return false;
+// One way of mounting: bus width and clock. A card that is found but whose sectors time out (0x107) at the full speed is tried again slower and on one data line, because on
+// this board the controller is shared with the SDIO link of the ESP32-C6 and a card that answered with 0.1.3 stopped answering at 20 MHz after the lock was added. NOT VERIFIED ON A BOARD.
+struct Way {
+  int width;
+  int khz;
+};
+
+bool mount_with(const Way& way) {
   sdmmc_host_t host = SDMMC_HOST_DEFAULT();   // its deinit releases only the slot given (SDMMC_HOST_FLAG_DEINIT_ARG)
   host.slot = SDMMC_HOST_SLOT_0;
-  host.max_freq_khz = SDMMC_FREQ_DEFAULT;
+  host.max_freq_khz = way.khz;
   host.init = host_init;
   host.pwr_ctrl_handle = g_power;
   sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();   // slot 0 uses its fixed pins
-  slot.width = 4;
+  slot.width = static_cast<uint8_t>(way.width);
   slot.cd = SDMMC_SLOT_NO_CD;
   slot.wp = SDMMC_SLOT_NO_WP;
   esp_vfs_fat_sdmmc_mount_config_t config{};
@@ -112,8 +119,28 @@ bool mount() {
   config.allocation_unit_size = 16 * 1024;
   const BusHold bus;
   const esp_err_t result = esp_vfs_fat_sdmmc_mount(kRoot, &host, &slot, &config, &g_card);
-  if (result != ESP_OK) g_card = nullptr;
+  if (result != ESP_OK) {
+    g_card = nullptr;
+    ESP_LOGI(TAG, "mount with %d data line(s) at %d kHz: %s", way.width, way.khz, esp_err_to_name(result));
+  }
   return result == ESP_OK;
+}
+
+bool mount() {
+  if (!power_ready()) return false;
+  static const Way kWays[] = {{4, SDMMC_FREQ_DEFAULT}, {4, CONFIG_SOLAR_SD_SLOW_KHZ}, {1, CONFIG_SOLAR_SD_SLOW_KHZ}};
+#if defined(CONFIG_SOLAR_SD_SLOW_RETRY) && CONFIG_SOLAR_SD_SLOW_RETRY
+  const std::size_t ways = sizeof kWays / sizeof kWays[0];
+#else
+  const std::size_t ways = 1;
+#endif
+  for (std::size_t i = 0; i < ways; ++i) {
+    if (mount_with(kWays[i])) {
+      if (i > 0) ESP_LOGW(TAG, "card mounted only with %d data line(s) at %d kHz", kWays[i].width, kWays[i].khz);
+      return true;
+    }
+  }
+  return false;
 }
 
 void unmount() {

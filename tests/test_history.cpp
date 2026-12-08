@@ -133,7 +133,8 @@ int main() {
   // ---- the path of the link ----
   CHECK(history_path("solar-1", "stack-1", 60) == "/api/v1/panel/solar/history?node=solar-1&device=stack-1&minutes=60");
   CHECK(history_path("solar-1", "stack-1", 0) == "/api/v1/panel/solar/history?node=solar-1&device=stack-1&minutes=1");
-  CHECK(history_path("solar-1", "stack-1", 99999) == "/api/v1/panel/solar/history?node=solar-1&device=stack-1&minutes=1440");
+  CHECK(history_path("solar-1", "stack-1", 99999) == "/api/v1/panel/solar/history?node=solar-1&device=stack-1&minutes=43200");
+  CHECK(history_path("solar-1", "stack-1", 10080) == "/api/v1/panel/solar/history?node=solar-1&device=stack-1&minutes=10080");
   CHECK(history_path("", "stack-1", 60).empty() && history_path("solar-1", "", 60).empty());
   CHECK(history_path("Solar-1", "stack-1", 60).empty());                       // capitals are not in the contract
   CHECK(history_path("solar 1", "stack-1", 60).empty());
@@ -165,8 +166,8 @@ int main() {
   server.asked.clear();
   CHECK(fetch_history(server.transport(), "Solar 1", "stack-1", 180, got) == LinkResult::kRefused && server.asked.empty());
   // the range is clamped to what the server gives a screen, and says what was really asked
-  server.answers[history_path("solar-1", "stack-1", 1440)] = {200, kServerAnswer};
-  CHECK(fetch_history(server.transport(), "solar-1", "stack-1", 100000, got) == LinkResult::kOk && got.minutes == 1440);
+  server.answers[history_path("solar-1", "stack-1", 43200)] = {200, kServerAnswer};
+  CHECK(fetch_history(server.transport(), "solar-1", "stack-1", 100000, got) == LinkResult::kOk && got.minutes == 43200);
 
   FINISH("test_history");
 }

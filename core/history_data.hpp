@@ -20,10 +20,10 @@ namespace armor::solarhmi {
 enum class Metric : std::size_t { kVoltage = 0, kCurrent, kPower, kSoc, kTemperature, kCellMax, kCellMin, kSpread, kPv, kLoad, kGrid, kPv1, kPv2 };   // the last five are an inverter's; kPv1 and kPv2 only when it has two panel inputs
 constexpr std::size_t kMetricCount = 13;
 
-// The most points one answer may hold: the server cuts a history to 96, so this is a guard and not a limit that is ever reached.
-constexpr std::size_t kMaxHistoryPoints = 128;
-// The most minutes the server gives to a wall screen (one day).
-constexpr int kMaxHistoryMinutes = 1440;
+// The most points one answer may hold: the server cuts a history to 96 points for a day and 192 beyond, so this is a guard and not a limit that is ever reached.
+constexpr std::size_t kMaxHistoryPoints = 200;
+// The most minutes the server gives to a wall screen (thirty days, averaged over equal steps).
+constexpr int kMaxHistoryMinutes = 43200;
 
 struct HistoryPoint {
   std::int64_t t_ms = 0;                 // when the server took the sample, milliseconds since 1970

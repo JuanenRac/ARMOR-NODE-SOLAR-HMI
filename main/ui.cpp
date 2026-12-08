@@ -14,6 +14,7 @@
 
 #include "chart_model.hpp"
 #include "lvgl.h"
+#include "screen_layout.hpp"
 #include "screen_model.hpp"
 #include "panel_console.hpp"
 #include "screen_text.hpp"
@@ -1403,7 +1404,7 @@ void inverter_card(int y, const Inverter& inverter, Touch touch) {
   const std::string& mode = shown_mode(inverter);
   const std::uint32_t tint = inverter.stale ? kWarn : mode_colour(mode);
   const std::uint32_t ink = inverter.stale ? kSoft : kInk;
-  inverter_activity(panel, 282, 11, inverter);
+  inverter_activity(panel, layout::kInverterActivityX, layout::kInverterActivityY, inverter);
   label(panel, 14, 10, 260, inverter.node + " / " + inverter.device, Size::kSmall, kInk);
   const bool filled = !inverter.stale && (mode == "bypass" || mode == "fault");
   lv_obj_t* pill = box(panel, 314, 5, 380, 32, filled ? tint : kPanelHigh, 16);
@@ -1532,20 +1533,37 @@ void on_open_clock(lv_event_t*) {
   later();
 }
 
-// The energy flow: panels, inverter, batteries, house and grid. A line moves only for a power the server gave and that is not old; the grid has none (the server tells no power of it).
+// The energy flow: panels, inverter, batteries, house and grid, each with its W, V, A and Hz as the inverter tells them ("--" for what it does not say). A line moves only for a
+// power the server gave and that is not old; the grid line moves only for a power the inverters measure (never an estimate).
 void page_flow() {
   const Totals& totals = g_state.snapshot.totals;
   const flow::Plant plant = flow::plant_of(g_state.snapshot, g_state.link);
+  const Inverter* told = nullptr;   // the inverter whose volts, amps and hertz are shown: the first one whose reading is not old
+  for (const Inverter& inverter : g_state.snapshot.inverters)
+    if (!inverter.stale && told == nullptr) told = &inverter;
   const auto node = [](int x, int y, int w, int h, const std::string& name, const std::string& value, std::uint32_t colour) {
     lv_obj_t* object = card(g_content, x, y, w, h);
     label(object, 84, 16, w - 96, name, Size::kSmall, kSoft);
     label(object, 84, 44, w - 96, value, Size::kNormal, colour);
     return object;
   };
-  lv_obj_t* panels = node(12, 24, 270, 96, word("solar_power"), format_power(totals.pv_w), kSun);
+  const auto detail = [](lv_obj_t* object, int y, const std::string& text) { label(object, 18, y, 240, text, Size::kSmall, kSoft); };
+  lv_obj_t* panels = node(12, 8, 270, 140, word("solar_power"), format_power(totals.pv_w), kSun);
   motion::sun(panels, 18, 22, 52, kSun, flow::moving(plant.panels));
-  lv_obj_t* grid = node(12, 250, 270, 96, word("grid"), plant.grid_volts ? format_value(plant.grid_volts, 0, "V") + (plant.grid_hz ? "  " + format_value(plant.grid_hz, 1, "Hz") : std::string()) : std::string("--"), flow::grid_present(plant) ? kInk : kSoft);
+  if (told != nullptr) {
+    const Inverter& i = *told;
+    const auto input = [](const Reading& v, const Reading& a, const Reading& w) { return format_value(v, 0, "V") + " " + format_value(a, 1, "A") + " " + format_power(w); };
+    if (two_inputs(i)) {
+      detail(panels, 82, word("pv") + " 1: " + input(i.pv_v, i.pv_a, first_input_w(i)));
+      detail(panels, 108, word("pv") + " 2: " + input(i.pv2_v, i.pv2_a, i.pv2_w) + (i.pv3_v ? "  3: " + format_value(i.pv3_v, 0, "V") : std::string()));
+    } else {
+      detail(panels, 92, format_value(i.pv_v, 0, "V") + "  " + format_value(i.pv_a, 1, "A") + (i.pv_a_calculated ? " (" + word("calculated") + ")" : std::string()));
+    }
+  }
+  lv_obj_t* grid = node(12, 236, 270, 130, word("grid"), plant.grid_volts ? format_value(plant.grid_volts, 0, "V") + (plant.grid_hz ? "  " + format_value(plant.grid_hz, 1, "Hz") : std::string()) : std::string("--"), flow::grid_present(plant) ? kInk : kSoft);
   badge(grid, 18, 22, 52, LV_SYMBOL_POWER, flow::grid_present(plant) ? kAccent : kSoft);
+  detail(grid, 82, format_value(told != nullptr ? told->grid_a : Reading{}, 1, "A") + "  " + (plant.grid_w ? format_power(plant.grid_w) : std::string("-- W")));
+  if (plant.grid_w && *plant.grid_w < 0) detail(grid, 104, word("grid_feeding"));
   std::string modes, supply;
   bool bypass = false;   // some inverter says it is in bypass: that one is told by the box and the house is joined to the grid
   for (const Inverter& inverter : g_state.snapshot.inverters) bypass = bypass || (plant.live && says_bypass(inverter));
@@ -1561,24 +1579,26 @@ void page_flow() {
   badge(hub, 18, 39, 52, LV_SYMBOL_CHARGE, plant.live ? kOk : kWarn);
   if (plant.live && !supply.empty() && !bypass) label(hub, 84, 80, 174, supply, Size::kSmall, kSoft);
   if (bypass) lv_obj_set_style_border_color(hub, lv_color_hex(kWarn), 0), lv_obj_set_style_border_width(hub, 3, 0);
-  lv_obj_t* home = node(742, 126, 270, 96, word("load_power"), format_power(totals.load_w), kInk);
+  lv_obj_t* home = node(742, 110, 270, 130, word("load_power"), format_power(totals.load_w), kInk);
   badge(home, 18, 22, 52, LV_SYMBOL_HOME, kAccent);
+  if (told != nullptr)
+    detail(home, 88, format_value(ac_figure(*told, told->out_v), 0, "V") + "  " + format_current(output_current(*told)) + "  " + format_value(ac_figure(*told, told->out_hz), 1, "Hz"));
   const std::uint32_t soc_tint = soc_colour(totals.soc_percent, g_state.limits);
   lv_obj_t* bank = node(377, 322, 270, 130, word("nav_batteries") + "  " + format_percent(totals.soc_percent),
                         totals.battery_w ? format_power(totals.battery_w) : std::string("--"), soc_tint);
-  label(bank, 84, 70, 174, word(flow_key(totals.battery_w)), Size::kSmall, kSoft);
+  label(bank, 84, 70, 174, word(flow_key(totals.battery_w)) + (told != nullptr ? "  " + format_value(told->battery_v, 1, "V") + " " + format_value(told->battery_a, 1, "A") : std::string()), Size::kSmall, kSoft);
   badge(bank, 18, 22, 52, battery_symbol(totals.soc_percent), soc_tint);
   motion::bar(bank, 18, 98, 234, 20, totals.soc_percent.value_or(-1), plant.battery, soc_tint);
-  const motion::Spot from_sun[] = {{284, 72}, {330, 72}, {330, 150}, {375, 150}};
+  const motion::Spot from_sun[] = {{284, 78}, {330, 78}, {330, 150}, {375, 150}};
   motion::line(g_content, from_sun, 4, plant.panels, kSun);
-  const motion::Spot from_grid[] = {{284, 298}, {330, 298}, {330, 200}, {375, 200}};
+  const motion::Spot from_grid[] = {{284, 300}, {330, 300}, {330, 200}, {375, 200}};
   if (bypass) {
     // straight from the grid to the house, round the inverter
-    const motion::Spot around[] = {{284, 298}, {877, 298}, {877, 224}};
+    const motion::Spot around[] = {{284, 300}, {877, 300}, {877, 242}};
     motion::line(g_content, around, 3, plant.home, kWarn);
     label(g_content, 520, 266, 220, word("mode_bypass"), Size::kNormal, kWarn, LV_TEXT_ALIGN_CENTER);
   } else {
-    motion::line(g_content, from_grid, 4, flow::Flow{}, kAccent);
+    motion::line(g_content, from_grid, 4, plant.grid, kAccent);   // moves only for a power the inverters measure
   }
   const motion::Spot to_home[] = {{649, 174}, {740, 174}};
   motion::line(g_content, to_home, 2, plant.home, kAccent);
@@ -1660,11 +1680,12 @@ void page_batteries() {
     const flow::Flow bank_flow = battery.current_a ? flow::of_current(battery.current_a, fresh, flow::kBankFullAmps) : flow::of(battery.power_w, fresh);
     lv_obj_t* bank_badge = badge(head, 18, 14, 56, battery_symbol(battery.soc_percent), tint);
     motion::battery_icon(lv_obj_get_child(bank_badge, 0), bank_flow);
-    if (fresh) motion::halo(head, 652, 58, 36, tint, level >= Level::kAlarm ? 1000 : level == Level::kWarn ? 2000 : 3600);
-    if (battery.balancing && *battery.balancing >= 0.5) motion::balancing(head, 602, 46, 0xF5B942, fresh);
+    // the places are those of core/screen_layout.hpp, whose test fails when a moving mark is drawn over a word or an icon
+    if (fresh) motion::halo(head, layout::kBankHaloX, layout::kBankHaloY, layout::kBankHaloSize, tint, level >= Level::kAlarm ? 1000 : level == Level::kWarn ? 2000 : 3600);
+    if (battery.balancing && *battery.balancing >= 0.5) motion::balancing(head, layout::kBankOrbitX, layout::kBankOrbitY, 0xF5B942, fresh);
     const std::string maker = maker_text(stack_maker(battery), word("deduced"));
-    label(head, 92, 12, 620, battery.node + " / " + battery.device, Size::kNormal, kInk);
-    label(head, 92, 44, 540, maker.empty() ? battery.model : (battery.model.empty() ? maker : maker + " - " + battery.model), Size::kSmall, kSoft);
+    label(head, 92, 12, 520, battery.node + " / " + battery.device, Size::kNormal, kInk);
+    label(head, 92, 44, layout::kBankMakerW, maker.empty() ? battery.model : (battery.model.empty() ? maker : maker + " - " + battery.model), Size::kSmall, kSoft);
     mark(head, 640, 46, 170, level, true);
     label(head, 820, 8, 164, format_percent(battery.soc_percent), Size::kLarge, tint, LV_TEXT_ALIGN_RIGHT);
     motion::bar(head, 18, 80, 964, 22, battery.soc_percent.value_or(-1), bank_flow, tint);
@@ -1891,11 +1912,12 @@ void page_history() {
   const ChartDef& def = chart_def(g_chart);
 
   button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, g_history_inverter ? on_back_inverter_charts : on_back, 0);
-  label(g_content, 156, 12, 540, word("charts") + " - " + node + " / " + device, Size::kNormal);
-  for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {
+  label(g_content, 156, 12, 520, word("charts") + " - " + node + " / " + device, Size::kNormal);
+  for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {   // five ranges side by side, the last ending 8 px from the right edge of the 1024 px screen
     const bool here = i == g_range;
-    button(g_content, 700 + static_cast<int>(i) * 104, 6, 96, 48, text::fill(word("range_hours"), std::to_string(kRangeMinutes[i] / 60)), here ? kAccent : kPanel, on_range, static_cast<std::intptr_t>(i), Size::kSmall,
-           here ? kBack : kInk);
+    const int minutes = kRangeMinutes[i];
+    const std::string shown = range_in_days(minutes) ? text::fill(word("range_days"), std::to_string(minutes / 1440)) : text::fill(word("range_hours"), std::to_string(minutes / 60));
+    button(g_content, 690 + static_cast<int>(i) * 66, 6, 62, 48, shown, here ? kAccent : kPanel, on_range, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
   }
   // the chart of the panel inputs, the last of an inverter, only for one that has two
   const bool two = g_history_inverter && two_inputs(g_state.snapshot.inverters[g_inverter]);
@@ -1998,10 +2020,27 @@ void page_detail() {
   stat(g_content, at(3), 142, w * 2 + 8, word("cells"), stats ? format_number(stats->min_v, 3) + " - " + format_number(stats->max_v, 3) + " V" : std::string("--"));
   stat(g_content, at(5), 142, w, word("modules"), std::to_string(battery.stack.size()));
   int y = 214;
-  if (!module->temperatures_c.empty()) {
+  if (!module->sensors.empty()) {   // every sensor with what it measures: the board, each group of cells, the transistors
+    std::string sensors;
+    for (const TemperatureSensor& sensor : module->sensors)
+      sensors += (sensors.empty() ? "" : "   ") + word(sensor_key(sensor)) + (sensor.label.empty() ? "" : " " + sensor.label) + ": " + format_value(sensor.c, 1, "\xC2\xB0" "C") +
+                 (!sensor.state.empty() && sensor.state != "Normal" ? " (" + sensor.state + ")" : std::string());
+    if (module->temperature_low_c && module->temperature_high_c)
+      sensors += "   " + word("temp_range") + ": " + format_value(module->temperature_low_c, 1, "") + " / " + format_value(module->temperature_high_c, 1, "\xC2\xB0" "C");
+    lv_obj_t* line = paragraph(g_content, 16, y, 990, sensors, Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(line, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_update_layout(line);
+    y += std::max(32, static_cast<int>(lv_obj_get_height(line)) + 6);
+  } else if (!module->temperatures_c.empty()) {
     std::string sensors;
     for (std::size_t i = 0; i < module->temperatures_c.size(); ++i) sensors += (i == 0 ? "" : "   ") + std::to_string(i + 1) + ": " + format_value(module->temperatures_c[i], 1, "\xC2\xB0" "C");
     label(g_content, 16, y, 990, word("temperature") + "   " + sensors, Size::kSmall, kSoft);
+    y += 32;
+  }
+  if (!battery.mix_notes.empty()) {   // what the shared rules say is wrong with the mix of the stack
+    std::string notes;
+    for (const std::string& note : battery.mix_notes) notes += (notes.empty() ? "" : "  /  ") + word("mix_" + note);
+    label(g_content, 16, y, 990, notes, Size::kSmall, kWarn);
     y += 32;
   }
   // every cell, with what is said of it: balancing (*), poor health (!), not read (--)

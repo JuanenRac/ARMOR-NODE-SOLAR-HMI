@@ -38,7 +38,7 @@ def main() -> int:
               "edit_off", "refused", "would_lock_out", "not_saved", "password_refused", "nothing_to_install",
               "bad_signature", "no_signature", "other_program", "not_newer", "image_invalid", "too_big", "stalled", "cut", "no_slot", "ota_begin", "ota_write", "ota_boot", "installing", "restarting",
               "never", "not_verified", "on_probation", "grp_screen", "grp_solar", "confirm_required", "no_dump", "https_only",
-              "help_summary", "help_checker", "help_network", "help_config", "help_system", "help_update", "help_diagnostics",
+              "help_summary", "help_batteries", "help_inverters", "help_files", "help_checker", "help_network", "help_config", "help_system", "help_update", "help_diagnostics",
               "radio_not_started", "radio_no_answer", "radio_match", "radio_patch", "radio_minor", "radio_major", "cpu_clock", "last_reset", "radio_differs", "reset_power_on", "reset_reset_pin", "reset_restart", "reset_crash", "reset_interrupt_watchdog", "reset_task_watchdog", "reset_watchdog", "reset_deep_sleep", "reset_low_supply", "reset_unknown"}   # the error codes the board answers and the words asked by name
     # the words of the settings forms: [key, word, kind]
     asked |= set(re.findall(r"\['[\w.]+', '(\w+)'(?:, '\w+')?\](?=[,\]])", app.split("const addressFields", 1)[-1].split("// The bar of an install", 1)[0]))
@@ -46,6 +46,16 @@ def main() -> int:
     if app.count("type: 'password',") != 2 or "view: eyeRow(input)" not in app:
         problems.append("a password input without the eye: use passwordBox")
     problems += [f"{key} is asked for and has no text" for key in sorted(asked - keys)]
+    # the help covers every page: a page added without its help topic and its text fails here
+    pages = re.findall(r"PAGES = \[([^\]]*)\]", app)[0].replace("'", "").replace(" ", "").split(",")
+    topics = re.findall(r"HELP_TOPICS = \[([^\]]*)\]", app)[0].replace("'", "").replace(" ", "").split(",")
+    problems += [f"the page {page} has no help topic" for page in pages if page not in ("help", "about") and page not in topics]
+    problems += [f"the help topic {topic} has no text help_{topic}" for topic in topics if f"help_{topic}" not in keys]
+    # and says what the screen does now: each help names what its page has (in English, the first text of the row)
+    english = {match.group(1): QUOTED.findall(match.group(2))[0] for match in map(ROW.match, text.splitlines()) if match}
+    must = {"help_files": ("exFAT", "never in a loop"), "help_update": ("ota_0", "ota_1", "404", "grey"), "help_batteries": ("1-5", "MOS", "STM32F107", "deduced"),
+            "help_inverters": ("calculated", "--", "Hz"), "help_summary": ("ESP32-C6", "--")}
+    problems += [f"help {key} does not say {word}" for key, words in must.items() for word in words if word not in english.get(key, "")]
     if "innerHTML" in app or "insertAdjacentHTML" in app:
         problems.append("app.js writes HTML: use textContent")
     # the password of the sign-in has an eye: it starts hidden, shows what was typed and hides it again

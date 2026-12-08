@@ -39,7 +39,8 @@ int main() {
   CHECK(chart_def(ChartId::kCells).series_count == 2 && chart_def(ChartId::kCells).series[0].metric == Metric::kCellMax && chart_def(ChartId::kCells).series[1].metric == Metric::kCellMin);
   CHECK(chart_def(ChartId::kCells).series[0].colour == 0xFFB020 && chart_def(ChartId::kCells).series[1].colour == 0x9B8CFF && chart_def(ChartId::kCells).decimals == 3);
   CHECK(chart_def(ChartId::kSpread).series[0].metric == Metric::kSpread && std::string(chart_def(ChartId::kSpread).unit) == "mV");
-  CHECK(kRangeMinutes.size() == 3 && kRangeMinutes[0] == 60 && kRangeMinutes[1] == 360 && kRangeMinutes[2] == 1440 && kRangeMinutes[2] <= kMaxHistoryMinutes);
+  CHECK(kRangeMinutes.size() == 5 && kRangeMinutes[0] == 60 && kRangeMinutes[1] == 360 && kRangeMinutes[2] == 1440 && kRangeMinutes[3] == 10080 && kRangeMinutes[4] == 43200);
+  CHECK(kRangeMinutes[4] <= kMaxHistoryMinutes && !range_in_days(1440) && range_in_days(10080));   // seven days and a month, as Studio offers
 
   // ---- the levels each chart draws ----
   CHECK(level_lines(ChartId::kVoltage, limits).empty() && level_lines(ChartId::kCurrent, limits).empty() && level_lines(ChartId::kPower, limits).empty());
@@ -100,7 +101,7 @@ int main() {
     CHECK(oldest.to_ms == end - 1800000 && oldest.from_ms == end - 3600000);
     CHECK(window_of(hour, 60, ZoomState{1, 9}).from_ms == end - 3600000);   // a pan beyond the range stops at its start
     CHECK(window_of(hour, 60, ZoomState{9, 0}).span() == 450000);           // a zoom beyond the limit stops at the last level
-    CHECK(window_of(hour, 0, {}).span() == 60000 && window_of(hour, 99999, {}).span() == 86400000);   // the range itself is kept within 1 minute and a day
+  CHECK(window_of(hour, 0, {}).span() == 60000 && window_of(hour, 99999, {}).span() == 43200LL * 60000);   // the range itself is kept within 1 minute and thirty days
     CHECK(window_of(History{}, 60, {}).span() == 0);
 
     ZoomState zoom;

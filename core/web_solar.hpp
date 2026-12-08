@@ -49,7 +49,14 @@ inline void module(json::Writer& w, const Words& word, const Module& m, const Ba
   row(w, word("voltage"), format_value(m.voltage_v, 2, "V"));
   row(w, word("current"), format_value(m.current_a, 2, "A"));
   row(w, word("temperature"), format_value(m.temperature_c, 1, "\xC2\xB0" "C"));
-  for (std::size_t i = 0; i < m.temperatures_c.size(); ++i) row(w, word("temperature") + " " + std::to_string(i + 1), format_value(m.temperatures_c[i], 1, "\xC2\xB0" "C"));
+  if (!m.sensors.empty()) {   // every sensor with what it measures, as the screen shows it
+    for (const TemperatureSensor& sensor : m.sensors)
+      row(w, word(sensor_key(sensor)) + (sensor.label.empty() ? "" : " " + sensor.label),
+          format_value(sensor.c, 1, "\xC2\xB0" "C") + (!sensor.state.empty() && sensor.state != "Normal" ? " (" + sensor.state + ")" : std::string()));
+    if (m.temperature_low_c && m.temperature_high_c) row(w, word("temp_range"), format_value(m.temperature_low_c, 1, "") + " / " + format_value(m.temperature_high_c, 1, "\xC2\xB0" "C"));
+  } else {
+    for (std::size_t i = 0; i < m.temperatures_c.size(); ++i) row(w, word("temperature") + " " + std::to_string(i + 1), format_value(m.temperatures_c[i], 1, "\xC2\xB0" "C"));
+  }
   row(w, word("spread"), stats ? std::to_string(stats->delta_mv) + " mV" : std::string());
   row(w, word("health"), format_percent(m.health_percent));
   row(w, word("capacity"), format_value(m.capacity_ah, 1, "Ah"));
@@ -101,6 +108,7 @@ inline void battery(json::Writer& w, const Words& word, const Battery& b, const 
   row(w, word("stored_energy"), format_value(b.energy_kwh, 2, "kWh"));
   row(w, word("stack_health"), format_percent(b.stack_health_percent));
   row(w, word("balancing"), b.balancing ? format_number(*b.balancing, 0) : std::string());
+  for (const std::string& note : b.mix_notes) row(w, word("solar_mix"), word("mix_" + note));
   w.end_array();
   w.key("modules").begin_array();
   for (const Module& m : b.stack) module(w, word, m, b, limits);
@@ -133,6 +141,9 @@ inline void inverter(json::Writer& w, const Words& word, const Inverter& i) {
   row(w, word("x_output_priority"), i.output_priority.empty() ? std::string() : word("opri_" + i.output_priority));
   row(w, word("grid"), format_value(ac_figure(i, i.grid_v), 1, "V"));
   row(w, word("grid") + " (Hz)", format_value(ac_figure(i, i.grid_hz), 2, "Hz"));
+  row(w, word("grid") + " (A)", format_value(i.grid_a, 1, "A"));
+  row(w, word("grid") + " (W)", format_power(i.grid_w));
+  if (i.grid_w && *i.grid_w < 0) row(w, word("grid"), word("grid_feeding"));
   row(w, word("output"), format_power(i.out_w));
   row(w, word("output") + " (A)", format_current(output_current(i)));
   row(w, word("output") + " (V)", format_value(ac_figure(i, i.out_v), 1, "V"));
@@ -148,8 +159,15 @@ inline void inverter(json::Writer& w, const Words& word, const Inverter& i) {
     row(w, word("pv") + " 2 (A)", format_value(i.pv2_a, 1, "A"));
     row(w, word("pv") + " 2 (W)", format_power(i.pv2_w));
   }
+  if (i.pv3_v) {
+    row(w, word("pv") + " 3 (V)", format_value(i.pv3_v, 1, "V"));
+    row(w, word("pv") + " 3 (A)", format_value(i.pv3_a, 1, "A"));
+    row(w, word("pv") + " 3 (W)", format_power(i.pv3_w));
+  }
+  if (i.pv_a_calculated) row(w, word("pv") + " (A)", word("calculated"));
   row(w, word("battery_power") + " (V)", format_value(i.battery_v, 2, "V"));
   row(w, word("battery_power") + " (A)", format_value(i.battery_a, 1, "A"));
+  row(w, word("battery_power") + " (W)", format_power(inverter_battery_w(i)));
   row(w, word("soc"), format_percent(i.battery_percent));
   row(w, word("heatsink"), format_value(i.heatsink_c, 0, "\xC2\xB0" "C"));
   row(w, word("solar_power") + " " + word("energy_today"), format_energy(i.pv_today_wh));

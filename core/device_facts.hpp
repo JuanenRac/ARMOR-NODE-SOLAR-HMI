@@ -117,6 +117,17 @@ inline Facts module_facts(const json::Value& module) {
   take(list, "x_baud", module, "console_baud");
   add(list, "x_soh_counts", list_of(module, "soh_counts"));
   close_section(list, at);
+  // what the shared rules tell from the model and the serial number: shown as deduced, never as what the battery said
+  if (const json::Value* hw = member(module, "hardware"); hw != nullptr && hw->is_object()) {
+    at = section(list, "x_hw");
+    take(list, "x_hw_year", *hw, "year");
+    take(list, "x_hw_plant", *hw, "plant");
+    take(list, "x_hw_revision", *hw, "revision");
+    take(list, "x_hw_board", *hw, "board");
+    take(list, "x_hw_part", *hw, "part");
+    take(list, "x_hw_cells", *hw, "cells_series");
+    close_section(list, at);
+  }
   if (const json::Value* event = member(module, "last_event"); event != nullptr && event->is_object()) {
     at = section(list, "x_last_event");
     take(list, "x_time", *event, "time");

@@ -52,7 +52,7 @@ inline bool history_name_ok(const std::string& name, std::size_t longest) {
   return name.front() != '_' && name.front() != '-';
 }
 
-// The path of the history of one device for the last `minutes` (a day at most: the server gives a wall screen no more). Empty when a name cannot be asked.
+// The path of the history of one device for the last `minutes` (thirty days at most: the server gives a wall screen no more). Empty when a name cannot be asked.
 inline std::string history_path(const std::string& node, const std::string& device, int minutes) {
   if (!history_name_ok(node, 64) || !history_name_ok(device, 32)) return "";
   const int asked = minutes < 1 ? 1 : minutes > kMaxHistoryMinutes ? kMaxHistoryMinutes : minutes;

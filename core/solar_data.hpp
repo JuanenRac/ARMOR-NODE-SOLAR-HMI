@@ -39,6 +39,19 @@ struct BatteryState {
   int cell = -1;
 };
 
+// One temperature sensor of a module with what it measures: "bms", "cells" (label "1-5"), "mos", "ambient" or "probe"; state is the battery's own word when it says one.
+struct TemperatureSensor {
+  std::string kind, label, state;
+  double c = 0;
+};
+
+// What the shared rules of ARMOR-COMMON tell of a module from its model and serial number (the contract's `hardware`). Empty fields: not known.
+struct Hardware {
+  bool known = false;
+  int year = 0, cells_series = 0;
+  std::string plant, revision, board, part, family;
+};
+
 struct Module {
   int n = 0;
   bool present = false;
@@ -58,6 +71,9 @@ struct Module {
   bool absent = false;                 // it stopped answering for longer than the node allows
   std::vector<int> soh_abnormal;       // positions (from 0) of the cells whose health the battery calls abnormal
   Facts facts;                         // the rest of what it says of itself, for its detail page (core/device_facts.hpp)
+  std::vector<TemperatureSensor> sensors;   // every sensor with what it measures, when the node says it (else temperatures_c is a plain list)
+  Reading temperature_low_c, temperature_high_c;   // the module's own lowest and highest cell temperature
+  Hardware hardware;
 };
 
 struct Battery {
@@ -69,6 +85,7 @@ struct Battery {
   Maker maker;
   Reading stack_health_percent;   // what the stack says of itself (pwrsys)
   Facts facts;                    // the rest of what the stack and the declared device say
+  std::vector<std::string> mix_notes;   // what the shared rules say is wrong with the mix of modules (cells_mismatch, family_mismatch, master_older, voltage_mismatch)
 };
 
 struct Inverter {
@@ -85,12 +102,27 @@ struct Inverter {
   std::string output_priority, charger_priority;   // as configured at the unit (ratings): "utility_first", "solar_first", "sbu" ...; empty: not said
   Reading out_a;                  // the output current, only when the equipment says it
   std::string reported_mode;      // the unit's own finer word for `mode`: "bypass", "charging", "hybrid", "eco", "battery_test"; empty: it says no more than `mode`
+  Reading grid_a, grid_w;         // what the unit measures of the grid, only when it says it: grid_w positive while taking from the grid
+  Reading battery_w;              // the battery power it reports (positive while charging)
+  Reading pv3_v, pv3_a, pv3_w;    // a third panel input
+  bool pv_a_calculated = false;   // the panel current is the power over the voltage: the protocol has none
+  std::vector<std::string> not_reported;   // the required numbers this unit does not have: read as missing ("--"), never as 0
 };
 
 inline bool two_inputs(const Inverter& i) { return i.pv2_v.has_value(); }
 inline Reading first_input_w(const Inverter& i) {
   if (!two_inputs(i) || !i.pv_w || !i.pv2_w) return two_inputs(i) ? Reading{} : i.pv_w;
   return *i.pv_w > *i.pv2_w ? *i.pv_w - *i.pv2_w : 0.0;
+}
+
+// The name of a temperature sensor, as the screen words it: its kind ("sensor_bms", "sensor_cells"...) and its label ("1-5").
+inline std::string sensor_key(const TemperatureSensor& sensor) { return "sensor_" + sensor.kind; }
+
+// The battery power of an inverter: its own figure, else voltage times current when both are there.
+inline Reading inverter_battery_w(const Inverter& i) {
+  if (i.battery_w) return i.battery_w;
+  if (i.battery_v && i.battery_a) return *i.battery_v * *i.battery_a;
+  return std::nullopt;
 }
 
 // No AC side (a charger, a monitor): its AC figures are unavailable, not zero.
@@ -132,6 +164,7 @@ inline const char* supply_of(const Inverter& i) {
 struct Totals {
   int inverters = 0, batteries = 0, stale = 0;
   Reading pv_w, load_w, battery_w, soc_percent, energy_kwh;
+  Reading grid_w;   // what the inverters measure of the grid, summed by the server; missing when none measures it (never an estimate)
 };
 
 struct Snapshot {
@@ -241,6 +274,35 @@ inline Module module_of(const json::Value& value) {
     }
   }
   module.facts = facts::module_facts(value);
+  module.temperature_low_c = number_in(value, "temperature_low_c", -50, 200);
+  module.temperature_high_c = number_in(value, "temperature_high_c", -50, 200);
+  const json::Value* sensors = value.get("temperature_sensors");
+  if (sensors != nullptr && sensors->is_array() && sensors->items.size() <= kMaxTemperatures) {
+    for (const json::Value& entry : sensors->items) {
+      if (!entry.is_object()) continue;
+      TemperatureSensor sensor;
+      sensor.kind = entry.string_or("kind", "");
+      bool known = false;
+      for (const char* one : {"bms", "cells", "mos", "ambient", "probe"}) known = known || sensor.kind == one;
+      const Reading c = number_in(entry, "c", -50, 200);
+      if (!known || !c) continue;
+      sensor.c = *c;
+      sensor.label = entry.string_or("label", "");
+      if (sensor.label.size() > 12) sensor.label.clear();
+      sensor.state = entry.string_or("state", "");
+      if (sensor.state.size() > 16) sensor.state.clear();
+      module.sensors.push_back(std::move(sensor));
+    }
+  }
+  const json::Value* hardware = value.get("hardware");
+  if (hardware != nullptr && hardware->is_object()) {
+    Hardware& h = module.hardware;
+    h.known = true;
+    h.year = static_cast<int>(hardware->integer_or("year", 0, 2010, 2099));
+    h.cells_series = static_cast<int>(hardware->integer_or("cells_series", 0, 1, 32));
+    const auto text = [hardware](const char* name, std::size_t most) { std::string said = hardware->string_or(name, ""); if (said.size() > most) said.clear(); return said; };
+    h.plant = text("plant", 1); h.revision = text("revision", 2); h.board = text("board", 32); h.part = text("part", 20); h.family = text("family", 24);
+  }
   return module;
 }
 
@@ -268,6 +330,13 @@ inline Battery battery_of(const json::Value& reading) {
       if (entry.is_object()) battery.stack.push_back(module_of(entry));
     }
   }
+  const json::Value* mix = reading.get("mix_notes");
+  if (mix != nullptr && mix->is_array()) {
+    for (const json::Value& note : mix->items) {
+      if (!note.is_string() || battery.mix_notes.size() == 8) continue;
+      for (const char* one : {"cells_mismatch", "family_mismatch", "master_older", "voltage_mismatch"}) if (note.text == one) battery.mix_notes.push_back(note.text);
+    }
+  }
   return battery;
 }
 
@@ -291,12 +360,30 @@ inline Inverter inverter_of(const json::Value& reading) {
   inverter.out_v = number_in(reading, "out_v", 0, 600);
   inverter.out_hz = number_in(reading, "out_hz", 0, 100);
   inverter.out_va = number_in(reading, "out_va", 0, 1000000);
-  inverter.out_a = number_in(reading, "out_a", 0, 1000);
+  inverter.out_a = number_in(reading, "out_a", 0, 2000);   // the limit of the contract
   inverter.pv_v = number_in(reading, "pv_v", 0, 1500);
   inverter.pv_a = number_in(reading, "pv_a", 0, 500);
   inverter.pv2_v = number_in(reading, "pv2_v", 0, 1500);
   inverter.pv2_a = number_in(reading, "pv2_a", 0, 500);
   inverter.pv2_w = number_in(reading, "pv2_w", 0, 100000);
+  inverter.grid_a = number_in(reading, "grid_a", 0, 2000);
+  inverter.grid_w = number_in(reading, "grid_w", -1000000, 1000000);
+  inverter.battery_w = number_in(reading, "battery_w", -1000000, 1000000);
+  inverter.pv3_v = number_in(reading, "pv3_v", 0, 1500);
+  inverter.pv3_a = number_in(reading, "pv3_a", 0, 500);
+  inverter.pv3_w = number_in(reading, "pv3_w", 0, 100000);
+  inverter.pv_a_calculated = reading.string_or("pv_a_source", "") == "calculated";
+  // what the unit does not have is missing, never a 0: the screen then shows "--" wherever it would show the figure
+  if (const json::Value* missing = reading.get("not_reported"); missing != nullptr && missing->is_array()) {
+    for (const json::Value& name : missing->items) {
+      if (!name.is_string() || inverter.not_reported.size() == 16) continue;
+      struct Field { const char* name; Reading* into; };
+      const Field fields[] = {{"grid_v", &inverter.grid_v}, {"grid_hz", &inverter.grid_hz}, {"out_v", &inverter.out_v}, {"out_hz", &inverter.out_hz}, {"out_va", &inverter.out_va},
+                              {"out_w", &inverter.out_w}, {"load_percent", &inverter.load_percent}, {"battery_v", &inverter.battery_v}, {"battery_a", &inverter.battery_a},
+                              {"battery_percent", &inverter.battery_percent}, {"pv_v", &inverter.pv_v}, {"pv_a", &inverter.pv_a}, {"pv_w", &inverter.pv_w}, {"heatsink_c", &inverter.heatsink_c}};
+      for (const Field& f : fields) if (name.text == f.name) { f.into->reset(); inverter.not_reported.push_back(name.text); }
+    }
+  }
   if (const json::Value* on = reading.get("load_on"); on != nullptr) inverter.load_on = reading.bool_or("load_on", true);
   if (const json::Value* ratings = reading.get("ratings"); ratings != nullptr && ratings->is_object()) {
     const auto word = [ratings](const char* name, std::initializer_list<const char*> known) {
@@ -380,6 +467,7 @@ inline ReadError read_snapshot(std::string_view text, Snapshot& out) {
   out.totals.battery_w = detail::number_in(*totals, "battery_w", -100000000, 100000000);
   out.totals.soc_percent = detail::number_in(*totals, "soc_percent", 0, 100);
   out.totals.energy_kwh = detail::number_in(*totals, "energy_kwh", 0, 1000000);
+  out.totals.grid_w = detail::number_in(*totals, "grid_w", -100000000, 100000000);
   return ReadError::kNone;
 }
 

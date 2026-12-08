@@ -73,8 +73,11 @@ inline const ChartDef& chart_def(ChartId id) {
   return at < kChartCount ? chart_defs()[at] : inverter_chart_defs()[(at - kChartCount) % kInverterChartCount];
 }
 
-// The ranges a wall screen can ask for: 1 hour, 6 hours and a day (the server gives a wall screen no more; Studio also offers 7 and 30 days).
-constexpr std::array<int, 3> kRangeMinutes = {60, 360, 1440};
+// The ranges a wall screen can ask for: 1 hour, 6 hours, a day, seven days and thirty days, as Studio and the phones offer. The long ones come averaged by the server (it keeps a
+// month of five-minute means); the screen keeps none of it.
+constexpr std::array<int, 5> kRangeMinutes = {60, 360, 1440, 10080, 43200};
+// The text of a range button: hours up to a day, days beyond.
+inline bool range_in_days(int minutes) { return minutes > 1440; }
 
 // A cell of lithium iron phosphate below or above these is a fault, as Studio judges it (it draws these two lines on the chart of the cells).
 constexpr double kCellLowV = 2.8, kCellHighV = 3.65;

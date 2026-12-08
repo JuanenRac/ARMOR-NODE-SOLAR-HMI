@@ -507,7 +507,9 @@ std::string copy_now() {
     g_done.store(static_cast<std::uint32_t>(at + now));
     moved();
     if (g_given_up.load()) error = "stalled";
-    vTaskDelay(1);
+    // a pause after every block: each erase and write of the flash stops the caches for a moment, and back to back they made the panel flicker blue while the copy ran (the
+    // screen redraws from external RAM). With the pause the drawing task and the panel catch up between two blocks. NOT VERIFIED ON A BOARD.
+    vTaskDelay(pdMS_TO_TICKS(CONFIG_SOLAR_SLOT_COPY_PAUSE_MS) > 0 ? pdMS_TO_TICKS(CONFIG_SOLAR_SLOT_COPY_PAUSE_MS) : 1);
   }
   if (!error.empty()) {
     esp_ota_abort(handle);
@@ -581,7 +583,7 @@ std::string start_copy() {
     g_copy_result = "copying";
   }
   // its stack stays in the internal memory: the task writes the flash
-  const BaseType_t made = xTaskCreate(copy_task, "slot-copy", 8192, nullptr, 3, nullptr);
+  const BaseType_t made = xTaskCreate(copy_task, "slot-copy", 8192, nullptr, 1, nullptr);   // below the drawing of the screen: the copy waits, the panel does not
   if (made != pdPASS) {
     copy_said("low_memory");
     return "low_memory";

@@ -58,7 +58,35 @@ static void test_supply() {
   i.pv_w = 900; i.pv2_v = 200; i.pv2_w = 300; CHECK(two_inputs(i) && *first_input_w(i) == 600);
 }
 
+// the view of the system: what the unit measures of the grid and the battery, a third panel input, and what it does not have read as missing (never a 0)
+static void test_system_view_figures() {
+  const std::string inverter = "{\"node_id\":\"n\",\"device\":\"g\",\"kind\":\"inverter\",\"stale\":false,\"reading\":{\"kind\":\"inverter\",\"mode\":\"line\",\"grid_v\":231,\"grid_hz\":50,"
+      "\"out_v\":0,\"out_hz\":0,\"out_va\":0,\"out_w\":900,\"load_percent\":0,\"battery_v\":0,\"battery_a\":0,\"battery_percent\":0,\"pv_v\":300,\"pv_a\":3,\"pv_w\":900,"
+      "\"heatsink_c\":40,\"grid_a\":3.9,\"grid_w\":-900,\"out_a\":1500,\"pv3_v\":120,\"pv3_a\":1,\"pv3_w\":120,\"pv_a_source\":\"calculated\","
+      "\"not_reported\":[\"battery_v\",\"battery_a\",\"battery_percent\",\"out_v\",\"out_hz\",\"load_percent\",\"serial\"]}}";
+  Snapshot snapshot;
+  CHECK(read_snapshot(answer(inverter, "{\"inverters\":1,\"batteries\":0,\"stale\":0,\"grid_w\":-900}"), snapshot) == ReadError::kNone && snapshot.inverters.size() == 1);
+  const Inverter& i = snapshot.inverters.front();
+  CHECK(i.grid_a && *i.grid_a == 3.9 && i.grid_w && *i.grid_w == -900 && i.pv3_v && *i.pv3_w == 120 && i.pv_a_calculated);
+  CHECK(i.out_a && *i.out_a == 1500);   // up to the limit of the contract (2000 A)
+  CHECK(!i.battery_v && !i.battery_a && !i.battery_percent && !i.out_v && !i.out_hz && !i.load_percent && i.out_w);   // not reported: missing, so "--"
+  CHECK(i.not_reported.size() == 6);   // a name that is not a required number is ignored
+  CHECK(!inverter_battery_w(i) && format_percent(i.battery_percent) == "--");
+  CHECK(snapshot.totals.grid_w && *snapshot.totals.grid_w == -900);
+  const std::string battery = battery_entry("{\"kind\":\"battery\",\"modules\":1,\"mix_notes\":[\"master_older\",\"colour\"],\"stack\":[{\"n\":1,\"present\":true,"
+      "\"temperature_low_c\":21,\"temperature_high_c\":23,\"temperature_sensors\":[{\"kind\":\"bms\",\"c\":24},{\"kind\":\"cells\",\"label\":\"1-5\",\"c\":21,\"state\":\"High\"},{\"kind\":\"air\",\"c\":20}],"
+      "\"hardware\":{\"source\":\"deduced_serial\",\"year\":2022,\"plant\":\"P\",\"revision\":\"C2\",\"part\":\"STM32F107VCT6\",\"cells_series\":15}}]}");
+  CHECK(read_snapshot(answer(battery), snapshot) == ReadError::kNone && snapshot.batteries.size() == 1);
+  const Battery& b = snapshot.batteries.front();
+  CHECK(b.mix_notes.size() == 1 && b.mix_notes[0] == "master_older");
+  const Module& m = b.stack.front();
+  CHECK(m.sensors.size() == 2 && m.sensors[0].kind == "bms" && m.sensors[1].label == "1-5" && m.sensors[1].state == "High" && sensor_key(m.sensors[1]) == "sensor_cells");
+  CHECK(m.temperature_low_c && *m.temperature_low_c == 21 && m.temperature_high_c && *m.temperature_high_c == 23);
+  CHECK(m.hardware.known && m.hardware.year == 2022 && m.hardware.part == "STM32F107VCT6" && m.hardware.revision == "C2" && m.hardware.cells_series == 15);
+}
+
 int main() {
+  test_system_view_figures();
   test_supply();
   test_current_and_mode();
   Snapshot snapshot;

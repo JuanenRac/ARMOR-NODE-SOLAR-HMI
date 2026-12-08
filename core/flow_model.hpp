@@ -72,7 +72,9 @@ struct Plant {
   Flow battery;   // forward: charging; backward: discharging
   bool live = false;                  // the server answers
   std::optional<double> grid_hz;      // of the same inverter
-  std::optional<double> grid_volts;   // of the first inverter that is not old and says it; the server tells no power of the grid, so the grid line never moves
+  std::optional<double> grid_volts;   // of the first inverter that is not old and says it
+  Flow grid;                          // forward: taken from the grid; backward: fed into it. Only from the power the inverters MEASURE (totals.grid_w); never estimated
+  std::optional<double> grid_w;       // that power, when measured
 };
 
 inline Plant plant_of(const Snapshot& snapshot, Link link) {
@@ -87,6 +89,8 @@ inline Plant plant_of(const Snapshot& snapshot, Link link) {
   plant.panels = one_way(snapshot.totals.pv_w, inverters);
   plant.home = one_way(snapshot.totals.load_w, inverters);
   plant.battery = of(snapshot.totals.battery_w, batteries_fresh(snapshot, link));
+  plant.grid = of(snapshot.totals.grid_w, inverters);
+  plant.grid_w = inverters ? snapshot.totals.grid_w : std::nullopt;
   if (plant.live) {
     for (const Inverter& inverter : snapshot.inverters) {
       if (!inverter.stale && inverter.grid_v) {

@@ -210,4 +210,27 @@ menu "Solar screen: microSD card (not verified on a board)"
         range 3 600
         default 10
 
+    config SOLAR_SD_SLOW_RETRY
+        bool "When a card does not mount at full speed, try again slower and on one data line"
+        default y
+        help
+            A card that is found but whose sectors time out at 20 MHz (error 0x107 in the log) is tried at the slow clock below with four data lines and then with one.
+
+    config SOLAR_SD_SLOW_KHZ
+        int "The slow clock of those tries, in kHz"
+        range 400 20000
+        default 10000
+
+endmenu
+
+menu "Solar screen: copying a firmware slot (not verified on a board)"
+
+    config SOLAR_SLOT_COPY_PAUSE_MS
+        int "Milliseconds of pause after each 4 KB block copied to the other slot"
+        range 0 200
+        default 20
+        help
+            Every erase and write of the flash stops the caches for a moment; back to back they made the panel flicker while a slot was copied. A pause lets the drawing and the
+            panel catch up. 0: one tick only (as before). The copy of a 2 MB image takes about ten seconds more with 20 ms.
+
 endmenu

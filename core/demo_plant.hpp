@@ -115,6 +115,21 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
     out.key("temperatures_c").begin_array();
     for (int sensor = 0; sensor < 3; ++sensor) out.number(20.5 + m + 0.7 * sensor, 1);
     out.end_array();
+    // every sensor with what it measures, as a Pylontech console tells them (DEMO): the board, each group of five cells and the transistors; one group runs hot in the warning
+    const bool hot_group = index == 0 && m == 1 && phase == Phase::kWarning;
+    out.key("temperature_low_c").number(20.5 + m, 1).key("temperature_high_c").number(hot_group ? 47.0 : 21.9 + m, 1);
+    out.key("temperature_sensors").begin_array();
+    out.begin_object().field("kind", "bms").key("c").number(23.0 + m, 1).field("state", "Normal").end_object();
+    const char* const groups[] = {"1-5", "6-10", "11-15"};
+    for (int g = 0; g < 3; ++g) {
+      const bool hot = hot_group && g == 2;
+      out.begin_object().field("kind", "cells").field("label", groups[g]).key("c").number(hot ? 47.0 : 20.5 + m + 0.7 * g, 1).field("state", hot ? "High" : "Normal").end_object();
+    }
+    out.begin_object().field("kind", "mos").key("c").number(26.0 + m, 1).end_object();
+    out.end_array();
+    // what the shared rules tell from the model and the serial number (DEMO)
+    out.key("hardware").begin_object().field("source", "deduced_serial").field("year", 2021 + m % 3).field("plant", "K").field("revision", "C3").field("board", "MMCB_US04_V21R02")
+        .field("cells_series", 15).field("family", "us_c").field("part", "N32G455VEL7").end_object();
     out.key("cells_v").begin_array();
     for (int c = 0; c < kCells; ++c) out.number(cells[m][c], 3);
     out.end_array();
@@ -125,7 +140,9 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
     out.field("cycles", 300 + 11 * m + 40 * index).field("health_percent", 97 - m - index);
     out.end_object();
   }
-  out.end_array().end_object().end_object();
+  out.end_array();
+  if (index == 1) out.key("mix_notes").begin_array().string("master_older").end_array();   // DEMO: the second bank has an older master
+  out.end_object().end_object();
 
   totals.batteries += 1;
   if (stale) {
@@ -152,6 +169,7 @@ inline std::string answer(std::uint32_t seconds) {
   const double pv_other = night ? 0.0 : 410.0 + 60.0 * detail::wave(seconds, 27);
   const double load_other = 240.0 + 40.0 * detail::wave(seconds, 33);
   detail::Totals totals;
+  double totals_grid_w = 0;
 
   json::Writer out;
   out.begin_object().key("devices").begin_array();
@@ -175,6 +193,11 @@ inline std::string answer(std::uint32_t seconds) {
     out.key("pv_v").number(dark ? 0.0 : volts, 1).key("pv_a").number(dark ? 0.0 : first_w / volts, 1).key("pv_w").number(unit_pv, 0);
     if (first) out.key("pv2_v").number(dark ? 0.0 : volts2, 1).key("pv2_a").number(dark ? 0.0 : second_w / volts2, 1).key("pv2_w").number(second_w, 0);
     out.key("heatsink_c").number(first && phase == Phase::kWarning ? 71.0 : 42.0 + 3.0 * detail::wave(seconds, 41), 0);
+    // what each unit measures of the grid and its own output current (DEMO): the first feeds the grid while the sun gives more than the house takes, both take from it in bypass
+    const double grid_w = first ? (bypass ? unit_load : (unit_pv > unit_load ? -(unit_pv - unit_load) * 0.5 : 0.0)) : unit_load;
+    out.key("grid_w").number(grid_w, 0).key("grid_a").number(std::fabs(grid_w) / 230.0, 1);
+    if (output) out.key("out_a").number(unit_load / 230.1, 1);
+    totals_grid_w += grid_w;
     out.field("pv_energy_total_wh", first ? 4210000 : 1180000);
     out.key("energy").begin_object().field("pv_today_wh", static_cast<long long>((first ? 8200 : 2100) + seconds % 3600)).field("load_today_wh", static_cast<long long>((first ? 5100 : 1300) + seconds % 3600 / 2)).field("load_total_wh", first ? 3980000 : 900000).end_object();
     out.key("ratings").begin_object().field("output_priority", first ? "sbu" : "utility_first").field("charger_priority", first ? "solar_first" : "solar_and_utility").end_object();
@@ -188,7 +211,7 @@ inline std::string answer(std::uint32_t seconds) {
 
   const int fresh = totals.batteries - totals.stale;
   out.end_array().key("totals").begin_object().field("inverters", 2).field("batteries", totals.batteries).field("stale", totals.stale);
-  out.key("pv_w").number(pv + pv_other, 0).key("load_w").number(load + load_other, 0).key("battery_w").number(totals.battery_w, 0);
+  out.key("pv_w").number(pv + pv_other, 0).key("load_w").number(load + load_other, 0).key("battery_w").number(totals.battery_w, 0).key("grid_w").number(totals_grid_w, 0);
   out.key("soc_percent").number(fresh > 0 ? totals.soc / fresh : 0.0, 0).key("energy_kwh").number(totals.energy_kwh, 2);
   out.end_object().end_object();
   return out.str();
