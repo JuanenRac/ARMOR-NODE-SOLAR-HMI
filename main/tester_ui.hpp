@@ -26,6 +26,7 @@ struct Context {
   std::function<void(const std::string& kind, const std::string& value)> save_choice;
   bool adapter = false;                                    // the adapter board (RS232, TTL UART, CAN) is fitted: without it those protocols are shown greyed
   bool simulated = false;                                  // the port is a simulated one (the screen simulator): the screen says so
+  bool demo = false;                                       // the demonstration mode: whatever is chosen, one made-up unit of the kind answers (the line must be a simulated one)
 };
 
 // Shows the checker (the warning first) and runs it: the one of batteries and BMS, or the one of inverters. `language` is one of the eight. The screen is built now and destroyed (with

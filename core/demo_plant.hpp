@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "history_data.hpp"
 #include "json.hpp"
@@ -32,6 +33,17 @@ inline Phase phase_at(std::uint32_t seconds) {
   if (t < 115) return Phase::kAlarm;
   return Phase::kOldData;
 }
+
+// The modes the second inverter of the demonstration walks through, ten seconds each: `mode` and, where the unit says more, its finer word.
+struct DemoMode {
+  const char* mode;
+  const char* reported;
+};
+constexpr DemoMode kModes[] = {{"line", ""},     {"line", "bypass"},        {"line", "charging"}, {"line", "hybrid"},  {"battery", ""},  {"power_saving", "eco"},
+                               {"battery", "battery_test"}, {"standby", ""}, {"power_saving", ""},  {"power_on", ""},    {"fault", ""},    {"shutdown", ""}};
+constexpr int kModeS = 10;
+
+inline DemoMode mode_at(std::uint32_t seconds) { return kModes[(seconds % kCycleS) / kModeS % (sizeof kModes / sizeof kModes[0])]; }
 
 namespace detail {
 
@@ -150,10 +162,15 @@ inline std::string answer(std::uint32_t seconds) {
     const double second_w = first ? unit_pv * 0.4 : 0.0, first_w = unit_pv - second_w;
     const bool dark = unit_pv <= 0.0;
     out.begin_object().field("node_id", kNode).field("device", first ? "inverter-1" : "inverter-2").field("kind", "inverter").field("stale", false).field("example", true);
-    out.key("reading").begin_object().field("kind", "inverter").field("mode", !first || bypass ? "line" : "battery").field("load_on", true);
+    // the first goes between sun, bypass and battery; the second walks through every mode an inverter can report
+    const DemoMode said = first ? (bypass ? DemoMode{"line", "bypass"} : DemoMode{"battery", ""}) : mode_at(seconds);
+    const std::string_view now = said.mode;
+    const bool output = now != "standby" && now != "power_on" && now != "fault" && now != "shutdown";
+    out.key("reading").begin_object().field("kind", "inverter").field("mode", said.mode).field("load_on", output);
+    if (*said.reported != '\0') out.field("reported_mode", said.reported);
     out.field("manufacturer", "Voltronic").field("manufacturer_source", "deduced").field("firmware", first ? "00123.45" : "00098.10");
-    out.key("grid_v").number(230.0 + 2.0 * detail::wave(seconds, 31), 1).key("grid_hz").number(50.0 + 0.04 * detail::wave(seconds, 18), 2).key("out_v").number(230.1, 1).key("out_hz").number(50.0, 1);
-    out.key("out_va").number(unit_load * 1.08, 0).key("out_w").number(unit_load, 0).key("load_percent").number(unit_load / 50.0, 0);
+    out.key("grid_v").number(230.0 + 2.0 * detail::wave(seconds, 31), 1).key("grid_hz").number(50.0 + 0.04 * detail::wave(seconds, 18), 2).key("out_v").number(output ? 230.1 : 0.0, 1).key("out_hz").number(output ? 50.0 : 0.0, 1);
+    out.key("out_va").number(output ? unit_load * 1.08 : 0.0, 0).key("out_w").number(output ? unit_load : 0.0, 0).key("load_percent").number(output ? unit_load / 50.0 : 0.0, 0);
     out.key("battery_v").number(49.8 + 0.8 * detail::wave(seconds, kCycleS), 2).key("battery_a").number(first ? battery_a : 4.0, 1).key("battery_percent").number(60.0 + 20.0 * detail::wave(seconds, kCycleS, -1.2), 0);
     out.key("pv_v").number(dark ? 0.0 : volts, 1).key("pv_a").number(dark ? 0.0 : first_w / volts, 1).key("pv_w").number(unit_pv, 0);
     if (first) out.key("pv2_v").number(dark ? 0.0 : volts2, 1).key("pv2_a").number(dark ? 0.0 : second_w / volts2, 1).key("pv2_w").number(second_w, 0);

@@ -62,9 +62,15 @@ for tag, size in (("s", 18), ("m", 24)):
     args += ["--size", str(size), "--bpp", "4", "--format", "lvgl", "--lv-include", "lvgl.h", "--no-compress", "-o", os.path.join(OUT, f"solar_font_names_{tag}.c"), "--lv-font-name", f"solar_font_names_{tag}"]
     subprocess.run(args, check=True)
 
+# the "about" sign of a worked-out figure is not in Inter: one glyph of the Japanese family carries it into every font
+ABOUT = 0x2248
+about_slices = [p for p in sorted(glob.glob(os.path.join(nm, "@fontsource", "noto-sans-jp", "files", "noto-sans-jp-*-500-normal.woff"))) if ABOUT in TTFont(p).getBestCmap()]
+assert about_slices, "no slice holds U+2248"
+about_args = ["--font", about_slices[0], "-r", hex(ABOUT)]
+
 for tag, size in sizes.items():
     # Latin-1, the Latin extended letters, the general punctuation (quotes, ellipsis) and the degree sign
-    run(conv + ["--font", inter, "-r", "0x20-0xFF,0x152-0x153,0x2014,0x2018-0x201F,0x2026,0x2022", "--font", inter_ext, "-r", "0x100-0x151,0x154-0x17F", "--size", str(size), "--bpp", "4", "--format", "lvgl",
+    run(conv + ["--font", inter, "-r", "0x20-0xFF,0x152-0x153,0x2014,0x2018-0x201F,0x2026,0x2022", "--font", inter_ext, "-r", "0x100-0x151,0x154-0x17F", *about_args, "--size", str(size), "--bpp", "4", "--format", "lvgl",
          "--lv-include", "lvgl.h", "--no-compress", "-o", os.path.join(OUT, f"solar_font_latin_{tag}.c"), "--lv-font-name", f"solar_font_latin_{tag}"])
 
 for lang, family in (("ja", "noto-sans-jp"), ("zh", "noto-sans-sc")):
@@ -82,7 +88,7 @@ for lang, family in (("ja", "noto-sans-jp"), ("zh", "noto-sans-sc")):
     if missing:
         sys.exit("some characters of the " + lang + " texts are in no font: " + "".join(sorted(missing)).encode("unicode_escape").decode())
     for tag, size in sizes.items():
-        args = conv + ["--font", inter, "-r", "0x20-0x7F,0xB0,0x2014,0x2018-0x201F,0x2026"]
+        args = conv + ["--font", inter, "-r", "0x20-0x7F,0xB0,0x2014,0x2018-0x201F,0x2026", *about_args]
         for slice_path, slice_symbols in plan:
             args += ["--font", slice_path, "--symbols", slice_symbols]
         args += ["--size", str(size), "--bpp", "4", "--format", "lvgl", "--lv-include", "lvgl.h", "--no-compress", "-o", os.path.join(OUT, f"solar_font_{lang}_{tag}.c"), "--lv-font-name", f"solar_font_{lang}_{tag}"]

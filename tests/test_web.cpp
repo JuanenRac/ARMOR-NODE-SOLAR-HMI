@@ -125,7 +125,16 @@ void pages() {
   CHECK(armor::json::parse(spanish, document) && document.get("view") != nullptr);
   CHECK(spanish.find("Estado de carga") != std::string::npos && spanish.find("55 %") != std::string::npos);
   CHECK(spanish.find("3.640 V") != std::string::npos && spanish.find("Bat OV Times") != std::string::npos);
-  CHECK(spanish.find("\"--\"],[") == std::string::npos);
+  // the lines of the summary of an inverter say "--" for what is not known; everywhere else a figure that was not told has no row
+  std::string told = spanish;
+  CHECK(told.find("\"brief\":[") != std::string::npos && told.find("\"--\"]") != std::string::npos);
+  for (std::size_t at = told.find("\"brief\":["); at != std::string::npos; at = told.find("\"brief\":[")) {
+    const std::size_t end = told.find("\"rows\":", at);
+    CHECK(end != std::string::npos);
+    if (end == std::string::npos) break;
+    told.erase(at, end - at);
+  }
+  CHECK(told.find("\"--\"],[") == std::string::npos);
   CHECK(web::language_of("/api/v1/solar?lang=de") == "de" && web::language_of("/api/v1/solar").empty());
 }
 

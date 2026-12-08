@@ -83,6 +83,8 @@ struct Inverter {
   Reading pv2_v, pv2_a, pv2_w;    // the second panel input: only an inverter with two says it (pv_v and pv_a are then the first, pv_w the sum)
   std::optional<bool> load_on;
   std::string output_priority, charger_priority;   // as configured at the unit (ratings): "utility_first", "solar_first", "sbu" ...; empty: not said
+  Reading out_a;                  // the output current, only when the equipment says it
+  std::string reported_mode;      // the unit's own finer word for `mode`: "bypass", "charging", "hybrid", "eco", "battery_test"; empty: it says no more than `mode`
 };
 
 inline bool two_inputs(const Inverter& i) { return i.pv2_v.has_value(); }
@@ -94,6 +96,24 @@ inline Reading first_input_w(const Inverter& i) {
 // No AC side (a charger, a monitor): its AC figures are unavailable, not zero.
 inline bool no_ac_side(const Inverter& i) { return i.grid_v.value_or(0) == 0 && i.grid_hz.value_or(0) == 0 && i.out_v.value_or(0) == 0 && i.out_hz.value_or(0) == 0; }
 inline Reading ac_figure(const Inverter& i, const Reading& figure) { return no_ac_side(i) ? Reading{} : figure; }
+
+// The mode to show: what the inverter itself reports, as fine as it says it.
+inline const std::string& shown_mode(const Inverter& i) { return i.reported_mode.empty() ? i.mode : i.reported_mode; }
+// The inverter says it is in bypass: the house is wired straight to the grid. Never deduced from powers.
+inline bool says_bypass(const Inverter& i) { return !i.stale && i.reported_mode == "bypass"; }
+
+// The output current: the equipment's own figure, or else apparent power over output voltage, marked as computed. No figure when it cannot be told.
+struct Current {
+  Reading amps;
+  bool computed = false;
+};
+inline Current output_current(const Inverter& i) {
+  if (no_ac_side(i)) return {};
+  if (i.out_a) return {i.out_a, false};
+  if (!i.out_va || !i.out_v || *i.out_v < 50) return {};
+  if (*i.out_va <= 0 && i.out_w.value_or(0) > 0) return {};   // watts with no apparent power: the unit does not give it
+  return {*i.out_va / *i.out_v, true};
+}
 
 // Where the house is fed from, as ARMOR-COMMON docs/CONTRACTS.md ("Where the house is fed from") works it out. Shown only: the screen orders nothing of an inverter.
 // "grid", "solar", "solar_battery", "battery", "off" or "unknown".
@@ -254,6 +274,9 @@ inline Battery battery_of(const json::Value& reading) {
 inline Inverter inverter_of(const json::Value& reading) {
   Inverter inverter;
   inverter.mode = reading.string_or("mode", "unknown");
+  const std::string finer = reading.string_or("reported_mode", "");
+  for (const char* known : {"bypass", "charging", "hybrid", "eco", "battery_test"})
+    if (finer == known) inverter.reported_mode = finer;
   inverter.maker = maker_of(reading);
   inverter.grid_v = number_in(reading, "grid_v", 0, 600);
   inverter.out_w = number_in(reading, "out_w", 0, 100000);
@@ -268,6 +291,7 @@ inline Inverter inverter_of(const json::Value& reading) {
   inverter.out_v = number_in(reading, "out_v", 0, 600);
   inverter.out_hz = number_in(reading, "out_hz", 0, 100);
   inverter.out_va = number_in(reading, "out_va", 0, 1000000);
+  inverter.out_a = number_in(reading, "out_a", 0, 1000);
   inverter.pv_v = number_in(reading, "pv_v", 0, 1500);
   inverter.pv_a = number_in(reading, "pv_a", 0, 500);
   inverter.pv2_v = number_in(reading, "pv2_v", 0, 1500);

@@ -31,6 +31,10 @@ add_executable(test_history test_history.cpp)
 add_executable(test_chart_model test_chart_model.cpp)
 add_executable(test_panel test_panel.cpp)
 add_executable(test_release_check test_release_check.cpp)
+# the settings saved to a file, with the passwords only encrypted
+add_executable(test_config_backup test_config_backup.cpp)
+target_include_directories(test_config_backup PRIVATE "${CORE}")
+add_test(NAME test_config_backup COMMAND test_config_backup)
 add_executable(test_web test_web.cpp)
 # how long a web request may take to bring its body, and reading away what a refused request left
 add_executable(test_body_guard test_body_guard.cpp)
