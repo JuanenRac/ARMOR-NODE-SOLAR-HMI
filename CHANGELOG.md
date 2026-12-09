@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 Not tried on a board.
 
+## [0.1.5] - Firmware files of the card and the temperature of the chip
+
+Not tried on a board.
+
 - **The firmware page lists the files of the card:** a card whose free space could not be counted was let go a turn after it was mounted, so the page found no card and listed nothing; now the card is kept and the space is shown as unknown. A mounted card is listed even when the state shown is a turn behind, folders are told apart by the directory itself, the page offers to read the card again when it lists nothing, and the log says, for `/firmware` and the card itself, how many entries were seen, how many were offered and why the others were not (folders, names not offered, sizes that could not be read, over the limit of 24), with the error when a folder cannot be opened or read. A host test covers the entries of an exFAT card.
 - **The temperature of the chip is shown reliably:** the web pages and the system page of the screen ask for it from different tasks, and a second caller could find the sensor half started and show "--"; it is now started once under a lock, a sensor that does not start is said in the log, and a reading outside what the sensor can measure (-40 to 125 °C) is shown as "--".
 
