@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 Not tried on a board.
 
+## [0.1.6] - A file explorer of the card on the firmware page
+
+Tried on a board: the folders inside /firmware are listed and gone into.
+
 - **The firmware page is a file explorer of the card:** it opens in /firmware (or the card itself when that folder is missing), shows the folder it is in, goes into its folders and back up, and lists folders and files in alphabetical order, up to 64 of each. Before, it listed only the files lying directly in /firmware and in the card itself, so binaries kept in folders inside /firmware were never offered and the page said the card had no files.
 
 ## [0.1.5] - Firmware files of the card and the temperature of the chip
