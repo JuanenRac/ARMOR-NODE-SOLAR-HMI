@@ -427,7 +427,20 @@ ui::Actions setup_actions() {
   actions.about = [] {
     return std::vector<std::pair<std::string, std::string>>{{"about_version", "0.0.0 (simulator)"}, {"about_idf", "-"}, {"about_image", "simulator"}, {"about_board", "simulator (no board)"}};
   };
-  actions.fw_list = [] { return fw::Listing{2, {{"/firmware/UP2500-demo.bin", 262144}, {"/notes.txt", 120}}}; };
+  actions.fw_list = [](const std::string& folder) {
+    fw::Listing out;
+    out.state = 2;
+    out.folder = folder;
+    if (folder.empty()) {
+      out.folders = {"firmware"};
+      out.files = {{"/notes.txt", 120}};
+    } else if (folder == "/firmware") {
+      out.folders = {"UP2500", "US5000"};
+    } else {
+      out.files = {{folder + "/" + folder.substr(folder.find_last_of('/') + 1) + "-demo.bin", 262144}};
+    }
+    return out;
+  };
   actions.fw_choose = [](const std::string&) {};
   actions.fw_reading = [] {
     fw::Reading file;

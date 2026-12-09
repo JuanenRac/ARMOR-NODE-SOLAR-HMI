@@ -18,7 +18,7 @@ namespace armor::solarhmi::fw {
 
 constexpr std::size_t kMaxFirmware = 32u * 1024u * 1024u;
 constexpr std::size_t kMaxManifest = 64u * 1024u;
-constexpr std::size_t kMaxFiles = 24;
+constexpr std::size_t kMaxFiles = 64;   // files of one folder shown, and folders of one folder shown (the page scrolls)
 constexpr const char* kSuffix = ".armor-fw.json";
 constexpr const char* kRecordName = "armor-fw-record.txt";
 
@@ -100,8 +100,19 @@ struct File {
 };
 struct Listing {
   int state = 0;
+  std::string folder;                 // the folder shown: "" for the card itself, "/firmware", "/firmware/US5000"
+  std::vector<std::string> folders;   // the names of its folders, to go into
   std::vector<File> files;
 };
+
+// The folder above `folder` ("" is the card itself and has none).
+inline std::string parent(const std::string& folder) {
+  const std::size_t slash = folder.find_last_of('/');
+  return slash == std::string::npos || slash == 0 ? std::string() : folder.substr(0, slash);
+}
+
+// Whether a folder may be shown: the card itself, or a clean path that FAT can hold.
+inline bool folder_ok(const std::string& folder) { return folder.empty() || sdpath::clean(folder); }
 
 // What one folder of the card gave while the list was made: written to the log, so that a list that comes out empty says why.
 struct FolderCount {
@@ -115,10 +126,15 @@ struct FolderCount {
 
 // One entry of `folder` ("" for the card itself, or "/firmware") as the directory gave it. `size_known` is false when its size could not be read.
 // The type comes from the directory itself, so that a folder is told apart without asking the card again.
-inline void take_entry(const std::string& folder, std::string_view entry, bool is_folder, bool size_known, std::uint64_t size, std::vector<File>& out, FolderCount& count) {
+// A folder is kept in `folders` (when given) to be gone into: not hidden, not the folder Windows keeps on every card, a path FAT can hold.
+inline void take_entry(const std::string& folder, std::string_view entry, bool is_folder, bool size_known, std::uint64_t size, std::vector<File>& out, FolderCount& count,
+                       std::vector<std::string>* folders = nullptr) {
   ++count.seen;
   if (is_folder) {
     ++count.folders;
+    if (folders != nullptr && !entry.empty() && entry.front() != '.' && entry != "System Volume Information" && sdpath::clean(folder + "/" + std::string(entry)) &&
+        folders->size() < kMaxFiles)
+      folders->emplace_back(entry);
     return;
   }
   const std::string name = folder + "/" + std::string(entry);

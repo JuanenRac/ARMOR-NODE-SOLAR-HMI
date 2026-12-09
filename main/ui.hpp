@@ -110,7 +110,7 @@ struct Actions {
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
   // Preparing a firmware update of a battery or an inverter from the microSD card, with nothing sent (core/fw_prepare.hpp): the files of the card, reading one (size, SHA-256 and
   // its description; it runs apart, `fw_reading` says where it is) and a line of the record on the card. Absent: no page.
-  std::function<fw::Listing()> fw_list;
+  std::function<fw::Listing(const std::string&)> fw_list;
   std::function<void(const std::string& name)> fw_choose;
   std::function<fw::Reading()> fw_reading;
   std::function<bool(const std::string& line)> fw_record;

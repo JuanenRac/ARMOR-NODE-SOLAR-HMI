@@ -5,6 +5,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <ctime>
@@ -35,13 +36,13 @@ const char* state_name(sd::State state) { return state == sd::State::kReady ? "r
 
 // The offered files of one folder. Every entry is counted and the counts go to the log with the list, so that a list that comes out empty says why
 // (no folder, an error of the directory, names that are not offered, sizes that cannot be read).
-void add_folder(const std::string& folder, std::vector<fw::File>& out) {
+bool add_folder(const std::string& folder, std::vector<fw::File>& out, std::vector<std::string>& folders) {
   const std::string path = full(folder);
   errno = 0;
   DIR* directory = opendir(path.c_str());
   if (directory == nullptr) {
     ESP_LOGI(TAG, "firmware list: %s cannot be opened (errno %d)", folder.empty() ? "/" : folder.c_str(), errno);
-    return;
+    return false;
   }
   fw::FolderCount count;
   errno = 0;
@@ -57,14 +58,16 @@ void add_folder(const std::string& folder, std::vector<fw::File>& out) {
         size = static_cast<std::uint64_t>(info.st_size);
       }
     }
-    fw::take_entry(folder, entry->d_name, is_folder, size_known, size, out, count);
+    fw::take_entry(folder, entry->d_name, is_folder, size_known, size, out, count, &folders);
     errno = 0;
   }
   const int ended = errno;   // 0 at the end of the folder; an error of the card otherwise
   closedir(directory);
-  ESP_LOGI(TAG, "firmware list: %s seen %u (folders %u, not offered %u, size unread %u, over the limit %u), offered %u%s%d", folder.empty() ? "/" : folder.c_str(),
+  ESP_LOGI(TAG, "firmware list: %s seen %u (folders %u, not offered %u, size unread %u, over the limit %u), offered %u", folder.empty() ? "/" : folder.c_str(),
            static_cast<unsigned>(count.seen), static_cast<unsigned>(count.folders), static_cast<unsigned>(count.refused), static_cast<unsigned>(count.unreadable),
-           static_cast<unsigned>(count.over), static_cast<unsigned>(count.offered), ended != 0 ? ", reading stopped with errno " : "", ended);
+           static_cast<unsigned>(count.over), static_cast<unsigned>(count.offered));
+  if (ended != 0) ESP_LOGW(TAG, "firmware list: reading %s stopped with errno %d", folder.empty() ? "/" : folder.c_str(), ended);
+  return true;
 }
 
 // The size and SHA-256 of a file of at most 32 MiB; false when it is empty, larger or cannot be read whole.
@@ -145,8 +148,9 @@ bool busy() {
 
 }  // namespace
 
-fw::Listing list() {
+fw::Listing list(const std::string& wanted) {
   fw::Listing out;
+  out.folder = fw::folder_ok(wanted) ? wanted : std::string();
   const sd::Status card = sd::status();
   out.state = card.state == sd::State::kOff ? 0 : 1;
   if (card.state == sd::State::kNoCard) sd::ask();   // the page was opened: the card is looked for once, and the page is drawn again when it is mounted
@@ -161,8 +165,19 @@ fw::Listing list() {
   }
   // a mounted card is listed, also when the state shown is a turn behind the task of the card
   ESP_LOGI(TAG, "firmware list: card %s, mounted", state_name(card.state));
-  add_folder("/firmware", out.files);
-  add_folder("", out.files);
+  // one folder at a time, like a file explorer: a folder that is gone (the card was changed) falls back to the card itself
+  if (!add_folder(out.folder, out.files, out.folders) && !out.folder.empty()) {
+    out.folder.clear();
+    out.files.clear();
+    out.folders.clear();
+    add_folder(out.folder, out.files, out.folders);
+  }
+  const auto low = [](std::string text) {
+    for (char& c : text) c = (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+    return text;
+  };
+  std::sort(out.folders.begin(), out.folders.end(), [&](const std::string& a, const std::string& b) { return low(a) < low(b); });
+  std::sort(out.files.begin(), out.files.end(), [&](const fw::File& a, const fw::File& b) { return low(a.name) < low(b.name); });
   out.state = 2;
   return out;
 }

@@ -8,7 +8,7 @@
 
 namespace armor::solarhmi::fwfiles {
 
-fw::Listing list();                      // the files of the card and of /firmware
+fw::Listing list(const std::string& folder);   // the folders and files of one folder of the card (" the card itself)
 void choose(const std::string& name);    // reads that file in a task of its own; ignored while one is being read
 fw::Reading reading();                   // where that reading is
 bool record(const std::string& line);    // appends the line, with the time, to the record of the card

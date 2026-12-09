@@ -51,8 +51,21 @@ int main() {
     CHECK(firmware.seen == 2 && firmware.offered == 1 && firmware.refused == 1);
     CHECK(root.seen == 4 && root.folders == 1 && root.offered == 1 && root.refused == 1 && root.unreadable == 1);
     fw::FolderCount many;
-    for (int i = 0; i < 40; ++i) fw::take_entry("", "f" + std::to_string(i) + ".bin", false, true, 1, files, many);
-    CHECK(files.size() == fw::kMaxFiles && many.seen == 40 && many.offered == fw::kMaxFiles - 2 && many.over == 40 - (fw::kMaxFiles - 2));
+    for (int i = 0; i < 80; ++i) fw::take_entry("", "f" + std::to_string(i) + ".bin", false, true, 1, files, many);
+    CHECK(files.size() == fw::kMaxFiles && many.seen == 80 && many.offered == fw::kMaxFiles - 2 && many.over == 80 - (fw::kMaxFiles - 2));
+  }
+  {   // a folder /firmware that holds only folders with the binaries: the folders are kept to be gone into, hidden ones and the one of Windows are not
+    std::vector<fw::File> files;
+    std::vector<std::string> folders;
+    fw::FolderCount count;
+    fw::take_entry("/firmware", "US5000", true, false, 0, files, count, &folders);
+    fw::take_entry("/firmware", "Voltronic 11 kW", true, false, 0, files, count, &folders);
+    fw::take_entry("/firmware", ".Trashes", true, false, 0, files, count, &folders);
+    fw::take_entry("", "System Volume Information", true, false, 0, files, count, &folders);
+    fw::take_entry("/firmware", "bad:name", true, false, 0, files, count, &folders);
+    CHECK(files.empty() && folders.size() == 2 && folders[0] == "US5000" && folders[1] == "Voltronic 11 kW" && count.folders == 5);
+    CHECK(fw::parent("/firmware/US5000") == "/firmware" && fw::parent("/firmware").empty() && fw::parent("").empty());
+    CHECK(fw::folder_ok("") && fw::folder_ok("/firmware/US5000") && !fw::folder_ok("/firmware/..") && !fw::folder_ok("firmware"));
   }
   CHECK(fw::offered("a.bin") &&!fw::offered("a.bin.armor-fw.json") && !fw::offered("a.part") && !fw::offered(".x") && !fw::offered(fw::kRecordName));
   CHECK(fw::manifest_names("/f.v/a.bin").size() == 2 && fw::manifest_names("/f.v/a.bin")[1] == "/f.v/a.armor-fw.json" && fw::manifest_names("/f.v/a").size() == 1);

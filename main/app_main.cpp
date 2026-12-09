@@ -710,7 +710,7 @@ void start_screen() {
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   // preparing a firmware update from the card: it is read and noted, never sent
-  actions.fw_list = [] { return armor::solarhmi::fwfiles::list(); };
+  actions.fw_list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
   actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };

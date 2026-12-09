@@ -2216,10 +2216,13 @@ std::string g_fw_chosen;            // the file touched
 fw::Phase g_fw_phase = fw::Phase::kIdle;
 const char* g_fw_note = "";         // how the last record ended
 int g_fw_step = -1;                 // the step of the simulation shown
+std::string g_fw_folder = "/firmware";   // the folder of the card shown; a missing one falls back to the card itself
 
 void on_open_firmware(lv_event_t*) {
   touched();
-  g_fw_listing = g_actions.fw_list();
+  g_fw_folder = "/firmware";
+  g_fw_listing = g_actions.fw_list(g_fw_folder);
+  g_fw_folder = g_fw_listing.folder;
   g_fw_chosen.clear();
   g_fw_note = "";
   g_fw_step = -1;
@@ -2228,7 +2231,24 @@ void on_open_firmware(lv_event_t*) {
 }
 void on_firmware_look(lv_event_t*) {   // the card is looked for once; the page follows when it is mounted
   touched();
-  g_fw_listing = g_actions.fw_list();
+  g_fw_listing = g_actions.fw_list(g_fw_folder);
+  g_fw_folder = g_fw_listing.folder;
+  later();
+}
+void go_to_folder(const std::string& folder) {
+  g_fw_listing = g_actions.fw_list(folder);
+  g_fw_folder = g_fw_listing.folder;
+  lv_obj_scroll_to_y(g_content, 0, LV_ANIM_OFF);
+}
+void on_firmware_folder(lv_event_t* event) {   // into a folder of the one shown
+  touched();
+  const auto at = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (at < g_fw_listing.folders.size()) go_to_folder(g_fw_folder + "/" + g_fw_listing.folders[at]);
+  later();
+}
+void on_firmware_up(lv_event_t*) {
+  touched();
+  go_to_folder(fw::parent(g_fw_folder));
   later();
 }
 void on_firmware_back(lv_event_t*) {
@@ -2281,17 +2301,33 @@ void page_firmware() {
   label(g_content, 156, 8, 856, word("fwp_button"), Size::kNormal);
   label(g_content, 156, 40, 856, word("fwp_nothing_sent"), Size::kSmall, kWarn);
   if (!g_actions.fw_list || !g_actions.fw_reading) return;
-  if (g_fw_listing.state != 2 || g_fw_listing.files.empty()) {
-    const char* why = g_fw_listing.state == 0 ? "fwp_card_off" : g_fw_listing.state == 1 ? "fwp_card_none" : "fwp_no_files";
+  if (g_fw_listing.state != 2) {
+    const char* why = g_fw_listing.state == 0 ? "fwp_card_off" : "fwp_card_none";
     paragraph(g_content, 112, 180, 800, word(why), Size::kNormal, kSoft);
     // no card: it is looked for only when asked (it shares its controller with the radio)
-    // a card with no files offered can be read again after files were added (from the web Files page or a computer)
     if (g_fw_listing.state >= 1) button(g_content, 362, 290, 300, 64, word("sd_look"), kPanelHigh, on_firmware_look, 0, Size::kSmall);
     return;
   }
-  for (std::size_t i = 0; i < g_fw_listing.files.size(); ++i) {
-    const bool here = g_fw_listing.files[i].name == g_fw_chosen;
-    button(g_content, 12, 76 + static_cast<int>(i) * 58, 344, 52, g_fw_listing.files[i].name.substr(1), here ? kAccent : kPanel, on_firmware_file, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  // a file explorer of the card, one folder at a time: where it is, up, its folders and then its files
+  int row = 76;
+  label(g_content, 12, row, 344, g_fw_folder.empty() ? std::string("/") : g_fw_folder, Size::kSmall, kSoft);
+  row += 32;
+  if (!g_fw_folder.empty()) {
+    button(g_content, 12, row, 344, 52, std::string("< ") + word("fwp_up"), kPanelHigh, on_firmware_up, 0, Size::kSmall);
+    row += 58;
+  }
+  for (std::size_t i = 0; i < g_fw_listing.folders.size(); ++i, row += 58)
+    button(g_content, 12, row, 344, 52, "[" + g_fw_listing.folders[i] + "]", kPanelHigh, on_firmware_folder, static_cast<std::intptr_t>(i), Size::kSmall);
+  for (std::size_t i = 0; i < g_fw_listing.files.size(); ++i, row += 58) {
+    const std::string& name = g_fw_listing.files[i].name;
+    const bool here = name == g_fw_chosen;
+    button(g_content, 12, row, 344, 52, name.substr(name.find_last_of('/') + 1), here ? kAccent : kPanel, on_firmware_file, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  }
+  if (g_fw_listing.folders.empty() && g_fw_listing.files.empty()) {
+    // a folder with nothing offered can be read again after files were added (from the web Files page or a computer)
+    paragraph(g_content, 372, 76, 636, word("fwp_no_files"), Size::kNormal, kSoft);
+    button(g_content, 532, 160, 300, 64, word("sd_look"), kPanelHigh, on_firmware_look, 0, Size::kSmall);
+    return;
   }
   const fw::Reading file = g_actions.fw_reading();
   g_fw_phase = file.phase;
@@ -2771,7 +2807,7 @@ void tick(lv_timer_t*) {
   if (g_page == Page::kFirmware && g_actions.fw_list && g_actions.fw_reading) {
     const fw::Phase phase = g_actions.fw_reading().phase;
     if ((g_fw_listing.state == 2) != (g_state.sd_state == 2) && phase != fw::Phase::kReading) {
-      g_fw_listing = g_actions.fw_list();
+      g_fw_listing = g_actions.fw_list(g_fw_folder);
       g_history_dirty = true;
     }
     if (phase != g_fw_phase) g_history_dirty = true;
@@ -2896,7 +2932,7 @@ void show(Page page, std::size_t battery, int module) {
   g_page = page;
   g_history_inverter = false;   // the charts shown by page are those of a stack
   if (page == Page::kFirmware && g_actions.fw_list) {
-    g_fw_listing = g_actions.fw_list();
+    g_fw_listing = g_actions.fw_list(g_fw_folder);
     g_fw_chosen.clear();
   }
   g_battery = battery;
