@@ -2285,7 +2285,8 @@ void page_firmware() {
     const char* why = g_fw_listing.state == 0 ? "fwp_card_off" : g_fw_listing.state == 1 ? "fwp_card_none" : "fwp_no_files";
     paragraph(g_content, 112, 180, 800, word(why), Size::kNormal, kSoft);
     // no card: it is looked for only when asked (it shares its controller with the radio)
-    if (g_fw_listing.state == 1) button(g_content, 362, 290, 300, 64, word("sd_look"), kPanelHigh, on_firmware_look, 0, Size::kSmall);
+    // a card with no files offered can be read again after files were added (from the web Files page or a computer)
+    if (g_fw_listing.state >= 1) button(g_content, 362, 290, 300, 64, word("sd_look"), kPanelHigh, on_firmware_look, 0, Size::kSmall);
     return;
   }
   for (std::size_t i = 0; i < g_fw_listing.files.size(); ++i) {

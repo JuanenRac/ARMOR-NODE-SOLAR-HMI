@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "json.hpp"
+#include "sd_path.hpp"
 #include "solar_data.hpp"
 
 namespace armor::solarhmi::fw {
@@ -101,6 +102,41 @@ struct Listing {
   int state = 0;
   std::vector<File> files;
 };
+
+// What one folder of the card gave while the list was made: written to the log, so that a list that comes out empty says why.
+struct FolderCount {
+  std::size_t seen = 0;        // entries read from the folder
+  std::size_t folders = 0;     // of them, folders (never offered)
+  std::size_t refused = 0;     // names that are not offered: descriptions, unfinished uploads, the record, hidden, or a path FAT cannot hold
+  std::size_t unreadable = 0;  // files whose size could not be read
+  std::size_t offered = 0;     // added to the list
+  std::size_t over = 0;        // left out because the list was full
+};
+
+// One entry of `folder` ("" for the card itself, or "/firmware") as the directory gave it. `size_known` is false when its size could not be read.
+// The type comes from the directory itself, so that a folder is told apart without asking the card again.
+inline void take_entry(const std::string& folder, std::string_view entry, bool is_folder, bool size_known, std::uint64_t size, std::vector<File>& out, FolderCount& count) {
+  ++count.seen;
+  if (is_folder) {
+    ++count.folders;
+    return;
+  }
+  const std::string name = folder + "/" + std::string(entry);
+  if (!offered(entry) || !sdpath::clean(name)) {
+    ++count.refused;
+    return;
+  }
+  if (!size_known) {
+    ++count.unreadable;
+    return;
+  }
+  if (out.size() >= kMaxFiles) {
+    ++count.over;
+    return;
+  }
+  out.push_back({name, size});
+  ++count.offered;
+}
 
 // One thing that has firmware: an inverter, or one battery of a stack. No serial number is carried.
 struct Equipment {

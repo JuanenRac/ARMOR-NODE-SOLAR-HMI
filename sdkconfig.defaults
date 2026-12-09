@@ -67,3 +67,6 @@ CONFIG_LV_USE_PERF_MONITOR=n
 # long file names, in UTF-8, on the microSD card
 CONFIG_FATFS_LFN_HEAP=y
 CONFIG_FATFS_API_ENCODING_UTF_8=y
+
+# the panel keeps refreshing while the flash is erased or written: the interrupt that starts the DMA of every frame runs with the caches off (main/board.c)
+CONFIG_LCD_DSI_ISR_CACHE_SAFE=y

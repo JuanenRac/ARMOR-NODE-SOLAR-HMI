@@ -3,6 +3,7 @@
 #include "sd_card.hpp"
 
 #include <atomic>
+#include <cerrno>
 #include <cstddef>
 
 #include "driver/sdmmc_host.h"
@@ -241,8 +242,12 @@ bool ready() { return g_card != nullptr; }
 void refresh_space() {
   std::uint64_t total = 0, free = 0;
   if (g_card == nullptr) return;
-  if (esp_vfs_fat_info(kRoot, &total, &free) != ESP_OK) {
-    g_use_failed.store(true);
+  // Only the free space is asked here. A card whose free space cannot be counted (an exFAT card has no stored count: the whole allocation bitmap is read) is
+  // kept mounted with the space unknown: letting it go for that left the card unmounted a turn after "card mounted", and the firmware list and the Files page empty.
+  const esp_err_t counted = esp_vfs_fat_info(kRoot, &total, &free);
+  if (counted != ESP_OK) {
+    ESP_LOGW(TAG, "the free space of the card could not be counted (%s, errno %d): the card is kept, the space is shown as unknown", esp_err_to_name(counted), errno);
+    publish({State::kReady, 0, 0});
     return;
   }
   g_used.store(true);

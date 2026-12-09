@@ -38,7 +38,23 @@ int main() {
   file.sha256 = std::string(64, 'b');
   CHECK(!fw::prepared(fw::compatibility(file, row)));
 
-  CHECK(fw::offered("a.bin") && !fw::offered("a.bin.armor-fw.json") && !fw::offered("a.part") && !fw::offered(".x") && !fw::offered(fw::kRecordName));
+  {   // the entries of a folder of an exFAT card as the directory gives them: long names, folders, descriptions and files whose size cannot be read
+    std::vector<fw::File> files;
+    fw::FolderCount root, firmware;
+    fw::take_entry("/firmware", "Pylontech US5000 V1.9 long name.bin", false, true, 524288, files, firmware);
+    fw::take_entry("/firmware", "Pylontech US5000 V1.9 long name.bin.armor-fw.json", false, true, 300, files, firmware);
+    fw::take_entry("", "System Volume Information", true, false, 0, files, root);
+    fw::take_entry("", "inverter.hex", false, true, 1000, files, root);
+    fw::take_entry("", "._inverter.hex", false, true, 4096, files, root);
+    fw::take_entry("", "broken.bin", false, false, 0, files, root);
+    CHECK(files.size() == 2 && files[0].name == "/firmware/Pylontech US5000 V1.9 long name.bin" && files[0].size == 524288 && files[1].name == "/inverter.hex");
+    CHECK(firmware.seen == 2 && firmware.offered == 1 && firmware.refused == 1);
+    CHECK(root.seen == 4 && root.folders == 1 && root.offered == 1 && root.refused == 1 && root.unreadable == 1);
+    fw::FolderCount many;
+    for (int i = 0; i < 40; ++i) fw::take_entry("", "f" + std::to_string(i) + ".bin", false, true, 1, files, many);
+    CHECK(files.size() == fw::kMaxFiles && many.seen == 40 && many.offered == fw::kMaxFiles - 2 && many.over == 40 - (fw::kMaxFiles - 2));
+  }
+  CHECK(fw::offered("a.bin") &&!fw::offered("a.bin.armor-fw.json") && !fw::offered("a.part") && !fw::offered(".x") && !fw::offered(fw::kRecordName));
   CHECK(fw::manifest_names("/f.v/a.bin").size() == 2 && fw::manifest_names("/f.v/a.bin")[1] == "/f.v/a.armor-fw.json" && fw::manifest_names("/f.v/a").size() == 1);
 
   Snapshot snapshot;

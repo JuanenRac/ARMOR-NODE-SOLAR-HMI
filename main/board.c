@@ -11,6 +11,7 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "driver/ledc.h"
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_eth.h"
 #include "esp_event.h"
@@ -142,6 +143,23 @@ esp_err_t board_display_start(void) {
   return ESP_OK;
 }
 
+#if CONFIG_LCD_DSI_ISR_CACHE_SAFE
+// The panel keeps refreshing while the flash is erased or written (copy of a firmware slot, an update): the DMA that sends the frame from external RAM is started again for
+// every frame by an interrupt, and that interrupt was not allowed to run while the flash stops the caches, so the panel ran out of pixels and showed a blue frame
+// (CONFIG_LCD_DSI_ISR_CACHE_SAFE, sdkconfig.defaults). With that option the driver takes only callbacks in internal RAM with a context in internal RAM; the one of
+// esp_lvgl_port is in flash and is refused (an error in the log at start), so this one, in IRAM, tells LVGL that a piece of the screen was sent. It runs from the
+// interrupt of the 2D-DMA, which still waits for the caches, so calling LVGL from it is as before. NOT VERIFIED ON A BOARD.
+static DRAM_ATTR lv_display_t* s_flush_display = NULL;
+
+static IRAM_ATTR bool flush_sent(esp_lcd_panel_handle_t panel, esp_lcd_dpi_panel_event_data_t* data, void* context) {
+  (void)panel;
+  (void)data;
+  lv_display_t* const* display = (lv_display_t* const*)context;
+  if (*display != NULL) lv_display_flush_ready(*display);
+  return false;
+}
+#endif
+
 esp_err_t board_lvgl_start(lv_display_t** display) {
   if (s_panel == NULL) return ESP_ERR_INVALID_STATE;
   lvgl_port_cfg_t port = ESP_LVGL_PORT_INIT_CONFIG();
@@ -159,7 +177,14 @@ esp_err_t board_lvgl_start(lv_display_t** display) {
   };
   const lvgl_port_display_dsi_cfg_t dsi = {.flags = {.avoid_tearing = false}};
   *display = lvgl_port_add_disp_dsi(&config, &dsi);
-  return *display != NULL ? ESP_OK : ESP_FAIL;
+  if (*display == NULL) return ESP_FAIL;
+#if CONFIG_LCD_DSI_ISR_CACHE_SAFE
+  s_flush_display = *display;
+  const esp_lcd_dpi_panel_event_callbacks_t sent = {.on_color_trans_done = flush_sent};
+  ESP_RETURN_ON_ERROR(esp_lcd_dpi_panel_register_event_callbacks(s_panel, &sent, &s_flush_display), TAG, "the end of a transfer to the panel");
+  ESP_LOGI(TAG, "the panel keeps refreshing while the flash is written (DSI interrupt safe with the caches off)");
+#endif
+  return ESP_OK;
 }
 
 // ---- I2C and touch ----

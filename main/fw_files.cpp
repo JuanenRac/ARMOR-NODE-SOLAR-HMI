@@ -5,11 +5,13 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
+#include <cerrno>
 #include <cstdio>
 #include <ctime>
 #include <mutex>
 
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/sha256.h"
@@ -19,6 +21,7 @@
 namespace armor::solarhmi::fwfiles {
 namespace {
 
+constexpr const char* TAG = "fwfiles";
 constexpr std::size_t kChunk = 4096;
 constexpr long kMaxRecord = 1024 * 1024;
 
@@ -28,17 +31,40 @@ std::string g_wanted;    // under g_lock: the file the task reads
 
 std::string full(const std::string& name) { return std::string(sd::kRoot) + name; }
 
+const char* state_name(sd::State state) { return state == sd::State::kReady ? "ready" : state == sd::State::kNoCard ? "no card" : "off"; }
+
+// The offered files of one folder. Every entry is counted and the counts go to the log with the list, so that a list that comes out empty says why
+// (no folder, an error of the directory, names that are not offered, sizes that cannot be read).
 void add_folder(const std::string& folder, std::vector<fw::File>& out) {
-  DIR* directory = opendir(full(folder).c_str());
-  if (directory == nullptr) return;
-  while (const dirent* entry = readdir(directory)) {
-    if (out.size() >= fw::kMaxFiles) break;
-    const std::string name = folder + "/" + entry->d_name;
-    struct stat info {};
-    if (!fw::offered(entry->d_name) || !sdpath::clean(name) || stat(full(name).c_str(), &info) != 0 || !S_ISREG(info.st_mode)) continue;
-    out.push_back({name, static_cast<std::uint64_t>(info.st_size)});
+  const std::string path = full(folder);
+  errno = 0;
+  DIR* directory = opendir(path.c_str());
+  if (directory == nullptr) {
+    ESP_LOGI(TAG, "firmware list: %s cannot be opened (errno %d)", folder.empty() ? "/" : folder.c_str(), errno);
+    return;
   }
+  fw::FolderCount count;
+  errno = 0;
+  while (const dirent* entry = readdir(directory)) {
+    bool is_folder = entry->d_type == DT_DIR;
+    bool size_known = false;
+    std::uint64_t size = 0;
+    if (!is_folder) {
+      struct stat info {};
+      if (stat((path + "/" + entry->d_name).c_str(), &info) == 0) {
+        is_folder = S_ISDIR(info.st_mode);
+        size_known = S_ISREG(info.st_mode);
+        size = static_cast<std::uint64_t>(info.st_size);
+      }
+    }
+    fw::take_entry(folder, entry->d_name, is_folder, size_known, size, out, count);
+    errno = 0;
+  }
+  const int ended = errno;   // 0 at the end of the folder; an error of the card otherwise
   closedir(directory);
+  ESP_LOGI(TAG, "firmware list: %s seen %u (folders %u, not offered %u, size unread %u, over the limit %u), offered %u%s%d", folder.empty() ? "/" : folder.c_str(),
+           static_cast<unsigned>(count.seen), static_cast<unsigned>(count.folders), static_cast<unsigned>(count.refused), static_cast<unsigned>(count.unreadable),
+           static_cast<unsigned>(count.over), static_cast<unsigned>(count.offered), ended != 0 ? ", reading stopped with errno " : "", ended);
 }
 
 // The size and SHA-256 of a file of at most 32 MiB; false when it is empty, larger or cannot be read whole.
@@ -124,9 +150,17 @@ fw::Listing list() {
   const sd::Status card = sd::status();
   out.state = card.state == sd::State::kOff ? 0 : 1;
   if (card.state == sd::State::kNoCard) sd::ask();   // the page was opened: the card is looked for once, and the page is drawn again when it is mounted
-  if (card.state != sd::State::kReady || busy()) return out;   // the screen never waits for a reading
+  if (card.state == sd::State::kOff || busy()) {     // the screen never waits for a reading
+    ESP_LOGI(TAG, "firmware list: card %s%s", state_name(card.state), busy() ? ", a file is being read" : "");
+    return out;
+  }
   const std::unique_lock<std::mutex> files = sd::lock();
-  if (!sd::ready()) return out;
+  if (!sd::ready()) {
+    ESP_LOGI(TAG, "firmware list: card %s, none mounted", state_name(card.state));
+    return out;
+  }
+  // a mounted card is listed, also when the state shown is a turn behind the task of the card
+  ESP_LOGI(TAG, "firmware list: card %s, mounted", state_name(card.state));
   add_folder("/firmware", out.files);
   add_folder("", out.files);
   out.state = 2;

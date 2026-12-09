@@ -5,6 +5,7 @@
 #include "ota.hpp"
 
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 #include "esp_app_desc.h"
@@ -12,6 +13,7 @@
 #include "esp_core_dump.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_ota_ops.h"
 #include "esp_psram.h"
@@ -29,17 +31,31 @@
 namespace armor::solarhmi::board_info {
 namespace {
 
+// The chip's own sensor. The web server and the system page of the screen both ask, from different tasks: the sensor is installed once under a lock, so a second
+// caller never sees it half made (it used to get nothing and show "--"), and a reading outside what the sensor can measure is not shown.
 std::optional<float> temperature() {
 #if SOC_TEMP_SENSOR_SUPPORTED
+  static std::mutex lock;
   static temperature_sensor_handle_t handle = nullptr;
   static bool tried = false;
-  if (!tried) {   // only the web server asks, from one task at a time or with the same answer
+  const std::lock_guard<std::mutex> guard(lock);
+  if (!tried) {
     tried = true;
     temperature_sensor_config_t config = TEMPERATURE_SENSOR_CONFIG_DEFAULT(-10, 80);
-    if (temperature_sensor_install(&config, &handle) != ESP_OK || temperature_sensor_enable(handle) != ESP_OK) handle = nullptr;
+    esp_err_t result = temperature_sensor_install(&config, &handle);
+    if (result == ESP_OK) {
+      result = temperature_sensor_enable(handle);
+      if (result != ESP_OK) {
+        temperature_sensor_uninstall(handle);
+        handle = nullptr;
+      }
+    } else {
+      handle = nullptr;
+    }
+    if (result != ESP_OK) ESP_LOGW("board", "the temperature sensor of the chip could not be started: %s", esp_err_to_name(result));
   }
   float celsius = 0.0f;
-  if (handle != nullptr && temperature_sensor_get_celsius(handle, &celsius) == ESP_OK) return celsius;
+  if (handle != nullptr && temperature_sensor_get_celsius(handle, &celsius) == ESP_OK && celsius >= -40.0f && celsius <= 125.0f) return celsius;
 #endif
   return std::nullopt;
 }
