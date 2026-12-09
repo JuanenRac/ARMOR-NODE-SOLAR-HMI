@@ -52,7 +52,12 @@
 /  (0:Disable or 1:Enable) Also FF_FS_READONLY needs to be 0 to enable this option. */
 
 
+/* ARMOR-NODE-SOLAR-HMI: a bool option that is off is not defined at all, and the exFAT code of ff.c uses FF_USE_LABEL in a C expression */
+#ifdef CONFIG_FATFS_USE_LABEL
 #define FF_USE_LABEL	CONFIG_FATFS_USE_LABEL
+#else
+#define FF_USE_LABEL	0
+#endif
 /* This option switches volume label functions, f_getlabel() and f_setlabel().
 /  (0:Disable or 1:Enable) */
 
