@@ -493,6 +493,36 @@
       ]
     },
     {
+      "name": "components/",
+      "span": 1,
+      "accent": "b",
+      "sub": {
+        "en": "copied",
+        "es": "copiado",
+        "de": "kopiert",
+        "fr": "copié",
+        "it": "copiato",
+        "ja": "コピー",
+        "zh": "副本",
+        "pt": "copiado"
+      },
+      "rows": [
+        {
+          "name": "fatfs/",
+          "desc": {
+            "en": "FAT with exFAT on",
+            "es": "FAT con exFAT activo",
+            "de": "FAT mit exFAT an",
+            "fr": "FAT avec exFAT actif",
+            "it": "FAT con exFAT attivo",
+            "ja": "exFAT 有効の FAT",
+            "zh": "启用 exFAT 的 FAT",
+            "pt": "FAT com exFAT ativo"
+          }
+        }
+      ]
+    },
+    {
       "name": "solar_wifi/",
       "span": 1,
       "accent": "b",

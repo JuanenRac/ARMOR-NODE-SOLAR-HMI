@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.4] - Week and month charts, every figure of the system view, labelled temperatures and exFAT cards
+
 Drawn by the simulator and tested on a computer; not tried on a board.
 
 - **Charts of seven days and a month:** the history pages offer 1 h, 6 h, 24 h, 7 d and 30 d, as Studio and the phones do; the long ones come from ARMOR-SERVER averaged over equal steps (it keeps a month of five-minute means) and the screen keeps none of them.

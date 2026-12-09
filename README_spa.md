@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-33%20host%20programs-2ea44f.svg" alt="Pruebas">
-  <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/Version-0.1.4-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Versión | `0.1.3` |
+| Versión | `0.1.4` |
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
@@ -260,6 +260,8 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── app_main.cpp         arranque y registro
 │   ├── fonts/               fuentes de pantalla
 │   └── tester_ui.cpp        pantalla del comprobador
+├── components/
+│   └── fatfs/               FAT con exFAT activo
 ├── solar_wifi/
 │   └── solar_wifi.c         Wi-Fi por el ESP32-C6
 ├── simulator/

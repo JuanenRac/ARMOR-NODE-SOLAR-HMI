@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-33%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Version-0.1.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| 版本 | `0.1.3` |
+| 版本 | `0.1.4` |
 | 成熟度 | 可用 |
 | 角色 | A.R.M.O.R. 的太阳能触摸屏（家族：Clients，上级：ARMOR-SERVER） |
 | 技术栈 | C++17 核心与模拟器、CMake；Python 检查 |
@@ -260,6 +260,8 @@ ARMOR-NODE-SOLAR-HMI/
 │   ├── app_main.cpp         启动与日志
 │   ├── fonts/               屏幕字体
 │   └── tester_ui.cpp        检测器界面
+├── components/
+│   └── fatfs/               启用 exFAT 的 FAT
 ├── solar_wifi/
 │   └── solar_wifi.c         经 ESP32-C6 的 Wi-Fi
 ├── simulator/
