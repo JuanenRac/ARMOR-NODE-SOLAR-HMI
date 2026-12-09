@@ -2256,11 +2256,38 @@ void on_firmware_back(lv_event_t*) {
   g_page = Page::kSettings;
   later();
 }
+bool g_fw_installable = false;      // the file touched is an image of this screen with its signature next to it
+bool g_fw_install_armed = false;    // the install was touched once: a second touch starts it
+std::string g_card_note;            // how the last export or install from the card went, shown on the page
+
 void pick_firmware(const std::string& name) {
   g_fw_chosen = name;
   g_fw_note = "";
   g_fw_step = -1;
+  g_fw_install_armed = false;
+  g_card_note.clear();
+  // asked before the file is read: the reading holds the card
+  g_fw_installable = g_actions.card_installable && g_actions.card_installable(name);
   if (g_actions.fw_choose) g_actions.fw_choose(name);
+}
+void on_card_export(lv_event_t*) {
+  touched();
+  std::string folder;
+  const std::string error = g_actions.card_export ? g_actions.card_export(folder) : std::string("no_card");
+  g_card_note = error.empty() ? word("sdx_done") + " " + folder : word("sdx_failed") + " (" + error + ")";
+  later();
+}
+void on_card_install(lv_event_t*) {
+  touched();
+  if (!g_fw_install_armed) {
+    g_fw_install_armed = true;
+    g_card_note = word("sdi_confirm");
+  } else {
+    g_fw_install_armed = false;
+    const std::string error = g_actions.card_install ? g_actions.card_install(g_fw_chosen) : std::string("not_available");
+    g_card_note = error.empty() ? word("sdi_started") : word("sdi_failed") + " " + error;
+  }
+  later();
 }
 void on_firmware_file(lv_event_t* event) {
   touched();
@@ -2333,7 +2360,12 @@ void page_firmware() {
   g_fw_phase = file.phase;
   int y = 76;
   if (g_fw_chosen.empty()) {
-    firmware_text(y, word("fwp_pick"), kSoft);
+    y = firmware_text(y, word("fwp_pick"), kSoft);
+    if (g_actions.card_export) {
+      button(g_content, 372, y + 4, 636, 52, word("sdx_button"), kPanelHigh, on_card_export, 0, Size::kSmall);
+      y += 64;
+    }
+    if (!g_card_note.empty()) firmware_text(y, g_card_note, kAccent);
     return;
   }
   y = firmware_text(y, g_fw_chosen, kInk);
@@ -2347,6 +2379,14 @@ void page_firmware() {
   }
   y = firmware_text(y, word("fwp_size") + ": " + std::to_string(file.size) + " B", kInk);
   y = firmware_text(y, "SHA-256: " + file.sha256.substr(0, 32) + "\n" + (file.sha256.size() > 32 ? file.sha256.substr(32) : std::string()), kInk);
+  if (g_fw_installable && g_actions.card_install) {
+    // an image of this screen: installed with the same checks as from GitHub (signature, board, newer version), after a second touch
+    button(g_content, 372, y + 4, 636, 52, word("sdi_button"), g_fw_install_armed ? kWarn : kAccent, on_card_install, 0, Size::kSmall, kBack);
+    y += 64;
+    const std::string result = g_actions.card_install_result ? g_actions.card_install_result() : std::string();
+    if (!g_card_note.empty()) y = firmware_text(y, g_card_note, kAccent);
+    if (!result.empty() && result != "installing" && result != "done") y = firmware_text(y, word("sdi_failed") + " " + result, kAlarm);
+  }
   const bool described = file.description == fw::Description::kValid;
   if (described) {
     std::string models;

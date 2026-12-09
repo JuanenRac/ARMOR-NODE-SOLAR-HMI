@@ -114,6 +114,12 @@ struct Actions {
   std::function<void(const std::string& name)> fw_choose;
   std::function<fw::Reading()> fw_reading;
   std::function<bool(const std::string& line)> fw_record;
+  // the card for the screen itself: its settings and log exported to a folder ("" or why not, the folder in the argument), and an image of the screen installed from
+  // the card ("" when started), whether a file is such an image, and how the last install from the card went
+  std::function<std::string(std::string& folder)> card_export;
+  std::function<bool(const std::string& path)> card_installable;
+  std::function<std::string(const std::string& path)> card_install;
+  std::function<std::string()> card_install_result;
 };
 
 enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock };

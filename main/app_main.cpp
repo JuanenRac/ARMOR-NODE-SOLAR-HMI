@@ -44,6 +44,7 @@
 #include "screen_watchdog.hpp"
 #include "sd_card.hpp"
 #include "fw_files.hpp"
+#include "sd_tools.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "psram_task.hpp"
@@ -306,6 +307,16 @@ void show_tester(bool inverters) {
 }
 
 // What the web access asks of the board for its pages.
+// The settings (a copy taken under the lock; no password goes to the card) and the log, to a new folder of the card.
+std::string export_settings_and_log(std::string& folder) {
+  armor::solarhmi::PanelConfig copy;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    copy = g_edited;
+  }
+  return armor::solarhmi::sdtools::export_to_card(copy, folder);
+}
+
 armor::solarhmi::web::Sources web_sources() {
   armor::solarhmi::web::Sources sources;
   sources.settings = [] {
@@ -367,6 +378,8 @@ armor::solarhmi::web::Sources web_sources() {
   sources.restart = [] { g_restart_asked.store(true); };
   sources.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };
   sources.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
+  sources.card_export = [](std::string& folder) { return export_settings_and_log(folder); };
+  sources.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
   return sources;
 }
 
@@ -712,6 +725,10 @@ void start_screen() {
   // preparing a firmware update from the card: it is read and noted, never sent
   actions.fw_list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
+  actions.card_export = [](std::string& folder) { return export_settings_and_log(folder); };
+  actions.card_installable = [](const std::string& path) { return armor::solarhmi::sdtools::installable(path); };
+  actions.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
+  actions.card_install_result = [] { return armor::solarhmi::sdtools::install_result(); };
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
   actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
   actions.clock = clock_text;

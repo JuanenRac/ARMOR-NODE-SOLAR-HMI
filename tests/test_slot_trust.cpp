@@ -44,6 +44,7 @@ int main() {
   CHECK(console_line(config, "slot erase").action == ConsoleAction::kNone);
   CHECK(web::route_of("/api/v1/slots/switch") == web::Route::kSlotSwitch);
   CHECK(web::route_of("/api/v1/slots/copy") == web::Route::kSlotCopy);
+  CHECK(web::route_of("/api/v1/sd/export") == web::Route::kSdExport && web::route_of("/api/v1/sd/install?x=1") == web::Route::kSdInstall);
 
   FINISH("test_slot_trust");
 }

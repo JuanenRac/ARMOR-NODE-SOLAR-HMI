@@ -6,6 +6,9 @@ All notable changes to this project are documented here.
 
 Not tried on a board.
 
+- **The screen updates itself from the microSD card:** an image of the screen kept on the card with its signature next to it (`<image>.bin.sig2`, the same file the releases carry) is offered on the firmware page of the screen and on the Files page of the web access as "Install on this screen". It is checked like an update from GitHub or from a browser (signature, this program, this board and a newer version), it is set to start only when every check passes, and the screen restarts by itself. The screen asks for a second touch and the web page for a confirmation before it starts.
+- **Settings and log exported to the card:** a button on the firmware page of the screen and on the Files page of the web access writes the settings (without any password, in the format of the settings file) and the log kept in memory to a new folder inside `/armor-export`, named after the date and time.
+
 ## [0.1.6] - A file explorer of the card on the firmware page
 
 Tried on a board: the folders inside /firmware are listed and gone into.

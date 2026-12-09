@@ -337,7 +337,8 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
-      route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete)
+      route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
+      route != Route::kSdExport && route != Route::kSdInstall)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -359,6 +360,28 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kSdMkdir || route == Route::kSdRename || route == Route::kSdDelete) {
     const files::Answer answer = files::change(route, body);
     return send_json(request, status_line(answer.status), answer.body);
+  }
+  if (route == Route::kSdExport) {
+    if (!g_pages.card_export) return send_json(request, status_line(404), error_json("not_found"));
+    std::string folder;
+    const std::string error = g_pages.card_export(folder);
+    if (!error.empty()) return send_json(request, status_line(error == "no_card" ? 409 : 500), error_json(error));
+    json::Writer w;
+    w.begin_object();
+    w.field("ok", true);
+    w.field("folder", folder);
+    w.end_object();
+    return send_json(request, status_line(200), w.str());
+  }
+  if (route == Route::kSdInstall) {
+    // the path of an image of the screen on the card and the word typed after the person has said yes
+    json::Value document;
+    if (!g_pages.card_install || !json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != "INSTALL")
+      return send_json(request, status_line(400), error_json("confirm_required"));
+    const std::string error = g_pages.card_install(document.string_or("path", ""));
+    if (!error.empty()) return send_json(request, status_line(error == "busy" ? 409 : 422), error_json(error));
+    ESP_LOGW(TAG, "an update of the screen from the card asked by a signed-in browser");
+    return send_json(request, status_line(200), "{\"ok\":true}");
   }
   if (route == Route::kSlotSwitch || route == Route::kSlotCopy) {
     // the word is typed by the page after the person has said yes: a request by mistake changes nothing

@@ -210,7 +210,8 @@ function filesPage() {
     }
     room.textContent = t('sd_free') + ': ' + size(answer.data.free) + ' / ' + size(answer.data.total) + (answer.data.more ? ' · ' + t('sd_more') : '');
     const entries = answer.data.entries.sort((a, b) => (a.folder === b.folder ? a.name.localeCompare(b.name) : a.folder ? -1 : 1));
-    for (const entry of entries) body.append(row(entry));
+    const names = new Set(entries.map((entry) => entry.name));
+    for (const entry of entries) body.append(row(entry, names));
     return undefined;
   }
 
@@ -221,7 +222,7 @@ function filesPage() {
     await read();
   }
 
-  function row(entry) {
+  function row(entry, names) {
     const path = joined(files.path, entry.name);
     const button = (label, action, kind) => el('button', { type: 'button', class: 'b ' + (kind || ''), onclick: action }, t(label));
     const name = entry.folder
@@ -232,7 +233,24 @@ function filesPage() {
         const to = window.prompt(t('sd_new_path'), path);
         if (to !== null && to !== path) order('rename', { path, to });
       }),
+      // an image of this screen with its signature next to it can be installed from the card, with the same checks as an update from GitHub
+      !entry.folder && /\.bin$/i.test(entry.name) && names.has(entry.name + '.sig2')
+        ? button('sd_install', () => { if (window.confirm(t('sd_confirm_install') + '\n' + path)) install(path); }) : null,
       button('sd_delete', () => { if (window.confirm(t('sd_confirm_delete') + '\n' + path)) order('delete', { path, confirm: 'DELETE' }); }, 'danger'))));
+  }
+
+  async function install(path) {
+    const answer = await api('sd/install', { path, confirm: 'INSTALL' });
+    if (answer.status !== 200) tell(answer.data.error || 'failed', true);
+    else tell('sd_install_started', false);
+  }
+
+  async function exported() {
+    const answer = await api('sd/export', {});
+    if (answer.status !== 200) return tell(answer.data.error || 'failed', true);
+    said.className = 'note info';
+    said.textContent = t('sd_exported') + ' ' + answer.data.folder;
+    return read();
   }
 
   async function send(file) {
@@ -271,8 +289,9 @@ function filesPage() {
   } }, t('sd_new_folder'));
   // with no card the screen looks for it once when the list is asked for; the list is asked again a few seconds later to see what it found
   const look = el('button', { type: 'button', class: 'b', onclick: () => { read().catch(() => tell('no_answer', true)); setTimeout(() => read().catch(() => tell('no_answer', true)), 4000); } }, t('sd_look'));
+  const exportButton = el('button', { type: 'button', class: 'b', onclick: () => { exported().catch(() => tell('no_answer', true)); } }, t('sd_export'));
   read().catch(() => tell('no_answer', true));
-  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input), look), said,
+  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input), look, exportButton), said,
     el('div', { class: 'scroll' }, el('table', {}, body)))];
 }
 
