@@ -171,6 +171,28 @@ function linkNotes(data) {
 // The history comes from the server through the screen (GET /api/v1/history), the same the chart page of the screen draws. The pages are drawn again every few
 // seconds, so what was read is kept here and a chart asks again only after a minute; a gap in the readings stays a gap in the line.
 const charts = {};   // by node/device: { minutes, metric, data, asked, open }
+// The look of the charts and of the flow of energy: style.css is the copy shared by every panel, so the rules only this page needs are added here.
+(function addChartStyle() {
+  const style = document.createElement("style");
+  style.textContent = [
+  ".chart { display: block; width: 100%; height: auto; margin-top: .6rem; }",
+  ".chart .grid-line { stroke: var(--line-soft); stroke-width: 1; }",
+  ".chart .axis { fill: var(--muted); font: 11px var(--mono); }",
+  ".chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }",
+  ".flow { display: block; width: 100%; max-width: 420px; height: auto; margin: .4rem auto 0; }",
+  ".flow .hub { fill: var(--button); stroke: var(--accent-2); stroke-width: 2; }",
+  ".flow .wire { stroke: var(--line); stroke-width: 3; }",
+  ".flow .wire.live { stroke: var(--accent); stroke-dasharray: 8 6; animation: flow-in 1.2s linear infinite; }",
+  ".flow .wire.live.out { animation-name: flow-out; }",
+  ".flow .flow-name { fill: var(--muted); font: 11px var(--mono); }",
+  ".flow .flow-value { fill: var(--strong); font: 600 13px var(--sans); }",
+  "@keyframes flow-in { to { stroke-dashoffset: -14; } }",
+  "@keyframes flow-out { to { stroke-dashoffset: 14; } }",
+  "@media (prefers-reduced-motion: reduce) { .flow .wire.live { animation: none; } }"
+  ].join("\n");
+  document.head.appendChild(style);
+})();
+
 const RANGES = [[60, 'range_hour'], [360, 'range_6h'], [1440, 'range_day'], [10080, 'range_week'], [43200, 'range_month']];
 const SVG = 'http://www.w3.org/2000/svg';
 function svgEl(tag, attributes, ...children) {

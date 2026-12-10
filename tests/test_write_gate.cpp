@@ -36,6 +36,9 @@ int main() {
   context = all_good();
   context.account_may = false;
   CHECK(first_block(context) == WriteBlock::kNoPermission);
+  context.account_no_pin = true;   // the server says only the PIN of this wall panel's account is missing
+  CHECK(first_block(context) == WriteBlock::kAccountNoPin);
+  context.account_no_pin = false;
   context = all_good();
   context.link = Link::kStale;
   CHECK(first_block(context) == WriteBlock::kNoServer);

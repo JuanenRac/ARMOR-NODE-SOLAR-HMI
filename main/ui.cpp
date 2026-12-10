@@ -101,6 +101,7 @@ std::size_t g_battery = 0;
 int g_module = 1;
 Overlay g_overlay = Overlay::kNone;
 Operation g_operation = Operation::kOther;
+bool g_pin_then_operation = false;   // the PIN of the screen was asked for a battery operation: once it is right, the operation goes on to its question
 std::string g_digits;
 const char* g_notice = "";
 std::uint32_t g_drawn_generation = 0;
@@ -428,6 +429,7 @@ WriteContext write_context(Operation operation) {
   context.orders_on = g_state.orders_on;
   context.server_allows = g_state.server_allows;
   context.account_may = g_state.account_may;
+  context.account_no_pin = g_state.account_no_pin;
   context.link = g_state.link;
   const bool known = g_battery < g_state.snapshot.batteries.size();
   context.device_stale = !known || g_state.snapshot.batteries[g_battery].stale;
@@ -449,6 +451,7 @@ void on_operation(lv_event_t* event) {
   if (block == WriteBlock::kNoPin) {
     g_digits.clear();
     g_notice = "";
+    g_pin_then_operation = true;
     g_overlay = Overlay::kPin;
   } else if (block == WriteBlock::kNotConfirmed) {
     g_overlay = Overlay::kAsk;
@@ -468,12 +471,26 @@ void on_key(lv_event_t* event) {
     g_digits.clear();
   } else if (key == 12) {
     g_digits.clear();
+    g_pin_then_operation = false;
     g_overlay = Overlay::kNone;
   } else {
     const PinResult result = g_actions.unlock ? g_actions.unlock(g_digits) : PinResult::kNotSet;
     g_digits.clear();
     if (result == PinResult::kOk) {
       g_overlay = Overlay::kNone;
+      if (g_pin_then_operation) {   // before, the pad just closed and the operation had to be pressed again
+        g_pin_then_operation = false;
+        take_state();
+        WriteContext context = write_context(g_operation);
+        context.pin_session = true;   // just opened, even if the state read has not caught up yet
+        const WriteBlock block = first_block(context);
+        if (block == WriteBlock::kNotConfirmed) {
+          g_overlay = Overlay::kAsk;
+        } else if (block != WriteBlock::kNone) {
+          g_notice = block_key(block);
+          g_overlay = Overlay::kNotice;
+        }
+      }
     } else {
       g_notice = result == PinResult::kLocked ? "pin_locked" : result == PinResult::kNotSet ? "pin_none" : "pin_wrong";
     }
@@ -500,6 +517,19 @@ void leave_order() {
   if (g_actions.order_dismiss) g_actions.order_dismiss();
 }
 
+// The port and the serial number of the module shown, when the server gives both: the order then asks only for the PIN.
+bool known_target(int& port, std::string& serial) {
+  if (g_battery >= g_state.snapshot.batteries.size()) return false;
+  for (const Module& module : g_state.snapshot.batteries[g_battery].stack) {
+    if (module.n != g_module) continue;
+    if (!order::port_ok(module.console_port) || !order::serial_ok(module.serial)) return false;
+    port = module.console_port;
+    serial = module.serial;
+    return true;
+  }
+  return false;
+}
+
 void on_answer(lv_event_t* event) {
   touched();
   const bool yes = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)) == 1;
@@ -522,7 +552,7 @@ void on_answer(lv_event_t* event) {
       g_order_port = 0;
       g_order_second = false;
       g_notice = "";
-      g_overlay = Overlay::kOrderPort;
+      g_overlay = known_target(g_order_port, g_order_serial) ? Overlay::kOrderPin : Overlay::kOrderPort;   // nothing to type but the PIN when the server says both
     }
   }
   later();
@@ -592,7 +622,8 @@ void on_order_button(lv_event_t* event) {
     forget_typed();
     g_order_second = true;
     g_notice = "";
-    g_overlay = Overlay::kOrderSerial;
+    int port = 0;
+    g_overlay = known_target(port, g_order_serial) && port == g_state.battery_order.port ? Overlay::kOrderPin : Overlay::kOrderSerial;
   } else {
     leave_order();
   }
@@ -648,6 +679,7 @@ void on_setup(lv_event_t*) {
   } else if (g_state.pin_set) {
     g_digits.clear();
     g_notice = "";
+    g_pin_then_operation = false;
     g_overlay = Overlay::kPin;
   }
   later();
@@ -2476,6 +2508,8 @@ void draw_order_keys() {
   const bool port = g_overlay == Overlay::kOrderPort;
   lv_obj_t* card = box(g_layer, 262, 20, 500, 560, kPanel);
   label(card, 20, 14, 460, word(port ? "order_port" : "order_account_pin"), Size::kSmall, kInk, LV_TEXT_ALIGN_CENTER);
+  if (!port && g_order_port > 0 && !g_order_serial.empty())   // what the order goes to, filled in by the screen
+    label(card, 20, 34, 460, word("order_port_label") + " " + std::to_string(g_order_port) + " - " + g_order_serial, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
   label(card, 20, 52, 460, port ? g_digits : std::string(g_digits.size(), '*'), Size::kLarge, kAccent, LV_TEXT_ALIGN_CENTER);
   if (g_notice[0] != '\0') label(card, 20, 106, 460, word(g_notice), Size::kSmall, kAlarm, LV_TEXT_ALIGN_CENTER);
   for (int key = 1; key <= 9; ++key) button(card, 40 + ((key - 1) % 3) * 144, 136 + ((key - 1) / 3) * 86, 132, 76, std::to_string(key), kPanelHigh, on_order_key, key, Size::kNormal);
@@ -2670,7 +2704,7 @@ void rebuild() {
 }
 
 std::string signature(const State& state) {
-  return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
+  return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
          std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state);
 }
 
@@ -2987,6 +3021,7 @@ void show(Page page, std::size_t battery, int module) {
 void open_pin() {
   g_digits.clear();
   g_notice = "";
+  g_pin_then_operation = false;
   g_overlay = Overlay::kPin;
   refresh();
 }

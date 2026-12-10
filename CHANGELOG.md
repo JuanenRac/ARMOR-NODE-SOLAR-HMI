@@ -4,14 +4,20 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
-Not tried on a board.
+## [0.1.9] - Charts and flow of energy on the web access, and battery operations that go on after the PIN
+
+Tried on a board: it starts, and clearing the errors of a battery goes on after the PIN of the screen and ends done. The charts of the web access are not tried yet.
 
 - **Charts on the web access:** every battery and inverter on the web page of the screen has a chart that opens on request, with the period (an hour, six hours, a day, a week or thirty days) and the value (charge, voltage, current, power, temperature, highest and lowest cell, cell spread, solar, load, grid and each solar string) to choose. It reads the same history from the server as the chart page of the screen, and a stretch without readings is drawn as a gap, never joined up.
 - **Flow of energy on the summary:** the summary of the web page shows solar, grid, house and batteries around a hub, with a moving line only where the server gives the figure and in the direction the energy goes; a figure the server does not give is left out, never guessed.
+- **Why an order to a battery is refused:** when the server does not let this screen order, the screen now says whether its account is not the account of a wall panel or only the PIN of that account is still missing on the server, and where to set it (Studio, Users), instead of a general refusal.
+- **The PIN of the screen no longer stops a battery operation halfway:** when a battery operation asked first for the PIN of the screen, the pad closed once the PIN was right and the operation had to be pressed again, so nothing seemed to happen. It now goes straight on to the question of that operation.
+- **An order to a battery asks only for the PIN:** when the server gives the console port and the serial number of the module shown (it does for a screen whose account may order), the screen fills both in, shows them above the keypad and asks only for the PIN, on the first step and on the second; without them it asks for them as before.
+- **The battery and inverter checker reads like the solar node again:** its readers are the same as the node's (per-port chemistry and limits, RS485 addresses and the Dyness profile, named protections and labelled sensors of ANT, JK, JBD and Daly).
 
 ## [0.1.8] - No flicker while the flash is written, and clearing the errors of a battery
 
-Tried on a board: it starts, and copying one slot to the other no longer makes the panel flicker. Clearing the errors of a battery is not tried yet.
+Tried on a board: it starts, and copying one slot to the other no longer makes the panel flicker. Clearing the errors of a battery works from 0.1.9 on.
 
 - **No more blue flicker while the flash is written:** the program now runs from the external RAM, where it is copied at start (about 4.5 MB of the 32 MB). Writing or erasing the flash then never stops the caches, so the panel keeps reading its frame buffer while a slot is copied into the other or an update is written. Before, every block written made the screen flicker blue for the whole copy.
 - **Clear the stored errors of a battery:** the battery page has a "Clear errors" button next to "Reset counters". It is the second operation the server lets a panel ask for (`fault_clear`) and goes the same way: the switch of the screen, the PIN session, a warning that it repairs nothing (a fault still present comes back), the port, the serial number typed by hand and the PIN of the account, with the server deciding on its own and keeping the record.

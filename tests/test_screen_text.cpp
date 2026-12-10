@@ -25,7 +25,7 @@ int main() {
 
   // every key the model can answer has a row
   for (const char* mode : {"power_on", "standby", "line", "battery", "fault", "power_saving", "shutdown", "bypass", "charging", "hybrid", "eco", "battery_test", "something else"}) CHECK(text::known_key(mode_key(mode)));
-  for (const WriteBlock block : {WriteBlock::kNotFromScreen, WriteBlock::kServerOff, WriteBlock::kNoPermission, WriteBlock::kNoServer, WriteBlock::kOldData, WriteBlock::kExample,
+  for (const WriteBlock block : {WriteBlock::kNotFromScreen, WriteBlock::kServerOff, WriteBlock::kNoPermission, WriteBlock::kAccountNoPin, WriteBlock::kNoServer, WriteBlock::kOldData, WriteBlock::kExample,
                                  WriteBlock::kNoPin})
     CHECK(text::known_key(block_key(block)));
   for (const double watts : {-100.0, 0.0, 100.0}) CHECK(text::known_key(flow_key(watts)));

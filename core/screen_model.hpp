@@ -90,6 +90,7 @@ inline const char* block_key(WriteBlock block) {
     case WriteBlock::kSwitchOff: return "block_switch_off";
     case WriteBlock::kServerOff: return "block_server_off";
     case WriteBlock::kNoPermission: return "block_no_permission";
+    case WriteBlock::kAccountNoPin: return "block_account_no_pin";
     case WriteBlock::kNoServer: return "block_no_server";
     case WriteBlock::kOldData: return "block_old_data";
     case WriteBlock::kExample: return "block_example";

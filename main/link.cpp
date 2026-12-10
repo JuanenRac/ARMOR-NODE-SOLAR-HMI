@@ -224,6 +224,7 @@ void task(void*) {
       g_view.snapshot = link.snapshot();
       g_view.orders_enabled = g_view.snapshot.orders_enabled;
       g_view.orders_may = g_view.snapshot.orders_may;
+      g_view.orders_no_pin = g_view.snapshot.orders_no_pin;
       ++g_view.generation;
       g_last_answer_ms = now_ms();
     }
@@ -269,6 +270,7 @@ View view(std::uint32_t known_generation) {
     out.snapshot_kept = true;
     out.orders_enabled = g_view.orders_enabled;
     out.orders_may = g_view.orders_may;
+    out.orders_no_pin = g_view.orders_no_pin;
   }
   else out = g_view;
   out.link = link_of(g_last_answer_ms < 0 ? std::optional<std::int64_t>() : std::optional<std::int64_t>(g_last_answer_ms), now_ms());

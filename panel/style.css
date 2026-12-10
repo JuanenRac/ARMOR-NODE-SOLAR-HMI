@@ -125,19 +125,3 @@ pre.code { margin: 0; padding: .7rem .8rem; border: 1px solid var(--line); borde
 .copy-btn svg { display: block; }
 .copy-btn .copy-note { font-size: .75rem; }
 .copy-btn.bad { color: #ff8e99; }
-
-/* ---- charts and the flow of energy ---- */
-.chart { display: block; width: 100%; height: auto; margin-top: .6rem; }
-.chart .grid-line { stroke: var(--line-soft); stroke-width: 1; }
-.chart .axis { fill: var(--muted); font: 11px var(--mono); }
-.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
-.flow { display: block; width: 100%; max-width: 420px; height: auto; margin: .4rem auto 0; }
-.flow .hub { fill: var(--button); stroke: var(--accent-2); stroke-width: 2; }
-.flow .wire { stroke: var(--line); stroke-width: 3; }
-.flow .wire.live { stroke: var(--accent); stroke-dasharray: 8 6; animation: flow-in 1.2s linear infinite; }
-.flow .wire.live.out { animation-name: flow-out; }
-.flow .flow-name { fill: var(--muted); font: 11px var(--mono); }
-.flow .flow-value { fill: var(--strong); font: 600 13px var(--sans); }
-@keyframes flow-in { to { stroke-dashoffset: -14; } }
-@keyframes flow-out { to { stroke-dashoffset: 14; } }
-@media (prefers-reduced-motion: reduce) { .flow .wire.live { animation: none; } }

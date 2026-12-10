@@ -101,6 +101,22 @@ int main() {
   CHECK(read_snapshot(answer(""), snapshot) == ReadError::kNone);
   CHECK(snapshot.batteries.empty() && snapshot.inverters.empty() && snapshot.skipped == 0);
 
+  // what the server says is missing for a wall panel to order: only the PIN of its account is told apart
+  CHECK(read_snapshot("{\"devices\":[],\"totals\":{\"inverters\":0,\"batteries\":0,\"stale\":0},\"battery_ops\":{\"enabled\":true,\"may\":false,\"missing\":[\"pin_not_set\"]}}", snapshot) == ReadError::kNone);
+  CHECK(snapshot.orders_enabled && !snapshot.orders_may && snapshot.orders_no_pin);
+  Snapshot other;
+  CHECK(read_snapshot("{\"devices\":[],\"totals\":{\"inverters\":0,\"batteries\":0,\"stale\":0},\"battery_ops\":{\"enabled\":true,\"may\":false,\"missing\":[\"panel_account_only\"]}}", other) == ReadError::kNone);
+  CHECK(!other.orders_may && !other.orders_no_pin);
+
+  // the port and the serial number of a module, given to a screen that may order: an order then asks only for the PIN
+  armor::json::Value told;
+  CHECK(armor::json::parse("{\"n\":1,\"console_port\":3,\"serial\":\"PPTBH0123\"}", told));
+  const Module module = detail::module_of(told);
+  CHECK(module.console_port == 3 && module.serial == "PPTBH0123");
+  armor::json::Value odd;
+  CHECK(armor::json::parse("{\"n\":1,\"console_port\":11}", odd));
+  CHECK(detail::module_of(odd).console_port == 0 && detail::module_of(odd).serial.empty());
+
   // the number of cells the BMS balances: a count in its range, and nothing when it is missing, negative or beyond what a stack has
   CHECK(read_snapshot(answer(battery_entry("{\"balancing\":3}")), snapshot) == ReadError::kNone);
   CHECK(snapshot.batteries.size() == 1 && snapshot.batteries[0].balancing && *snapshot.batteries[0].balancing == 3);

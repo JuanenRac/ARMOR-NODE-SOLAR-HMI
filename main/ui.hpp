@@ -33,6 +33,7 @@ struct State {
   Thresholds limits;
   bool server_allows = false;     // the server's switch for battery operations from a screen
   bool account_may = false;       // the server says this account may ask
+  bool account_no_pin = false;    // and if not, that only its PIN on the server is missing
   bool orders_on = false;         // the switch of this screen for sending orders to a battery
   order::View battery_order;      // the order on its way, or how the last one ended
   bool pin_set = false;

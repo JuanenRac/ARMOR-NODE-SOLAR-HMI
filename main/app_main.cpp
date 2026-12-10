@@ -422,6 +422,7 @@ armor::solarhmi::ui::State screen_state() {
   state.link = view.link;
   state.server_allows = view.orders_enabled;
   state.account_may = view.orders_may;
+  state.account_no_pin = view.orders_no_pin;
   state.battery_order = armor::solarhmi::net::order_view();
   if (state.demo) state.orders_on = false;
   state.snapshot_kept = view.snapshot_kept;

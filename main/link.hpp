@@ -17,7 +17,7 @@ struct View {
   Snapshot snapshot;
   Link link = Link::kNever;
   std::uint32_t generation = 0;   // goes up with every answer
-  bool orders_enabled = false, orders_may = false;   // `battery_ops` of the last list, given with every view
+  bool orders_enabled = false, orders_may = false, orders_no_pin = false;   // `battery_ops` of the last list, given with every view
   bool snapshot_kept = false;     // the caller said it already has this generation: `snapshot` is left empty (nothing is copied)
 };
 

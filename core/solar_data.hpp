@@ -54,6 +54,8 @@ struct Hardware {
 
 struct Module {
   int n = 0;
+  int console_port = 0;   // the console port of the node this module answers on (1..10); 0: not said
+  std::string serial;     // only given to a screen whose account may order a battery, so that it is not typed
   bool present = false;
   Reading soc_percent, voltage_v, current_a, temperature_c;
   std::vector<double> cells_v;   // empty when the module does not say its cells, or says one that cannot be a cell voltage
@@ -173,6 +175,7 @@ struct Snapshot {
   Totals totals;
   bool orders_enabled = false;   // `battery_ops` of the list: the server has both of its switches on for a wall screen
   bool orders_may = false;       // and the account that asks may order
+  bool orders_no_pin = false;    // what the server says is missing: the account of this wall panel has no PIN there yet
   std::size_t skipped = 0;   // entries that could not be read (or beyond the limit): the screen says that something is not shown
 };
 
@@ -198,6 +201,8 @@ inline Module module_of(const json::Value& value) {
   Module module;
   module.n = static_cast<int>(value.integer_or("n", 0, 0, static_cast<long long>(kMaxModules)));
   module.present = value.bool_or("present", false);
+  module.console_port = static_cast<int>(value.integer_or("console_port", 0, 0, 10));
+  if (const std::string serial = value.string_or("serial", ""); serial.size() <= 32) module.serial = serial;
   module.soc_percent = number_in(value, "soc_percent", 0, 100);
   module.voltage_v = number_in(value, "voltage_v", 0, 1000);
   module.current_a = number_in(value, "current_a", -1000, 1000);
@@ -457,6 +462,8 @@ inline ReadError read_snapshot(std::string_view text, Snapshot& out) {
   if (const json::Value* orders = document.get("battery_ops"); orders != nullptr && orders->is_object()) {
     out.orders_enabled = orders->bool_or("enabled", false);
     out.orders_may = orders->bool_or("may", false);
+    if (const json::Value* missing = orders->get("missing"); missing != nullptr && missing->is_array())
+      for (const json::Value& item : missing->items) out.orders_no_pin = out.orders_no_pin || item.text == "pin_not_set";
   }
 
   out.totals.inverters = static_cast<int>(totals->integer_or("inverters", 0, 0, 1000));
