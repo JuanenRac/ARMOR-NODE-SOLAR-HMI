@@ -42,6 +42,7 @@
 #include "web_api.hpp"
 #include "web_auth.hpp"
 #include "web_data.hpp"
+#include "web_history.hpp"
 
 // The files of the pages, inside the image (main/CMakeLists.txt); each ends in a NUL that is not sent.
 extern const char index_html_start[] asm("_binary_index_html_start");
@@ -438,7 +439,22 @@ esp_err_t send_file(httpd_req_t* request, int which) {
 esp_err_t send_data(httpd_req_t* request, Route route) {
   if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
   std::string body;
-  if (route == Route::kSolar) {
+  if (route == Route::kHistory) {
+    // the link holds one history at a time, shared with the chart page of the screen: what it holds is given when it is the one asked for, otherwise it is asked for
+    // and the browser asks again in a moment
+    const std::string node = query_value(request->uri, "node"), device = query_value(request->uri, "device");
+    const int minutes = history_minutes(request->uri);
+    if (node.empty() || device.empty() || minutes == 0) return send_json(request, status_line(400), error_json("bad_request"));
+    const HistoryReply reply = net::history_reply();
+    const History& held = reply.history;
+    const bool same = held.node == node && held.device == device && held.minutes == minutes;
+    if (same && !reply.loading) {
+      body = history_json(held, reply.failed ? "failed" : "ok");
+    } else {
+      if (!reply.loading) net::ask_history(node, device, minutes);   // one ask at a time: a page of the screen waiting for its own is let finish
+      body = history_json(History{}, "loading");
+    }
+  } else if (route == Route::kSolar) {
     const net::View view = net::view();
     const std::string asked = language_of(request->uri);
     body = solar_json(view.snapshot, view.link, asked.empty() ? std::string_view(g_language) : std::string_view(asked));
@@ -517,6 +533,7 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kBoard:
     case Route::kLog:
     case Route::kDumpInfo:
+    case Route::kHistory:
       return send_data(request, route_of(request->uri));
     case Route::kDump:
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));

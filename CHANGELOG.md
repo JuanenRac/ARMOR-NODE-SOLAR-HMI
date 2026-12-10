@@ -4,6 +4,11 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+Not tried on a board.
+
+- **Charts on the web access:** every battery and inverter on the web page of the screen has a chart that opens on request, with the period (an hour, six hours, a day, a week or thirty days) and the value (charge, voltage, current, power, temperature, highest and lowest cell, cell spread, solar, load, grid and each solar string) to choose. It reads the same history from the server as the chart page of the screen, and a stretch without readings is drawn as a gap, never joined up.
+- **Flow of energy on the summary:** the summary of the web page shows solar, grid, house and batteries around a hub, with a moving line only where the server gives the figure and in the direction the energy goes; a figure the server does not give is left out, never guessed.
+
 ## [0.1.8] - No flicker while the flash is written, and clearing the errors of a battery
 
 Tried on a board: it starts, and copying one slot to the other no longer makes the panel flicker. Clearing the errors of a battery is not tried yet.

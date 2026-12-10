@@ -93,7 +93,7 @@ inline void module(json::Writer& w, const Words& word, const Module& m, const Ba
 
 inline void battery(json::Writer& w, const Words& word, const Battery& b, const Thresholds& limits) {
   const Level level = battery_level(b, limits);
-  w.begin_object().field("title", b.node + " / " + b.device).field("level", level_name(level)).field("mark", word(mark_of(level).word));
+  w.begin_object().field("title", b.node + " / " + b.device).field("node", b.node).field("device", b.device).field("level", level_name(level)).field("mark", word(mark_of(level).word));
   w.field("note", b.stale ? word("device_old") : b.alarm ? word("battery_alarm") : b.protecting ? word("bms_protect") : std::string());
   w.key("rows").begin_array();
   const std::string maker = maker_text(stack_maker(b), word("deduced"));
@@ -119,7 +119,7 @@ inline void battery(json::Writer& w, const Words& word, const Battery& b, const 
 
 inline void inverter(json::Writer& w, const Words& word, const Inverter& i) {
   const Level level = !i.stale && i.mode == "fault" ? Level::kAlarm : i.stale || !i.warnings.empty() ? Level::kWarn : Level::kOk;
-  w.begin_object().field("title", i.node + " / " + i.device).field("level", level_name(level)).field("mark", word(mark_of(level).word));
+  w.begin_object().field("title", i.node + " / " + i.device).field("node", i.node).field("device", i.device).field("level", level_name(level)).field("mark", word(mark_of(level).word));
   w.field("note", i.stale ? word("device_old") : std::string());
   w.field("bypass", says_bypass(i) ? word("mode_bypass") : std::string());
   // what the summary shows of an inverter: its mode, its output, each panel input and where the house is fed from; "--" for what is not known
@@ -196,6 +196,19 @@ inline void solar_view(json::Writer& w, const Snapshot& snapshot, std::string_vi
   view::row(w, word("soc"), format_percent(t.soc_percent));
   view::row(w, word("stored_energy"), format_value(t.energy_kwh, 2, "kWh"));
   w.end_array();
+  // the same totals as numbers, for the flow diagram of the web page (null when the server does not say it: an arrow is never drawn from a guess)
+  auto figure = [&w](const char* name, const Reading& value) {
+    w.key(name);
+    if (value) w.number(*value);
+    else w.null();
+  };
+  w.key("flow").begin_object();
+  figure("pv_w", t.pv_w);
+  figure("load_w", t.load_w);
+  figure("battery_w", t.battery_w);
+  figure("grid_w", t.grid_w);
+  figure("soc", t.soc_percent);
+  w.end_object();
   w.key("alarms").begin_array();
   for (const AlarmItem& item : alarms_of(snapshot, limits)) {
     std::string where = item.device;

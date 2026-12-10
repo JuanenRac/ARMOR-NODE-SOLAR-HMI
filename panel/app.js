@@ -167,12 +167,123 @@ function linkNotes(data) {
   return data.link === 'online' ? [] : [above(el('div', { class: 'note' }, t(data.link === 'stale' ? 'old_data' : 'waiting')))];
 }
 
+// ---- charts and the flow of energy ------------------------------------------------------------------------------------------------
+// The history comes from the server through the screen (GET /api/v1/history), the same the chart page of the screen draws. The pages are drawn again every few
+// seconds, so what was read is kept here and a chart asks again only after a minute; a gap in the readings stays a gap in the line.
+const charts = {};   // by node/device: { minutes, metric, data, asked, open }
+const RANGES = [[60, 'range_hour'], [360, 'range_6h'], [1440, 'range_day'], [10080, 'range_week'], [43200, 'range_month']];
+const SVG = 'http://www.w3.org/2000/svg';
+function svgEl(tag, attributes, ...children) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [name, value] of Object.entries(attributes || {})) node.setAttribute(name, value);
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+
+function chartState(item, kind) {
+  const key = item.node + '/' + item.device;
+  if (!charts[key]) charts[key] = { node: item.node, device: item.device, minutes: 1440, metric: kind === 'inverter' ? 'pv' : 'soc', data: null, asked: 0, open: false };
+  return charts[key];
+}
+
+async function readChart(c, redraw) {
+  c.asked = Date.now();
+  for (let tries = 0; tries < 15; tries++) {
+    const answer = await api('history?node=' + encodeURIComponent(c.node) + '&device=' + encodeURIComponent(c.device) + '&minutes=' + c.minutes).catch(() => null);
+    if (!answer || answer.status !== 200) { c.data = { state: 'failed', points: [], present: [] }; break; }
+    if (answer.data.state !== 'loading') { c.data = answer.data; break; }
+    await new Promise((resolve) => window.setTimeout(resolve, 2000));
+  }
+  redraw();
+}
+
+function plot(data, metric) {
+  const index = data.metrics.indexOf(metric);
+  const points = data.points.filter((p) => p.v[index] !== null);
+  if (!points.length) return el('p', { class: 'muted' }, t('chart_empty'));
+  const width = 640, height = 220, left = 56, bottom = 24, top = 8;
+  const t0 = data.points[0].t, t1 = data.points[data.points.length - 1].t || t0 + 1;
+  let low = Math.min(...points.map((p) => p.v[index])), high = Math.max(...points.map((p) => p.v[index]));
+  if (high === low) { high += 1; low -= 1; }
+  const x = (t) => left + ((t - t0) / Math.max(1, t1 - t0)) * (width - left - 8);
+  const y = (v) => top + (1 - (v - low) / (high - low)) * (height - top - bottom);
+  let path = '', pen = false;
+  for (const p of data.points) {   // a missing value lifts the pen: the line is never joined over a gap
+    const v = p.v[index];
+    if (v === null) { pen = false; continue; }
+    path += (pen ? 'L' : 'M') + x(p.t).toFixed(1) + ',' + y(v).toFixed(1);
+    pen = true;
+  }
+  const svg = svgEl('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'chart', role: 'img', 'aria-label': t('m_' + metric) });
+  for (const v of [low, (low + high) / 2, high]) {
+    svg.append(svgEl('line', { x1: left, x2: width - 8, y1: y(v), y2: y(v), class: 'grid-line' }),
+      svgEl('text', { x: left - 6, y: y(v) + 4, 'text-anchor': 'end', class: 'axis' }, document.createTextNode(Number(v.toFixed(2)).toString())));
+  }
+  const when = (t) => new Date(t).toLocaleString(state.language, data.minutes > 1440 ? { day: 'numeric', month: 'short' } : { hour: '2-digit', minute: '2-digit' });
+  svg.append(svgEl('text', { x: left, y: height - 6, class: 'axis' }, document.createTextNode(when(t0))),
+    svgEl('text', { x: width - 8, y: height - 6, 'text-anchor': 'end', class: 'axis' }, document.createTextNode(when(t1))),
+    svgEl('path', { d: path, class: 'line' }));
+  return svg;
+}
+
+function chartCard(item, kind) {
+  const c = chartState(item, kind);
+  const box = el('div', {});
+  const redraw = () => box.replaceChildren(...chartBody(c, kind, redraw));
+  redraw();
+  if (c.open && Date.now() - c.asked > 60000) readChart(c, redraw);   // asked again once a minute, never on every redraw of the page
+  return box;
+}
+
+function chartBody(c, kind, redraw) {
+  const toggle = el('button', { type: 'button', class: 'b' }, c.open ? t('chart_hide') : t('chart_show'));
+  toggle.onclick = () => { c.open = !c.open; if (c.open && !c.data) readChart(c, redraw); redraw(); };
+  if (!c.open) return [actions(toggle)];
+  const ranges = el('select', {});
+  for (const [minutes, word] of RANGES) ranges.append(el('option', { value: String(minutes) }, t(word)));
+  ranges.value = String(c.minutes);
+  ranges.onchange = () => { c.minutes = Number(ranges.value); c.data = null; redraw(); readChart(c, redraw); };
+  const offered = c.data && c.data.present && c.data.present.length ? c.data.present : (kind === 'inverter' ? ['pv', 'load', 'soc'] : ['soc', 'voltage', 'current', 'power', 'temperature', 'spread']);
+  if (!offered.includes(c.metric)) c.metric = offered[0];
+  const metrics = el('select', {});
+  for (const name of offered) metrics.append(el('option', { value: name }, t('m_' + name)));
+  metrics.value = c.metric;
+  metrics.onchange = () => { c.metric = metrics.value; redraw(); };
+  const body = !c.data ? el('p', { class: 'muted' }, t('chart_loading'))
+    : c.data.state === 'failed' ? el('div', { class: 'note bad' }, t('chart_failed'))
+      : plot(c.data, c.metric);
+  return [actions(toggle, ranges, metrics), body];
+}
+
+// The flow of energy of the installation: the panels, the batteries, the grid and the house around the inverters, an arrow only where the server gives a figure.
+function flowCard(flow) {
+  if (!flow) return null;
+  const width = 360, height = 220;
+  const svg = svgEl('svg', { viewBox: '0 0 ' + width + ' ' + height, class: 'flow', role: 'img', 'aria-label': t('flow') });
+  const centre = [180, 110];
+  const ends = [['pv_w', [180, 24], t('flow_pv')], ['grid_w', [40, 110], t('flow_grid')], ['load_w', [320, 110], t('flow_load')], ['battery_w', [180, 196], t('flow_battery')]];
+  svg.append(svgEl('circle', { cx: centre[0], cy: centre[1], r: 22, class: 'hub' }));
+  for (const [key, [px, py], name] of ends) {
+    const value = flow[key];
+    const known = value !== null && value !== undefined;
+    // towards the inverters: the panels, the grid while it is taken from (positive) and the batteries while they discharge (their figure is positive while charging)
+    const toward = known && (key === 'battery_w' ? value < 0 : key === 'load_w' ? false : value > 0);
+    const moving = known && Math.abs(value) >= 1;
+    svg.append(svgEl('line', { x1: px, y1: py, x2: centre[0], y2: centre[1], class: moving ? 'wire live' + (toward ? ' in' : ' out') : 'wire' }));
+    const text = known ? Math.round(Math.abs(value)) + ' W' + (key === 'battery_w' && flow.soc !== null ? ' · ' + Math.round(flow.soc) + ' %' : '') : '-';
+    svg.append(svgEl('text', { x: px, y: py + (py < 60 ? -6 : py > 160 ? 18 : -12), 'text-anchor': 'middle', class: 'flow-name' }, document.createTextNode(name)),
+      svgEl('text', { x: px, y: py + (py < 60 ? 10 : py > 160 ? 2 : 6), 'text-anchor': 'middle', class: 'flow-value' }, document.createTextNode(text)));
+  }
+  return card(t('flow'), svg);
+}
+
 function batteriesPage(data) {
   const view = data.view;
   const out = linkNotes(data);
   if (!view.batteries.length) out.push(el('p', { class: 'muted' }, view.empty));
   for (const battery of view.batteries) {
-    out.push(above(card(battery.title, ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null)));
+    out.push(above(card(battery.title, ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null,
+      chartCard(battery, 'battery'))));
     out.push(above(el('div', { class: 'grid' }, ...battery.modules.map((module) => moduleView(view, battery, module)))));
   }
   return out;
@@ -181,7 +292,7 @@ function batteriesPage(data) {
 function invertersPage(data) {
   const view = data.view;
   const cards = view.inverters.map((inverter) => card(inverter.title, ...headOf(inverter), rowsOf(inverter.rows),
-    inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null));
+    inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null, chartCard(inverter, 'inverter')));
   return [...linkNotes(data), cards.length ? el('div', { class: 'grid' }, ...cards) : el('p', { class: 'muted' }, view.empty)];
 }
 
@@ -302,7 +413,7 @@ function summaryPage(data, board) {
     : [el('p', { class: 'muted' }, view.quiet)];
   const brief = (item, page, rows) => card(item.title, ...headOf(item), rowsOf(rows),
     actions(el('button', { type: 'button', class: 'b', onclick: () => go(page) }, t(page))));
-  const cards = [card(t('totals'), rowsOf(view.totals)), card(t('alarms_list'), ...alarms),
+  const cards = [card(t('totals'), rowsOf(view.totals)), flowCard(view.flow), card(t('alarms_list'), ...alarms),
     ...view.batteries.map((b) => brief(b, 'batteries', b.rows.slice(0, 6))), ...view.inverters.map((i) => card(i.title, ...headOf(i), ...(i.bypass ? [el('div', { class: 'note' }, i.bypass)] : []), rowsOf(i.brief),
       actions(el('button', { type: 'button', class: 'b', onclick: () => go('inverters') }, t('inverters')))))];
   return [...linkNotes(data), above(el('div', { class: 'grid' }, ...cards)), el('div', { class: 'grid' }, ...boardCards(board))];
