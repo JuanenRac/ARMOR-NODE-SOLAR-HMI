@@ -16,9 +16,12 @@
 namespace armor::solarhmi::demo {
 
 constexpr const char* kNode = "demo";
+constexpr const char* kSecondNode = "demo-2";   // a second node that drops out for a while, so that a node out of reach can be seen
+constexpr double kGridIdleW = 30;   // within this the grid is idle, as the node tells it with its default threshold
 constexpr int kStepS = 2;       // a new reading every two seconds
 constexpr int kCycleS = 140;    // one turn through every phase
 constexpr int kCells = 15;
+constexpr int kMostCells = 16;
 constexpr double kModuleAh = 74.0;
 
 enum class Phase { kCharging, kBalancing, kDischarging, kResting, kWarning, kAlarm, kOldData };
@@ -52,8 +55,24 @@ struct Stack {
   const char* model;
   const char* maker;
   int modules;
+  int cells;          // in series in each module
+  const char* node;
+  const char* family;  // the Pylontech family the shared rules tell from the serial; nullptr: not a Pylontech
+  const char* part;    // its chip
+  const char* board;   // its board, when the rules tell it
 };
-constexpr Stack kStacks[] = {{"battery-1", "US2000C", "Pylontech", 4}, {"battery-2", "US3000C", "Pylontech", 3}};
+// two US banks with the N32G455VEL7, an UP2500 with the STM32F107, and a JK BMS of 16 cells on the second node (DEMO)
+constexpr Stack kStacks[] = {{"battery-1", "US2000C", "Pylontech", 4, 15, kNode, "us_c", "N32G455VEL7", "MMCB_US04_V21R02"},
+                             {"battery-2", "US3000C", "Pylontech", 3, 15, kNode, "us_c", "N32G455VEL7", "MMCB_US04_V21R02"},
+                             {"battery-3", "UP2500", "Pylontech", 2, 15, kNode, "up", "STM32F107", nullptr},
+                             {"battery-4", "JK-B2A24S15P", "JK", 1, 16, kSecondNode, nullptr, nullptr, nullptr}};
+constexpr int kStackCount = static_cast<int>(sizeof kStacks / sizeof kStacks[0]);
+
+// The second node is out of reach while the batteries rest: everything it gave is old.
+inline bool second_node_out(Phase phase) { return phase == Phase::kResting; }
+
+// The way the power goes at the grid, as the node tells it.
+inline const char* grid_direction(double grid_w) { return grid_w > kGridIdleW ? "import" : grid_w < -kGridIdleW ? "export" : "idle"; }
 
 inline double wave(std::uint32_t seconds, double period, double shift = 0.0) { return std::sin(6.283185307179586 * (static_cast<double>(seconds) / period) + shift); }
 
@@ -77,15 +96,16 @@ struct Totals {
 
 inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::uint32_t seconds, Totals& totals) {
   const Phase phase = phase_at(seconds);
-  const bool stale = phase == Phase::kOldData && index == 1;   // one of the two stops answering
+  // one of the banks stops answering at the end of the turn; the second node is out of reach while the batteries rest
+  const bool stale = (phase == Phase::kOldData && index == 1) || (std::string_view(stack.node) == kSecondNode && second_node_out(phase));
   const double current = current_of(phase, seconds + static_cast<std::uint32_t>(index) * 3);
   const int soc = static_cast<int>(std::lround(62.0 - index * 9.0 + 22.0 * wave(seconds, kCycleS, -1.2)));
   const double base = 3.220 + 0.0016 * soc + current * 0.0008;
   double volts_sum = 0;
-  double cells[4][kCells];
+  double cells[4][kMostCells];
   double module_v[4] = {0, 0, 0, 0};
   for (int m = 0; m < stack.modules; ++m) {
-    for (int c = 0; c < kCells; ++c) {
+    for (int c = 0; c < stack.cells; ++c) {
       double v = base + 0.003 * wave(seconds, 9, c * 1.7 + m * 2.9 + index);
       if (index == 0 && m == 1 && c == 6 && phase == Phase::kWarning) v += 0.135;   // the cells spread apart
       if (index == 0 && m == 1 && c == 6 && phase == Phase::kAlarm) v = 3.640;      // one cell too high
@@ -100,7 +120,7 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
   const double energy = left_ah * stack_v / 1000.0;
   const bool alarm = index == 0 && phase == Phase::kAlarm;
 
-  out.begin_object().field("node_id", kNode).field("device", stack.device).field("kind", "battery").field("stale", stale).field("example", true);
+  out.begin_object().field("node_id", stack.node).field("device", stack.device).field("kind", "battery").field("stale", stale).field("example", true);
   out.key("reading").begin_object().field("kind", "battery").field("modules", stack.modules).field("model", stack.model);
   out.field("state", current > 0.5 ? "charging" : current < -0.5 ? "discharging" : "idle").field("manufacturer", stack.maker).field("manufacturer_source", "reported");
   out.key("voltage_v").number(stack_v, 2).key("current_a").number(current, 1).key("power_w").number(stack_v * current, 0);
@@ -127,11 +147,14 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
     }
     out.begin_object().field("kind", "mos").key("c").number(26.0 + m, 1).end_object();
     out.end_array();
-    // what the shared rules tell from the model and the serial number (DEMO)
-    out.key("hardware").begin_object().field("source", "deduced_serial").field("year", 2021 + m % 3).field("plant", "K").field("revision", "C3").field("board", "MMCB_US04_V21R02")
-        .field("cells_series", 15).field("family", "us_c").field("part", "N32G455VEL7").end_object();
+    // what the shared rules tell from the model and the serial number of a Pylontech (DEMO)
+    if (stack.family != nullptr) {
+      out.key("hardware").begin_object().field("source", "deduced_serial").field("year", 2021 + m % 3).field("plant", "K").field("revision", "C3");
+      if (stack.board != nullptr) out.field("board", stack.board);
+      out.field("cells_series", stack.cells).field("family", stack.family).field("part", stack.part).end_object();
+    }
     out.key("cells_v").begin_array();
-    for (int c = 0; c < kCells; ++c) out.number(cells[m][c], 3);
+    for (int c = 0; c < stack.cells; ++c) out.number(cells[m][c], 3);
     out.end_array();
     out.key("cells_balancing").begin_array();
     if (phase == Phase::kBalancing && m == index) out.number(2, 0).number(7, 0).number(11, 0);
@@ -195,7 +218,7 @@ inline std::string answer(std::uint32_t seconds) {
     out.key("heatsink_c").number(first && phase == Phase::kWarning ? 71.0 : 42.0 + 3.0 * detail::wave(seconds, 41), 0);
     // what each unit measures of the grid and its own output current (DEMO): the first feeds the grid while the sun gives more than the house takes, both take from it in bypass
     const double grid_w = first ? (bypass ? unit_load : (unit_pv > unit_load ? -(unit_pv - unit_load) * 0.5 : 0.0)) : unit_load;
-    out.key("grid_w").number(grid_w, 0).key("grid_a").number(std::fabs(grid_w) / 230.0, 1);
+    out.key("grid_w").number(grid_w, 0).key("grid_a").number(std::fabs(grid_w) / 230.0, 1).field("grid_direction", detail::grid_direction(grid_w));
     if (output) out.key("out_a").number(unit_load / 230.1, 1);
     totals_grid_w += grid_w;
     out.field("pv_energy_total_wh", first ? 4210000 : 1180000);
@@ -206,12 +229,31 @@ inline std::string answer(std::uint32_t seconds) {
     out.end_array().end_object().end_object();
   }
 
+  // a Growatt on the second node (DEMO): one panel input, it reports no output priorities; it feeds the grid in full sun, is idle while it rests and takes from it otherwise
+  const bool second_out = detail::second_node_out(phase);
+  const double pv_growatt = night ? 0.0 : dim ? 150.0 : 1100.0 + 200.0 * detail::wave(seconds, 31);
+  const double load_growatt = 380.0 + 70.0 * detail::wave(seconds, 29);
+  const double grid_growatt = phase == Phase::kResting ? 12.0 * detail::wave(seconds, 7) : phase == Phase::kCharging ? -(pv_growatt - load_growatt) : load_growatt - pv_growatt * 0.3;
+  {
+    out.begin_object().field("node_id", kSecondNode).field("device", "inverter-3").field("kind", "inverter").field("stale", second_out).field("example", true);
+    out.key("reading").begin_object().field("kind", "inverter").field("mode", "line").field("load_on", true);
+    out.field("manufacturer", "Growatt").field("manufacturer_source", "reported").field("model", "SPF 5000 ES").field("firmware", "067.04");
+    out.key("grid_v").number(231.0 + 1.5 * detail::wave(seconds, 27), 1).key("grid_hz").number(50.0 + 0.03 * detail::wave(seconds, 16), 2);
+    out.key("out_v").number(230.0, 1).key("out_hz").number(50.0, 1).key("out_va").number(load_growatt * 1.05, 0).key("out_w").number(load_growatt, 0).key("load_percent").number(load_growatt / 50.0, 0);
+    out.key("battery_v").number(52.6 + 0.4 * detail::wave(seconds, 37), 2).key("battery_a").number(3.0, 1).key("battery_percent").number(71.0, 0);
+    out.key("pv_v").number(pv_growatt > 0 ? 286.0 : 0.0, 1).key("pv_a").number(pv_growatt > 0 ? pv_growatt / 286.0 : 0.0, 1).key("pv_w").number(pv_growatt, 0);
+    out.key("heatsink_c").number(39.0, 0);
+    out.key("grid_w").number(grid_growatt, 0).key("grid_a").number(std::fabs(grid_growatt) / 230.0, 1).field("grid_direction", detail::grid_direction(grid_growatt));
+    out.key("warnings").begin_array().end_array().end_object().end_object();
+  }
+  if (!second_out) totals_grid_w += grid_growatt;
+
   int index = 0;
   for (const detail::Stack& stack : detail::kStacks) detail::stack_entry(out, stack, index++, seconds, totals);
 
   const int fresh = totals.batteries - totals.stale;
-  out.end_array().key("totals").begin_object().field("inverters", 2).field("batteries", totals.batteries).field("stale", totals.stale);
-  out.key("pv_w").number(pv + pv_other, 0).key("load_w").number(load + load_other, 0).key("battery_w").number(totals.battery_w, 0).key("grid_w").number(totals_grid_w, 0);
+  out.end_array().key("totals").begin_object().field("inverters", 3).field("batteries", totals.batteries).field("stale", totals.stale + (second_out ? 1 : 0));
+  out.key("pv_w").number(pv + pv_other + (second_out ? 0.0 : pv_growatt), 0).key("load_w").number(load + load_other + (second_out ? 0.0 : load_growatt), 0).key("battery_w").number(totals.battery_w, 0).key("grid_w").number(totals_grid_w, 0);
   out.key("soc_percent").number(fresh > 0 ? totals.soc / fresh : 0.0, 0).key("energy_kwh").number(totals.energy_kwh, 2);
   out.end_object().end_object();
   return out.str();

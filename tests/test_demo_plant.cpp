@@ -15,7 +15,7 @@ namespace {
 Snapshot at(std::uint32_t seconds) {
   Snapshot s;
   CHECK(demo::snapshot(seconds, s));
-  CHECK(s.skipped == 0 && s.batteries.size() == 2 && s.inverters.size() == 2);
+  CHECK(s.skipped == 0 && s.batteries.size() == 4 && s.inverters.size() == 3);
   return s;
 }
 bool has_level(const Snapshot& s, Level level) {
@@ -28,9 +28,21 @@ bool has_level(const Snapshot& s, Level level) {
 int main() {
   for (std::uint32_t t = 0; t < 2 * demo::kCycleS; t += demo::kStepS) {
     const Snapshot s = at(t);
-    CHECK(s.batteries[0].stack.size() == 4 && s.batteries[1].stack.size() == 3);
-    for (const Battery& battery : s.batteries) CHECK(battery.example && battery.node == demo::kNode);
+    CHECK(s.batteries[0].stack.size() == 4 && s.batteries[1].stack.size() == 3 && s.batteries[2].stack.size() == 2 && s.batteries[3].stack.size() == 1);
+    for (const Battery& battery : s.batteries) CHECK(battery.example && (battery.node == demo::kNode || battery.node == demo::kSecondNode));
+    CHECK(s.batteries[3].node == demo::kSecondNode && s.inverters[2].node == demo::kSecondNode);
+    // the way the power goes at the grid always agrees with the figure, with the node's idle threshold
+    for (const Inverter& inverter : s.inverters) {
+      CHECK(inverter.grid_w && !inverter.grid_direction.empty());
+      if (inverter.grid_w) CHECK(inverter.grid_direction == (*inverter.grid_w > demo::kGridIdleW ? "import" : *inverter.grid_w < -demo::kGridIdleW ? "export" : "idle"));
+    }
   }
+  // an UP2500 with its own chip, a JK pack of 16 cells, a Growatt, and a second node out of reach while the batteries rest
+  CHECK(at(4).batteries[2].stack[0].cells_v.size() == 15 && at(4).batteries[3].stack[0].cells_v.size() == 16);
+  CHECK(at(4).inverters[2].maker.name == "Growatt" && !at(4).inverters[2].stale && at(64).inverters[2].stale && at(64).batteries[3].stale && !at(4).batteries[3].stale);
+  std::set<std::string> directions;
+  for (std::uint32_t t = 0; t < static_cast<std::uint32_t>(demo::kCycleS); t += demo::kStepS) directions.insert(at(t).inverters[2].grid_direction);
+  CHECK(directions.count("import") == 1 && directions.count("export") == 1 && directions.count("idle") == 1);
   CHECK(demo::answer(10) != demo::answer(12));
   // two panel inputs on the first inverter, one on the second, and every way the house is fed
   CHECK(two_inputs(at(4).inverters[0]) && !two_inputs(at(4).inverters[1]) && at(4).inverters[0].output_priority == "sbu" && at(4).inverters[0].pv_today_wh);
