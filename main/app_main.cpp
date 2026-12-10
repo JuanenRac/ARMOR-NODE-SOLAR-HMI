@@ -670,12 +670,12 @@ void start_screen() {
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
     return true;
   };
-  actions.order_start = [](const std::string& node, int port, const std::string& serial, const std::string& pin) {
+  actions.order_start = [](const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op) {
     {
       std::lock_guard<std::mutex> guard(g_pin_lock);
       if (!g_pin.unlocked(now_ms())) return false;
     }
-    return armor::solarhmi::net::order_start(node, port, serial, pin);
+    return armor::solarhmi::net::order_start(node, port, serial, pin, op);
   };
   actions.order_execute = [](const std::string& serial, const std::string& pin) {
     {

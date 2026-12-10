@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI - whether the screen may even offer an operation on a battery. Only two exist from a wall: checking it (reading it again) and resetting its counters; every other
+// ARMOR-NODE-SOLAR-HMI - whether the screen may even offer an operation on a battery. Only three exist from a wall: checking it (reading it again), resetting its counters and clearing its stored errors; every other
 // operation of the server's catalogue stays with an administrator elsewhere. It only answers; it sends nothing. The order (core/battery_order.hpp) goes through ARMOR-SERVER,
 // which checks the PIN, decides on its own and keeps the record. Everything starts closed.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
@@ -9,7 +9,7 @@
 namespace armor::solarhmi {
 
 // kOther stands for anything else: it is never offered by the screen, whatever the server allows.
-enum class Operation { kOther, kCheck, kResetCounters };
+enum class Operation { kOther, kCheck, kResetCounters, kClearFaults };
 
 struct WriteContext {
   Operation operation = Operation::kOther;
@@ -27,8 +27,8 @@ enum class WriteBlock { kNone, kNotFromScreen, kSwitchOff, kServerOff, kNoPermis
 
 // The first reason that stops it, in the order the screen explains them.
 inline WriteBlock first_block(const WriteContext& context) {
-  if (context.operation != Operation::kCheck && context.operation != Operation::kResetCounters) return WriteBlock::kNotFromScreen;
-  if (context.operation == Operation::kResetCounters && !context.orders_on) return WriteBlock::kSwitchOff;   // checking sends nothing
+  if (context.operation != Operation::kCheck && context.operation != Operation::kResetCounters && context.operation != Operation::kClearFaults) return WriteBlock::kNotFromScreen;
+  if (context.operation != Operation::kCheck && !context.orders_on) return WriteBlock::kSwitchOff;   // checking sends nothing
   if (!context.server_allows) return WriteBlock::kServerOff;
   if (!context.account_may) return WriteBlock::kNoPermission;
   if (read_only(context.link)) return WriteBlock::kNoServer;

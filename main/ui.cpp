@@ -439,7 +439,7 @@ WriteContext write_context(Operation operation) {
 void on_operation(lv_event_t* event) {
   touched();
   const auto operation = static_cast<Operation>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (operation == Operation::kResetCounters && g_state.battery_order.phase != order::Phase::kIdle && g_state.battery_order.phase != order::Phase::kFinished) {
+  if (operation != Operation::kCheck && g_state.battery_order.phase != order::Phase::kIdle && g_state.battery_order.phase != order::Phase::kFinished) {
     g_overlay = Overlay::kOrder;
     later();
     return;
@@ -554,7 +554,8 @@ void on_order_key(lv_event_t* event) {
     g_notice = "pin_wrong";
   } else {
     const bool taken = g_order_second ? g_actions.order_execute && g_actions.order_execute(g_order_serial, g_digits)
-                                      : g_actions.order_start && g_actions.order_start(g_order_node, g_order_port, g_order_serial, g_digits);
+                                      : g_actions.order_start && g_actions.order_start(g_order_node, g_order_port, g_order_serial, g_digits,
+                                                                          g_operation == Operation::kClearFaults ? order::kClearFaults : order::kOperation);
     if (taken) {
       forget_typed();
       take_state();
@@ -1835,8 +1836,10 @@ void page_cells() {
   button(g_content, 260, 374, 240, 70, word("reset_counters"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kResetCounters));
   button(g_content, 508, 374, 240, 70, word("details"), kPanelHigh, on_open_detail, 0);
   button(g_content, 756, 374, 256, 70, word("charts"), kPanelHigh, on_open_history_of_module, 0);
+  // clearing the stored errors goes through the same switch, PIN and server as resetting the counters, so one line explains both
+  button(g_content, 12, 454, 240, 52, word("clear_faults"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kClearFaults), Size::kSmall);
   const WriteBlock block = first_block(write_context(Operation::kResetCounters));
-  if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 12, 458, 700, word(block_key(block)), Size::kSmall, kSoft);
+  if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 264, 458, 448, word(block_key(block)), Size::kSmall, kSoft);
   if (g_state.pin_session) button(g_content, 724, 454, 288, 52, word("lock_now"), kPanelHigh, on_lock, 0);
 }
 
@@ -2545,10 +2548,10 @@ void draw_overlay() {
   }
   lv_obj_t* card = box(g_layer, 162, 130, 700, 330, kPanel);
   if (g_overlay == Overlay::kAsk) {
-    const bool reset = g_operation == Operation::kResetCounters;
+    const bool reset = g_operation != Operation::kCheck;   // both orders write to the battery and are shown as a warning
     label(card, 20, 18, 660, word("module") + " " + std::to_string(g_module) + (g_battery < g_state.snapshot.batteries.size() ? " - " + g_state.snapshot.batteries[g_battery].device : std::string()),
           Size::kNormal, kSoft, LV_TEXT_ALIGN_CENTER);
-    paragraph(card, 30, 72, 640, word(reset ? "confirm_reset" : "confirm_check"), Size::kNormal, reset ? kWarn : kInk);
+    paragraph(card, 30, 72, 640, word(g_operation == Operation::kClearFaults ? "confirm_clear_faults" : reset ? "confirm_reset" : "confirm_check"), Size::kNormal, reset ? kWarn : kInk);
     button(card, 40, 230, 300, 76, word("no"), kPanelHigh, on_answer, 0);
     button(card, 360, 230, 300, 76, word("yes"), reset ? kAlarm : kAccent, on_answer, 1, Size::kNormal, reset ? kInk : kBack);
   } else {

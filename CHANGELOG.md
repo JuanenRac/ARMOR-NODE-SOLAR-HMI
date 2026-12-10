@@ -4,7 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.8] - No flicker while the flash is written, and clearing the errors of a battery
+
 Not tried on a board.
+
+- **No more blue flicker while the flash is written:** the program now runs from the external RAM, where it is copied at start (about 4.5 MB of the 32 MB). Writing or erasing the flash then never stops the caches, so the panel keeps reading its frame buffer while a slot is copied into the other or an update is written. Before, every block written made the screen flicker blue for the whole copy.
+- **Clear the stored errors of a battery:** the battery page has a "Clear errors" button next to "Reset counters". It is the second operation the server lets a panel ask for (`fault_clear`) and goes the same way: the switch of the screen, the PIN session, a warning that it repairs nothing (a fault still present comes back), the port, the serial number typed by hand and the PIN of the account, with the server deciding on its own and keeping the record.
+
+## [0.1.7] - Updates and exports through the microSD card
+
+Tried on a board: it starts and the card is read.
 
 - **The screen updates itself from the microSD card:** an image of the screen kept on the card with its signature next to it (`<image>.bin.sig2`, the same file the releases carry) is offered on the firmware page of the screen and on the Files page of the web access as "Install on this screen". It is checked like an update from GitHub or from a browser (signature, this program, this board and a newer version), it is set to start only when every check passes, and the screen restarts by itself. The screen asks for a second touch and the web page for a confirmation before it starts.
 - **Settings and log exported to the card:** a button on the firmware page of the screen and on the Files page of the web access writes the settings (without any password, in the format of the settings file) and the log kept in memory to a new folder inside `/armor-export`, named after the date and time.

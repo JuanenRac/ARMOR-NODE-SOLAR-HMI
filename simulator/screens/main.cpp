@@ -321,6 +321,9 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::ask(Operation::kResetCounters);
   save(directory, language, "confirm_reset");
   ui::close_overlay();
+  ui::ask(Operation::kClearFaults);
+  save(directory, language, "confirm_clear_faults");
+  ui::close_overlay();
   ui::show(ui::Page::kSystem);   // the switch of the orders, with the PIN session open
   save(directory, language, "system_orders");
   ui::show(ui::Page::kCells, 0, 1);

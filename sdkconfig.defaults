@@ -22,6 +22,9 @@ CONFIG_SPIRAM_IGNORE_NOTFOUND=y
 CONFIG_SPIRAM_USE_MALLOC=y
 # a task that never touches the flash may have its stack in the external RAM (main/psram_task.hpp; tests/check_task_stacks.py lists them)
 CONFIG_FREERTOS_TASK_CREATE_ALLOW_EXT_MEM=y
+# the program runs from the external RAM (copied there at start, about 4.5 MB of the 32 MB): writing or erasing the flash then never stops the caches, so the panel keeps
+# reading its frame buffer while a slot is copied or an update is written; before, every block written made the panel flicker blue
+CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 CONFIG_CACHE_L2_CACHE_256KB=y
 CONFIG_CACHE_L2_CACHE_LINE_128B=y
 

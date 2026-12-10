@@ -33,7 +33,7 @@ View view(std::uint32_t known_generation = UINT32_MAX);   // a caller that alrea
 // The order to a battery (core/battery_order.hpp). The two steps are queued here and sent by the link task; both answer false when nothing can be sent (the link is not running, the
 // switch is off, one is on its way or a value is wrong). `allow_orders` is the switch of the screen, asked again before each step leaves.
 void allow_orders(bool allowed);
-bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin);
+bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op);   // op: order::kOperation (reset the counters) or order::kClearFaults
 bool order_execute(const std::string& serial, const std::string& pin);
 void order_dismiss();
 order::View order_view();

@@ -50,6 +50,16 @@ int main() {
   context = all_good();
   context.pin_session = false;
   CHECK(first_block(context) == WriteBlock::kNoPin);
+  // clearing the stored errors is held back by the same switch as resetting the counters
+  context = all_good();
+  context.operation = Operation::kClearFaults;
+  CHECK(first_block(context) == WriteBlock::kNone);
+  context.orders_on = false;
+  CHECK(first_block(context) == WriteBlock::kSwitchOff);
+  context = all_good();
+  context.operation = Operation::kClearFaults;
+  context.confirmed = false;
+  CHECK(first_block(context) == WriteBlock::kNotConfirmed);
   context = all_good();
   context.confirmed = false;
   CHECK(first_block(context) == WriteBlock::kNotConfirmed);

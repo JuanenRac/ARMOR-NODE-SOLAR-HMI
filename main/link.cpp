@@ -307,10 +307,10 @@ HistoryReply history_reply(std::uint32_t known_generation) {
 
 void allow_orders(bool allowed) { g_orders_allowed.store(allowed); }
 
-bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin) {
+bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op) {
   if (!g_running.load() || !g_orders_allowed.load()) return false;
   std::lock_guard<std::mutex> guard(g_lock);
-  return g_order.start(node, port, serial, pin, now_ms());
+  return g_order.start(node, port, serial, pin, now_ms(), op);
 }
 
 bool order_execute(const std::string& serial, const std::string& pin) {

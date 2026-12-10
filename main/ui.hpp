@@ -70,7 +70,7 @@ struct Actions {
   std::function<void()> touched;                          // any touch, so that an idle session ends
   // The order that resets the counters of a battery (core/battery_order.hpp). Absent, or false: nothing is sent. The switch is refused without the PIN session.
   std::function<bool(bool on)> orders_switch;
-  std::function<bool(const std::string& node, int port, const std::string& serial, const std::string& pin)> order_start;
+  std::function<bool(const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op)> order_start;
   std::function<bool(const std::string& serial, const std::string& pin)> order_execute;
   std::function<void()> order_dismiss;
   // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the settings page offers no setup.

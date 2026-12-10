@@ -203,5 +203,16 @@ int main() {
   CHECK(session.post(order::kOrdersPath, "{}", 1).status == 401);
   CHECK(posts == 1);
 
+  // clearing the stored errors: the same two steps, with its own name; anything else is refused before it leaves
+  BatteryOrder faults;
+  CHECK(!faults.start("solar-1", 2, kSerial, "2468", 0, "firmware_update"));
+  CHECK(!faults.start("solar-1", 2, kSerial, "2468", 0, ""));
+  CHECK(faults.view().phase == Phase::kIdle);
+  CHECK(faults.start("solar-1", 2, kSerial, "2468", 0, order::kClearFaults));
+  CHECK(faults.view().op == order::kClearFaults);
+  const Job arm = faults.next(100, true);
+  CHECK(arm.body == "{\"node\":\"solar-1\",\"port\":2,\"op\":\"fault_clear\",\"serial\":\"" + kSerial + "\",\"pin\":\"2468\"}");
+  CHECK(order::op_ok("clear_stats") && order::op_ok("fault_clear") && !order::op_ok("set_limits"));
+
   FINISH("battery_order");
 }

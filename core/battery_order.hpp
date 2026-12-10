@@ -16,7 +16,11 @@
 namespace armor::solarhmi::order {
 
 constexpr const char* kOrdersPath = "/api/v1/panel/solar/battery-ops";
-constexpr const char* kOperation = "clear_stats";   // the only one: nothing else can be asked from this file
+constexpr const char* kOperation = "clear_stats";   // resetting the statistics counters (the default)
+constexpr const char* kClearFaults = "fault_clear";  // clearing the stored errors; nothing else can be asked from this file
+
+// The operations a wall screen may ask for: the same closed list the server keeps for a panel.
+inline bool op_ok(std::string_view op) { return op == kOperation || op == kClearFaults; }
 constexpr std::int64_t kSendWithinMs = 30000;       // a step typed longer ago than this is not sent any more
 constexpr std::int64_t kNodeAnswerMs = 70000;       // how long the node is given to accept the first step
 constexpr std::int64_t kArmedForMs = 100000;        // how long the second step may be typed (the server gives a little more)
@@ -49,6 +53,7 @@ struct View {
   std::string node;
   int port = 0;
   std::string model;   // what the node says answers on that port, once armed
+  std::string op = kOperation;   // what is asked: kOperation or kClearFaults
   std::uint32_t revision = 0;   // goes up with every change, so that the screen knows when to draw again
 };
 
@@ -94,13 +99,14 @@ class BatteryOrder {
   bool free() const { return view_.phase == Phase::kIdle || view_.phase == Phase::kFinished; }
 
   // The first step, as the person typed it. False: something is on its way already, or a value cannot be sent.
-  bool start(const std::string& node, int port, const std::string& serial, const std::string& pin, std::int64_t now_ms) {
-    if (!free() || !node_ok(node) || !port_ok(port) || !serial_ok(serial) || !pin_ok(pin)) return false;
+  bool start(const std::string& node, int port, const std::string& serial, const std::string& pin, std::int64_t now_ms, const std::string& op = kOperation) {
+    if (!free() || !node_ok(node) || !port_ok(port) || !serial_ok(serial) || !pin_ok(pin) || !op_ok(op)) return false;
     const std::uint32_t revision = view_.revision;
     view_ = View{};
     view_.revision = revision;
     view_.node = node;
     view_.port = port;
+    view_.op = op;
     id_.clear();
     doubt_.clear();
     keep(serial, pin);
@@ -147,7 +153,7 @@ class BatteryOrder {
         }
         json::Writer w;
         w.begin_object();
-        if (arm) w.field("node", view_.node).field("port", view_.port).field("op", kOperation);
+        if (arm) w.field("node", view_.node).field("port", view_.port).field("op", view_.op);
         w.field("serial", serial_).field("pin", pin_).end_object();
         job.kind = arm ? Job::Kind::kArm : Job::Kind::kExecute;
         job.path = arm ? std::string(kOrdersPath) : std::string(kOrdersPath) + "/" + id_ + "/execute";
@@ -236,7 +242,7 @@ class BatteryOrder {
     return answer.status == 503 && code_of(answer) == "mqtt_unavailable";
   }
 
-  bool same_order(const Shown& shown) const { return shown.op == kOperation && shown.node == view_.node && shown.port == view_.port; }
+  bool same_order(const Shown& shown) const { return shown.op == view_.op && shown.node == view_.node && shown.port == view_.port; }
 
   void armed_answer(const HttpAnswer& answer, std::int64_t now_ms) {
     if (is_refusal(answer)) return finish(Result::kRefused, code_of(answer));
