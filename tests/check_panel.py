@@ -40,7 +40,7 @@ def main() -> int:
               "never", "not_verified", "on_probation", "grp_screen", "grp_solar", "confirm_required", "no_dump", "https_only",
               "help_summary", "help_batteries", "help_inverters", "help_files", "help_checker", "help_network", "help_config", "help_system", "help_update", "help_diagnostics",
               "radio_not_started", "radio_no_answer", "radio_match", "radio_patch", "radio_minor", "radio_major", "cpu_clock", "last_reset", "radio_differs", "reset_power_on", "reset_reset_pin", "reset_restart", "reset_crash", "reset_interrupt_watchdog", "reset_task_watchdog", "reset_watchdog", "reset_deep_sleep", "reset_low_supply", "reset_unknown",
-              "radio_bad_hash", "radio_bad_size", "radio_bad_image", "radio_no_image", "radio_no_file", "radio_not_needed", "radio_begin", "radio_write", "radio_end", "radio_activate", "radio_step_reading",
+              "radio_bad_hash", "radio_bad_size", "radio_bad_image", "radio_no_image", "radio_not_needed", "radio_begin", "radio_write", "radio_end", "radio_activate", "radio_step_reading",
               "radio_step_checking", "radio_step_done", "no_card", "not_available", "low_memory"}   # the error codes the board answers and the words asked by name
     # the words of the settings forms: [key, word, kind]
     asked |= set(re.findall(r"\['[\w.]+', '(\w+)'(?:, '\w+')?\](?=[,\]])", app.split("const addressFields", 1)[-1].split("// The bar of an install", 1)[0]))
@@ -55,7 +55,7 @@ def main() -> int:
     problems += [f"the help topic {topic} has no text help_{topic}" for topic in topics if f"help_{topic}" not in keys]
     # and says what the screen does now: each help names what its page has (in English, the first text of the row)
     english = {match.group(1): QUOTED.findall(match.group(2))[0] for match in map(ROW.match, text.splitlines()) if match}
-    must = {"help_files": ("exFAT", "never in a loop"), "help_update": ("ota_0", "ota_1", "404", "grey", "radio-c6-", "RADIO"), "help_batteries": ("1-5", "MOS", "STM32F107", "deduced"),
+    must = {"help_files": ("exFAT", "never in a loop"), "help_update": ("ota_0", "ota_1", "404", "grey", "ESP32-C6", "RADIO"), "help_batteries": ("1-5", "MOS", "STM32F107", "deduced"),
             "help_inverters": ("calculated", "--", "Hz"), "help_summary": ("ESP32-C6", "--")}
     problems += [f"help {key} does not say {word}" for key, words in must.items() for word in words if word not in english.get(key, "")]
     if "innerHTML" in app or "insertAdjacentHTML" in app:

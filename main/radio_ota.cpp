@@ -2,12 +2,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "radio_ota.hpp"
 
-#include <sys/stat.h>
-
 #include <atomic>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 
 #include "board_info.hpp"
@@ -18,10 +16,13 @@
 #include "freertos/task.h"
 #include "ota.hpp"
 #include "radio_image.hpp"
-#include "sd_card.hpp"
 #include "sdkconfig.h"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
+
+// The image of the ESP32-C6, embedded by solar_wifi/CMakeLists.txt after it checked it against core/radio_image.hpp.
+extern "C" const std::uint8_t _binary_radio_c6_image_bin_start[];
+extern "C" const std::uint8_t _binary_radio_c6_image_bin_end[];
 #endif
 
 namespace armor::solarhmi::radio_ota {
@@ -81,40 +82,28 @@ class BoardLink : public radio::Link {
   }
 };
 
-std::string g_path;   // the image on the card, set by start() before the task
-
-// The image, read whole: the card shares its controller with the link, so it is not read while the image is sent.
-std::uint8_t* read_image(std::size_t& size, std::string& error) {
-  size = 0;
-  const std::unique_lock<std::mutex> files = sd::lock();
-  if (!sd::ready()) {
-    error = "no_card";
-    return nullptr;
-  }
-  struct stat info {};
-  if (stat(g_path.c_str(), &info) != 0) {
-    error = "radio_no_file";
-    return nullptr;
-  }
-  if (static_cast<std::size_t>(info.st_size) != radio::kImage.size) {
+// The image carried inside the firmware. With CONFIG_SPIRAM_RODATA (sdkconfig.defaults) the read-only data was copied to PSRAM at the start, so the bytes are read in place: a
+// write to the flash meanwhile (the settings, the log) cannot stall them, and esp_hosted copies every piece into its own buffer before the SDIO transfer. A build that keeps
+// them in the flash copies them to PSRAM first. The size is checked here, the rest (SHA-256, chip, version) by radio::run before the link is used.
+const std::uint8_t* read_image(std::size_t& size, bool& copied, std::string& error) {
+  copied = false;
+  size = static_cast<std::size_t>(_binary_radio_c6_image_bin_end - _binary_radio_c6_image_bin_start);
+  if (size != radio::kImage.size) {
     error = "radio_bad_size";
     return nullptr;
   }
-  auto* data = static_cast<std::uint8_t*>(heap_caps_malloc(radio::kImage.size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+#if CONFIG_SPIRAM_RODATA
+  return _binary_radio_c6_image_bin_start;
+#else
+  auto* data = static_cast<std::uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (data == nullptr) {
     error = "low_memory";
     return nullptr;
   }
-  std::FILE* file = std::fopen(g_path.c_str(), "rb");
-  const bool read = file != nullptr && std::fread(data, 1, radio::kImage.size, file) == radio::kImage.size;
-  if (file != nullptr) std::fclose(file);
-  if (!read) {
-    heap_caps_free(data);
-    error = "radio_no_file";
-    return nullptr;
-  }
-  size = radio::kImage.size;
+  std::memcpy(data, _binary_radio_c6_image_bin_start, size);
+  copied = true;
   return data;
+#endif
 }
 
 void run_task(void*) {
@@ -123,8 +112,9 @@ void run_task(void*) {
   reading.total = radio::kImage.size;
   set(reading);
   std::size_t size = 0;
+  bool copied = false;
   std::string error;
-  std::uint8_t* data = read_image(size, error);
+  const std::uint8_t* data = read_image(size, copied, error);
   radio::Progress last;
   if (data == nullptr) {
     last.step = radio::Step::kFailed;
@@ -134,7 +124,7 @@ void run_task(void*) {
     BoardLink link;
     Notes notes;
     last = radio::run(link, data, size, radio::kImage, &notes);
-    heap_caps_free(data);
+    if (copied) heap_caps_free(const_cast<std::uint8_t*>(data));
   }
   if (last.step == radio::Step::kDone) {
     // the C6 starts its new image after its own short wait; the screen restarts after it, and its start resets the C6 and joins it again
@@ -177,8 +167,7 @@ std::string start() {
   if (ota::progress().phase != update_progress::Phase::kIdle) return "busy";   // the screen's own update goes first
   bool idle = false;
   if (!g_busy.compare_exchange_strong(idle, true)) return "busy";
-  g_path = std::string(sd::kRoot) + "/" + radio::kImage.file;
-  ESP_LOGW(TAG, "update of the ESP32-C6 to %s asked, from %s", radio::kImage.version, g_path.c_str());
+  ESP_LOGW(TAG, "update of the ESP32-C6 to %s asked, with the image inside the firmware", radio::kImage.version);
   set(radio::Progress{});
   // the stack holds the steps and the log; the image itself is in PSRAM
   if (xTaskCreate(run_task, "radio-update", 6144, nullptr, 4, nullptr) != pdPASS) {

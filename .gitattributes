@@ -4,3 +4,5 @@
 *.cmd text eol=crlf
 # Two entries added at the top of the changelog by two branches both stay.
 CHANGELOG.md merge=union
+# The image of the radio chip carried inside the Wi-Fi build: bytes, never text.
+*.bin binary

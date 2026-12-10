@@ -4,7 +4,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
 // The image is the one of solar_wifi/radio_c6, built for the ESP32-C6 of this board with the same esp_hosted as the screen. Its size, SHA-256 and version are fixed in core/radio_image.hpp
-// when the screen is built (tools/pin_radio_image.py), so the screen sends only those very bytes: a file of the card with any other content is refused before the radio is touched.
+// when the screen is built (tools/pin_radio_image.py), and the build of the screen carries that very file (solar_wifi/CMakeLists.txt stops when it differs); the screen still proves the bytes before the radio is touched.
 // The update writes the slot of the C6 that does not run; the C6 starts from it only after the whole image was written and checked by the C6 itself. A cut before that leaves the C6
 // with the firmware it had.
 #pragma once
@@ -22,7 +22,7 @@ struct Pinned {
   const char* version = "";   // "3.1.0": what the C6 says of itself after the update, and the version inside the image
   std::size_t size = 0;
   const char* sha256 = "";    // 64 lowercase hexadecimal digits
-  const char* file = "";      // the name of the file at the root of the microSD card
+  const char* file = "";      // the name of the image in solar_wifi/radio_c6/prebuilt, embedded in the Wi-Fi build
 };
 
 // ---- the warning and the offer ----
@@ -75,7 +75,7 @@ inline std::string image_version(const std::uint8_t* data, std::size_t size) {
 
 inline std::string hex_of(const hash::Digest& digest) { return hash::to_hex(digest); }
 
-// The bytes of the card against what the build fixed: the size first (cheap), then the SHA-256 of all of them, then what the image says of itself.
+// The bytes to send against what the build fixed: the size first (cheap), then the SHA-256 of all of them, then what the image says of itself.
 inline ImageError check_image(const std::uint8_t* data, std::size_t size, const Pinned& pinned) {
   if (pinned.size == 0 || pinned.sha256 == nullptr || std::strlen(pinned.sha256) != 64) return ImageError::kNoImage;
   if (data == nullptr || size != pinned.size) return ImageError::kSize;
@@ -139,7 +139,7 @@ class Watcher {
   virtual void at(const Progress& progress) = 0;
 };
 
-// The whole update of `data`, already read from the card. The image is proved before the link is used at all; once the writing began, a failure closes the session so that the C6
+// The whole update of `data`, the image carried inside the firmware. The image is proved before the link is used at all; once the writing began, a failure closes the session so that the C6
 // throws the half image away, and nothing is set to start. Returns the last progress: kDone when the C6 has the new image set to start (the screen then restarts, which resets the
 // C6 too), kFailed with the reason otherwise. `chunk` is 0 for kChunk.
 inline Progress run(Link& link, const std::uint8_t* data, std::size_t size, const Pinned& pinned, Watcher* watcher, std::size_t chunk = 0) {

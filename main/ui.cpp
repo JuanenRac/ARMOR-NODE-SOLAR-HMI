@@ -1356,7 +1356,7 @@ int radio_section(int y) {
   if (!g_radio_said.empty() && !running) said = reason_word(g_radio_said);
   if (g_actions.radio_update && g_state.radio.offer && !running) {
     button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 3 ? "slot_confirm" : "radio_update_button"), g_maintenance_armed == 3 ? kAlarm : kPanelHigh, on_maintenance_order, 3, Size::kSmall);
-    lv_obj_t* help = paragraph(g_content, 16, y + 4, 636, text::fill(word("radio_update_help"), radio::kImage.file), Size::kSmall, kSoft);
+    lv_obj_t* help = paragraph(g_content, 16, y + 4, 636, text::fill(word("radio_update_help"), radio::kImage.version), Size::kSmall, kSoft);
     lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
     y += 150;
   }
@@ -2653,7 +2653,7 @@ void draw_overlay() {
     button(card, 40, 230, 300, 76, word("no"), kPanelHigh, on_answer, 0);
     button(card, 360, 230, 300, 76, word("yes"), reset ? kAlarm : kAccent, on_answer, 1, Size::kNormal, reset ? kInk : kBack);
   } else if (std::string_view(g_notice) == "radio_warn_notice") {   // the radio chip runs another major version: the way to its update is offered at once
-    paragraph(card, 30, 24, 640, text::fill(word(g_notice), radio::kImage.file), Size::kSmall, kInk);
+    paragraph(card, 30, 24, 640, text::fill(word(g_notice), radio::kImage.version), Size::kSmall, kInk);
     button(card, 40, 230, 300, 76, word("back"), kPanelHigh, on_close, 0);
     if (g_actions.radio_update) button(card, 360, 230, 300, 76, word("radio_update_button"), kAccent, on_radio_open, 0, Size::kSmall, kBack);
   } else {

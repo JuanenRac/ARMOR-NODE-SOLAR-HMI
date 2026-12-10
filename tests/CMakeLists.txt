@@ -22,6 +22,8 @@ add_executable(test_plant test_plant.cpp)
 # the update of the radio chip (ESP32-C6) from the screen: the warning, the proof of the image and the steps against a double of the link
 add_executable(test_radio_update test_radio_update.cpp)
 target_include_directories(test_radio_update PRIVATE "${CORE}")
+# the image the Wi-Fi build embeds (solar_wifi/radio_c6/prebuilt) is read too: it must be the one core/radio_image.hpp names
+target_compile_definitions(test_radio_update PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME test_radio_update COMMAND test_radio_update)
 # the order that resets the counters of a battery
 add_executable(test_battery_order test_battery_order.cpp)

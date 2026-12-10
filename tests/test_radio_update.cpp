@@ -2,6 +2,8 @@
 // step of the update against a double of the link, with cuts at each of them.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -110,6 +112,21 @@ int main() {
   CHECK(std::string(radio::kImage.version) == "3.1.0");
   CHECK(std::string(radio::kImage.file) == "radio-c6-3.1.0.bin");
   CHECK(radio::may_offer("major", "2.3.2", radio::kImage));
+
+  // the image the Wi-Fi build embeds is the one fixed here, byte for byte, and a whole update of it goes through against a C6 of the factory (2.3.2)
+  {
+    std::ifstream file(std::string(SOURCE_ROOT) + "/solar_wifi/radio_c6/prebuilt/" + radio::kImage.file, std::ios::binary);
+    CHECK(file.good());
+    const std::vector<std::uint8_t> embedded((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    CHECK(embedded.size() == radio::kImage.size);
+    CHECK(sha_of(embedded) == radio::kImage.sha256);
+    CHECK(radio::check_image(embedded.data(), embedded.size(), radio::kImage) == radio::ImageError::kNone);
+    FakeLink link;
+    const radio::Progress p = radio::run(link, embedded.data(), embedded.size(), radio::kImage, nullptr);
+    CHECK(p.step == Step::kDone);
+    CHECK(link.received == embedded);
+    CHECK(link.activates == 0);   // a C6 of 2.3.2 sets the slot to start at the end, it has no activate
+  }
 
   // ---- the proof of the image ----
   const std::vector<std::uint8_t> image = make_image(5000);

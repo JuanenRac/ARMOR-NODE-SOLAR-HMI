@@ -1,5 +1,5 @@
-// ARMOR-NODE-SOLAR-HMI - the image of the ESP32-C6 that this build of the screen may send (core/radio_update.hpp). Written by tools/pin_radio_image.py from the image built
-// from solar_wifi/radio_c6: do not edit it by hand.
+// ARMOR-NODE-SOLAR-HMI - the image of the ESP32-C6 that this build of the screen carries and may send (core/radio_update.hpp). Written by tools/pin_radio_image.py from the
+// image built from solar_wifi/radio_c6, copied to solar_wifi/radio_c6/prebuilt: do not edit it by hand.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include "radio_update.hpp"
