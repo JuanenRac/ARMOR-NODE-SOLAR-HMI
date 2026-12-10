@@ -105,6 +105,7 @@ struct Inverter {
   Reading out_a;                  // the output current, only when the equipment says it
   std::string reported_mode;      // the unit's own finer word for `mode`: "bypass", "charging", "hybrid", "eco", "battery_test"; empty: it says no more than `mode`
   Reading grid_a, grid_w;         // what the unit measures of the grid, only when it says it: grid_w positive while taking from the grid
+  std::string grid_direction;     // the way the node says the power goes at the grid: "import", "export" or "idle" (inside its threshold); empty: not said
   Reading battery_w;              // the battery power it reports (positive while charging)
   Reading pv3_v, pv3_a, pv3_w;    // a third panel input
   bool pv_a_calculated = false;   // the panel current is the power over the voltage: the protocol has none
@@ -373,6 +374,10 @@ inline Inverter inverter_of(const json::Value& reading) {
   inverter.pv2_w = number_in(reading, "pv2_w", 0, 100000);
   inverter.grid_a = number_in(reading, "grid_a", 0, 2000);
   inverter.grid_w = number_in(reading, "grid_w", -1000000, 1000000);
+  {
+    const std::string direction = reading.string_or("grid_direction", "");
+    if (inverter.grid_w && (direction == "import" || direction == "export" || direction == "idle")) inverter.grid_direction = direction;   // only with its figure
+  }
   inverter.battery_w = number_in(reading, "battery_w", -1000000, 1000000);
   inverter.pv3_v = number_in(reading, "pv3_v", 0, 1500);
   inverter.pv3_a = number_in(reading, "pv3_a", 0, 500);

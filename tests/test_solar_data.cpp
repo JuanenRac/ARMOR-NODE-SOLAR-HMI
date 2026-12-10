@@ -73,6 +73,18 @@ static void test_system_view_figures() {
   CHECK(i.not_reported.size() == 6);   // a name that is not a required number is ignored
   CHECK(!inverter_battery_w(i) && format_percent(i.battery_percent) == "--");
   CHECK(snapshot.totals.grid_w && *snapshot.totals.grid_w == -900);
+  CHECK(i.grid_direction.empty());   // an inverter that does not say it
+  {
+    // the way the node says the power goes: taken only with its figure, and only one of the three words
+    std::string told = inverter;
+    told.replace(told.find("\"grid_w\":-900,"), 14, "\"grid_w\":-900,\"grid_direction\":\"export\",");
+    Snapshot with;
+    CHECK(read_snapshot(answer(told, "{\"inverters\":1,\"batteries\":0,\"stale\":0}"), with) == ReadError::kNone && with.inverters.front().grid_direction == "export");
+    std::string odd = inverter;
+    odd.replace(odd.find("\"grid_w\":-900,"), 14, "\"grid_w\":-900,\"grid_direction\":\"sideways\",");
+    Snapshot other;
+    CHECK(read_snapshot(answer(odd, "{\"inverters\":1,\"batteries\":0,\"stale\":0}"), other) == ReadError::kNone && other.inverters.front().grid_direction.empty());
+  }
   const std::string battery = battery_entry("{\"kind\":\"battery\",\"modules\":1,\"mix_notes\":[\"master_older\",\"colour\"],\"stack\":[{\"n\":1,\"present\":true,"
       "\"temperature_low_c\":21,\"temperature_high_c\":23,\"temperature_sensors\":[{\"kind\":\"bms\",\"c\":24},{\"kind\":\"cells\",\"label\":\"1-5\",\"c\":21,\"state\":\"High\"},{\"kind\":\"air\",\"c\":20}],"
       "\"hardware\":{\"source\":\"deduced_serial\",\"year\":2022,\"plant\":\"P\",\"revision\":\"C2\",\"part\":\"STM32F107VCT6\",\"cells_series\":15}}]}");

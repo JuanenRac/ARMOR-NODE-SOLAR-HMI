@@ -1596,7 +1596,9 @@ void page_flow() {
   lv_obj_t* grid = node(12, 236, 270, 130, word("grid"), plant.grid_volts ? format_value(plant.grid_volts, 0, "V") + (plant.grid_hz ? "  " + format_value(plant.grid_hz, 1, "Hz") : std::string()) : std::string("--"), flow::grid_present(plant) ? kInk : kSoft);
   badge(grid, 18, 22, 52, LV_SYMBOL_POWER, flow::grid_present(plant) ? kAccent : kSoft);
   detail(grid, 82, format_value(told != nullptr ? told->grid_a : Reading{}, 1, "A") + "  " + (plant.grid_w ? format_power(plant.grid_w) : std::string("-- W")));
-  if (plant.grid_w && *plant.grid_w < 0) detail(grid, 104, word("grid_feeding"));
+  // the way the node says the power goes (it knows the idle threshold of its port); without it, a negative figure is feeding the grid
+  if (told != nullptr && !told->grid_direction.empty()) detail(grid, 104, word(("gd_" + told->grid_direction).c_str()));
+  else if (plant.grid_w && *plant.grid_w < 0) detail(grid, 104, word("grid_feeding"));
   std::string modes, supply;
   bool bypass = false;   // some inverter says it is in bypass: that one is told by the box and the house is joined to the grid
   for (const Inverter& inverter : g_state.snapshot.inverters) bypass = bypass || (plant.live && says_bypass(inverter));
