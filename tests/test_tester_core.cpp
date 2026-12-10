@@ -170,7 +170,7 @@ int main() {
     problems.clear();
     CHECK(!load_thresholds("this is not json", t, &problems) && problems[0] == "not_json" && t.profile == "lfp");
     problems.clear();
-    CHECK(!load_thresholds("{\"profile\": \"lead\"}", t, &problems) && problems[0] == "profile");
+    CHECK(!load_thresholds("{\"profile\": \"gel\"}", t, &problems) && problems[0] == "profile");
     CHECK(!load_thresholds("[1,2]", t, nullptr));
     CHECK(load_thresholds("{\"profile\":\"nmc\",\"cycles_bad\":2000}", t, nullptr) && t.cycles_bad == 2000 && t.cycles_warn == 800);   // a key of the file wins over the profile
     CHECK(load_thresholds("{}", t, nullptr) && t.profile == "lfp");
@@ -392,7 +392,7 @@ int main() {
     for (const char* key : kFaultKeys) CHECK(known_key(std::string("ft_") + key));
     for (const char* key : {"no_data", "cell_low", "cell_high", "cell_spread", "cells_missing", "cell_unread", "soh_low", "capacity_low", "cycles_high", "history_events", "temp_high", "temp_low",
                             "temp_spread", "mos_temp_high", "resistance_high", "switch_open", "faults_unknown", "grid_voltage", "grid_frequency", "output_voltage", "load_high",
-                            "battery_voltage_low", "battery_voltage_high", "mode_fault"})
+                            "battery_voltage_low", "battery_voltage_high", "mode_fault", "pack_low", "pack_high"})
       CHECK(known_key(std::string("rs_") + key));
     for (const char* key : {"good", "doubtful", "bad"}) CHECK(known_key(std::string("vd_") + key));
     for (const char* code : {"not_armed", "unknown_protocol", "port_unavailable", "refused_by_gate", "write_failed", "total_timeout", "timeout", "crc", "nak", "format", "no_reading", "no_frames", "failed"})
@@ -489,6 +489,108 @@ int main() {
     BatteryReading untouched;
     CHECK(!faults::pylontech_alarm_info(info.substr(0, info.size() - 2), untouched) && !faults::pylontech_alarm_info(info + "00", untouched) && !untouched.faults_read);
     CHECK(!faults::pylontech_alarm_info("00020199", untouched));
+  }
+
+  {
+    // chemistries and the nominal voltage: LTO, lead-acid and a 12 or 24 V system
+    Thresholds t;
+    std::vector<std::string> problems;
+    CHECK(load_thresholds(default_thresholds_json("lto"), t, &problems) && problems.empty() && t.profile == "lto" && t.cell_high_bad_v < 3.0 && t.cycles_bad == 25000);
+    CHECK(load_thresholds(default_thresholds_json("lead"), t, &problems) && t.profile == "lead" && t.cell_low_bad_v == 1.80);
+    problems.clear();
+    CHECK(load_thresholds("{\"profile\": \"lfp\", \"nominal_v\": 24}", t, &problems) && t.nominal_v == 24);
+    problems.clear();
+    CHECK(!load_thresholds("{\"nominal_v\": 36}", t, &problems) && problems.size() == 1 && problems[0] == "range:nominal_v" && t.nominal_v == 0);
+    problems.clear();
+    CHECK(!load_thresholds("{\"profile\": \"nicd\"}", t, &problems) && problems[0] == "profile");
+
+    // a healthy LTO pack of 21 cells at 2.4 V is good with the LTO limits, and bad with those of iron phosphate
+    BatteryReading lto;
+    lto.valid = true;
+    lto.faults_read = true;
+    lto.cells_v.assign(21, 2.40);
+    lto.pack_v = 21 * 2.40;
+    lto.temps_c = {24, 25};
+    lto.current_a = 2;
+    Thresholds lto_t;
+    apply_profile(lto_t, "lto");
+    CHECK(evaluate(lto, lto_t).verdict == Verdict::kGood);
+    CHECK(evaluate(lto, Thresholds()).verdict == Verdict::kBad && has_reason(evaluate(lto, Thresholds()), "cell_low"));
+
+    // lead-acid: only the total voltage, against 2 V cells; the block's voltage is told by the reading when it is not set
+    BatteryReading lead;
+    lead.valid = true;
+    lead.faults_read = true;
+    lead.pack_v = 12.7;
+    lead.temps_c = {22};
+    Thresholds lead_t;
+    apply_profile(lead_t, "lead");
+    CHECK(pack_series(lead, lead_t) == 6);
+    CHECK(evaluate(lead, lead_t).verdict == Verdict::kGood);
+    lead.pack_v = 10.6;
+    CHECK(evaluate(lead, lead_t).verdict == Verdict::kBad && has_reason(evaluate(lead, lead_t), "pack_low"));
+    lead.pack_v = 25.4;
+    CHECK(pack_series(lead, lead_t) == 12 && evaluate(lead, lead_t).verdict == Verdict::kGood);
+    lead.pack_v = 52.0;
+    lead_t.nominal_v = 48;
+    CHECK(pack_series(lead, lead_t) == 24 && evaluate(lead, lead_t).verdict == Verdict::kGood);
+    lead.pack_v = 61.0;
+    CHECK(has_reason(evaluate(lead, lead_t), "pack_high"));
+
+    // a lithium pack whose cells are not read: judged by its total over the cells it says it has; with nothing to count by, not judged
+    BatteryReading lfp;
+    lfp.valid = true;
+    lfp.faults_read = true;
+    lfp.pack_v = 40.0;
+    lfp.cells_expected = 16;
+    CHECK(has_reason(evaluate(lfp, Thresholds()), "pack_low"));
+    lfp.cells_expected = -1;
+    CHECK(!has_reason(evaluate(lfp, Thresholds()), "pack_low"));
+    Thresholds lfp48;
+    lfp48.nominal_v = 48;
+    CHECK(pack_series(lfp, lfp48) == 15 && has_reason(evaluate(lfp, lfp48), "pack_low"));
+
+    // the battery voltage an inverter reads, against its own nominal voltage
+    InverterReading inv;
+    inv.valid = true;
+    inv.faults_read = true;
+    inv.mode = "battery";
+    inv.out_v = 230;
+    inv.battery_v = 26.5;
+    CHECK(evaluate(inv, Thresholds()).verdict == Verdict::kGood);   // a 24 V inverter is not judged against 46-62 V
+    inv.battery_v = 21.0;
+    CHECK(has_reason(evaluate(inv, Thresholds()), "battery_voltage_low"));
+    inv.battery_v = 13.2;
+    CHECK(evaluate(inv, Thresholds()).verdict == Verdict::kGood);
+    inv.battery_v = 52.0;
+    CHECK(evaluate(inv, Thresholds()).verdict == Verdict::kGood);   // 48 V as before
+    inv.battery_v = 43.0;
+    CHECK(has_reason(evaluate(inv, Thresholds()), "battery_voltage_low"));
+    Thresholds set24;
+    set24.nominal_v = 24;
+    inv.battery_v = 30.0;   // above a 24 V system's limits; without the setting it would be read as a low 24 V one
+    CHECK(has_reason(evaluate(inv, set24), "battery_voltage_high"));
+  }
+  {
+    // the address of a Pylontech RS485 or Dyness battery: only the chosen one is asked; a Dyness only 0x42 and 0x47
+    const auto frame = [](unsigned address, unsigned cid2) { const std::string f = pylontech::build_frame(0x20, address, 0x46, cid2, "FF"); return Bytes(f.begin(), f.end()); };
+    const auto may = [](const char* proto, const Bytes& b, int address) { return gate::allowed(proto, b.data(), b.size(), nullptr, address); };
+    CHECK(may("pylontech-rs485", frame(2, 0x42), 2) && !may("pylontech-rs485", frame(3, 0x42), 2) && may("pylontech-rs485", frame(5, 0x44), 5));
+    CHECK(may("dyness", frame(2, 0x42), 2) && may("dyness", frame(2, 0x47), 2) && !may("dyness", frame(4, 0x42), 2));
+    for (unsigned cid2 : {0x44u, 0x51u, 0x92u, 0x93u, 0x94u, 0x95u, 0xE4u, 0xE5u}) CHECK(!may("dyness", frame(2, cid2), 2));
+    for (unsigned cid2 : {0x94u, 0x95u, 0xE4u, 0xE5u}) CHECK(!may("pylontech-rs485", frame(2, cid2), 2));
+    const Bytes to7 = TableInverterDriver::request(7, 0x03, 0x0100, 4), to8 = TableInverterDriver::request(8, 0x03, 0x0100, 4);
+    CHECK(may("modbus-srne", to7, 7) && !may("modbus-srne", to8, 7) && may("modbus-srne", to8, -1));
+    CHECK(usual_address("pylontech-rs485") == 2 && usual_address("dyness") == 2 && usual_address("modbus-smg2") == 1 && usual_address("jk") == 0);
+    CHECK(protocol("dyness") != nullptr && protocol("dyness")->kind == Kind::kBattery && choice::admits_speed("dyness", 9600) && choice::admits_speed("dyness", 115200));
+    // the reader asks the address it was given, and after 0x42 a Dyness is not asked 0x44
+    auto pylon = make_driver("pylontech-rs485", 5);
+    const std::vector<std::uint8_t> first = pylon->begin();
+    pylontech::Frame asked;
+    CHECK(pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(first.data()), first.size()), asked) && asked.address == 5 && asked.cid2 == 0x42);
+    auto usual = make_driver("dyness");
+    const std::vector<std::uint8_t> to_master = usual->begin();
+    CHECK(pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(to_master.data()), to_master.size()), asked) && asked.address == 2);
   }
 
   FINISH("test_tester_core");

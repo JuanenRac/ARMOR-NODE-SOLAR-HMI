@@ -21,7 +21,12 @@ enum class Verdict : std::uint8_t { kGood, kDoubtful, kBad };
 inline const char* verdict_key(Verdict v) { return v == Verdict::kGood ? "good" : v == Verdict::kDoubtful ? "doubtful" : "bad"; }
 
 struct Thresholds {
-  std::string profile = "lfp";   // "lfp" (lithium iron phosphate) or "nmc" (the other lithium-ion): the cell limits and the life of a profile; "auto" picks by the highest cell read
+  // "lfp" (lithium iron phosphate), "nmc" (the other lithium-ion), "lto" (lithium titanate) or "lead" (lead-acid, judged by its total voltage only): the cell limits and the life
+  // of a chemistry; "auto" picks lfp or nmc by the highest cell read
+  std::string profile = "lfp";
+  // the nominal voltage of the system: 12, 24 or 48; 0 works it out from the reading. It sets how many cells a pack whose cells are not read has, and what the battery
+  // voltage an inverter reads is held against (the bat_v_* limits are written for 48 V and scaled)
+  double nominal_v = 0;
   // battery: cells
   double cell_low_warn_v = 2.90, cell_low_bad_v = 2.60, cell_high_warn_v = 3.60, cell_high_bad_v = 3.70;
   double spread_warn_v = 0.050, spread_bad_v = 0.150;        // highest minus lowest cell
@@ -73,17 +78,39 @@ constexpr ThresholdParam kThresholdParams[] = {
     {"out_v_bad_pct", &Thresholds::out_v_bad_pct, 0.5, 80}, {"out_v_nominal", &Thresholds::out_v_nominal, 50, 500}, {"load_warn_percent", &Thresholds::load_warn_percent, 10, 200},
     {"load_bad_percent", &Thresholds::load_bad_percent, 10, 200}, {"bat_v_low_warn", &Thresholds::bat_v_low_warn, 5, 800}, {"bat_v_low_bad", &Thresholds::bat_v_low_bad, 5, 800},
     {"bat_v_high_warn", &Thresholds::bat_v_high_warn, 5, 900}, {"bat_v_high_bad", &Thresholds::bat_v_high_bad, 5, 900}, {"inv_temp_warn_c", &Thresholds::inv_temp_warn_c, 20, 200},
-    {"inv_temp_bad_c", &Thresholds::inv_temp_bad_c, 20, 200},
+    {"inv_temp_bad_c", &Thresholds::inv_temp_bad_c, 20, 200}, {"nominal_v", &Thresholds::nominal_v, 0, 48},
 };
 constexpr std::size_t kThresholdParamCount = sizeof(kThresholdParams) / sizeof(kThresholdParams[0]);
 
-// The limits of a chemistry: the defaults above are those of lithium iron phosphate.
+inline bool known_profile(std::string_view profile) { return profile == "lfp" || profile == "nmc" || profile == "lto" || profile == "lead" || profile == "auto"; }
+inline bool known_nominal(double v) { return v == 0 || v == 12 || v == 24 || v == 48; }
+
+// The nominal voltage of one cell of a chemistry (lead-acid: one 2 V cell of the block).
+inline double cell_nominal_v(std::string_view profile) {
+  if (profile == "nmc") return 3.7;
+  if (profile == "lto") return 2.4;
+  if (profile == "lead") return 2.0;
+  return 3.2;
+}
+
+// The nominal voltage of a 12, 24 or 48 V system from a voltage it reads.
+inline double system_nominal_v(double volts) { return volts < 18 ? 12 : volts < 36 ? 24 : 48; }
+
+// The limits of a chemistry: the defaults above are those of lithium iron phosphate. Lead-acid limits are per 2 V cell, held against the total voltage.
 inline void apply_profile(Thresholds& t, std::string_view profile) {
   if (profile == "nmc") {
     t.profile = "nmc";
     t.cell_low_warn_v = 3.20; t.cell_low_bad_v = 2.80; t.cell_high_warn_v = 4.20; t.cell_high_bad_v = 4.30;
     t.spread_warn_v = 0.060; t.spread_bad_v = 0.200;
     t.cycles_warn = 800; t.cycles_bad = 1500;
+  } else if (profile == "lto") {
+    t.profile = "lto";
+    t.cell_low_warn_v = 2.00; t.cell_low_bad_v = 1.70; t.cell_high_warn_v = 2.75; t.cell_high_bad_v = 2.85;
+    t.cycles_warn = 15000; t.cycles_bad = 25000;
+  } else if (profile == "lead") {
+    t.profile = "lead";
+    t.cell_low_warn_v = 1.95; t.cell_low_bad_v = 1.80; t.cell_high_warn_v = 2.42; t.cell_high_bad_v = 2.50;
+    t.cycles_warn = 500; t.cycles_bad = 1200;
   } else {
     t.profile = profile == "auto" ? "auto" : "lfp";
   }
@@ -114,7 +141,7 @@ inline bool load_thresholds(std::string_view text, Thresholds& out, std::vector<
   if (!json::parse(text, doc) || !doc.is_object()) { problem("not_json"); return false; }
   bool clean = true;
   const std::string profile = doc.string_or("profile", "lfp");
-  if (profile != "lfp" && profile != "nmc" && profile != "auto") { problem("profile"); clean = false; }
+  if (!known_profile(profile)) { problem("profile"); clean = false; }
   else apply_profile(out, profile);
   const Thresholds profile_defaults = out;
   for (std::size_t i = 0; i < doc.names.size(); ++i) {
@@ -125,6 +152,7 @@ inline bool load_thresholds(std::string_view text, Thresholds& out, std::vector<
     if (found == nullptr) { problem("unknown:" + name); clean = false; continue; }
     const json::Value& v = doc.items[i];
     if (!v.is_number() || !std::isfinite(v.number) || v.number < found->lowest || v.number > found->highest) { problem("range:" + name); clean = false; continue; }
+    if (found->member == &Thresholds::nominal_v && !known_nominal(v.number)) { problem("range:" + name); clean = false; continue; }   // 0, 12, 24 or 48
     out.*(found->member) = v.number;
   }
   for (const PairRule& r : kPairs) {
@@ -225,6 +253,16 @@ inline Thresholds thresholds_for(const BatteryReading& r, const Thresholds& base
   return t;
 }
 
+// The cells in series of a pack: the ones it says it has, or the nominal voltage over the cell's; a lead-acid battery with no nominal voltage set takes it from its reading.
+// 0 when it cannot be told.
+inline int pack_series(const BatteryReading& r, const Thresholds& t) {
+  if (r.cells_expected > 0) return r.cells_expected;
+  double nominal = t.nominal_v;
+  if (nominal <= 0 && t.profile == "lead" && known(r.pack_v) && r.pack_v > 1) nominal = system_nominal_v(r.pack_v);
+  if (nominal <= 0) return 0;
+  return static_cast<int>(std::lround(nominal / cell_nominal_v(t.profile)));
+}
+
 inline Evaluation evaluate(const BatteryReading& r, const Thresholds& base) {
   const Thresholds t = thresholds_for(r, base);
   Evaluation e;
@@ -242,6 +280,12 @@ inline Evaluation evaluate(const BatteryReading& r, const Thresholds& base) {
   if (r.cells_expected > 0 && !r.cells_v.empty() && static_cast<int>(r.cells_v.size()) != r.cells_expected)
     detail::reason(e, "cells_missing", Level::kWarning, static_cast<double>(r.cells_v.size()), static_cast<double>(r.cells_expected));
   for (double v : r.cells_v) if (v >= 0 && v < 0.1) { detail::reason(e, "cell_unread", Level::kWarning, v, 0.1); break; }
+  // the pack, when its cells are not read: its voltage against the cell limits times the cells in series
+  const int series = pack_series(r, t);
+  if (r.cells_v.empty() && known(r.pack_v) && series > 0) {
+    detail::judge(e, "pack_low", r.pack_v, t.cell_low_warn_v * series, t.cell_low_bad_v * series, false);
+    detail::judge(e, "pack_high", r.pack_v, t.cell_high_warn_v * series, t.cell_high_bad_v * series, true);
+  }
   // health and life
   if (r.soh_percent >= 0) detail::judge(e, "soh_low", r.soh_percent, t.soh_warn_percent, t.soh_bad_percent, false);
   const double nominal = r.rated_ah > 0 ? r.rated_ah : -1;
@@ -286,8 +330,10 @@ inline Evaluation evaluate(const InverterReading& r, const Thresholds& t) {
     if (known(r.out_v) && r.out_v > 10) detail::judge(e, "output_voltage", std::fabs(r.out_v - t.out_v_nominal) / t.out_v_nominal * 100.0, t.out_v_warn_pct, t.out_v_bad_pct, true);
     detail::judge(e, "load_high", r.load_percent, t.load_warn_percent, t.load_bad_percent, true);
     if (known(r.battery_v) && r.battery_v > 1) {
-      detail::judge(e, "battery_voltage_low", r.battery_v, t.bat_v_low_warn, t.bat_v_low_bad, false);
-      detail::judge(e, "battery_voltage_high", r.battery_v, t.bat_v_high_warn, t.bat_v_high_bad, true);
+      // the limits are written for 48 V: a 12 or 24 V inverter (set, or told by the voltage it reads) holds them scaled
+      const double scale = (t.nominal_v > 0 ? t.nominal_v : system_nominal_v(r.battery_v)) / 48.0;
+      detail::judge(e, "battery_voltage_low", r.battery_v, t.bat_v_low_warn * scale, t.bat_v_low_bad * scale, false);
+      detail::judge(e, "battery_voltage_high", r.battery_v, t.bat_v_high_warn * scale, t.bat_v_high_bad * scale, true);
     }
     detail::judge(e, "temp_high", r.temp_c, t.inv_temp_warn_c, t.inv_temp_bad_c, true);
     if (r.mode == "fault") detail::reason(e, "mode_fault", Level::kBad, kUnknown, kUnknown);

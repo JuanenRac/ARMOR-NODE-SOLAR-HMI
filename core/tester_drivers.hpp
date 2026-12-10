@@ -542,9 +542,13 @@ class PylontechSystemDriver final : public drivers::Driver {
 
 // ---- Pylontech RS485 with the alarm information of the master module ------------------------------------------------------------------------------------
 // The reader of the solar node (0x42 analogue values, 0x92 limits), then one more reading question, 0x44 of the maker's V3.3 document: the INFO is the command value, which must be
-// the same as the address (the master is 2). An extra: without an answer the reading goes out and says it has no fault list.
+// the same as the address (the master is 2, or the address the person chose). An extra: without an answer the reading goes out and says it has no fault list. A Dyness B4850 or B3
+// (`values_and_parameters_only`) is asked only 0x42 and 0x47, as the node's "dyness" profile: no 0x44 after it.
 class PylontechRs485AlarmDriver final : public drivers::Driver {
  public:
+  explicit PylontechRs485AlarmDriver(unsigned address = 2, bool values_and_parameters_only = false) : address_(address == 0 ? 2 : address), lite_(values_and_parameters_only) {
+    inner_.set_bus({static_cast<int>(address_)}, lite_);
+  }
   bool inverter() const override { return false; }
 
   std::vector<std::uint8_t> begin() override {
@@ -578,23 +582,29 @@ class PylontechRs485AlarmDriver final : public drivers::Driver {
     if (result == Rx::kBad) return bad(inner_.error());
     if (result != Rx::kDone) return result;
     out_ = inner_.out();
+    if (lite_) return Rx::kDone;
     alarm_ = true;
     command_ = "RS485 alarm information (0x44)";
-    sent_ = pylontech::build_frame(0x20, 2, 0x46, 0x44, "02");
+    sent_ = pylontech::build_frame(0x20, address_, 0x46, 0x44, pylontech::hex(address_ & 0xFF, 2));
     next.assign(sent_.begin(), sent_.end());
     return Rx::kNext;
   }
 
   drivers::PylontechRs485Driver inner_;
+  unsigned address_;
+  bool lite_;
   bool alarm_ = false;
   std::string text_, sent_;
 };
 
 // ---- the driver of a protocol ------------------------------------------------------------------------------------------------------------------------
 
-inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::uint8_t address = 1) {
+// `address` 0: the usual one of the reader (usual_address).
+inline std::unique_ptr<drivers::Driver> make_driver(std::string_view key, std::uint8_t address = 0) {
+  if (address == 0) address = usual_address(key);
   if (key == "pylontech-console") return std::make_unique<ConsoleDriver>();
-  if (key == "pylontech-rs485") return std::make_unique<PylontechRs485AlarmDriver>();
+  if (key == "pylontech-rs485") return std::make_unique<PylontechRs485AlarmDriver>(address, false);
+  if (key == "dyness") return std::make_unique<PylontechRs485AlarmDriver>(address, true);
   if (key == "pylontech-system") return std::make_unique<PylontechSystemDriver>();
   if (key == "daly" || key == "daly-rs485") return std::make_unique<drivers::DalyDriver>();
   if (key == "jbd") return std::make_unique<drivers::JbdDriver>();

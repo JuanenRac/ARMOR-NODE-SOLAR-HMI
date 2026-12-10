@@ -46,7 +46,9 @@ bool g_inverters = false;
 std::size_t g_protocol = 0;    // an index of tester::kProtocols
 choice::Choice g_choice;       // what the five lists say
 lv_obj_t* g_list[kRows] = {};
-int g_address = 1;
+int g_address = 0;               // the Modbus unit or the Pylontech/Dyness battery asked; 0: the usual one of the reader (2 for a Pylontech or Dyness master)
+// The address asked: the chosen one, or the usual one of the reader.
+int shown_address() { return g_address > 0 ? g_address : tester::usual_address(tester::kProtocols[g_protocol].key); }
 std::vector<tester::Evaluation> g_evaluations;
 std::size_t g_module = 0;
 tester::Thresholds g_thresholds;
@@ -139,7 +141,7 @@ bool begin_check() {
   const tester::ProtocolInfo& info = tester::kProtocols[g_protocol];
   tester::SessionConfig config;
   config.protocol = info.key;
-  config.address = static_cast<std::uint8_t>(g_address);
+  config.address = static_cast<std::uint8_t>(tester::has_address(info.key) ? shown_address() : 0);
   if (std::string_view(g_choice.protocol) == info.key) {
     config.port = static_cast<int>(g_choice.port);
     config.baud = g_choice.baud;
@@ -215,8 +217,10 @@ const char* kind_name() { return g_inverters ? "inverter" : "battery"; }
 
 // g_protocol follows the choice: the rest of the screen reads the protocol from it.
 void follow_choice() {
+  const std::size_t before = g_protocol;
   for (std::size_t i = 0; i < tester::kProtocolCount; ++i)
     if (std::string_view(g_choice.protocol) == tester::kProtocols[i].key) g_protocol = i;
+  if (g_protocol != before) g_address = 0;   // another reader starts from its own usual address
 }
 
 void remember() {
@@ -264,8 +268,8 @@ void on_press(lv_event_t* event) {
   }
   switch (code) {
     case kArm: arm_now(); return;
-    case kAddressDown: g_address = std::max(1, g_address - 1); later(); return;
-    case kAddressUp: g_address = std::min(247, g_address + 1); later(); return;
+    case kAddressDown: g_address = std::max(1, shown_address() - 1); later(); return;
+    case kAddressUp: g_address = std::min(247, shown_address() + 1); later(); return;
     case kStart: remember(); begin_check(); later(); return;
     case kStop: g_session.stop(); g_stage = Stage::kSetup; later(); return;
     case kBackToSetup: g_stage = Stage::kSetup; later(); return;
@@ -388,12 +392,12 @@ void page_setup() {
   label(g_screen, 24, 380, 976, word(community ? "tester_community" : "tester_documented"), small_font(), community ? 0xF59E0B : 0x9FB0C7);
   if (missing) label(g_screen, 24, 412, 976, word("tester_needs_adapter"), small_font(), 0xF59E0B);
   if (g_context.simulated && choice::needs_adapter(g_choice.port)) label(g_screen, 24, 444, 976, word("tester_simulated"), small_font(), 0xF59E0B);
-  // the address of a Modbus unit
+  // the address of a Modbus unit, or of the Pylontech or Dyness battery asked (its DIP switches; 2 is the master)
   const tester::ProtocolInfo& chosen = tester::kProtocols[g_protocol];
-  if (std::string(chosen.key).rfind("modbus-", 0) == 0) {
+  if (tester::has_address(chosen.key)) {
     label(g_screen, 740, 486, 120, word("tester_address"), small_font(), 0x9FB0C7);
     button(860, 478, 48, 44, "-", kAddressDown, 0x334155, 0xF1F5F9);
-    label(g_screen, 912, 488, 40, std::to_string(g_address), small_font(), 0xF1F5F9);
+    label(g_screen, 912, 488, 40, std::to_string(shown_address()), small_font(), 0xF1F5F9);
     button(952, 478, 48, 44, "+", kAddressUp, 0x334155, 0xF1F5F9);
   }
   button(24, 530, 260, 56, word("back"), kLeave, 0x334155, 0xF1F5F9);
@@ -552,7 +556,7 @@ bool start_now(const std::string& protocol_key, int modbus_address) {
     g_protocol = i;
     g_inverters = tester::kProtocols[i].kind == tester::Kind::kInverter;
     choice::set_protocol(g_choice, tester::kProtocols[i].key);   // asked by key: the usual port and speed
-    g_address = std::min(247, std::max(1, modbus_address));
+    g_address = modbus_address <= 0 ? 0 : std::min(247, modbus_address);
     const bool started = begin_check();
     build();
     return started;

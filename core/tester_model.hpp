@@ -45,7 +45,7 @@ struct ProtocolInfo {
   bool verified;          // true only after a real unit has been read: nothing is yet
 };
 
-constexpr std::size_t kProtocolCount = 25;
+constexpr std::size_t kProtocolCount = 26;
 constexpr ProtocolInfo kProtocols[kProtocolCount] = {
     {"pylontech-console", "Pylontech console", Kind::kBattery, Port::kRs232, 115200, true, false},
     {"pylontech-rs485", "Pylontech RS485", Kind::kBattery, Port::kRs485, 115200, false, false},
@@ -72,7 +72,17 @@ constexpr ProtocolInfo kProtocols[kProtocolCount] = {
     {"voltronic-pi30max", "Voltronic PI30 MAX (two PV inputs)", Kind::kInverter, Port::kRs232, 2400, true, false},
     {"voltronic-pi17", "Voltronic / InfiniSolar (PI17)", Kind::kInverter, Port::kRs232, 2400, true, false},
     {"modbus-growatt", "Growatt (Modbus RTU Protocol II)", Kind::kInverter, Port::kRs485, 9600, false, false},
+    {"dyness", "Dyness B4850 / B3 (RS485, 0x42 and 0x47)", Kind::kBattery, Port::kRs485, 9600, false, false},
 };
+
+// The address a reader asks when the person has not chosen one: 2 for a Pylontech or Dyness master (as the node), 1 for a Modbus unit; 0 for the readers that have none.
+inline std::uint8_t usual_address(std::string_view key) {
+  if (key == "pylontech-rs485" || key == "dyness") return 2;
+  if (key.rfind("modbus-", 0) == 0) return 1;
+  return 0;
+}
+// Whether the person may choose the address of a reader.
+inline bool has_address(std::string_view key) { return usual_address(key) != 0; }
 
 inline const ProtocolInfo* protocol(std::string_view key) {
   for (const ProtocolInfo& p : kProtocols) if (key == p.key) return &p;

@@ -37,7 +37,7 @@ class Line {
 
 struct SessionConfig {
   std::string protocol;                 // a key of kProtocols
-  std::uint8_t address = 1;             // Modbus slave address
+  std::uint8_t address = 0;             // the Modbus slave or the Pylontech/Dyness battery asked; 0: the usual one of the reader (usual_address)
   std::uint32_t request_timeout_ms = 1500;   // 200 to 5000
   int retries = 2;                      // a failed cycle is tried again this many times (0 to 3)
   std::uint32_t total_timeout_ms = 60000;    // 5000 to 300000: the whole check
@@ -93,6 +93,7 @@ class Session {
       deadline_ms_ = now_ms + config_.can_listen_ms;
       return true;
     }
+    if (config_.address == 0) config_.address = usual_address(config_.protocol);
     driver_ = make_driver(config_.protocol, config_.address);
     if (!driver_) return fail("unknown_protocol");
     state_ = State::kRunning;
@@ -156,7 +157,7 @@ class Session {
   bool send(const std::vector<std::uint8_t>& bytes, std::uint64_t now_ms) {
     if (bytes.empty()) return true;
     std::string why;
-    if (!gate::allowed(config_.protocol, bytes.data(), bytes.size(), &why)) { finish_failed("refused_by_gate"); return false; }
+    if (!gate::allowed(config_.protocol, bytes.data(), bytes.size(), &why, has_address(config_.protocol) ? config_.address : -1)) { finish_failed("refused_by_gate"); return false; }
     if (!link_->write(bytes.data(), bytes.size())) { finish_failed("write_failed"); return false; }
     ++sent_;
     last_send_ms_ = now_ms;
@@ -165,7 +166,7 @@ class Session {
   }
 
   // The maker's manual of the Pylontech batteries asks for a pause of at least one second between two commands on the RS485: a request that comes sooner waits for it.
-  std::uint32_t pause_ms() const { return (config_.protocol == "pylontech-rs485" || config_.protocol == "pylontech-system") ? 1000 : 0; }
+  std::uint32_t pause_ms() const { return (config_.protocol == "pylontech-rs485" || config_.protocol == "pylontech-system" || config_.protocol == "dyness") ? 1000 : 0; }
   bool send_or_hold(const std::vector<std::uint8_t>& bytes, std::uint64_t now_ms) {
     if (bytes.empty()) { deadline_ms_ = now_ms + config_.request_timeout_ms; return true; }
     const std::uint64_t ready = sent_ == 0 ? now_ms : last_send_ms_ + pause_ms();

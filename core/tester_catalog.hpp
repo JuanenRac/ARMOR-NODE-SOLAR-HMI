@@ -31,6 +31,8 @@ constexpr Equipment kEquipment[] = {
     {"Pylontech", "low voltage series (CAN)", "pylontech-can", Source::kMaker},
     {"Pylontech", "battery pack system (host)", "pylontech-system", Source::kMaker},
     {"Gobel Power", "RN series (RS485)", "pylontech-rs485", Source::kCommunity},
+    {"Dyness", "B4850 / B3 48 V (RS485, Pylontech-like, 0x42 and 0x47)", "dyness", Source::kCommunity},
+    {"Turbo Energy", "2.4 kWh (RS485, Pylontech-like, 0x42 and 0x47)", "dyness", Source::kCommunity},
     {"Deye / Sol-Ark", "low voltage packs (Pylontech-like CAN)", "pylontech-can", Source::kCommunity},
     {"Seplos / BYD LV", "packs with Pylontech-like CAN", "pylontech-can", Source::kCommunity},
     {"Daly", "Smart BMS (UART)", "daly", Source::kMaker},

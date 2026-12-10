@@ -52,11 +52,14 @@ inline bool console(const std::uint8_t* data, std::size_t n) {
   return digits(argument, 2, n_value) && n_value >= 1 && n_value <= 16;
 }
 
-inline bool pylontech_rs485(const std::uint8_t* data, std::size_t n) {
+inline bool pylontech_rs485(const std::uint8_t* data, std::size_t n, int address, bool values_and_parameters_only) {
   if (n < 18 || data[0] != '~' || data[n - 1] != '\r') return false;
   pylontech::Frame frame;
   if (!pylontech::parse_frame(std::string_view(reinterpret_cast<const char*>(data), n), frame)) return false;
   if (frame.cid1 != 0x46) return false;
+  if (address >= 0 && frame.address != static_cast<unsigned>(address)) return false;   // only the battery the person chose
+  // a Dyness B4850 or B3 knows only the values (0x42) and the system parameters (0x47)
+  if (values_and_parameters_only) return frame.cid2 == 0x42 || frame.cid2 == 0x47;
   for (unsigned cid2 : {0x42u, 0x44u, 0x47u, 0x4Fu, 0x51u, 0x92u, 0x93u}) if (frame.cid2 == cid2) return true;   // analogue, alarms, parameters, version, device, limits, serial: reads
   return false;
 }
@@ -89,8 +92,9 @@ inline bool jk(const std::uint8_t* data, std::size_t n) {
   return n == read_all.size() && std::equal(read_all.begin(), read_all.end(), data);
 }
 
-inline bool modbus(const std::uint8_t* data, std::size_t n) {
-  if (n != 8 || (data[1] != 0x03 && data[1] != 0x04)) return false;   // 0x03 and 0x04 read registers; 0x05, 0x06, 0x0F, 0x10 and the rest write
+inline bool modbus(const std::uint8_t* data, std::size_t n, int address) {
+  if (n != 8 || (data[1] != 0x03 && data[1] != 0x04)) return false;
+  if (address >= 0 && data[0] != static_cast<std::uint8_t>(address)) return false;   // only the unit the person chose   // 0x03 and 0x04 read registers; 0x05, 0x06, 0x0F, 0x10 and the rest write
   const unsigned count = static_cast<unsigned>((data[4] << 8) | data[5]);
   if (count < 1 || count > 64) return false;
   const std::uint16_t crc = drivers::crc16_modbus(data, 6);
@@ -139,15 +143,17 @@ inline bool pi17(const std::uint8_t* data, std::size_t n) {
 }
 }  // namespace detail
 
-// Whether `n` bytes may be sent on a port that speaks `protocol_key`. `why` (optional) says what is wrong.
-inline bool allowed(std::string_view protocol_key, const std::uint8_t* data, std::size_t n, std::string* why = nullptr) {
+// Whether `n` bytes may be sent on a port that speaks `protocol_key`. `why` (optional) says what is wrong. `address` (Pylontech RS485, Dyness, Modbus): the only one that may be
+// asked; -1 does not hold the request to one address.
+inline bool allowed(std::string_view protocol_key, const std::uint8_t* data, std::size_t n, std::string* why = nullptr, int address = -1) {
   const auto no = [&](const char* reason) { if (why) *why = reason; return false; };
   if (n == 0) return true;
   if (n > kMostRequestBytes) return no("too_long");
   const ProtocolInfo* info = protocol(protocol_key);
   if (info == nullptr) return no("unknown_protocol");
   if (protocol_key == "pylontech-console") return detail::console(data, n) ? true : no("not_a_reading_command");
-  if (protocol_key == "pylontech-rs485") return detail::pylontech_rs485(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key == "pylontech-rs485") return detail::pylontech_rs485(data, n, address, false) ? true : no("not_a_reading_command");
+  if (protocol_key == "dyness") return detail::pylontech_rs485(data, n, address, true) ? true : no("not_a_reading_command");
   if (protocol_key == "pylontech-system") return detail::pylontech_system(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "daly" || protocol_key == "daly-rs485") return detail::daly(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "jbd") return detail::jbd(data, n) ? true : no("not_a_reading_command");
@@ -158,7 +164,7 @@ inline bool allowed(std::string_view protocol_key, const std::uint8_t* data, std
   if (protocol_key == "voltronic-pi17") return detail::pi17(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi30" || protocol_key == "voltronic-pi30max") return detail::pi30(data, n) ? true : no("not_a_reading_command");
   if (protocol_key == "voltronic-pi18") return detail::pi18(data, n) ? true : no("not_a_reading_command");
-  if (protocol_key.rfind("modbus-", 0) == 0) return detail::modbus(data, n) ? true : no("not_a_reading_command");
+  if (protocol_key.rfind("modbus-", 0) == 0) return detail::modbus(data, n, address) ? true : no("not_a_reading_command");
   return no("this_protocol_sends_nothing");   // CAN and VE.Direct are only listened to
 }
 

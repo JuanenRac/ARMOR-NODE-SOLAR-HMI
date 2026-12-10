@@ -81,7 +81,7 @@ inline std::vector<int> speeds(std::string_view key) {
     for (const int b : more) if (std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
   };
   if (family(key) == "modbus") add({9600, 19200, 4800, 38400, 115200, 2400});
-  else if (family(key) == "pylontech" && info->port != Port::kCan) add({115200, 9600});
+  else if ((family(key) == "pylontech" || key == "dyness") && info->port != Port::kCan) add({115200, 9600});
   else if (key == "jk") add({115200, 9600});
   else if (key == "ant") add({19200, 9600});
   return out;
