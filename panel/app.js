@@ -172,9 +172,10 @@ function linkNotes(data) {
 // seconds, so what was read is kept here and a chart asks again only after a minute; a gap in the readings stays a gap in the line.
 const charts = {};   // by node/device: { minutes, metric, data, asked, open }
 // The look of the charts and of the flow of energy: style.css is the copy shared by every panel, so the rules only this page needs are added here.
+// The page's policy (Content-Security-Policy: default-src 'self') refuses a <style> element made by a script, which left the charts black and without lines: the rules go
+// in a style sheet built by the script, which the policy allows; a browser without them gets the element (and the plain look).
 (function addChartStyle() {
-  const style = document.createElement("style");
-  style.textContent = [
+  const rules = [
   ".chart { display: block; width: 100%; height: auto; margin-top: .6rem; }",
   ".chart .grid-line { stroke: var(--line-soft); stroke-width: 1; }",
   ".chart .axis { fill: var(--muted); font: 11px var(--mono); }",
@@ -190,6 +191,14 @@ const charts = {};   // by node/device: { minutes, metric, data, asked, open }
   "@keyframes flow-out { to { stroke-dashoffset: 14; } }",
   "@media (prefers-reduced-motion: reduce) { .flow .wire.live { animation: none; } }"
   ].join("\n");
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(rules);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    return;
+  } catch (error) { /* an older browser */ }
+  const style = document.createElement("style");
+  style.textContent = rules;
   document.head.appendChild(style);
 })();
 

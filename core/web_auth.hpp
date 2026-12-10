@@ -12,6 +12,10 @@
 namespace armor::solarhmi::web {
 
 constexpr const char* kCookie = "armor_session_tls";
+// the session of a plain HTTP sign-in has a name of its own: a browser does not let an address that is not HTTPS replace a `Secure` cookie of the same name, so a cookie
+// left from an HTTPS sign-in would hide it and the page would fall back to the sign-in without a word
+constexpr const char* kCookiePlain = "armor_session_http";
+inline const char* cookie_name(bool secure) { return secure ? kCookie : kCookiePlain; }
 constexpr int kCookieSeconds = 30 * 60;
 constexpr std::size_t kMaxBody = 512;   // of a sign-in (core/web_api.hpp kMaxEditBody: of a change)
 
@@ -25,8 +29,8 @@ inline bool set_account(auth::UserStore& users, std::string_view name, std::stri
 inline std::string account_name(const auth::UserStore& users) { return users.empty() ? std::string() : users.users().front().name; }
 
 // The session token of a "Cookie" header, or "".
-inline std::string token_of(std::string_view cookies) {
-  const std::string key = std::string(kCookie) + "=";
+inline std::string token_of(std::string_view cookies, bool secure = true) {
+  const std::string key = std::string(cookie_name(secure)) + "=";
   std::size_t at = 0;
   while (at < cookies.size()) {
     while (at < cookies.size() && (cookies[at] == ' ' || cookies[at] == ';')) ++at;
@@ -41,7 +45,7 @@ inline std::string token_of(std::string_view cookies) {
 
 // `secure` is false only for a request that came over plain HTTP: a browser does not keep a `Secure` cookie from an address that is not HTTPS, so nobody could sign in.
 inline std::string cookie_value(std::string_view token, int max_age, bool secure = true) {
-  return std::string(kCookie) + "=" + std::string(token) + "; Path=/; HttpOnly; SameSite=Strict;" + (secure ? " Secure;" : "") + " Max-Age=" + std::to_string(max_age);
+  return std::string(cookie_name(secure)) + "=" + std::string(token) + "; Path=/; HttpOnly; SameSite=Strict;" + (secure ? " Secure;" : "") + " Max-Age=" + std::to_string(max_age);
 }
 
 struct LoginAnswer {

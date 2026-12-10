@@ -166,8 +166,10 @@ void http_and_https() {
   CHECK(over_http.find("Secure") == std::string::npos);
   CHECK(over_http.find("HttpOnly") != std::string::npos && over_http.find("SameSite=Strict") != std::string::npos && over_http.find("Max-Age=60") != std::string::npos);
   CHECK(web::cookie_value("t", 60) == over_https);
-  // a session made over HTTP is the same session over HTTPS: the token is read from the cookie of either
-  CHECK(web::token_of(over_http.substr(0, over_http.find(';'))) == "t" && web::token_of(over_https.substr(0, over_https.find(';'))) == "t");
+  // each scheme reads its own cookie: a Secure cookie left from HTTPS cannot hide the session of a plain HTTP sign-in (a browser does not let HTTP replace it)
+  CHECK(web::token_of(over_http.substr(0, over_http.find(';')), false) == "t" && web::token_of(over_https.substr(0, over_https.find(';'))) == "t");
+  CHECK(over_http.rfind("armor_session_http=", 0) == 0 && over_https.rfind("armor_session_tls=", 0) == 0);
+  CHECK(web::token_of("armor_session_tls=old; armor_session_http=new", false) == "new" && web::token_of("armor_session_tls=old; armor_session_http=new") == "old");
   // the setting: on by default (with the access on), kept, switched by the console and shown
   CHECK(PanelConfig{}.web_http);
   CHECK(read_config("{}").web_http && !read_config("{\"web_http\":false}").web_http);

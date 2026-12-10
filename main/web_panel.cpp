@@ -128,7 +128,7 @@ void common_headers(httpd_req_t* request) {
 std::string signed_in(httpd_req_t* request) {
   std::lock_guard<std::mutex> guard(g_gate_lock);
   if (g_end_sessions.exchange(false)) g_gate->end_all();
-  return g_gate->who(token_of(header_of(request, "Cookie")), now_ms());
+  return g_gate->who(token_of(header_of(request, "Cookie"), secure_of(request)), now_ms());
 }
 
 void* tls_calloc(std::size_t count, std::size_t size) {
@@ -328,7 +328,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kLogout) {
     {
       std::lock_guard<std::mutex> guard(g_gate_lock);
-      g_gate->logout(token_of(header_of(request, "Cookie")));
+      g_gate->logout(token_of(header_of(request, "Cookie"), secure_of(request)));
     }
     const std::string expired = cookie_value("", 0, secure_of(request));
     httpd_resp_set_hdr(request, "Set-Cookie", expired.c_str());
