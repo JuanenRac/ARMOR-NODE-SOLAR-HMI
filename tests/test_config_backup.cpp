@@ -68,10 +68,13 @@ int main() {
   flipped[data] = flipped[data] == '0' ? '1' : '0';
   CHECK(nothing(backup::load(PanelConfig{}, flipped, kPhrase), "wrong_passphrase"));
 
-  // not a file of this kind, or a value no setting takes
+  // not a file of this kind: nothing
   CHECK(nothing(backup::load(PanelConfig{}, "{}", ""), "invalid"));
   CHECK(nothing(backup::load(PanelConfig{}, "not json", ""), "invalid"));
-  CHECK(nothing(backup::load(PanelConfig{}, replaced(open, "\"language\":\"es\"", "\"language\":\"xx\""), ""), "refused"));
-  CHECK(nothing(backup::load(PanelConfig{}, replaced(open, "\"language\"", "\"web.edit\""), ""), "refused"));
+  // a value no setting takes, or a setting that never travels (web.edit): left out and named, the rest is read, the value of now stays
+  got = backup::load(PanelConfig{}, replaced(open, "\"language\":\"es\"", "\"language\":\"xx\""), "");
+  CHECK(got.error.empty() && got.refused.size() == 1 && got.refused[0] == "language" && got.next.language == "en" && got.next.host == "192.0.2.10");
+  got = backup::load(PanelConfig{}, replaced(open, "\"language\"", "\"web.edit\""), "");
+  CHECK(got.error.empty() && got.unknown.size() == 1 && got.unknown[0] == "web.edit" && !got.next.web_edit && got.missing.size() == 1 && got.missing[0] == "language");
   FINISH("test_config_backup");
 }

@@ -640,7 +640,84 @@ function systemPage(data) {
     card(t('web_password'), el('form', {
       onsubmit: (event) => { event.preventDefault(); send(passwordSaid, 'password', { current: current.input.value, password: next.input.value }); },
     }, field(t('current_password'), current.view), field(t('new_password'), next.view), actions(change), passwordSaid)),
-    card(t('backup_title'), el('p', {}, copy), field(t('restore'), file), actions(restart), said))];
+    card(t('backup_title'), el('p', {}, copy), field(t('restore'), file), actions(restart), said),
+    importCard(data))];
+}
+
+// Settings exported to the microSD card taken back: an export of the card or a settings file of this computer, its passphrase when it holds passwords, what it would change,
+// and only then the apply, with the current password and a last question. The board reads the file again and takes it as a whole, or not at all if anything changed meanwhile.
+function importCard(data) {
+  const said = el('div', {});
+  const changes = el('div', {});
+  const folder = choice([['', t('import_pick')]], '');
+  const file = el('input', { type: 'file', accept: 'application/json,.json' });
+  const passphrase = passwordBox({ autocomplete: 'off', maxlength: '128' });
+  const current = passwordBox({ autocomplete: 'current-password', maxlength: '64' });
+  const pick = { text: '', token: '' };   // the file of this computer, and the token of the last preview
+  const tell = (text, bad) => { said.className = bad ? 'err' : 'note info'; said.textContent = text; };
+  // why not, in the words of an import when it has them (needs_passphrase, wrong_passphrase, unchanged...), else as every other answer of the board
+  const reason = (answer) => {
+    const code = answer.data.error || 'failed';
+    return (TEXT['import_' + code] ? t('import_' + code) : t(code)) + (answer.data.key ? ': ' + answer.data.key : '') + (answer.data.wait_s ? ' (' + answer.data.wait_s + ' s)' : '');
+  };
+  const asked = () => (folder.value ? { folder: folder.value } : { text: pick.text });
+  const forget = () => { pick.token = ''; changes.replaceChildren(); apply.disabled = true; };
+
+  // the card is read once each time this button is pressed, never by itself
+  async function listed() {
+    forget();
+    const answer = await api('sd/imports');
+    if (answer.status !== 200) return tell(reason(answer), true);
+    folder.replaceChildren(el('option', { value: '' }, t('import_pick')), ...answer.data.folders.map((name) => el('option', { value: name }, name)));
+    return tell(answer.data.folders.length ? t('import_listed') + ' ' + answer.data.folders.length : t('import_none'), !answer.data.folders.length);
+  }
+
+  async function looked() {
+    forget();
+    if (!folder.value && !pick.text) return tell(t('import_pick'), true);
+    const answer = await api('config/import/preview', Object.assign(asked(), { passphrase: passphrase.input.value }));
+    // what the file leaves out keeps the value of now: settings this screen does not know (an older or newer version), values it refuses, settings the file does not have
+    const notes = [['unknown', 'import_unknown'], ['refused', 'import_refused_values'], ['missing', 'import_missing']]
+      .filter(([name]) => (answer.data[name] || []).length).map(([name, word]) => el('p', { class: 'muted' }, t(word) + ' ' + answer.data[name].join(', ')));
+    if (answer.status !== 200) {
+      changes.replaceChildren(...notes);
+      return tell(reason(answer), answer.data.error !== 'unchanged');
+    }
+    const rows = answer.data.changes.map((line) => el('tr', {}, el('td', { class: 'mono' }, line.key), el('td', {}, line.before === '' ? '-' : line.before), el('td', {}, line.after === '' ? '-' : line.after)));
+    for (const name of answer.data.secrets) rows.push(el('tr', {}, el('td', { class: 'mono' }, name), el('td', {}, '-'), el('td', {}, t('import_secret_replaced'))));
+    changes.replaceChildren(el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, t('import_setting')), el('th', {}, t('import_before')), el('th', {}, t('import_after')))),
+      el('tbody', {}, ...rows))),
+      answer.data.orders_off ? el('div', { class: 'note' }, t('import_orders_off')) : null, ...notes,
+      el('p', { class: 'muted' }, t(answer.data.restart ? 'import_restart' : 'import_at_once')));
+    pick.token = answer.data.token;
+    apply.disabled = !data.edit;
+    return tell(t('import_review'), false);
+  }
+
+  async function applied() {
+    if (!pick.token || !window.confirm(t('import_confirm'))) return undefined;
+    const answer = await api('config/import', Object.assign(asked(), { passphrase: passphrase.input.value, token: pick.token, current: current.input.value, confirm: 'IMPORT' }));
+    if (answer.status !== 200) return tell(reason(answer), true);
+    forget();
+    passphrase.input.value = '';
+    current.input.value = '';
+    return tell(t(answer.data.restart ? 'import_restarting' : 'import_applied'), false);
+  }
+
+  file.addEventListener('change', async () => {
+    const chosen = file.files[0];
+    pick.text = chosen ? await chosen.text().catch(() => '') : '';
+    if (pick.text) folder.value = '';
+    forget();
+  });
+  folder.addEventListener('change', () => { if (folder.value) { file.value = ''; pick.text = ''; } forget(); });
+  const list = el('button', { type: 'button', class: 'b', onclick: () => { listed().catch(() => tell(t('no_answer'), true)); } }, t('import_list'));
+  const look = el('button', { type: 'button', class: 'b', onclick: () => { looked().catch(() => tell(t('no_answer'), true)); } }, t('import_preview'));
+  const apply = el('button', { type: 'button', class: 'b primary', onclick: () => { applied().catch(() => tell(t('no_answer'), true)); } }, t('import_apply'));
+  apply.disabled = true;
+  for (const control of [list, look, folder, file]) control.disabled = !data.edit;
+  return card(t('import_title'), el('p', { class: 'muted' }, t('import_help')), actions(list), field(t('import_folder'), folder), field(t('import_file'), file),
+    field(t('import_passphrase'), passphrase.view), actions(look), changes, field(t('current_password'), current.view), actions(apply), said);
 }
 
 function diagnosticsPage(data) {

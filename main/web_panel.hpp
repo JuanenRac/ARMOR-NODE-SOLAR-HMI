@@ -1,9 +1,12 @@
 // ARMOR-NODE-SOLAR-HMI - the HTTPS server of the web access (core/web_api.hpp says what it answers). Nothing of it exists while the access is off. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
+#include "config_import.hpp"
 #include "ota.hpp"
 #include "panel_config.hpp"
 #include "web_api.hpp"
@@ -35,6 +38,12 @@ struct Sources {
   std::function<std::string(const std::string& path)> card_install;   // installs the image of the screen kept on the card at path (with path.sig2): "" when started, or why not
   std::function<void()> restart;     // asks for a restart, made after the answer has left
   std::function<std::string()> radio_update;   // starts the update of the radio chip from the image of the card: "" when started, or why not (absent: not in this build)
+  // settings exported to the card taken back (core/config_import.hpp): the folders of the exports and the text of one ("" or why not), what a file would change against the
+  // settings of now, and saving that as a whole ("" or "changed", "would_lock_out", "not_saved"; `source` is the browser)
+  std::function<std::string(std::vector<std::string>& folders)> import_list;
+  std::function<std::string(const std::string& folder, std::string& text)> import_read;
+  std::function<restore::Preview(const std::string& text, const std::string& passphrase)> import_preview;
+  std::function<std::string(const restore::Preview& preview, std::uint32_t source)> import_apply;
 };
 
 // Called every second by the main task: starts, stops or starts again the servers as the settings of now ask, so that the switch of the screen works without a restart. The HTTPS

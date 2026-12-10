@@ -21,6 +21,7 @@ constexpr std::uint32_t kStackBytes = 18432;          // the stack of the server
 constexpr std::uint32_t kStartFloor = 64u * 1024u;    // free internal memory without which the HTTPS server is not started
 constexpr std::uint32_t kPlainFloor = 32u * 1024u;    // the same for the HTTP server, which needs no TLS
 constexpr std::size_t kMaxEditBody = 6144;            // the largest body of a change (the thresholds file of the checker is about 2 KB)
+constexpr std::size_t kMaxImportBody = 40960;         // a settings file sent by the browser for an import (at most 16 KB, escaped in JSON) with its passphrase
 constexpr int kRetryAfterS = 30;                      // a server that could not start is tried again after this
 constexpr std::uint32_t kServeFloor = 8u * 1024u;     // largest free internal block under which a request is answered "busy"
 
@@ -84,7 +85,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdExport, kSdInstall, kHistory, kRadioUpdate, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdExport, kSdInstall, kHistory, kRadioUpdate, kSdImports, kImportPreview, kImportApply, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -123,6 +124,9 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/sd/install") return Route::kSdInstall;
   if (path == "/api/v1/history") return Route::kHistory;
   if (path == "/api/v1/radio/update") return Route::kRadioUpdate;
+  if (path == "/api/v1/sd/imports") return Route::kSdImports;
+  if (path == "/api/v1/config/import/preview") return Route::kImportPreview;
+  if (path == "/api/v1/config/import") return Route::kImportApply;
   return Route::kNotFound;
 }
 

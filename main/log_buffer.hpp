@@ -12,4 +12,7 @@ void start();
 // The text since position `from`, without passwords, and the position to ask from next.
 std::string read(std::uint32_t from, std::uint32_t& next);
 
+// All that is kept (not only the last piece read() gives at once), without passwords: for the export to the card.
+std::string read_all();
+
 }  // namespace armor::solarhmi::logbuf

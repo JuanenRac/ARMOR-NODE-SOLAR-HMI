@@ -42,6 +42,10 @@ add_executable(test_release_check test_release_check.cpp)
 add_executable(test_config_backup test_config_backup.cpp)
 target_include_directories(test_config_backup PRIVATE "${CORE}")
 add_test(NAME test_config_backup COMMAND test_config_backup)
+# that file taken back from the card: the folders offered, what it would change, the token of the preview and what a browser may send
+add_executable(test_config_import test_config_import.cpp)
+target_include_directories(test_config_import PRIVATE "${CORE}")
+add_test(NAME test_config_import COMMAND test_config_import)
 add_executable(test_web test_web.cpp)
 # how long a web request may take to bring its body, and reading away what a refused request left
 add_executable(test_body_guard test_body_guard.cpp)

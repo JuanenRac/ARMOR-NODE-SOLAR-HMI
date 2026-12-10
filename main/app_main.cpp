@@ -1,6 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the start of the firmware: it says what the board is, starts screen, touch and cable network, and shows the board check screen. Set up from the serial console
 // (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and an order to a battery is sent only while a person has turned that on at the screen. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <ctime>
@@ -8,8 +9,10 @@
 #include <string>
 #include <utility>
 
+#include "admin_sources.hpp"
 #include "board.h"
 #include "board_info.hpp"
+#include "config_import.hpp"
 #include "crash_report.hpp"
 #include "demo_plant.hpp"
 #include "diag_ui.hpp"
@@ -319,6 +322,134 @@ std::string export_settings_and_log(std::string& folder) {
   return armor::solarhmi::sdtools::export_to_card(copy, folder);
 }
 
+// ---- settings exported to the card taken back (core/config_import.hpp) ----
+// What a file would change, made against a copy of the settings of now; the passphrase turns into the key with the SHA of the chip.
+armor::solarhmi::restore::Preview import_preview(const std::string& text, const std::string& passphrase) {
+  armor::solarhmi::PanelConfig copy;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    copy = g_edited;
+  }
+  return armor::solarhmi::restore::preview(copy, text, passphrase, &armor::solarhmi::sdtools::derive_key);
+}
+
+// Saves what a preview would leave, as a whole, only when the settings are still the ones it was made against. `source`: the browser that asked (0: the screen), so that a list
+// of allowed networks that would shut it out is refused as a change from the web is. "" saved; otherwise "changed", "would_lock_out" or "not_saved".
+std::string import_apply(const armor::solarhmi::restore::Preview& preview, std::uint32_t source) {
+  std::lock_guard<std::mutex> guard(g_config_lock);
+  if (!armor::solarhmi::restore::same_settings(g_edited, preview.base)) return "changed";
+  if (source != 0 && preview.next.web_sources != g_edited.web_sources && !armor::adminsrc::allowed(source, preview.next.web_sources)) return "would_lock_out";
+  if (!armor::solarhmi::store::save_config(preview.next)) return "not_saved";
+  g_edited = preview.next;
+  armor::solarhmi::net::allow_orders(g_edited.battery_orders);
+  apply_time_zone(g_edited.time_zone);
+  ESP_LOGW(TAG, "settings taken from a file: %u changed, %u passwords replaced%s", static_cast<unsigned>(preview.lines.size()), static_cast<unsigned>(preview.secrets.size()),
+           preview.restart ? ", restarting" : "");
+  return "";
+}
+
+// The reading for the screen runs in a task of its own, so that the drawing task never waits for the card or the rounds of a passphrase.
+struct ImportJob {
+  std::mutex lock;
+  bool running = false, ready = false;
+  std::string folder, passphrase;              // what to read; the passphrase is wiped when read
+  armor::solarhmi::restore::Preview result;    // the last reading; applied only by import_take's caller through import_apply
+  bool held = false;                           // `result` was handed to the screen and may be applied
+};
+ImportJob g_import;
+
+void import_task(void*) {
+  std::string folder, passphrase;
+  {
+    std::lock_guard<std::mutex> guard(g_import.lock);
+    folder = g_import.folder;
+    passphrase.swap(g_import.passphrase);
+  }
+  std::string text;
+  armor::solarhmi::restore::Preview preview;
+  const std::string error = armor::solarhmi::sdtools::read_export(folder, text);
+  if (error.empty()) preview = import_preview(text, passphrase);
+  else preview.error = error;
+  std::fill(passphrase.begin(), passphrase.end(), '\0');
+  ESP_LOGI(TAG, "settings file %s read: %s (stack left %u)", folder.c_str(), preview.error.empty() ? "ready" : preview.error.c_str(), static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+  {
+    std::lock_guard<std::mutex> guard(g_import.lock);
+    g_import.result = std::move(preview);
+    g_import.running = false;
+    g_import.ready = true;
+  }
+  vTaskDelete(nullptr);
+}
+
+bool import_begin(const std::string& folder, const std::string& passphrase) {
+  {
+    std::lock_guard<std::mutex> guard(g_import.lock);
+    if (g_import.running) return false;
+    g_import.running = true;
+    g_import.ready = false;
+    g_import.held = false;
+    g_import.result = armor::solarhmi::restore::Preview{};
+    g_import.folder = folder;
+    g_import.passphrase = passphrase;
+  }
+  if (xTaskCreate(import_task, "sd-import", 10240, nullptr, 2, nullptr) != pdPASS) {
+    std::lock_guard<std::mutex> guard(g_import.lock);
+    std::fill(g_import.passphrase.begin(), g_import.passphrase.end(), '\0');
+    g_import.passphrase.clear();
+    g_import.running = false;
+    return false;
+  }
+  return true;
+}
+
+bool import_take(armor::solarhmi::ui::ImportView& out) {
+  std::lock_guard<std::mutex> guard(g_import.lock);
+  if (!g_import.ready) return false;
+  g_import.ready = false;
+  const armor::solarhmi::restore::Preview& found = g_import.result;
+  out = armor::solarhmi::ui::ImportView{};
+  out.folder = g_import.folder;
+  out.error = found.error;
+  out.key = found.key;
+  out.has_secrets = found.has_secrets;
+  out.restart = found.restart;
+  out.orders_off = found.orders_off;
+  out.lines = found.lines;
+  out.secrets = found.secrets;
+  out.unknown = found.unknown;
+  out.refused = found.refused;
+  out.missing = found.missing;
+  g_import.held = found.error.empty();
+  return true;
+}
+
+void import_forget() {
+  std::lock_guard<std::mutex> guard(g_import.lock);
+  g_import.held = false;
+  if (!g_import.running) g_import.result = armor::solarhmi::restore::Preview{};   // the passwords it would set go with it
+}
+
+// The second touch of the screen: the PIN session is asked again here, whatever the screen offered.
+std::string import_apply_from_screen() {
+  {
+    std::lock_guard<std::mutex> guard(g_pin_lock);
+    if (!armor::solarhmi::setup_allowed(g_pin.record().set, g_pin.unlocked(now_ms()), g_config.demo || g_config.server_ready())) return "locked";
+  }
+  armor::solarhmi::restore::Preview preview;
+  {
+    std::lock_guard<std::mutex> guard(g_import.lock);
+    if (!g_import.held || g_import.running) return "nothing_read";
+    preview = g_import.result;
+    g_import.held = false;
+    g_import.result = armor::solarhmi::restore::Preview{};
+  }
+  const std::string error = import_apply(preview, 0);
+  if (!error.empty()) return error;
+  if (!preview.restart) return "";
+  g_restart_asked.store(true);   // the main task restarts a second later, when the screen has said so
+  return "restart";
+}
+
 armor::solarhmi::web::Sources web_sources() {
   armor::solarhmi::web::Sources sources;
   sources.settings = [] {
@@ -383,6 +514,10 @@ armor::solarhmi::web::Sources web_sources() {
   sources.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
   sources.card_export = [](std::string& folder) { return export_settings_and_log(folder); };
   sources.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
+  sources.import_list = [](std::vector<std::string>& folders) { return armor::solarhmi::sdtools::list_exports(folders); };
+  sources.import_read = [](const std::string& folder, std::string& text) { return armor::solarhmi::sdtools::read_export(folder, text); };
+  sources.import_preview = import_preview;
+  sources.import_apply = import_apply;
 #if CONFIG_SOLAR_WIFI
   sources.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
 #endif
@@ -738,6 +873,11 @@ void start_screen() {
   actions.card_installable = [](const std::string& path) { return armor::solarhmi::sdtools::installable(path); };
   actions.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
   actions.card_install_result = [] { return armor::solarhmi::sdtools::install_result(); };
+  actions.import_list = [](std::vector<std::string>& folders) { return armor::solarhmi::sdtools::list_exports(folders); };
+  actions.import_begin = import_begin;
+  actions.import_take = import_take;
+  actions.import_apply = import_apply_from_screen;
+  actions.import_forget = import_forget;
 #if CONFIG_SOLAR_WIFI
   actions.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
 #endif

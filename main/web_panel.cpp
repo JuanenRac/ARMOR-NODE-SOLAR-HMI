@@ -9,11 +9,14 @@
 #include <netinet/in.h>
 #include <sys/socket.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <mutex>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "admin_sources.hpp"
 #include "board_info.hpp"
@@ -283,6 +286,48 @@ esp_err_t radio_update(httpd_req_t* request, const std::string& user, const std:
   return send_json(request, status_line(200), "{\"ok\":true}");
 }
 
+// Settings exported to the card taken back (core/config_import.hpp). The preview says what a file would change; the apply asks besides for the word IMPORT and the current
+// password, with the waits of a sign-in (it can replace the server, its account and the passwords at once), reads the file again and takes it only when the token of the
+// preview still matches: another file, or settings changed in between, and nothing is applied. A file is taken as a whole or not at all.
+esp_err_t import_settings(httpd_req_t* request, const std::string& user, const std::string& body, bool apply) {
+  if (!g_pages.import_read || !g_pages.import_preview || !g_pages.import_apply) return send_json(request, status_line(404), error_json("not_available"));
+  restore::Request asked = restore::request_of(body);
+  if (!asked.valid) return send_json(request, status_line(400), error_json("invalid"));
+  if (apply) {
+    json::Value document;
+    if (!json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != "IMPORT") return send_json(request, status_line(400), error_json("confirm_required"));
+    json::Writer check;
+    check.begin_object().field("user", user).field("password", document.string_or("current", "")).end_object();
+    LoginAnswer answer;
+    {
+      std::lock_guard<std::mutex> guard(g_gate_lock);
+      answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
+      if (answer.status == 200) g_gate->logout(answer.token);
+    }
+    if (answer.status == 401) return send_json(request, status_line(403), error_json("wrong_credentials"));
+    if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+  }
+  std::string text = asked.text;
+  if (!asked.folder.empty()) {
+    const std::string error = g_pages.import_read(asked.folder, text);
+    if (!error.empty()) return send_json(request, status_line(error == "no_card" ? 409 : 404), error_json(error));
+  }
+  const restore::Preview preview = g_pages.import_preview(text, asked.passphrase);
+  std::fill(asked.passphrase.begin(), asked.passphrase.end(), '\0');
+  ESP_LOGI(TAG, "settings file %s: %s, server stack left %u", apply ? "applied" : "looked at", preview.error.empty() ? "good" : preview.error.c_str(),
+           static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+  if (!apply || !preview.error.empty()) return send_json(request, status_line(preview.error.empty() ? 200 : 422), restore::preview_json(preview));
+  if (asked.token != preview.token) return send_json(request, status_line(409), error_json("changed"));
+  const std::string error = g_pages.import_apply(preview, source_of(request));
+  if (!error.empty()) return send_json(request, status_line(error == "changed" ? 409 : error == "would_lock_out" ? 400 : 500), error_json(error));
+  ESP_LOGW(TAG, "settings taken from a file by a signed-in browser");
+  json::Writer w;
+  w.begin_object().field("ok", true).field("restart", preview.restart).end_object();
+  const esp_err_t sent = send_json(request, status_line(200), w.str());
+  if (preview.restart) g_pages.restart();
+  return sent;
+}
+
 // The core dump of the last crash holds the memory the screen had, which can include a secret: signed in, changes from the web switched on and over HTTPS only.
 esp_err_t send_dump(httpd_req_t* request) {
   if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
@@ -361,7 +406,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
       route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
-      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate)
+      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kImportPreview && route != Route::kImportApply)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -372,7 +417,9 @@ esp_err_t post_answer(httpd_req_t* request) {
     const files::Answer answer = files::upload(request);
     return send_json(request, status_line(answer.status), answer.body);
   }
-  if (!read_body(request, kMaxEditBody, body, answered)) return answered;
+  const bool importing = route == Route::kImportPreview || route == Route::kImportApply;   // its body may carry a whole settings file
+  if (!read_body(request, importing ? kMaxImportBody : kMaxEditBody, body, answered)) return answered;
+  if (importing) return import_settings(request, user, body, route == Route::kImportApply);
   if (route == Route::kPassword) return change_password(request, user, body);
   if (route == Route::kFactoryReset) return factory_reset(request, user, body);
   if (route == Route::kRadioUpdate) return radio_update(request, user, body);
@@ -562,9 +609,17 @@ esp_err_t on_get(httpd_req_t* request) {
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       return send_dump(request);
     case Route::kSdList:
+    case Route::kSdImports:
     case Route::kSdFile: {   // the card: signed in and changes from the web on, also to read
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+      if (route_of(request->uri) == Route::kSdImports) {   // read once each time a person asks
+        if (!g_pages.import_list) return send_json(request, status_line(404), error_json("not_available"));
+        std::vector<std::string> folders;
+        const std::string error = g_pages.import_list(folders);
+        if (!error.empty()) return send_json(request, status_line(409), error_json(error));
+        return send_json(request, status_line(200), restore::folders_json(folders));
+      }
       if (route_of(request->uri) == Route::kSdFile) return files::download(request, common_headers);
       const files::Answer answer = files::list(request->uri);
       return send_json(request, status_line(answer.status), answer.body);

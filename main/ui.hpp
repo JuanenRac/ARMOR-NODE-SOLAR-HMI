@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "battery_order.hpp"
+#include "config_import.hpp"
 #include "fw_prepare.hpp"
 #include "web_api.hpp"
 #include "web_board.hpp"
@@ -64,6 +65,17 @@ struct WifiNetwork {
   std::string ssid;
   int rssi = -100;       // dBm
   bool secure = true;    // asks for a password
+};
+
+// What a settings file of the card would change, as the import page shows it before anything is applied (core/config_import.hpp). No password is in it, only names.
+struct ImportView {
+  std::string folder;
+  std::string error;                  // "" or why it cannot be applied: "needs_passphrase", "wrong_passphrase", "invalid", "refused" (key), "unchanged", "no_card", "no_file"...
+  std::string key;
+  bool has_secrets = false, restart = false, orders_off = false;
+  std::vector<restore::Line> lines;   // each plain setting before and after
+  std::vector<std::string> secrets;   // the names of the passwords that change
+  std::vector<std::string> unknown, refused, missing;   // left out, the value of now kept: not known here, refused here, not in the file
 };
 
 struct Actions {
@@ -126,9 +138,17 @@ struct Actions {
   std::function<std::string()> card_install_result;
   // Starts the update of the radio chip from the image of the card (main/radio_ota.hpp): "" when it started, or why not. Absent (a build without the radio): no button.
   std::function<std::string()> radio_update;
+  // Settings exported to the card taken back, with the PIN session (core/config_import.hpp): the folders of the exports ("" or why not), reading one with the passphrase typed
+  // ("" for a file without passwords; it runs apart: begin starts it, take gives what it found once), applying what was read as a whole ("" applied, "restart" applied and the
+  // screen restarts by itself, or why not) and forgetting it. Absent: no button.
+  std::function<std::string(std::vector<std::string>& folders)> import_list;
+  std::function<bool(const std::string& folder, const std::string& passphrase)> import_begin;
+  std::function<bool(ImportView& out)> import_take;
+  std::function<std::string()> import_apply;
+  std::function<void()> import_forget;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock, kImport };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

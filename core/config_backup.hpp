@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the settings of the screen saved as a file (for the microSD card) and read back. The plain settings are those a browser may change (core/web_config.hpp); the
 // passwords go in only when a passphrase is typed, and then only encrypted: PBKDF2-HMAC-SHA256 with a random salt, ChaCha20-Poly1305 (core/secret_seal.hpp) with a random nonce, and the
-// header and the plain settings authenticated with them. The passphrase is never kept or written. A file is taken as a whole or not at all. The PIN, the web account, the certificate,
+// header and the plain settings authenticated with them. The passphrase is never kept or written. What a file would change is applied as a whole or not at all; a setting an older or newer version wrote and this one does not know or take is left out and named, never a reason to refuse the file. The PIN, the web account, the certificate,
 // the switch of the battery orders, `web.edit` and the demonstration mode are never in the file. No hardware: tested on a computer.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
@@ -29,12 +29,15 @@ constexpr std::size_t kMaxFile = 16 * 1024;
 
 inline bool passphrase_usable(std::string_view passphrase) { return passphrase.size() >= kMinPassphrase && passphrase.size() <= kMaxPassphrase; }
 
+// PBKDF2-HMAC-SHA256 of a passphrase, one block. The software one of core/pin_gate.hpp by default; a board may give one with its hardware SHA (the same result, sooner).
+using Derive = hash::Digest (*)(std::string_view passphrase, const std::uint8_t* salt, std::size_t salt_size, std::uint32_t iterations);
+
 namespace detail {
 
 inline std::string bytes_text(const std::uint8_t* data, std::size_t size) { return std::string(reinterpret_cast<const char*>(data), size); }
 
-inline seal::Key key_of(std::string_view passphrase, const std::string& salt, std::uint32_t iterations) {
-  const hash::Digest digest = pbkdf2_block(passphrase, reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), iterations);
+inline seal::Key key_of(std::string_view passphrase, const std::string& salt, std::uint32_t iterations, Derive derive = &pbkdf2_block) {
+  const hash::Digest digest = derive(passphrase, reinterpret_cast<const std::uint8_t*>(salt.data()), salt.size(), iterations);
   seal::Key key{};
   for (std::size_t i = 0; i < key.size(); ++i) key[i] = digest[i];
   return key;
@@ -43,12 +46,13 @@ inline seal::Key key_of(std::string_view passphrase, const std::string& salt, st
 // A password itself: screen_value only says whether one is set.
 inline const std::string& secret_of(const PanelConfig& config, std::string_view key) { return key == "server.password" ? config.password : config.wifi_password; }
 
-// What is authenticated with the secrets: the header and every plain setting of the file, in the order of the table.
+// What is authenticated with the secrets: the header and every plain setting of the file, in the order of the file. A file is written in the order of the table of its
+// version (kPlainKeys), so this is the text that version sealed, also when a later version knows more settings or fewer.
 inline std::string bound_text(std::uint32_t iterations, const std::string& salt_hex, const json::Value& values) {
   std::string out = std::string(kFormat) + ":1:" + std::to_string(iterations) + ":" + salt_hex + "\n";
-  for (const char* key : web::kPlainKeys) {
-    const json::Value* value = values.get(key);
-    if (value != nullptr && value->is_string()) out += std::string(key) + "=" + std::to_string(value->text.size()) + ":" + value->text + "\n";
+  for (std::size_t i = 0; i < values.names.size(); ++i) {
+    const json::Value& value = values.items[i];
+    if (value.is_string()) out += values.names[i] + "=" + std::to_string(value.text.size()) + ":" + value.text + "\n";
   }
   return out;
 }
@@ -87,17 +91,21 @@ inline std::string save(const PanelConfig& config, std::string_view passphrase, 
 }
 
 struct Loaded {
-  std::string error;      // "" when the file can be applied; "invalid", "needs_passphrase", "wrong_passphrase" (also a changed file) or "refused"
-  std::string key;        // the setting that was refused
+  std::string error;      // "" when the file can be applied; "invalid", "needs_passphrase" or "wrong_passphrase" (also a changed file)
+  std::string key;        // not used any more: a setting that is not taken is named in `unknown` or `refused`
   bool has_secrets = false;
   PanelConfig next;       // the settings as they would be; only meaningful without an error
   std::vector<std::string> changed;            // the plain settings that would change
   std::vector<std::string> secrets_replaced;   // the NAMES of the passwords that would change, never their values
+  // What is not taken, so that a file of an older or a newer version is still read: settings this screen does not know (or that never travel, such as web.edit), values
+  // it refuses (they keep the value of now), and the settings of this screen the file does not have (they keep the value of now too).
+  std::vector<std::string> unknown, refused, missing;
 };
 
 // Reads a file against the settings of now. Nothing is applied here: the caller shows `changed` and `secrets_replaced`, asks, and then keeps `next`. A file without secrets keeps the
-// passwords the screen holds.
-inline Loaded load(const PanelConfig& current, std::string_view text, std::string_view passphrase) {
+// passwords the screen holds. `derive` turns the passphrase into the key (see Derive). A setting the screen does not know or does not take is left out and named in `unknown` or
+// `refused`, never a reason to refuse the file; only a file that is not of this kind or whose passwords do not open is refused as a whole.
+inline Loaded load(const PanelConfig& current, std::string_view text, std::string_view passphrase, Derive derive = &pbkdf2_block) {
   Loaded out;
   out.next = current;
   const auto fail = [&out, &current](const char* why, const std::string& key = std::string()) {
@@ -106,6 +114,9 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
     out.next = current;
     out.changed.clear();
     out.secrets_replaced.clear();
+    out.unknown.clear();
+    out.refused.clear();
+    out.missing.clear();
     return out;
   };
   json::Value document;
@@ -125,27 +136,48 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
       return fail("invalid");
     if (passphrase.empty()) return fail("needs_passphrase");
     if (!passphrase_usable(passphrase)) return fail("wrong_passphrase");
-    const seal::Key key = detail::key_of(passphrase, salt, iterations);
+    const seal::Key key = detail::key_of(passphrase, salt, iterations, derive);
     if (!seal::decrypt(key, reinterpret_cast<const std::uint8_t*>(nonce.data()), detail::bound_text(iterations, salt_hex, *values), sealed, opened)) return fail("wrong_passphrase");
   }
 
+  // a value is tried on a copy, so that one that is refused leaves nothing behind
+  const auto take = [&out](const std::string& name, const std::string& text) {
+    PanelConfig trial = out.next;
+    if (!screen_set(trial, name, text)) return false;
+    out.next = std::move(trial);
+    return true;
+  };
   for (std::size_t i = 0; i < values->names.size(); ++i) {
     const std::string& name = values->names[i];
     const json::Value& value = values->items[i];
-    if (!web::plain_key(name) || !value.is_string()) return fail("refused", name);
+    if (!web::plain_key(name) || !value.is_string()) {
+      out.unknown.push_back(name);
+      continue;
+    }
     if (screen_value(out.next, name) == value.text) continue;
-    if (!screen_set(out.next, name, value.text)) return fail("refused", name);
+    if (!take(name, value.text)) {
+      out.refused.push_back(name);
+      continue;
+    }
     out.changed.push_back(name);
   }
+  for (const char* key : web::kPlainKeys)
+    if (values->get(key) == nullptr) out.missing.emplace_back(key);
   if (out.has_secrets) {
     json::Value secrets;
     if (!json::parse(opened, secrets) || !secrets.is_object()) return fail("invalid");
     for (std::size_t i = 0; i < secrets.names.size(); ++i) {
       const std::string& name = secrets.names[i];
       const json::Value& value = secrets.items[i];
-      if (!web::secret_key(name) || !value.is_string()) return fail("refused", name);
+      if (!web::secret_key(name) || !value.is_string()) {
+        out.unknown.push_back(name);
+        continue;
+      }
       if (detail::secret_of(out.next, name) == value.text) continue;
-      if (!screen_set(out.next, name, value.text)) return fail("refused", name);
+      if (!take(name, value.text)) {
+        out.refused.push_back(name);
+        continue;
+      }
       out.secrets_replaced.push_back(name);
     }
   }

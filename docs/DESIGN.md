@@ -34,6 +34,27 @@ the card through it, and the card task holds it to mount, check and let go. esp_
 version of the component must be checked against them (the build fails if one is gone; nothing tells if one is added). The pins of the card are powered by LDO channel 4, taken
 once at 3.3 V and kept.
 
+### Settings to the card and back
+
+The export (firmware page of the screen, Files page of the web access) writes a new folder `/armor-export/<date-time>` (or `/armor-export/up-<seconds since the start>` while the
+clock is not set, with `-2`, `-3`... when the name exists) holding `settings.json` and `log.txt` (all of the log kept in memory, without passwords). Each file is written under a
+`.part` name, flushed, synced and closed, and only then renamed, so a cut never leaves a half settings file under its real name. The file (`core/config_backup.hpp`, format
+`armor-solar-hmi-settings` version 1, unchanged since the first version with the export) holds every setting a browser may change (`web::kPlainKeys`); the screen exports it
+without any password. The passwords travel only when a passphrase is given, encrypted (PBKDF2-HMAC-SHA256, ChaCha20-Poly1305, the plain settings authenticated with them in
+the order of the file). The PIN, the web account, the certificate, the switch of the battery orders, `web.edit` and the demonstration never travel.
+
+The import (`core/config_import.hpp`) takes such a folder back. On the screen it is next to the export and needs the PIN session: the exports are listed when the page opens
+or when asked (the card is never read in a loop), the file is read in a task of its own (the rounds of a passphrase run with the SHA of the chip at the lowest priority), the
+page shows each setting before and after and only the names of the passwords, and a second touch applies. On the web access (System page) the same needs a signed-in browser
+with `web.edit` on: `GET /api/v1/sd/imports` lists the exports, `POST /api/v1/config/import/preview` (a folder or the text of a file, and the passphrase) answers the changes
+and a token, and `POST /api/v1/config/import` applies with the token, the word `IMPORT` and the current password of the account (with the waits of a sign-in). The board reads
+the file again and applies only when the token still matches: another file, or settings changed in between, and nothing is applied. What is applied is saved as a whole or
+not at all, with the checks of the keyboard of the screen; another server or account turns the battery orders off, a `web.sources` that would shut the browser out is refused,
+and the screen restarts when a setting that is only read at the start changed. So that a file of another version is always read, a setting this screen does not know (or that
+never travels), a value it refuses and a setting the file does not have are left out with the value of now, and the summary names them; only a file that is not of this kind,
+or whose passwords do not open, is refused as a whole. `tests/test_config_import.cpp` rebuilds a file of the first version with the export and runs export and import setting
+by setting, with and without passwords, and with a table of another version.
+
 ## Web access
 
 Off by default. When it is switched on (setup page or console) it starts without a restart: an HTTPS server on port 443 with a certificate the screen made for itself (its key is sealed in flash, and both go with `forget`). While `web.http` is on (the default once the access is on) a second server answers plain HTTP on port 80 with the very same pages, paths and rules: both register one table of endpoints (`kEndpoints` in `core/web_api.hpp`) with the same handlers, and the only difference is that the cookie of an HTTP request has no `Secure` attribute (a browser would drop it, and nobody could sign in). A password sent over HTTP is readable on the network: switch it off with `set web.http off` where that matters. The TLS handshake offers HTTP/1.1 only (never `h2`), and every answer says `Connection: close` so that a browser opening several connections for the four files of a page does not leave the two served sockets waiting. Only the private networks of a house, or the list of `web.sources`, are answered. At most two connections are served, the buffers of TLS are taken from the external RAM, the HTTPS server is not started with less than 64 KB of internal memory free (the HTTP one needs 32 KB) and answers `busy` when the largest free block is under 8 KB. Its task has a stack of 12 KB in the internal memory (it writes to flash). `GET /api/v1/status` says the free memory and what is left of that stack, and the same figures go to the log.

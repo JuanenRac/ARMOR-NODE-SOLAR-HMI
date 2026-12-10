@@ -62,4 +62,15 @@ std::string read(std::uint32_t from, std::uint32_t& next) {
   return logring::without_passwords(std::move(text));
 }
 
+std::string read_all() {
+  if (g_ring == nullptr) return {};
+  std::uint32_t next = 0;
+  std::string text;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    text = g_ring->read(0, next, sizeof(Kept));
+  }
+  return logring::without_passwords(std::move(text));
+}
+
 }  // namespace armor::solarhmi::logbuf

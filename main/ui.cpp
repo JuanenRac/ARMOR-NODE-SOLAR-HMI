@@ -7,6 +7,7 @@
 #include "flow_model.hpp"
 #include "motion.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <utility>
@@ -46,7 +47,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder };
+enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder, kPassphrase };
 
 std::function<State()> g_source;
 
@@ -2412,6 +2413,8 @@ void on_firmware_simulate(lv_event_t*) {   // only words on the glass
   later();
 }
 
+void on_open_import(lv_event_t*);   // the page that takes back an export of the settings, below
+
 // A wrapped text of the right column from `y` down; returns where the next one goes.
 int firmware_text(int y, const std::string& text, std::uint32_t colour) {
   lv_obj_t* object = paragraph(g_content, 372, y, 636, text, Size::kSmall, colour);
@@ -2462,6 +2465,10 @@ void page_firmware() {
     y = firmware_text(y, word("fwp_pick"), kSoft);
     if (g_actions.card_export) {
       button(g_content, 372, y + 4, 636, 52, word("sdx_button"), kPanelHigh, on_card_export, 0, Size::kSmall);
+      y += 64;
+    }
+    if (g_actions.import_list && may_set_up()) {   // the way back of an export, with the PIN session
+      button(g_content, 372, y + 4, 636, 52, word("sdr_button"), kPanelHigh, on_open_import, 0, Size::kSmall);
       y += 64;
     }
     if (!g_card_note.empty()) firmware_text(y, g_card_note, kAccent);
@@ -2520,6 +2527,235 @@ void page_firmware() {
     y = firmware_text(y, verdict, fw::prepared(checks) ? kOk : kWarn);
   }
   if (shown == 0) y = firmware_text(y, word("fwp_no_equipment"), kSoft);
+  box(g_content, 12, y + 8, 1, 1, kBack, 0);
+}
+
+// ---- settings exported to the card taken back (core/config_import.hpp): the exports, what one would change, and a second touch that applies it as a whole ----
+std::vector<std::string> g_imports;   // the folders of the exports, the newest first
+std::string g_import_error;           // why they could not be listed
+ImportView g_import;                  // what the file chosen would change; no folder while none is chosen
+bool g_import_reading = false;        // the file is being read by another task
+bool g_import_armed = false;          // the apply was touched once: a second touch applies
+std::string g_import_note;            // how the last apply went
+int g_import_waited = 0;
+
+void forget_import() {
+  g_import = ImportView{};
+  g_import_armed = false;
+  if (g_actions.import_forget) g_actions.import_forget();
+}
+
+// The card is read once each time a person asks (it shares its controller with the radio).
+void read_imports() {
+  g_imports.clear();
+  g_import_error = g_actions.import_list ? g_actions.import_list(g_imports) : std::string("no_card");
+}
+
+void on_open_import(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.import_list) return;
+  forget_import();
+  g_import_note.clear();
+  read_imports();
+  g_page = Page::kImport;
+  lv_obj_scroll_to_y(g_content, 0, LV_ANIM_OFF);
+  later();
+}
+void on_import_back(lv_event_t*) {
+  touched();
+  forget_import();
+  g_import_note.clear();
+  g_page = Page::kFirmware;
+  later();
+}
+void on_import_look(lv_event_t*) {
+  touched();
+  if (!may_set_up() || g_import_reading) return;
+  forget_import();
+  g_import_note.clear();
+  read_imports();
+  later();
+}
+
+// The reading runs in another task (a passphrase takes many rounds): ask every 200 ms whether it has answered; give up after two minutes.
+void poll_import(lv_timer_t* timer) {
+  ImportView found;
+  const bool done = g_actions.import_take && g_actions.import_take(found);
+  if (!done && ++g_import_waited < 600) return;
+  if (done) g_import = std::move(found);
+  else g_import.error = "no_answer";
+  g_import_reading = false;
+  lv_timer_delete(timer);
+  if (g_page == Page::kImport) later();
+}
+
+void begin_import(std::string folder, std::string passphrase) {
+  if (!may_set_up() || !g_actions.import_begin || !g_actions.import_take || g_import_reading) return;
+  forget_import();
+  g_import_note.clear();
+  g_import.folder = folder;
+  const bool started = g_actions.import_begin(folder, passphrase);
+  std::fill(passphrase.begin(), passphrase.end(), '\0');
+  if (!started) {
+    g_import.error = "busy";
+  } else {
+    g_import_reading = true;
+    g_import_waited = 0;
+    lv_timer_create(poll_import, 200, nullptr);
+  }
+  later();
+}
+
+void on_import_folder(lv_event_t* event) {
+  touched();
+  const auto at = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (at < g_imports.size()) begin_import(g_imports[at], "");
+}
+
+void on_import_passphrase(lv_event_t*) {
+  touched();
+  if (!may_set_up() || g_import.folder.empty() || g_import_reading) return;
+  g_overlay = Overlay::kPassphrase;
+  later();
+}
+
+// The passphrase is handed to the reading and wiped from the field: it is kept nowhere.
+void on_passphrase_typed(lv_event_t* event) {
+  touched();
+  std::string typed;
+  if (lv_event_get_code(event) == LV_EVENT_READY && g_typed != nullptr) typed = lv_textarea_get_text(g_typed);
+  if (g_typed != nullptr) lv_textarea_set_text(g_typed, "");
+  g_overlay = Overlay::kNone;
+  if (!typed.empty()) begin_import(g_import.folder, typed);
+  std::fill(typed.begin(), typed.end(), '\0');
+  later();
+}
+
+void on_import_apply(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.import_apply || g_import_reading || g_import.folder.empty() || !g_import.error.empty()) return;
+  if (!g_import_armed) {
+    g_import_armed = true;
+    g_import_note = word(g_import.restart ? "sdr_confirm_restart" : "sdr_confirm");
+    later();
+    return;
+  }
+  g_import_armed = false;
+  const std::string result = g_actions.import_apply();
+  if (result.empty() || result == "restart") {
+    forget_import();
+    g_import_note = word(result.empty() ? "sdr_applied" : "sdr_restarting");
+  } else if (result == "changed") {
+    g_import_note = word("sdr_err_changed");
+  } else {
+    g_import_note = word("sdr_failed") + " " + result;
+  }
+  later();
+}
+
+void draw_passphrase() {
+  label(g_layer, 20, 20, 984, word("sdr_passphrase"), Size::kNormal, kInk);
+  g_typed = lv_textarea_create(g_layer);
+  lv_obj_set_pos(g_typed, 20, 70);
+  lv_obj_set_size(g_typed, 880, 60);
+  lv_obj_t* eye = box(g_layer, 914, 70, 90, 60, kPanelHigh);
+  lv_obj_add_flag(eye, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* icon = lv_label_create(eye);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+  lv_obj_set_style_text_color(icon, lv_color_hex(kInk), 0);
+  lv_label_set_text(icon, LV_SYMBOL_EYE_OPEN);
+  lv_obj_center(icon);
+  lv_obj_add_event_cb(eye, on_reveal, LV_EVENT_CLICKED, icon);
+  lv_obj_set_style_text_font(g_typed, &lv_font_montserrat_24, 0);
+  lv_textarea_set_one_line(g_typed, true);
+  lv_textarea_set_password_mode(g_typed, true);
+  lv_textarea_set_max_length(g_typed, static_cast<std::uint32_t>(backup::kMaxPassphrase));
+  lv_obj_t* keyboard = lv_keyboard_create(g_layer);
+  lv_obj_set_size(keyboard, kWidth, 360);
+  lv_obj_align(keyboard, LV_ALIGN_BOTTOM_MID, 0, 0);
+  lv_obj_set_style_text_font(keyboard, &lv_font_montserrat_24, 0);
+  lv_keyboard_set_textarea(keyboard, g_typed);
+  lv_obj_add_event_cb(keyboard, [](lv_event_t*) { touched(); }, LV_EVENT_VALUE_CHANGED, nullptr);   // typing keeps the PIN session open
+  lv_obj_add_event_cb(keyboard, on_passphrase_typed, LV_EVENT_READY, nullptr);
+  lv_obj_add_event_cb(keyboard, on_passphrase_typed, LV_EVENT_CANCEL, nullptr);
+}
+
+// Why a file cannot be applied, in the words of the screen.
+std::string import_error_text(const ImportView& view) {
+  const std::string& error = view.error;
+  if (error == "needs_passphrase" || error == "wrong_passphrase" || error == "invalid" || error == "unchanged") return word("sdr_err_" + error);
+  if (error == "refused") return word("sdr_err_refused") + " " + view.key;
+  if (error == "too_large" || error == "bad_name") return word("sdr_err_invalid");
+  return word("sdr_unreadable") + " " + error;
+}
+
+// What the file leaves out, each with the value of now kept: settings this screen does not know, values it refuses, settings the file does not have.
+int import_notes(int y) {
+  const auto joined = [](const std::vector<std::string>& names) {
+    std::string out;
+    for (const std::string& name : names) out += (out.empty() ? "" : ", ") + name;
+    return out;
+  };
+  if (!g_import.unknown.empty()) y = firmware_text(y, word("sdr_unknown") + " " + joined(g_import.unknown), kSoft);
+  if (!g_import.refused.empty()) y = firmware_text(y, word("sdr_refused_values") + " " + joined(g_import.refused), kWarn);
+  if (!g_import.missing.empty()) y = firmware_text(y, word("sdr_missing") + " " + joined(g_import.missing), kSoft);
+  return y;
+}
+
+void page_import() {
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_import_back, 0);
+  label(g_content, 156, 8, 856, word("sdr_button"), Size::kNormal);
+  label(g_content, 156, 40, 856, word("sdr_never"), Size::kSmall, kSoft);
+  if (!may_set_up()) {   // the PIN session ended: nothing read is shown nor applied
+    label(g_content, 20, 96, 980, word("setup_locked"), Size::kNormal, kWarn);
+    return;
+  }
+  // the exports on the left, the newest first; the card is read again only when asked
+  int row = 76;
+  if (!g_import_error.empty() || g_imports.empty()) {
+    lv_obj_t* why = paragraph(g_content, 12, row, 344, g_import_error.empty() ? word("sdr_none") : g_import_error == "no_card" ? word("fwp_card_none") : word("sdr_unreadable") + " " + g_import_error,
+                              Size::kSmall, kSoft);
+    lv_obj_update_layout(why);
+    row += static_cast<int>(lv_obj_get_height(why)) + 8;
+  }
+  for (std::size_t i = 0; i < g_imports.size(); ++i, row += 58) {
+    const bool here = g_imports[i] == g_import.folder;
+    button(g_content, 12, row, 344, 52, g_imports[i], here ? kAccent : kPanel, on_import_folder, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  }
+  button(g_content, 12, row, 344, 52, word("sd_look"), kPanelHigh, on_import_look, 0, Size::kSmall);
+  // what the file chosen would change, before anything is applied
+  int y = 76;
+  if (g_import.folder.empty()) {
+    y = firmware_text(y, word("sdr_pick"), kSoft);
+    if (!g_import_note.empty()) firmware_text(y, g_import_note, kAccent);
+    return;
+  }
+  y = firmware_text(y, "/armor-export/" + g_import.folder, kInk);
+  if (g_import_reading) {
+    firmware_text(y, word("fwp_reading"), kSoft);
+    return;
+  }
+  if (!g_import.error.empty()) {
+    y = firmware_text(y, import_error_text(g_import), g_import.error == "unchanged" ? kSoft : kWarn);
+    if (g_import.error == "unchanged") y = import_notes(y);
+    if (g_import.error == "needs_passphrase" || g_import.error == "wrong_passphrase") {
+      button(g_content, 372, y + 4, 636, 52, word("sdr_passphrase_button"), kAccent, on_import_passphrase, 0, Size::kSmall, kBack);
+      y += 64;
+    }
+    if (!g_import_note.empty()) firmware_text(y, g_import_note, kAccent);
+    return;
+  }
+  const auto shown = [](const std::string& value) { return value.empty() ? std::string("-") : value; };
+  for (const restore::Line& line : g_import.lines) y = firmware_text(y, line.key + ": " + shown(line.before) + "  ->  " + shown(line.after), kInk);
+  for (const std::string& name : g_import.secrets) y = firmware_text(y, name + ": " + word("sdr_replaced"), kWarn);
+  if (g_import.orders_off) y = firmware_text(y, word("sdr_orders_off"), kWarn);
+  y = import_notes(y);
+  y = firmware_text(y, word(g_import.restart ? "sdr_restart_needed" : "sdr_at_once"), kSoft);
+  button(g_content, 372, y + 4, 636, 52, word("sdr_apply"), g_import_armed ? kWarn : kAccent, on_import_apply, 0, Size::kSmall, kBack);
+  y += 64;
+  if (!g_import_note.empty()) y = firmware_text(y, g_import_note, kAccent);
   box(g_content, 12, y + 8, 1, 1, kBack, 0);
 }
 
@@ -2610,9 +2846,13 @@ void draw_overlay() {
     return;
   }
   lv_obj_remove_flag(g_layer, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kOrderSerial ? LV_OPA_COVER : LV_OPA_80, 0);
+  lv_obj_set_style_bg_opa(g_layer, g_overlay == Overlay::kEdit || g_overlay == Overlay::kNetworks || g_overlay == Overlay::kOrderSerial || g_overlay == Overlay::kPassphrase ? LV_OPA_COVER : LV_OPA_80, 0);
   if (g_overlay == Overlay::kEdit) {
     draw_edit();
+    return;
+  }
+  if (g_overlay == Overlay::kPassphrase) {
+    draw_passphrase();
     return;
   }
   if (g_overlay == Overlay::kNetworks) {
@@ -2699,7 +2939,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware || g_page == Page::kImport) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2757,6 +2997,7 @@ void rebuild() {
     case Page::kSlots: page_slots(); break;
     case Page::kMaintenance: page_maintenance(); break;
     case Page::kFirmware: page_firmware(); break;
+    case Page::kImport: page_import(); break;
   }
   // another page comes in softly; the same page drawn again with new readings does not
   if (!same_page && animations_on()) lv_obj_fade_in(g_content, 160, 0);
@@ -2972,6 +3213,12 @@ void tick(lv_timer_t*) {
   if (person_is_scrolling()) return;   // the new readings are drawn as soon as the finger is up
   if (list_open() && may_set_up()) return;   // an open list is not drawn over; it goes when the PIN session ends
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
+  if (g_overlay == Overlay::kPassphrase && may_set_up()) return;
+  if (g_page == Page::kImport && !may_set_up() && (!g_import.folder.empty() || g_overlay == Overlay::kPassphrase)) {   // the PIN session ended: what was read is forgotten
+    forget_import();
+    if (g_overlay == Overlay::kPassphrase) g_overlay = Overlay::kNone;
+    g_drawn_signature.clear();
+  }
   const bool typing_order = g_overlay == Overlay::kOrderPort || g_overlay == Overlay::kOrderSerial || g_overlay == Overlay::kOrderPin;
   if (typing_order && !g_state.pin_session) {   // the session of the screen ended: what was typed is forgotten (an armed order expires by itself)
     forget_typed();
