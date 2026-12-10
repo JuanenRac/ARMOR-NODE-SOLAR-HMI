@@ -34,6 +34,7 @@ struct Sources {
   std::function<std::string(std::string& folder)> card_export;   // the settings (no password) and the log to a new folder of the card: "" or why not
   std::function<std::string(const std::string& path)> card_install;   // installs the image of the screen kept on the card at path (with path.sig2): "" when started, or why not
   std::function<void()> restart;     // asks for a restart, made after the answer has left
+  std::function<std::string()> radio_update;   // starts the update of the radio chip from the image of the card: "" when started, or why not (absent: not in this build)
 };
 
 // Called every second by the main task: starts, stops or starts again the servers as the settings of now ask, so that the switch of the screen works without a restart. The HTTPS

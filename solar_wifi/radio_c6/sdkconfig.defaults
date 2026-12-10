@@ -1,0 +1,42 @@
+# ARMOR-NODE-SOLAR-HMI radio firmware for the ESP32-C6 of the Guition JC1060P470C. The link must match the screen (sdkconfig of the Wi-Fi build): SDIO, 4 data lines, high speed
+# (the screen clocks it at 40 MHz on slot 1; the pins of the C6 side are fixed by the chip: CLK 19, CMD 18, D0-D3 20-23), and the screen resets the C6 through its EN pin (GPIO 54 of the P4).
+CONFIG_IDF_TARGET="esp32c6"
+
+# esp_hosted, coprocessor side, for an MCU host with the RPC of 3.x
+CONFIG_ESP_HOSTED=y
+CONFIG_ESP_HOSTED_CP=y
+CONFIG_ESP_HOSTED_CP_FOR_MCU=y
+CONFIG_ESP_HOSTED_CP_RPC_V2=y
+CONFIG_ESP_HOSTED_CP_FEAT_WIFI=y
+
+# the link to the screen
+CONFIG_EH_TRANSPORT_CP_SDIO=y
+CONFIG_EH_TRANSPORT_CP_SDIO_MODE_SW_AGGR=y
+CONFIG_EH_TRANSPORT_CP_SDIO_HIGH_SPEED=y
+CONFIG_EH_TRANSPORT_CP_SDIO_PSEND_PSAMPLE=y
+CONFIG_EH_TRANSPORT_CP_SDIO_GPIO_RESET=-1
+# CONFIG_EH_TRANSPORT_CP_SDIO_CHECKSUM is not set
+
+# only Wi-Fi: no Bluetooth, no enterprise networks
+CONFIG_BT_ENABLED=n
+CONFIG_ESP_WIFI_ENTERPRISE_SUPPORT=n
+
+# the image is kept small, so that it fits the update slot of the table the C6 came with, and the same sources give the same bytes
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_APP_REPRODUCIBLE_BUILD=y
+
+# flash and table (used only when the C6 is written by cable)
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=20
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=64
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=64
+CONFIG_ESP_WIFI_AMPDU_TX_ENABLED=y
+CONFIG_ESP_WIFI_TX_BA_WIN=32
+CONFIG_ESP_WIFI_AMPDU_RX_ENABLED=y
+CONFIG_ESP_WIFI_RX_BA_WIN=32
+CONFIG_ESP_CACHE_MALLOC=y

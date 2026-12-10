@@ -1,0 +1,7 @@
+# ARMOR-NODE-SOLAR-HMI radio firmware: the table for a C6 written by cable (4 MB, two slots). An update from the screen writes only the other slot of the table the C6 already has.
+# Name,     Type, SubType, Offset,   Size
+nvs,        data, nvs,     0x9000,   0x4000
+otadata,    data, ota,     0xd000,   0x2000
+phy_init,   data, phy,     0xf000,   0x1000
+ota_0,      app,  ota_0,   0x10000,  0x1C0000
+ota_1,      app,  ota_1,   0x1D0000, 0x1C0000

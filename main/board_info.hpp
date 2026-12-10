@@ -10,6 +10,9 @@ namespace armor::solarhmi::board_info {
 // The chips, memory, temperature, interfaces and slots. The caller adds what only it knows (variant, clock, server).
 web::Board read();
 
+// The radio chip alone (asking the ESP32-C6 may wait for its answer the first time), with the facts of its update.
+web::Radio radio_now();
+
 // The size in bytes of the core dump kept in flash, 0 when there is none.
 std::size_t dump_size();
 // `size` bytes of the dump from `offset`. False when they could not be read.

@@ -261,6 +261,28 @@ esp_err_t factory_reset(httpd_req_t* request, const std::string& user, const std
   return sent;
 }
 
+// The update of the radio chip from the image of the card. Besides the switch of the screen (post_answer) it asks for the word RADIO and the current password, with the waits of a
+// sign-in, as the factory reset: an order that cuts the Wi-Fi for a minute and restarts the screen. It never starts by itself.
+esp_err_t radio_update(httpd_req_t* request, const std::string& user, const std::string& body) {
+  if (!g_pages.radio_update) return send_json(request, status_line(404), error_json("not_available"));
+  json::Value document;
+  if (!json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != "RADIO") return send_json(request, status_line(400), error_json("confirm_required"));
+  json::Writer check;
+  check.begin_object().field("user", user).field("password", document.string_or("current", "")).end_object();
+  LoginAnswer answer;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
+    if (answer.status == 200) g_gate->logout(answer.token);
+  }
+  if (answer.status == 401) return send_json(request, status_line(403), error_json("wrong_credentials"));
+  if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+  const std::string error = g_pages.radio_update();
+  if (!error.empty()) return send_json(request, status_line(error == "busy" ? 409 : 422), error_json(error));
+  ESP_LOGW(TAG, "an update of the radio chip asked by a signed-in browser");
+  return send_json(request, status_line(200), "{\"ok\":true}");
+}
+
 // The core dump of the last crash holds the memory the screen had, which can include a secret: signed in, changes from the web switched on and over HTTPS only.
 esp_err_t send_dump(httpd_req_t* request) {
   if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
@@ -339,7 +361,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
       route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
-      route != Route::kSdExport && route != Route::kSdInstall)
+      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -353,6 +375,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (!read_body(request, kMaxEditBody, body, answered)) return answered;
   if (route == Route::kPassword) return change_password(request, user, body);
   if (route == Route::kFactoryReset) return factory_reset(request, user, body);
+  if (route == Route::kRadioUpdate) return radio_update(request, user, body);
   if (route == Route::kDumpErase) {
     if (!board_info::dump_erase()) return send_json(request, status_line(404), error_json("no_dump"));
     return send_json(request, status_line(200), "{\"ok\":true}");

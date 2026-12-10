@@ -22,6 +22,13 @@ inline const char* radio_verdict(std::uint32_t host_major, std::uint32_t host_mi
 struct Radio {
   std::string state = "none";      // "none", "not_started", "no_answer", "match", "patch", "minor" or "major"
   std::string host, coprocessor;   // versions as "3.1.0", "" when not known
+  // the update of the C6 from the screen (core/radio_update.hpp): the image this build may send ("" none), whether it is offered, and where an update is
+  std::string image;
+  bool offer = false;
+  std::string update = "idle";     // radio::step_name: "idle", "reading", "checking", "asking", "begin", "writing", "ending", "activating", "done" or "failed"
+  std::string reason;              // why it failed: a word of the pages ("radio_bad_hash"...)
+  long long sent = 0, total = 0;
+  bool demo = false;               // made up by the demonstration (core/demo_plant.hpp): never offered
 };
 
 struct Interface {
@@ -49,6 +56,7 @@ struct Board {
   bool server_tls = false;
   std::string link;                    // what the reading of the server last came to
   Radio radio;
+  std::optional<Radio> demo_radio;     // while the demonstration runs: its own radio, beside the real one
   std::vector<Interface> interfaces;
   std::vector<Slot> slots;
 };
@@ -72,7 +80,12 @@ inline std::string board_json(const Board& b) {
   if (b.temperature_c) w.number(*b.temperature_c, 1);
   else w.null();
   w.field("local_time", b.local_time).field("time_zone", b.time_zone).field("server", b.server).field("server_tls", b.server_tls).field("link", b.link);
-  w.key("radio").begin_object().field("state", b.radio.state).field("host", b.radio.host).field("coprocessor", b.radio.coprocessor).end_object();
+  const auto radio = [&w](const char* name, const Radio& r) {
+    w.key(name).begin_object().field("state", r.state).field("host", r.host).field("coprocessor", r.coprocessor).field("image", r.image).field("offer", r.offer).field("update", r.update)
+        .field("reason", r.reason).field("sent", r.sent).field("total", r.total).field("demo", r.demo).end_object();
+  };
+  radio("radio", b.radio);
+  if (b.demo_radio) radio("demo_radio", *b.demo_radio);
   w.key("interfaces").begin_array();
   for (const Interface& i : b.interfaces) {
     w.begin_object().field("name", i.name).field("address", i.address).field("mask", i.mask).field("gateway", i.gateway).field("mac", i.mac);

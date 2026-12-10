@@ -11,6 +11,7 @@
 #include "board.h"
 #include "board_info.hpp"
 #include "crash_report.hpp"
+#include "demo_plant.hpp"
 #include "diag_ui.hpp"
 #include "esp_app_desc.h"
 #include "esp_chip_info.h"
@@ -48,6 +49,7 @@
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "psram_task.hpp"
+#include "radio_ota.hpp"
 #include "ui.hpp"
 #include "update_policy.hpp"
 #include "web_panel.hpp"
@@ -365,6 +367,7 @@ armor::solarhmi::web::Sources web_sources() {
     board.time_zone = g_edited.time_zone;
     if (!g_edited.host.empty()) board.server = g_edited.host + ":" + std::to_string(g_edited.port);
     board.server_tls = g_edited.tls;
+    if (g_config.demo) board.demo_radio = armor::solarhmi::demo::radio_at(seconds_up());   // beside the real one, marked as made up
     return board;
   };
   sources.forget = [] { return armor::solarhmi::store::forget(); };
@@ -380,6 +383,9 @@ armor::solarhmi::web::Sources web_sources() {
   sources.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
   sources.card_export = [](std::string& folder) { return export_settings_and_log(folder); };
   sources.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
+#if CONFIG_SOLAR_WIFI
+  sources.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
+#endif
   return sources;
 }
 
@@ -448,6 +454,8 @@ armor::solarhmi::ui::State screen_state() {
     state.web_http = g_edited.web_http;
   }
   state.web_fingerprint = armor::solarhmi::web::fingerprint();
+  state.radio = armor::solarhmi::radio_ota::seen();
+  if (state.demo) state.demo_radio = armor::solarhmi::demo::radio_at(seconds_up());
   state.generation = generation;
   return state;
 }
@@ -730,6 +738,9 @@ void start_screen() {
   actions.card_installable = [](const std::string& path) { return armor::solarhmi::sdtools::installable(path); };
   actions.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
   actions.card_install_result = [] { return armor::solarhmi::sdtools::install_result(); };
+#if CONFIG_SOLAR_WIFI
+  actions.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
+#endif
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
   actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
   actions.clock = clock_text;
@@ -854,6 +865,7 @@ extern "C" void app_main(void) {
     return g_edited.sd_on;
   });
   armor::solarhmi::update_check::start(g_config.update_check);   // says that a newer release is out; installing is a touch of a person
+  armor::solarhmi::radio_ota::watch();   // the screen warns when the radio chip runs another major version; an update is only ever asked by a person
   const armor::solarhmi::web::Sources pages = web_sources();
   armor::solarhmi::web::service(g_config, pages, network_layer);
   memory_stage("the link, the update look and the web access");

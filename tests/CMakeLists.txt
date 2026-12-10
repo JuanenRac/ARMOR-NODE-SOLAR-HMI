@@ -19,6 +19,10 @@ add_executable(test_solar_view test_solar_view.cpp)
 add_executable(test_pin_gate test_pin_gate.cpp)
 add_executable(test_write_gate test_write_gate.cpp)
 add_executable(test_plant test_plant.cpp)
+# the update of the radio chip (ESP32-C6) from the screen: the warning, the proof of the image and the steps against a double of the link
+add_executable(test_radio_update test_radio_update.cpp)
+target_include_directories(test_radio_update PRIVATE "${CORE}")
+add_test(NAME test_radio_update COMMAND test_radio_update)
 # the order that resets the counters of a battery
 add_executable(test_battery_order test_battery_order.cpp)
 target_include_directories(test_battery_order PRIVATE "${CORE}")

@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -54,6 +55,8 @@ struct State {
   web::State web_state = web::State::kOff;   // what runs of it and, when not everything, why
   bool web_on = false, web_http = true;      // the settings as they are now
   std::string web_fingerprint;     // SHA-256 of its certificate in hexadecimal, or ""
+  web::Radio radio;                // the radio chip (ESP32-C6) as last read, with its update (core/radio_update.hpp); state "none" without one
+  std::optional<web::Radio> demo_radio;   // while the demonstration runs: its made-up radio, shown beside the real one
 };
 
 // One Wi-Fi network found around the screen.
@@ -121,6 +124,8 @@ struct Actions {
   std::function<bool(const std::string& path)> card_installable;
   std::function<std::string(const std::string& path)> card_install;
   std::function<std::string()> card_install_result;
+  // Starts the update of the radio chip from the image of the card (main/radio_ota.hpp): "" when it started, or why not. Absent (a build without the radio): no button.
+  std::function<std::string()> radio_update;
 };
 
 enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock };

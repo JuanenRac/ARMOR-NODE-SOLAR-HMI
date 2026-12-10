@@ -3,6 +3,7 @@
 #include "board_info.hpp"
 
 #include "ota.hpp"
+#include "radio_ota.hpp"
 
 #include <cstdio>
 #include <mutex>
@@ -129,11 +130,18 @@ void radio(web::Radio& out) {
 #else
   out.state = "none";
 #endif
+  radio_ota::fill(out);
 }
 
 void slots(web::Board& board) { board.slots = ota::slots(); }
 
 }  // namespace
+
+web::Radio radio_now() {
+  web::Radio out;
+  radio(out);
+  return out;
+}
 
 web::Board read() {
   web::Board board;

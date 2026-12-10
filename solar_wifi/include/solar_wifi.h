@@ -54,6 +54,17 @@ typedef struct {
 // ESP_ERR_INVALID_STATE while the radio was never started; another error when the ESP32-C6 does not say.
 esp_err_t solar_wifi_versions(solar_wifi_versions_t* out);
 
+// The update of the firmware of the ESP32-C6 over the link (main/radio_update.cpp, core/radio_update.hpp). Each call blocks until the C6 answers or the link gives up; the link is
+// brought up first when the radio was never started. What the C6 says it runs:
+esp_err_t solar_wifi_radio_version(uint32_t out[3]);
+esp_err_t solar_wifi_radio_ota_begin(void);
+// At most solar_wifi_radio_ota_chunk() bytes at a time.
+esp_err_t solar_wifi_radio_ota_write(const uint8_t* data, size_t size);
+esp_err_t solar_wifi_radio_ota_end(void);
+// Sets the new image to start (a C6 with firmware 2.6.0 or later; an older one did it at the end). The screen restarts afterwards, which resets the C6.
+esp_err_t solar_wifi_radio_ota_activate(void);
+size_t solar_wifi_radio_ota_chunk(void);
+
 // The SDMMC controller carries the SDIO link to the ESP32-C6 (slot 1) and the microSD card (slot 0). Whoever mounts, checks or lets go of the card holds this lock, and every transfer
 // of the link and every sector of the card takes it too (sdmmc_share.c, through the linker), so that a command of the card never runs in the middle of one of the link. Recursive.
 void solar_wifi_bus_lock(void);

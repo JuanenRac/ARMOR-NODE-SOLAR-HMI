@@ -134,6 +134,14 @@ the screen, the interrupt and reset of the touch, the size the touch controller 
 The ordinary images do not start the ESP32-C6, so that a radio chip with another firmware version cannot stop the board from starting. Wi-Fi is in an image of its own
 (`rev1-newpanel-wifi`); on the real board the radio works but irregularly, and the C6 may need its firmware updated.
 
+The C6 of the board came with `esp_hosted` 2.3.2 and the screen carries 3.1.0, another major version. `solar_wifi/radio_c6` builds the C6 side with the same 3.1.0 and the link of
+the screen, and the screen can send it over that very link (`core/radio_update.hpp`, `main/radio_ota.cpp`): only the image whose size and SHA-256 the build of the screen recorded
+(`core/radio_image.hpp`), taken from the root of the microSD card because the partition table of the screen is not changed (its `storage` partition is not written on the boards in
+the field, and the application slots must stay free for the screen's own updates). The image is read whole into PSRAM and proved before the link is used, so the card and the link
+never alternate during the update. The C6 writes it to the slot it does not run and checks it before it starts from it; the screen then restarts, which resets the C6. A cut
+before that leaves the C6 with the firmware it had; an image that the C6 accepts but cannot start leaves it without Wi-Fi until it is written by cable (CN3, its serial port).
+It is asked by a person only: Maintenance on the screen with the PIN, or the Update page of the web access with the word RADIO and the password. Not tried on a board.
+
 ## Plan
 
 1. The first power-up on the board with the board check screen, and the pins and timings it shows to be right.

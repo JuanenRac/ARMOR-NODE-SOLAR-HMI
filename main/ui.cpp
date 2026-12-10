@@ -17,6 +17,8 @@
 #include "screen_layout.hpp"
 #include "screen_model.hpp"
 #include "panel_console.hpp"
+#include "radio_image.hpp"
+#include "radio_update.hpp"
 #include "screen_text.hpp"
 #include "setup_choices.hpp"
 #include "web_api.hpp"
@@ -1313,9 +1315,67 @@ void page_slots() {
   if (g_actions.board_figures) button(g_content, 696, 396, 316, 56, word("maintenance_button"), kPanelHigh, on_open_maintenance, 0, Size::kSmall);
 }
 
-// ---- maintenance: what the board says of itself, the last lines of its log, the report of a crash and the reset to the factory state ----
-int g_maintenance_armed = 0;   // 1: erasing the crash report waits for its second touch; 2: the factory reset does
+// ---- the radio chip (ESP32-C6): its firmware against the library of the screen and its update from the card, asked by a person and confirmed with a second touch ----
+bool g_radio_warned = false;   // the warning of another major version is shown once after the start
+std::string g_radio_said;      // why the last update was not started
 
+std::string radio_step_text(const web::Radio& radio) {
+  const std::string& step = radio.update;
+  if (step == "reading") return word("radio_step_reading");
+  if (step == "checking") return word("radio_step_checking");
+  if (step == "ending" || step == "activating") return word("radio_step_ending");
+  if (step == "done") return word("radio_step_done");
+  if (step == "asking" || step == "begin" || step == "writing")
+    return word("radio_step_sending") + " " + std::to_string(radio.total > 0 ? radio.sent * 100 / radio.total : 0) + " %";
+  return "";
+}
+
+// One line of a radio: its firmware, the library of the screen and what that means. Returns the next y.
+int radio_line(int y, const web::Radio& radio, bool made_up) {
+  if (radio.state == "none") return y;
+  label(g_content, 16, y, 220, (made_up ? std::string("DEMO ") : std::string()) + word("figure_radio"), Size::kSmall, made_up ? kAlarm : kSoft);
+  const bool bad = radio.state == "major" || radio.state == "minor";
+  label(g_content, 242, y, 770, (radio.coprocessor.empty() ? std::string("--") : radio.coprocessor) + " / " + radio.host + "   " + word("radio_state_" + radio.state), Size::kSmall,
+        radio.state == "major" ? kAlarm : bad ? kWarn : kInk);
+  return y + 30;
+}
+
+void on_maintenance_order(lv_event_t* event);   // below
+
+// The order of maintenance number 3 (on_maintenance_order).
+void radio_order() { g_radio_said = g_actions.radio_update ? g_actions.radio_update() : std::string("not_available"); }
+
+int g_maintenance_armed = 0;   // 1: erasing the crash report waits for its second touch; 2: the factory reset does; 3: the update of the radio chip does
+
+int radio_section(int y) {
+  y = radio_line(y, g_state.radio, false);
+  if (g_state.demo_radio) y = radio_line(y, *g_state.demo_radio, true);
+  const std::string& step = g_state.radio.update;
+  const bool running = step != "idle" && step != "failed";
+  std::string said = running ? radio_step_text(g_state.radio) : step == "failed" ? reason_word(g_state.radio.reason) : std::string();
+  if (!g_radio_said.empty() && !running) said = reason_word(g_radio_said);
+  if (g_actions.radio_update && g_state.radio.offer && !running) {
+    button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 3 ? "slot_confirm" : "radio_update_button"), g_maintenance_armed == 3 ? kAlarm : kPanelHigh, on_maintenance_order, 3, Size::kSmall);
+    lv_obj_t* help = paragraph(g_content, 16, y + 4, 636, text::fill(word("radio_update_help"), radio::kImage.file), Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
+    y += 150;
+  }
+  if (!said.empty()) {
+    label(g_content, 16, y, 996, said, Size::kSmall, running ? kAccent : kWarn);
+    y += 34;
+  }
+  return y;
+}
+
+void on_radio_open(lv_event_t*) {
+  touched();
+  g_overlay = Overlay::kNone;
+  g_maintenance_armed = 0;
+  g_page = Page::kMaintenance;
+  later();
+}
+
+// ---- maintenance: what the board says of itself, the last lines of its log, the report of a crash and the reset to the factory state ----
 void on_open_maintenance(lv_event_t*) {
   touched();
   g_maintenance_armed = 0;
@@ -1333,6 +1393,7 @@ void on_maintenance_order(lv_event_t* event) {
     g_maintenance_armed = 0;
     if (which == 1 && g_actions.dump_erase) g_actions.dump_erase();
     if (which == 2 && g_actions.factory_reset && g_actions.factory_reset() && g_actions.restart) g_actions.restart();
+    if (which == 3) radio_order();
   }
   later();
 }
@@ -1356,6 +1417,7 @@ void page_maintenance() {
     }
     if (column != 0) y += 30;
   }
+  y = radio_section(y + 4);
   const std::size_t dump = g_actions.dump_size ? g_actions.dump_size() : 0;
   y += 8;
   label(g_content, 16, y + 14, 640, word(dump > 0 ? "crash_kept" : "crash_none"), Size::kSmall, dump > 0 ? kWarn : kSoft);
@@ -2590,6 +2652,10 @@ void draw_overlay() {
     paragraph(card, 30, 72, 640, word(g_operation == Operation::kClearFaults ? "confirm_clear_faults" : reset ? "confirm_reset" : "confirm_check"), Size::kNormal, reset ? kWarn : kInk);
     button(card, 40, 230, 300, 76, word("no"), kPanelHigh, on_answer, 0);
     button(card, 360, 230, 300, 76, word("yes"), reset ? kAlarm : kAccent, on_answer, 1, Size::kNormal, reset ? kInk : kBack);
+  } else if (std::string_view(g_notice) == "radio_warn_notice") {   // the radio chip runs another major version: the way to its update is offered at once
+    paragraph(card, 30, 24, 640, text::fill(word(g_notice), radio::kImage.file), Size::kSmall, kInk);
+    button(card, 40, 230, 300, 76, word("back"), kPanelHigh, on_close, 0);
+    if (g_actions.radio_update) button(card, 360, 230, 300, 76, word("radio_update_button"), kAccent, on_radio_open, 0, Size::kSmall, kBack);
   } else {
     paragraph(card, 30, 90, 640, word(g_notice), Size::kNormal, kInk);
     button(card, 200, 230, 300, 76, word("back"), kPanelHigh, on_close, 0);
@@ -2707,7 +2773,8 @@ void rebuild() {
 
 std::string signature(const State& state) {
   return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
-         std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state);
+         std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state) + '|' +
+         state.radio.state + state.radio.update + std::to_string(state.radio.sent / 65536) + std::to_string(state.radio.offer) + (state.demo_radio ? state.demo_radio->state : std::string());
 }
 
 // ---- the start-up picture ----
@@ -2867,6 +2934,16 @@ bool person_is_scrolling() {
 void tick(lv_timer_t*) {
   if (!g_source) return;
   take_state();
+  // the radio chip runs another major version: said once after the start (also by the demonstration), with the way to its update
+  if (!g_radio_warned && g_overlay == Overlay::kNone && g_splash == nullptr) {
+    const bool made_up = g_state.demo_radio && radio::should_warn(g_state.demo_radio->state);
+    if (radio::should_warn(g_state.radio.state) || made_up) {
+      g_radio_warned = true;
+      g_notice = "radio_warn_notice";
+      g_overlay = Overlay::kNotice;
+      g_drawn_signature.clear();
+    }
+  }
   update_cover();
   power_tick();
   if (g_clock != nullptr && g_actions.clock) {   // the minute moves on without anything else changing

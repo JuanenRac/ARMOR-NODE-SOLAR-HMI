@@ -12,6 +12,7 @@
 #include "json.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
+#include "web_board.hpp"
 
 namespace armor::solarhmi::demo {
 
@@ -263,6 +264,20 @@ inline bool snapshot(std::uint32_t seconds, Snapshot& out) { return read_snapsho
 
 // In the last part of the turn the server itself seems silent, so that the banner of old data can be seen.
 inline Link link_at(std::uint32_t seconds) { return seconds % kCycleS >= 128 ? Link::kStale : Link::kOnline; }
+
+// The radio chip of the demonstration: during the warning and alarm phases it runs the firmware the C6 of the board came with (2.3.2), an older major version than the library of the
+// screen, so the warning of the radio can be seen; the rest of the turn it matches. Marked as made up, and never offered for an update (there is no C6 behind it).
+inline web::Radio radio_at(std::uint32_t seconds) {
+  web::Radio radio;
+  radio.host = "3.1.0";
+  const Phase phase = phase_at(seconds);
+  const bool old_firmware = phase == Phase::kWarning || phase == Phase::kAlarm;
+  radio.coprocessor = old_firmware ? "2.3.2" : "3.1.0";
+  radio.state = old_firmware ? web::radio_verdict(3, 1, 0, 2, 3, 2) : web::radio_verdict(3, 1, 0, 3, 1, 0);
+  radio.image = "3.1.0";
+  radio.demo = true;
+  return radio;
+}
 
 // The text of the history of a device over the last `minutes`, ending now.
 inline std::string history_answer(const std::string& device, int minutes, std::int64_t end_ms) {

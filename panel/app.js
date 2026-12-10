@@ -87,12 +87,51 @@ function uptime(seconds) {
   return (d ? d + ' d ' : '') + (d || h ? h + ' h ' : '') + m + ' min';
 }
 
-// The radio chip: its firmware beside the library of this image, and a clear warning when they differ.
+// The radio chip: its firmware beside the library of this image, and a clear warning when they differ. When this build can update it, the way to the update page.
+// The demonstration adds a radio of its own, marked as made up and never offered.
 function radioCard(radio) {
   if (radio.state === 'none') return card(t('radio_chip'), el('p', { class: 'muted' }, t('radio_none')));
   const bad = radio.state === 'major' || radio.state === 'minor';
-  return card(t('radio_chip'), bad ? el('div', { class: radio.state === 'major' ? 'note bad' : 'note' }, t('radio_' + radio.state)) : null,
-    list([[t('radio_host'), radio.host], [t('radio_coprocessor'), radio.coprocessor], [t('state'), bad ? t('radio_differs') : t('radio_' + radio.state)]]));
+  const offer = radio.offer && !radio.demo ? [el('p', { class: 'muted' }, t('radio_offer')), actions(el('button', { type: 'button', class: 'b', onclick: () => go('update') }, t('radio_update')))] : [];
+  return card((radio.demo ? 'DEMO · ' : '') + t('radio_chip'), radio.demo ? el('div', { class: 'note' }, t('radio_demo')) : null,
+    bad ? el('div', { class: radio.state === 'major' ? 'note bad' : 'note' }, t('radio_' + radio.state)) : null,
+    list([[t('radio_host'), radio.host], [t('radio_coprocessor'), radio.coprocessor], [t('state'), bad ? t('radio_differs') : t('radio_' + radio.state)]]), ...offer);
+}
+
+// Where an update of the radio chip is, as one line; '' when none ran.
+function radioStep(radio) {
+  const sending = ['asking', 'begin', 'writing'].includes(radio.update);
+  if (sending) return t('radio_step_sending') + ' ' + (radio.total ? Math.floor((radio.sent * 100) / radio.total) : 0) + ' %';
+  if (['ending', 'activating'].includes(radio.update)) return t('radio_step_ending');
+  if (['reading', 'checking', 'done'].includes(radio.update)) return t('radio_step_' + radio.update);
+  return '';
+}
+
+// The update of the radio chip from the file of the microSD card that this firmware records (its SHA-256): the word RADIO and the current password, then a last question. It never
+// starts by itself, and the screen restarts at the end.
+function radioUpdateCard(radio, edit) {
+  if (radio.state === 'none' || !radio.image) return null;
+  const running = !['idle', 'failed'].includes(radio.update);
+  const parts = [list([[t('radio_coprocessor'), radio.coprocessor || t('not_read')], [t('radio_image'), radio.image]])];
+  if (running) parts.push(el('div', { class: 'note info' }, radioStep(radio)));
+  else if (radio.update === 'failed') parts.push(el('div', { class: 'note bad' }, t(radio.reason) || radio.reason));
+  if (!radio.offer || running) {
+    if (!running) parts.push(el('p', { class: 'muted' }, t('radio_not_offered')));
+    return card(t('radio_update'), ...parts);
+  }
+  const said = el('div', {});
+  const word = el('input', { maxlength: '5', placeholder: 'RADIO', autocapitalize: 'characters' });
+  const current = passwordBox({ autocomplete: 'current-password', maxlength: '64' });
+  const button = el('button', { type: 'button', class: 'b danger', onclick: async () => {
+    if (!window.confirm(t('radio_confirm'))) return;
+    await send(said, 'radio/update', { confirm: word.value, current: current.input.value });
+    state.following = true;
+    window.setTimeout(draw, 1500);
+  } }, t('radio_update'));
+  word.disabled = !edit;
+  current.input.disabled = !edit;
+  button.disabled = !edit;
+  return card(t('radio_update'), ...parts, el('p', { class: 'muted' }, t('radio_update_help')), field(t('radio_word'), word), field(t('current_password'), current.view), actions(button), said);
 }
 
 function boardCards(b) {
@@ -102,6 +141,7 @@ function boardCards(b) {
     card(t('board_title'), list([[t('chip'), b.chip], [t('cores'), b.cores], [t('cpu_clock'), b.cpu_mhz + ' MHz'], [t('version'), b.version], ['ESP-IDF', b.idf], [t('variant'), b.variant],
       [t('uptime'), uptime(b.uptime_s)], [t('last_reset'), t('reset_' + b.reset.replaceAll(' ', '_'))], [t('temperature'), b.temperature_c === null ? t('not_read') : b.temperature_c.toFixed(1) + ' °C']])),
     radioCard(b.radio),
+    ...(b.demo_radio ? [radioCard(b.demo_radio)] : []),
     card(t('internal_memory'), list(parts(m.internal_free, m.internal_min, m.internal_largest))),
     card('PSRAM', list([[t('mem_total'), size(m.psram_total)], ...parts(m.psram_free, m.psram_min, m.psram_largest)])),
     card('Flash', list([[t('mem_total'), size(b.flash_bytes)], ...b.slots.filter((s) => s.running).map((s) => [t('running_from'), s.name])]))];
@@ -788,12 +828,12 @@ function updatePage(data, config, board, dump) {
   } }, t('install')) : null;
   if (install) install.disabled = !config.edit || busy;
   const progress = progressView(data);
-  state.following = state.following || data.checking;
+  state.following = state.following || data.checking || !['idle', 'failed'].includes(board.radio.update);
   return [...(config.edit ? [] : [editNote(config)]), wide(
     uploadCard(data, config.edit && !busy),
     card(t('github_title'), list([[t('version'), data.version], [t('newer'), data.update_available || t('none')], [t('last_look'), lookText(data)], [t('state'), updateStateText(data.update_state)]]),
       found, actions(check, install), checkSaid, progress, said, el('div', { class: 'note info' }, t('install_signed'))),
-    slotsCard(board.slots, config.edit && !busy), resetCard(config.edit && !busy), dumpCard(dump), logCard())];
+    slotsCard(board.slots, config.edit && !busy), radioUpdateCard(board.radio, config.edit && !busy), resetCard(config.edit && !busy), dumpCard(dump), logCard())];
 }
 
 // The last report of the checker of batteries and inverters, as text and as a JSON file to keep. Read only: a check is started at the screen.
