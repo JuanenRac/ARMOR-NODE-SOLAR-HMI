@@ -128,6 +128,12 @@ int main() {
   armor::json::Value odd;
   CHECK(armor::json::parse("{\"n\":1,\"console_port\":11}", odd));
   CHECK(detail::module_of(odd).console_port == 0 && detail::module_of(odd).serial.empty());
+  // its own version and its chip, for its label: soft_version first, else main_soft_version; a value too long for a label is left out
+  armor::json::Value versions;
+  CHECK(armor::json::parse("{\"n\":1,\"soft_version\":\"V2.8\",\"main_soft_version\":\"B68.8.0.0\",\"chip\":\"older\"}", versions));
+  CHECK(detail::module_of(versions).firmware == "V2.8" && detail::module_of(versions).chip == "older");
+  CHECK(armor::json::parse("{\"n\":1,\"main_soft_version\":\"B68.8.0.0\",\"chip\":\"0123456789012345678901234\"}", versions));
+  CHECK(detail::module_of(versions).firmware == "B68.8.0.0" && detail::module_of(versions).chip.empty());
 
   // the number of cells the BMS balances: a count in its range, and nothing when it is missing, negative or beyond what a stack has
   CHECK(read_snapshot(answer(battery_entry("{\"balancing\":3}")), snapshot) == ReadError::kNone);

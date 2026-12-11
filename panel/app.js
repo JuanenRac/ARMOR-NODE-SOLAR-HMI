@@ -1,12 +1,13 @@
-// ARMOR-NODE-SOLAR-HMI - the pages of the web access: the same menu as the field nodes (Summary, Network, Configuration, Update, Checker, System, Diagnostics, About). Changes are sent only
+// ARMOR-NODE-SOLAR-HMI - the pages of the web access: the same menu as the field nodes (Summary, Network, Configuration, Update, Checker, System, Diagnostics, About) and the battery
+// labels (drawn by labels.js, which the build joins in front of this file). Changes are sent only
 // while the screen allows them (the board checks it, not this page); everything is written with textContent, so that no name sent by an equipment can become part of the page. The words are in text.js.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'batteries', 'inverters', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
-const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
+const PAGES = ['summary', 'batteries', 'inverters', 'files', 'checker', 'labels', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
+const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', labels: '▦', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
 // The groups of the menu, as in the field nodes.
-const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
+const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', labels: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
 // DEMO, fixed over every page (also the sign-in) while the screen shows made-up readings. The word is the same in the eight languages.
@@ -229,7 +230,9 @@ const charts = {};   // by node/device: { minutes, metric, data, asked, open }
   ".flow .flow-value { fill: var(--strong); font: 600 13px var(--sans); }",
   "@keyframes flow-in { to { stroke-dashoffset: -14; } }",
   "@keyframes flow-out { to { stroke-dashoffset: 14; } }",
-  "@media (prefers-reduced-motion: reduce) { .flow .wire.live { animation: none; } }"
+  "@media (prefers-reduced-motion: reduce) { .flow .wire.live { animation: none; } }",
+  ".label-preview svg { display: block; width: 100%; max-width: 640px; height: auto; margin: .6rem 0; background: #fff; border: 1px solid var(--line); }",
+  ".label-pick { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; }"
   ].join("\n");
   try {
     const sheet = new CSSStyleSheet();
@@ -365,6 +368,132 @@ function invertersPage(data) {
   const cards = view.inverters.map((inverter) => card(inverter.title, ...headOf(inverter), rowsOf(inverter.rows),
     inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null, chartCard(inverter, 'inverter')));
   return [...linkNotes(data), cards.length ? el('div', { class: 'grid' }, ...cards) : el('p', { class: 'muted' }, view.empty)];
+}
+
+// ---- the battery labels --------------------------------------------------------------------------------------------------------
+// Labels of 50 x 50 mm, six on a sheet of 150 x 100 mm, for a 203 dpi thermal printer (labels.js draws them in whole printer dots). Anybody signed in may print: a label only shows
+// what this page already reads. What was ticked is kept while the page is drawn again.
+const labelChoice = { chosen: new Set(), copies: 1, start: 1 };
+
+// One entry for each module of each battery, or one for a battery that says no module; each with the label the board made of it (core/web_solar.hpp).
+function labelEntries(view) {
+  const out = [];
+  for (const battery of view.batteries) {
+    const place = { node: battery.node, device: battery.device };
+    const modules = battery.modules.filter((module) => module.label);
+    if (!modules.length && battery.label) out.push(Object.assign({ key: battery.node + '/' + battery.device }, place, battery.label));
+    for (const module of modules) out.push(Object.assign({ key: battery.node + '/' + battery.device + '/' + module.label.address }, place, module.label));
+  }
+  return out;
+}
+
+function labelSheets(entries) {
+  const words = { port: t('port'), address: t('lbl_address') };
+  return LABELS.sheets(entries, labelChoice.copies, labelChoice.start, words).map((sheet) => {
+    const svg = svgEl('svg', { viewBox: '0 0 ' + LABELS.SHEET_W + ' ' + LABELS.SHEET_H, width: '150mm', height: '100mm', role: 'img', 'aria-label': t('labels') },
+      svgEl('rect', { width: LABELS.SHEET_W, height: LABELS.SHEET_H, fill: '#fff' }));
+    for (const item of sheet.items) svg.append(svgEl(item.tag, item.attributes, item.text ? document.createTextNode(item.text) : null));
+    return svg;
+  });
+}
+
+// The rules of the printed page: exactly one sheet of 150 x 100 mm with no margin, and nothing of the panel on it. They are added only while printing, in a style sheet built by
+// the script (the page's policy refuses a <style> element), and taken away afterwards.
+const PRINT_RULES = [
+  '@page { size: 150mm 100mm; margin: 0; }',
+  '#label-print { display: none; }',
+  '@media print {',
+  '  html, body { height: auto !important; min-width: 0 !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }',
+  '  body > :not(#label-print) { display: none !important; }',
+  '  #label-print { display: block; }',
+  '  #label-print svg { display: block; width: 150mm; height: 100mm; break-after: page; }',
+  '  #label-print svg:last-child { break-after: auto; }',
+  '}'].join('\n');
+
+function printLabels(svgs, said) {
+  let sheet;
+  try {
+    sheet = new CSSStyleSheet();
+    sheet.replaceSync(PRINT_RULES);
+  } catch (error) {
+    said.className = 'err';
+    said.textContent = t('lbl_old_browser');
+    return;
+  }
+  const holder = el('div', { id: 'label-print' }, ...svgs);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  document.body.append(holder);
+  const done = () => {
+    window.removeEventListener('afterprint', done);
+    holder.remove();
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((s) => s !== sheet);
+  };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
+function labelsPage(data) {
+  const entries = labelEntries(data.view);
+  if (!entries.length) return [...linkNotes(data), card(t('labels'), el('p', { class: 'muted' }, t('lbl_none')))];
+  const usable = entries.filter((entry) => entry.serial);
+  const chosen = () => usable.filter((entry) => labelChoice.chosen.has(entry.key));
+  const said = el('div', {});
+  const preview = el('div', { class: 'label-preview' });
+  const count = el('p', { class: 'muted' });
+  const printButton = el('button', { type: 'button', class: 'b primary' }, t('lbl_print'));
+  const all = el('input', { type: 'checkbox' });
+  const boxes = [];
+  const refresh = () => {
+    const list = chosen();
+    const sheets = labelSheets(list);
+    preview.replaceChildren(...sheets);
+    count.textContent = t('lbl_count') + ': ' + list.length * labelChoice.copies + ' · ' + t('lbl_sheets') + ': ' + sheets.length;
+    printButton.disabled = !list.length;
+    all.checked = usable.length > 0 && list.length === usable.length;
+  };
+  all.disabled = !usable.length;
+  all.addEventListener('change', () => {
+    for (const entry of usable) if (all.checked) labelChoice.chosen.add(entry.key); else labelChoice.chosen.delete(entry.key);
+    for (const box of boxes) if (!box.disabled) box.checked = all.checked;
+    refresh();
+  });
+  const body = el('tbody', {});
+  for (const entry of entries) {
+    const box = el('input', { type: 'checkbox', 'aria-label': entry.key });
+    box.checked = labelChoice.chosen.has(entry.key) && Boolean(entry.serial);
+    box.disabled = !entry.serial;
+    box.addEventListener('change', () => {
+      if (box.checked) labelChoice.chosen.add(entry.key); else labelChoice.chosen.delete(entry.key);
+      refresh();
+    });
+    boxes.push(box);
+    body.append(el('tr', {}, el('td', {}, box), el('td', {}, entry.node + ' / ' + entry.device + (entry.address ? ' · ' + entry.address : '')), el('td', {}, entry.model || '-'),
+      entry.serial ? el('td', { class: 'mono' }, entry.serial) : el('td', { class: 'muted' }, t('lbl_no_serial')), el('td', {}, entry.firmware || '-'), el('td', {}, entry.chip || '-')));
+  }
+  const head = el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, t('lbl_battery')), el('th', {}, t('model')), el('th', {}, t('lbl_serial')), el('th', {}, t('lbl_firmware')),
+    el('th', {}, t('chip'))));
+  const counts = [];
+  for (let n = 1; n <= 12; n++) counts.push([String(n), String(n)]);
+  const copies = choice(counts, String(labelChoice.copies));
+  copies.addEventListener('change', () => { labelChoice.copies = Number(copies.value); refresh(); });
+  const start = choice(counts.slice(0, LABELS.PER_SHEET), String(labelChoice.start));
+  start.addEventListener('change', () => { labelChoice.start = Number(start.value); refresh(); });
+  printButton.addEventListener('click', () => {
+    const list = chosen();
+    if (!list.length) {
+      said.className = 'err';
+      said.textContent = t('lbl_pick');
+      return;
+    }
+    said.textContent = '';
+    printLabels(labelSheets(list), said);
+  });
+  refresh();
+  return [...linkNotes(data), wide(
+    card(t('labels'), el('p', { class: 'muted' }, t('lbl_help')), el('label', { class: 'label-pick' }, all, t('lbl_select_all')),
+      el('div', { class: 'scroll' }, el('table', {}, head, body)), field(t('lbl_copies'), copies), field(t('lbl_start'), start), el('p', { class: 'muted' }, t('lbl_start_help')),
+      actions(printButton), said),
+    card(t('lbl_preview'), count, preview))];
 }
 
 // ---- the files of the microSD card -----------------------------------------------------------------------------------------------
@@ -939,7 +1068,7 @@ function aboutPage(data) {
     (data.radio || []).length ? card(t('about_radio'), list(data.radio.map((f) => [t(f.name), f.word ? t(f.value) : f.value]))) : null)];
 }
 
-const HELP_TOPICS = ['summary', 'batteries', 'inverters', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics'];   // one for every page but help and about (tests/check_panel.py)
+const HELP_TOPICS = ['summary', 'batteries', 'inverters', 'files', 'checker', 'labels', 'network', 'config', 'system', 'update', 'diagnostics'];   // one for every page but help and about (tests/check_panel.py)
 
 function helpPage() {
   const topic = state.topic;
@@ -950,7 +1079,7 @@ function helpPage() {
 
 // What each page asks the board for, and how it is drawn from the answers.
 const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], files: [[], filesPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
-  checker: [['checker', 'thresholds'], checkerPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
+  checker: [['checker', 'thresholds'], checkerPage], labels: [['solar'], labelsPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
 

@@ -136,6 +136,17 @@ void pages() {
   }
   CHECK(told.find("\"--\"],[") == std::string::npos);
   CHECK(web::language_of("/api/v1/solar?lang=de") == "de" && web::language_of("/api/v1/solar").empty());
+  // the label of each module (panel/labels.js): the brand id of its maker, what it says of itself, where it answers, and the chip by its name, never older or newer
+  snapshot.batteries.front().maker = Maker{"Pylontech", false};
+  Module& labelled = snapshot.batteries.front().stack.front();
+  labelled.serial = "PPTBH0201234";
+  labelled.firmware = "V2.8";
+  labelled.chip = "newer";
+  labelled.console_port = 2;
+  const std::string with_label = web::solar_json(snapshot, Link::kOnline, "en");
+  CHECK(with_label.find("\"label\":{\"brand\":\"pylontech\",\"maker\":\"Pylontech\",\"model\":\"\",\"serial\":\"PPTBH0201234\",\"firmware\":\"V2.8\",\"chip\":\"N32G455VEL7\",\"port\":2,\"address\":1}") != std::string::npos);
+  CHECK(with_label.find("\"label\":{\"brand\":\"pylontech\",\"maker\":\"Pylontech\",\"model\":\"\",\"serial\":\"\",\"firmware\":\"\",\"chip\":\"\",\"port\":0,\"address\":0}") != std::string::npos);
+  CHECK(web::view::chip_label("older") == "STM32F107" && web::view::chip_label("tm4c123") == "TM4C123BH6PZ" && web::view::chip_label("unknown").empty() && web::view::chip_label("X1") == "X1");
 }
 
 // HTTP and HTTPS give the same access: one table of endpoints for both, the same paths and pages, HTTP/1.1 only in the handshake, and only the cookie differs.

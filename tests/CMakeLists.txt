@@ -139,6 +139,8 @@ add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${C
 add_test(NAME internal_memory_is_kept_free COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_task_stacks.py")
 # the web pages: every word in the eight languages and the scripts parse
 add_test(NAME web_pages_are_complete COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_panel.py")
+# the battery labels of the web pages: the code of the QR (the same vectors as test_battery_code), the QR encoder read back by a reader of its own, and the sheets in printer dots
+add_test(NAME battery_labels_print_right COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_labels.py")
 # the HTTPS and the HTTP server register the same table of endpoints and TLS offers HTTP/1.1 only
 add_test(NAME web_servers_are_the_same COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_web_servers.py")
 # the files of a release, from made-up images and a stand-in signer
@@ -170,3 +172,8 @@ add_test(NAME test_fw_prepare COMMAND test_fw_prepare)
 add_executable(test_web_history test_web_history.cpp)
 target_include_directories(test_web_history PRIVATE "${CORE}")
 add_test(NAME test_web_history COMMAND test_web_history)
+# the code in the QR of a battery label, with the vectors the web page is tested against too
+add_executable(test_battery_code test_battery_code.cpp)
+target_include_directories(test_battery_code PRIVATE "${CORE}")
+target_compile_definitions(test_battery_code PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME test_battery_code COMMAND test_battery_code)

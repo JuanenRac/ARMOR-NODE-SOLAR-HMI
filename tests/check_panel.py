@@ -56,7 +56,8 @@ def main() -> int:
     # and says what the screen does now: each help names what its page has (in English, the first text of the row)
     english = {match.group(1): QUOTED.findall(match.group(2))[0] for match in map(ROW.match, text.splitlines()) if match}
     must = {"help_files": ("exFAT", "never in a loop"), "help_update": ("ota_0", "ota_1", "404", "grey", "ESP32-C6", "RADIO"), "help_batteries": ("1-5", "MOS", "STM32F107", "deduced"),
-            "help_inverters": ("calculated", "--", "Hz"), "help_summary": ("ESP32-C6", "--")}
+            "help_inverters": ("calculated", "--", "Hz"), "help_summary": ("ESP32-C6", "--"),
+            "help_labels": ("ZIJIANG", "150 x 100", "50 x 50", "100 %", "ARMOR-BAT:")}
     problems += [f"help {key} does not say {word}" for key, words in must.items() for word in words if word not in english.get(key, "")]
     if "innerHTML" in app or "insertAdjacentHTML" in app:
         problems.append("app.js writes HTML: use textContent")
@@ -65,16 +66,16 @@ def main() -> int:
         problems.append("the password field of the sign-in has no eye")
     problems += [f"{key} has no text" for key in ("show_password", "hide_password") if key not in keys]
     # the page loads one script and needs the words in it: without them app.js stops at its first word and the browser shows an empty page.
-    # The build joins text.js in front of app.js (main/CMakeLists.txt); index.html is the shared file and loads app.js alone.
+    # The build joins text.js and labels.js in front of app.js (main/CMakeLists.txt); index.html is the shared file and loads app.js alone.
     build = (PANEL.parent / "main" / "CMakeLists.txt").read_text(encoding="utf-8")
-    if 'file(WRITE "${SOLAR_PANEL_APP}" "${SOLAR_PANEL_TEXT}\n${SOLAR_PANEL_CODE}")' not in build or 'EMBED_TXTFILES "../panel/index.html" "${SOLAR_PANEL_APP}"' not in build:
-        problems.append("main/CMakeLists.txt does not pack text.js in front of app.js")
+    if 'file(WRITE "${SOLAR_PANEL_APP}" "${SOLAR_PANEL_TEXT}\n${SOLAR_PANEL_LABELS}\n${SOLAR_PANEL_CODE}")' not in build or 'EMBED_TXTFILES "../panel/index.html" "${SOLAR_PANEL_APP}"' not in build:
+        problems.append("main/CMakeLists.txt does not pack text.js and labels.js in front of app.js")
     loaded = re.findall(r'<script src="([^"]+)"', (PANEL / "index.html").read_text(encoding="utf-8"))
     if loaded != ["app.js"]:
         problems.append(f"index.html should load app.js alone, it loads {loaded}")
     node = shutil.which("node")
     if node:
-        for name in ("text.js", "app.js"):
+        for name in ("text.js", "labels.js", "app.js"):
             done = subprocess.run([node, "--check", str(PANEL / name)], capture_output=True, text=True)
             if done.returncode != 0:
                 problems.append(f"{name} does not parse: {done.stderr.strip()[:300]}")

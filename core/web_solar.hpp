@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "battery_code.hpp"
 #include "json.hpp"
 #include "screen_model.hpp"
 #include "screen_text.hpp"
@@ -35,6 +36,22 @@ inline void facts(json::Writer& w, const Words& word, const Facts& list) {
     w.begin_array().string(name).string(said(fact.value)).end_array();
   }
   w.end_array();
+}
+
+// The chip of a module by its name, for its label: never the words older and newer. "" when it cannot be told.
+inline std::string chip_label(const std::string& chip) {
+  if (chip == "older") return "STM32F107";
+  if (chip == "newer") return "N32G455VEL7";
+  if (chip == "tm4c123") return "TM4C123BH6PZ";
+  if (chip == "unknown") return "";
+  return chip;
+}
+
+// What the label of a battery prints (panel/labels.js): the brand id of its maker for the code of the QR (core/battery_code.hpp), the maker, model, serial number, firmware and chip
+// as they came, and where it answers: the console port of its node (0: not said) and its address in the stack (0: the stack itself).
+inline void label(json::Writer& w, const Maker& maker, const std::string& model, const std::string& serial, const std::string& firmware, const std::string& chip, int port, int address) {
+  w.key("label").begin_object().field("brand", battery_code::brand_id(maker.name)).field("maker", maker.name).field("model", model).field("serial", serial)
+      .field("firmware", firmware).field("chip", chip_label(chip)).field("port", port).field("address", address).end_object();
 }
 
 inline void module(json::Writer& w, const Words& word, const Module& m, const Battery& battery, const Thresholds& limits) {
@@ -88,6 +105,7 @@ inline void module(json::Writer& w, const Words& word, const Module& m, const Ba
   for (const CounterLine& line : counter_lines(m.counters)) w.begin_object().field("name", line.label).field("value", format_number(line.value, 0)).field("raised", line.raised).end_object();
   w.end_array();
   facts(w, word, m.facts);
+  label(w, m.maker.name.empty() ? stack_maker(battery) : m.maker, m.model.empty() ? battery.model : m.model, m.serial, m.firmware, m.chip, m.console_port, m.n);
   w.end_object();
 }
 
@@ -114,6 +132,7 @@ inline void battery(json::Writer& w, const Words& word, const Battery& b, const 
   for (const Module& m : b.stack) module(w, word, m, b, limits);
   w.end_array();
   facts(w, word, b.facts);
+  label(w, stack_maker(b), b.model, std::string(), std::string(), std::string(), 0, 0);
   w.end_object();
 }
 

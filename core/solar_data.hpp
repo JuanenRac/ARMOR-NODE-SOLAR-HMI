@@ -76,6 +76,8 @@ struct Module {
   std::vector<TemperatureSensor> sensors;   // every sensor with what it measures, when the node says it (else temperatures_c is a plain list)
   Reading temperature_low_c, temperature_high_c;   // the module's own lowest and highest cell temperature
   Hardware hardware;
+  std::string firmware;   // its own version (soft_version, else main_soft_version), for its label; empty: not said
+  std::string chip;       // the chip the server tells (older, newer, tm4c123 or a name), for its label; empty: not said
 };
 
 struct Battery {
@@ -280,6 +282,11 @@ inline Module module_of(const json::Value& value) {
     }
   }
   module.facts = facts::module_facts(value);
+  module.firmware = value.string_or("soft_version", "");
+  if (module.firmware.empty()) module.firmware = value.string_or("main_soft_version", "");
+  if (module.firmware.size() > 24) module.firmware.clear();
+  module.chip = value.string_or("chip", "");
+  if (module.chip.size() > 24) module.chip.clear();
   module.temperature_low_c = number_in(value, "temperature_low_c", -50, 200);
   module.temperature_high_c = number_in(value, "temperature_high_c", -50, 200);
   const json::Value* sensors = value.get("temperature_sensors");

@@ -131,6 +131,9 @@ inline void stack_entry(json::Writer& out, const Stack& stack, int index, std::u
   out.key("stack").begin_array();
   for (int m = 0; m < stack.modules; ++m) {
     out.begin_object().field("n", m + 1).field("present", true).field("model", stack.model);
+    // what a Pylontech says of itself, for its label on the web page (DEMO: made-up serial numbers and versions, on the console port of its bank)
+    if (stack.family != nullptr)
+      out.field("serial", "DEMO0" + std::to_string(index + 1) + "E20C300" + std::to_string(m + 1)).field("soft_version", "V2.8").field("chip", stack.part).field("console_port", index + 1);
     out.key("voltage_v").number(module_v[m], 3).key("current_a").number(current / stack.modules, 2).key("temperature_c").number(21.0 + m + 1.5 * wave(seconds, 60, m), 1);
     out.field("soc_percent", soc).field("state", current > 0.5 ? "Charge" : current < -0.5 ? "Dischg" : "Idle");
     out.key("temperatures_c").begin_array();

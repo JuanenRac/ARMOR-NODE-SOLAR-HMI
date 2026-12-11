@@ -69,6 +69,12 @@ int main() {
     CHECK(history.points.size() == 96 && history.skipped == 0);
   }
 
+  // the Pylontech modules say a serial number, a version and a chip, so that the labels of the web page can be tried; the JK says none
+  const Snapshot labels = at(0);
+  CHECK(labels.batteries[0].stack[1].serial == "DEMO01E20C3002" && labels.batteries[0].stack[1].firmware == "V2.8" && labels.batteries[0].stack[1].chip == "N32G455VEL7");
+  CHECK(labels.batteries[2].stack[0].chip == "STM32F107" && labels.batteries[2].stack[0].console_port == 3);
+  CHECK(labels.batteries[3].stack[0].serial.empty() && labels.batteries[3].stack[0].chip.empty());
+
   PanelConfig config;
   CHECK(!config.demo);   // off by default
   CHECK(console_line(config, "set demo on").action == ConsoleAction::kSave && config.demo);
