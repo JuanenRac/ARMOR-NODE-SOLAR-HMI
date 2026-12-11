@@ -2105,7 +2105,7 @@ void page_cells() {
       if (std::find(module->soh_abnormal.begin(), module->soh_abnormal.end(), c) != module->soh_abnormal.end()) own = worst(own, Level::kWarn);
       for (const BatteryState& state : module->states)
         if (state.cell == c) own = worst(own, state_level(state));
-      const int x = 8 + c * step, full = 206, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
+      const int x = 8 + c * step, full = 194, high = unread ? 0 : 6 + static_cast<int>(cell_bar(volts) * (full - 6));
       if (!(module->balancing_known && std::find(module->cells_balancing.begin(), module->cells_balancing.end(), c) != module->cells_balancing.end()))
         label(chart, x, 6, step, std::to_string(c + 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
       box(chart, x + 8, 32, step - 16, full, kPanelHigh, 4);
@@ -2129,13 +2129,13 @@ void page_cells() {
       if (!unread && stats->delta_mv > 0 && (static_cast<std::size_t>(c) == stats->max_index || static_cast<std::size_t>(c) == stats->min_index)) {
         const bool top = static_cast<std::size_t>(c) == stats->max_index;
         const std::uint32_t tint = top ? 0xF97316 : 0x60A5FA;
-        lv_obj_t* pill = box(chart, x + 4, 212, step - 8, 24, tint, 6);
+        lv_obj_t* pill = box(chart, x + 4, 200, step - 8, 24, tint, 6);
         label(pill, 0, 2, step - 8, word(top ? "max" : "min"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
       }
       // three decimals do not fit under sixteen bars, so the figure is written in millivolts when the bars are narrow
-      label(chart, x, 244, step, unread ? std::string("--") : step >= 62 ? format_number(volts, 3) : format_number(volts * 1000.0, 0), Size::kSmall, own >= Level::kAlarm ? kAlarm : kInk, LV_TEXT_ALIGN_CENTER);
+      label(chart, x, 232, step, unread ? std::string("--") : step >= 62 ? format_number(volts, 3) : format_number(volts * 1000.0, 0), Size::kSmall, own >= Level::kAlarm ? kAlarm : kInk, LV_TEXT_ALIGN_CENTER);
     }
-    label(chart, 16, 266, 968,
+    label(chart, 16, 254, 968,
           word("min") + " " + format_number(stats->min_v, 3) + " V (" + std::to_string(stats->min_index + 1) + ")     " + word("max") + " " + format_number(stats->max_v, 3) + " V (" +
               std::to_string(stats->max_index + 1) + ")     " + word("spread") + " " + std::to_string(stats->delta_mv) + " mV",
           Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
@@ -2144,13 +2144,13 @@ void page_cells() {
   if (module->balancing_known) {   // this module says which cells: their numbers, and "0" when none
     std::string which;
     for (const int cell : module->cells_balancing) which += (which.empty() ? "" : ", ") + std::to_string(cell + 1);
-    label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(module->cells_balancing.size()) + (which.empty() ? std::string() : "   (" + which + ")"), Size::kSmall, which.empty() ? kSoft : 0xF5B942);
+    label(g_content, 16, 346, 990, word("balancing") + ": " + std::to_string(module->cells_balancing.size()) + (which.empty() ? std::string() : "   (" + which + ")"), Size::kSmall, which.empty() ? kSoft : 0xF5B942);
   } else if (battery.balancing) {
     const int balancing = static_cast<int>(*battery.balancing + 0.5);
-    label(g_content, 16, 342, 990, word("balancing") + ": " + std::to_string(balancing) + (balancing > 0 ? "   (" + word("balancing_which") + ")" : std::string()), Size::kSmall, balancing > 0 ? kAccent : kSoft);
+    label(g_content, 16, 346, 990, word("balancing") + ": " + std::to_string(balancing) + (balancing > 0 ? "   (" + word("balancing_which") + ")" : std::string()), Size::kSmall, balancing > 0 ? kAccent : kSoft);
   } else {
     // many batteries (every Pylontech) do not say it: the line stays, so that its absence is not taken for a fault of the screen
-    label(g_content, 16, 342, 990, word("balancing") + ": " + word("balancing_unknown"), Size::kSmall, kSoft);
+    label(g_content, 16, 346, 990, word("balancing") + ": " + word("balancing_unknown"), Size::kSmall, kSoft);
   }
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
