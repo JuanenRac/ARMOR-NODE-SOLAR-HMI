@@ -139,49 +139,49 @@
       }
     },
     {
-      "file": "slots.png",
+      "file": "settings.png",
       "alt": {
-        "en": "Firmware slots",
-        "es": "Ranuras de firmware",
-        "de": "Firmware-Slots",
-        "fr": "Emplacements du micrologiciel",
-        "it": "Slot del firmware",
-        "ja": "ファームウェアスロット",
-        "zh": "固件槽位",
-        "pt": "Ranhuras de firmware"
+        "en": "Settings",
+        "es": "Ajustes",
+        "de": "Einstellungen",
+        "fr": "Réglages",
+        "it": "Impostazioni",
+        "ja": "設定",
+        "zh": "设置",
+        "pt": "Definições"
       },
       "caption": {
-        "en": "The two firmware slots: version, state, start the other one or copy the running one.",
-        "es": "Las dos ranuras de firmware: versión, estado, arrancar la otra o copiar la que corre.",
-        "de": "Die zwei Firmware-Slots: Version, Zustand, den anderen starten oder den laufenden kopieren.",
-        "fr": "Les deux emplacements : version, état, démarrer l'autre ou copier celui en cours.",
-        "it": "I due slot del firmware: versione, stato, avviare l'altro o copiare quello attivo.",
-        "ja": "2 つのファームウェアスロット：バージョン、状態、もう一方の起動と実行中のコピー。",
-        "zh": "两个固件槽位：版本、状态、启动另一个或复制正在运行的固件。",
-        "pt": "As duas ranhuras de firmware: versão, estado, arrancar a outra ou copiar a que corre."
+        "en": "Settings: the state of the screen and six sections, each one touch away.",
+        "es": "Ajustes: el estado de la pantalla y seis secciones, cada una a un toque.",
+        "de": "Einstellungen: der Zustand des Bildschirms und sechs Bereiche, jeder eine Berührung entfernt.",
+        "fr": "Réglages : l'état de l'écran et six sections, chacune à une touche.",
+        "it": "Impostazioni: lo stato dello schermo e sei sezioni, ognuna a un tocco.",
+        "ja": "設定：画面の状態と 6 つのセクション。どれもワンタッチで開きます。",
+        "zh": "设置：屏幕状态和六个分区，每个一触即达。",
+        "pt": "Definições: o estado do ecrã e seis secções, cada uma a um toque."
       }
     },
     {
-      "file": "maintenance.png",
+      "file": "updates.png",
       "alt": {
-        "en": "Maintenance",
-        "es": "Mantenimiento",
-        "de": "Wartung",
-        "fr": "Maintenance",
-        "it": "Manutenzione",
-        "ja": "保守",
-        "zh": "维护",
-        "pt": "Manutenção"
+        "en": "Updates",
+        "es": "Actualizaciones",
+        "de": "Aktualisierungen",
+        "fr": "Mises à jour",
+        "it": "Aggiornamenti",
+        "ja": "更新",
+        "zh": "更新",
+        "pt": "Atualizações"
       },
       "caption": {
-        "en": "Maintenance: figures of the board, crash report, log and factory reset.",
-        "es": "Mantenimiento: datos de la placa, informe de fallo, registro y borrado de fábrica.",
-        "de": "Wartung: Werte der Platine, Absturzbericht, Protokoll und Werksreset.",
-        "fr": "Maintenance : chiffres de la carte, rapport de plantage, journal et réinitialisation.",
-        "it": "Manutenzione: dati della scheda, rapporto di crash, registro e ripristino.",
-        "ja": "保守：基板の数値、障害報告、ログ、初期化。",
-        "zh": "维护：电路板数据、崩溃报告、日志和恢复出厂设置。",
-        "pt": "Manutenção: dados da placa, relatório de falha, registo e reposição de fábrica."
+        "en": "Updates: this screen, the two firmware slots and the ESP32-C6 radio chip.",
+        "es": "Actualizaciones: esta pantalla, las dos ranuras de firmware y el chip de radio ESP32-C6.",
+        "de": "Aktualisierungen: dieser Bildschirm, die zwei Firmware-Slots und der Funkchip ESP32-C6.",
+        "fr": "Mises à jour : cet écran, les deux emplacements du micrologiciel et la puce radio ESP32-C6.",
+        "it": "Aggiornamenti: questo schermo, i due slot del firmware e il chip radio ESP32-C6.",
+        "ja": "更新：この画面、2 つのファームウェアスロット、無線チップ ESP32-C6。",
+        "zh": "更新：本屏幕、两个固件槽位和无线芯片 ESP32-C6。",
+        "pt": "Atualizações: este ecrã, as duas ranhuras de firmware e o chip de rádio ESP32-C6."
       }
     },
     {
@@ -197,14 +197,14 @@
         "pt": "Sistema"
       },
       "caption": {
-        "en": "System: clock, brightness and the other settings of the screen.",
-        "es": "Sistema: reloj, brillo y los demás ajustes de la pantalla.",
-        "de": "System: Uhr, Helligkeit und weitere Einstellungen des Bildschirms.",
-        "fr": "Système : horloge, luminosité et autres réglages de l'écran.",
-        "it": "Sistema: orologio, luminosità e altre impostazioni dello schermo.",
-        "ja": "システム：時計、明るさなど画面の設定。",
-        "zh": "系统：时钟、亮度及屏幕的其他设置。",
-        "pt": "Sistema: relógio, brilho e as outras definições do ecrã."
+        "en": "System: PIN, board check, crash report, restart, factory reset, log and About.",
+        "es": "Sistema: PIN, comprobación de la placa, informe de fallo, reinicio, borrado de fábrica, registro y Acerca de.",
+        "de": "System: PIN, Platinentest, Absturzbericht, Neustart, Werksreset, Protokoll und Über.",
+        "fr": "Système : PIN, contrôle de la carte, rapport de plantage, redémarrage, réinitialisation, journal et À propos.",
+        "it": "Sistema: PIN, controllo della scheda, rapporto di crash, riavvio, ripristino, registro e Informazioni.",
+        "ja": "システム：PIN、基板の確認、障害報告、再起動、初期化、ログ、このソフトについて。",
+        "zh": "系统：PIN、电路板检查、崩溃报告、重启、恢复出厂设置、日志和关于。",
+        "pt": "Sistema: PIN, verificação da placa, relatório de falha, reinício, reposição de fábrica, registo e Sobre."
       }
     },
     {

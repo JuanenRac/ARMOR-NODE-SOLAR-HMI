@@ -122,22 +122,22 @@ Captured on a test bench with made-up sample data and no real installation behin
 <p align="center"><em>Alarms: what needs a look, with an icon and a word.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Firmware slots" width="100%">
+  <img src="images/screenshots/settings.png" alt="Settings" width="100%">
 </p>
 
-<p align="center"><em>The two firmware slots: version, state, start the other one or copy the running one.</em></p>
+<p align="center"><em>Settings: the state of the screen and six sections, each one touch away.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Maintenance" width="100%">
+  <img src="images/screenshots/updates.png" alt="Updates" width="100%">
 </p>
 
-<p align="center"><em>Maintenance: figures of the board, crash report, log and factory reset.</em></p>
+<p align="center"><em>Updates: this screen, the two firmware slots and the ESP32-C6 radio chip.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="System" width="100%">
 </p>
 
-<p align="center"><em>System: clock, brightness and the other settings of the screen.</em></p>
+<p align="center"><em>System: PIN, board check, crash report, restart, factory reset, log and About.</em></p>
 
 <p align="center">
   <img src="images/screenshots/about.png" alt="About" width="100%">
@@ -158,7 +158,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 * A board check screen for the first day: chip, memory, panel, touch, I2C, cable network, colour bars and corners.
 * A web page for the screen (off by default): it shows the same figures and, with a second switch, configures the screen from a browser; the screen shows the address or why it does not answer.
 * The two firmware slots by hand (screen, web access and console): the other one is started only when its image is proved, and a start that fails is rolled back. Tested on a computer, not on a board.
-* A maintenance page behind the PIN: board figures, crash report, log with passwords hidden and factory reset. Drawn by the simulator, not tried on a board.
+* Settings in six sections, none more than two touches deep: Network, Screen, Equipment, microSD, Updates and System, under a card with the state of the screen. What needs the PIN still needs it, and every destructive order is touched twice. Drawn by the simulator, not tried on a board.
 * The power is seen moving on the summary and on a power flow page; the setting `screen.animations` stops all movement.
 * One emblem, drawn with shapes, for the start-up picture, the About page and the web access.
 * Each inverter shows its grid and output voltage and frequency, each panel input (one or two) with the total and the energy of the day, whether the house is fed from the grid, the sun or the battery, and the configured output priority. Display only. Drawn by the simulator.
@@ -304,7 +304,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Try the order that resets the counters on the board, with a server and a battery.
 * The board layer shared with ARMOR-NODE-HMI.
 * Try the checker on real batteries and inverters with the adapter board.
-* Try the firmware slots and the maintenance page on the board.
+* Try the sections of the settings on the board, with the firmware slots and the factory reset.
 
 ## 🌍 Languages
 

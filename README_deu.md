@@ -122,22 +122,22 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 <p align="center"><em>Alarme: was anzusehen ist, mit Symbol und Wort.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Firmware-Slots" width="100%">
+  <img src="images/screenshots/settings.png" alt="Einstellungen" width="100%">
 </p>
 
-<p align="center"><em>Die zwei Firmware-Slots: Version, Zustand, den anderen starten oder den laufenden kopieren.</em></p>
+<p align="center"><em>Einstellungen: der Zustand des Bildschirms und sechs Bereiche, jeder eine Berührung entfernt.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Wartung" width="100%">
+  <img src="images/screenshots/updates.png" alt="Aktualisierungen" width="100%">
 </p>
 
-<p align="center"><em>Wartung: Werte der Platine, Absturzbericht, Protokoll und Werksreset.</em></p>
+<p align="center"><em>Aktualisierungen: dieser Bildschirm, die zwei Firmware-Slots und der Funkchip ESP32-C6.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="System" width="100%">
 </p>
 
-<p align="center"><em>System: Uhr, Helligkeit und weitere Einstellungen des Bildschirms.</em></p>
+<p align="center"><em>System: PIN, Platinentest, Absturzbericht, Neustart, Werksreset, Protokoll und Über.</em></p>
 
 <p align="center">
   <img src="images/screenshots/about.png" alt="Info" width="100%">
@@ -158,7 +158,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Platinentest für den ersten Tag: Chip, Speicher, Panel, Touch, I2C, Kabelnetz, Farbbalken und Ecken.
 * Eine Webseite des Bildschirms (standardmäßig aus): zeigt dieselben Werte und konfiguriert mit einem zweiten Schalter den Bildschirm im Browser; der Bildschirm zeigt die Adresse oder warum sie nicht antwortet.
 * Die zwei Firmware-Slots von Hand (Bildschirm, Webzugang und Konsole): Der andere startet nur mit geprüftem Abbild, ein misslungener Start wird zurückgenommen. Am Computer getestet, nicht auf einer Platine.
-* Eine Wartungsseite hinter der PIN: Werte der Platine, Absturzbericht, Protokoll mit verdeckten Passwörtern und Werksreset. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
+* Einstellungen in sechs Bereichen, keiner tiefer als zwei Berührungen: Netzwerk, Bildschirm, Geräte, microSD, Aktualisierungen und System, unter einer Karte mit dem Zustand des Bildschirms. Was die PIN verlangt, verlangt sie weiter, und jeder zerstörende Befehl wird zweimal berührt. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
 * Die Leistung ist auf der Übersicht und einer Energieflussseite in Bewegung zu sehen; die Einstellung `screen.animations` stoppt jede Bewegung.
 * Ein Emblem, aus Formen gezeichnet, für Startbild, Info-Seite und Webzugang.
 * Jeder Wechselrichter zeigt Netz- und Ausgangsspannung und -frequenz, jeden Moduleingang (einen oder zwei) mit Summe und Tagesenergie, ob das Haus vom Netz, von der Sonne oder von der Batterie versorgt wird, und den eingestellten Ausgangsvorrang. Nur Anzeige. Vom Simulator gezeichnet.
@@ -304,7 +304,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Den Befehl zum Zählerlöschen auf der Platine mit Server und Batterie erproben.
 * Die mit ARMOR-NODE-HMI gemeinsame Platinenschicht.
 * Den Prüfer mit echten Batterien und Wechselrichtern und der Adapterplatine erproben.
-* Die Firmware-Slots und die Wartungsseite auf der Platine erproben.
+* Die Bereiche der Einstellungen auf der Platine erproben, mit den Firmware-Slots und dem Werksreset.
 
 ## 🌍 Sprachen
 

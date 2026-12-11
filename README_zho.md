@@ -122,22 +122,22 @@
 <p align="center"><em>警报：需要查看的内容，带图标和文字。</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="固件槽位" width="100%">
+  <img src="images/screenshots/settings.png" alt="设置" width="100%">
 </p>
 
-<p align="center"><em>两个固件槽位：版本、状态、启动另一个或复制正在运行的固件。</em></p>
+<p align="center"><em>设置：屏幕状态和六个分区，每个一触即达。</em></p>
 
 <p align="center">
-  <img src="images/screenshots/maintenance.png" alt="维护" width="100%">
+  <img src="images/screenshots/updates.png" alt="更新" width="100%">
 </p>
 
-<p align="center"><em>维护：电路板数据、崩溃报告、日志和恢复出厂设置。</em></p>
+<p align="center"><em>更新：本屏幕、两个固件槽位和无线芯片 ESP32-C6。</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="系统" width="100%">
 </p>
 
-<p align="center"><em>系统：时钟、亮度及屏幕的其他设置。</em></p>
+<p align="center"><em>系统：PIN、电路板检查、崩溃报告、重启、恢复出厂设置、日志和关于。</em></p>
 
 <p align="center">
   <img src="images/screenshots/about.png" alt="关于" width="100%">
@@ -158,7 +158,7 @@
 * 首日使用的电路板检查界面：芯片、内存、面板、触摸、I2C、有线网络、色条和四角。
 * 屏幕的网页（默认关闭）：显示相同的数值，打开第二个开关后可在浏览器中配置屏幕；屏幕会显示网址或无法访问的原因。
 * 可手动使用两个固件槽位（屏幕、网页和控制台）：另一个槽位只有在映像通过验证时才会启动，启动失败会回退。已在电脑上测试，未在电路板上试过。
-* PIN 之后的维护页面：电路板数据、崩溃报告、隐藏密码的日志和恢复出厂设置。由模拟器绘制，未在电路板上试过。
+* 设置分为六个分区（网络、屏幕、设备、microSD、更新、系统），都不超过两次触摸，上方是屏幕状态卡片。需要 PIN 的仍需 PIN，破坏性操作仍需触摸两次。由模拟器绘制，未在电路板上试过。
 * 在概览页和能量流向页可以看到功率流动；设置 `screen.animations` 可停止所有动效。
 * 启动画面、关于页面和网页访问使用同一个以图形绘制的徽标。
 * 每台逆变器显示市电和输出的电压与频率、各路光伏输入（一路或两路）及合计和当日发电量、家庭由市电、太阳能还是电池供电，以及设定的输出优先级。仅显示。由模拟器绘制。
@@ -304,7 +304,7 @@ ARMOR-NODE-SOLAR-HMI/
 * 在电路板上配合服务器和电池试验清零计数器指令。
 * 与 ARMOR-NODE-HMI 共享的板级层。
 * 用转接板在真实的电池和逆变器上试用检测器。
-* 在电路板上试验固件槽位和维护页面。
+* 在电路板上试验设置的各个分区，包括固件槽位和恢复出厂设置。
 
 ## 🌍 语言
 

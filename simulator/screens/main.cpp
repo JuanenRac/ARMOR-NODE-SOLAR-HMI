@@ -5,6 +5,7 @@
 //
 // Evidence: simulator. The pictures show what the code draws with a made-up installation; nothing here has run on a screen. The server's answer is the text of simulator/plant.hpp,
 // read by the same reader as the firmware (core/solar_data.hpp), so a field the reader loses is missing in the picture too.
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -93,6 +94,98 @@ void save(const std::string& directory, const std::string& language, const char*
     std::fwrite(row.data(), 1, row.size(), file);
   }
   std::fclose(file);
+}
+
+// What a page of the settings must keep: every word whole (a label cut with dots is a word that did not fit), every object inside the object it belongs to (a page that
+// scrolls may be longer than the glass, never wider) and no two objects of one card over each other. Returns how many faults it found, each printed with where it is.
+// The empty label a button keeps for its words when it has none, as a cell does: nothing is drawn of it.
+bool empty_label(lv_obj_t* object) { return lv_obj_check_type(object, &lv_label_class) && lv_label_get_text(object)[0] == '\0'; }
+
+bool inside(const lv_area_t& outer, const lv_area_t& inner, bool scrolls) {
+  return inner.x1 >= outer.x1 && inner.x2 <= outer.x2 && (scrolls || (inner.y1 >= outer.y1 && inner.y2 <= outer.y2));
+}
+
+std::string what_is(lv_obj_t* object) {
+  if (lv_obj_check_type(object, &lv_label_class)) return std::string("label \"") + lv_label_get_text(object) + "\"";
+  if (lv_obj_check_type(object, &lv_dropdown_class)) return "list";
+  return "object " + std::to_string(lv_obj_get_width(object)) + "x" + std::to_string(lv_obj_get_height(object));
+}
+
+int fit_faults(lv_obj_t* parent, const std::string& where) {
+  int faults = 0;
+  lv_area_t outer;
+  lv_obj_get_coords(parent, &outer);
+  const bool scrolls = lv_obj_has_flag(parent, LV_OBJ_FLAG_SCROLLABLE);
+  const std::uint32_t count = lv_obj_get_child_count(parent);
+  for (std::uint32_t i = 0; i < count; ++i) {
+    lv_obj_t* child = lv_obj_get_child(parent, static_cast<std::int32_t>(i));
+    if (lv_obj_has_flag(child, LV_OBJ_FLAG_HIDDEN) || lv_obj_get_width(child) <= 1 || empty_label(child)) continue;   // a spacer under the last line
+    lv_area_t area;
+    lv_obj_get_coords(child, &area);
+    if (!inside(outer, area, scrolls)) {
+      std::fprintf(stderr, "%s: %s goes out of its card\n", where.c_str(), what_is(child).c_str());
+      ++faults;
+    }
+    if (lv_obj_check_type(child, &lv_label_class) && lv_label_get_long_mode(child) == LV_LABEL_LONG_MODE_DOTS) {
+      // a label cut with dots holds the dots in its text: clipped for a moment it holds its whole text again
+      lv_label_set_long_mode(child, LV_LABEL_LONG_MODE_CLIP);
+      lv_point_t size;
+      const lv_font_t* font = lv_obj_get_style_text_font(child, LV_PART_MAIN);
+      lv_text_get_size(&size, lv_label_get_text(child), font, lv_obj_get_style_text_letter_space(child, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+      lv_label_set_long_mode(child, LV_LABEL_LONG_MODE_DOTS);
+      if (size.x > lv_obj_get_content_width(child)) {
+        std::fprintf(stderr, "%s: %s is cut short (%d of %d px)\n", where.c_str(), what_is(child).c_str(), static_cast<int>(size.x), static_cast<int>(lv_obj_get_content_width(child)));
+        ++faults;
+      }
+    }
+    for (std::uint32_t j = i + 1; j < count; ++j) {
+      lv_obj_t* other = lv_obj_get_child(parent, static_cast<std::int32_t>(j));
+      if (lv_obj_has_flag(other, LV_OBJ_FLAG_HIDDEN) || lv_obj_get_width(other) <= 1 || empty_label(other)) continue;
+      lv_area_t second;
+      lv_obj_get_coords(other, &second);
+      const int across = std::min(area.x2, second.x2) - std::max(area.x1, second.x1), down = std::min(area.y2, second.y2) - std::max(area.y1, second.y1);
+      if (across > 0 && down > 0) {
+        std::fprintf(stderr, "%s: %s is drawn over %s\n", where.c_str(), what_is(child).c_str(), what_is(other).c_str());
+        ++faults;
+      }
+    }
+    faults += fit_faults(child, where);
+  }
+  return faults;
+}
+
+// The check itself, on a card made for it: a word too long for its label, a box out of its card and two boxes over each other must be three faults.
+void check_the_check() {
+  lv_obj_t* card = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(card);
+  lv_obj_set_pos(card, 0, 0);
+  lv_obj_set_size(card, 200, 100);
+  lv_obj_t* word = lv_label_create(card);
+  lv_obj_set_pos(word, 0, 0);
+  lv_obj_set_size(word, 40, 20);
+  lv_label_set_long_mode(word, LV_LABEL_LONG_MODE_DOTS);
+  lv_label_set_text(word, "a word far too long for forty pixels");
+  for (const int x : {150, 160}) {
+    lv_obj_t* box = lv_obj_create(card);
+    lv_obj_remove_style_all(box);
+    lv_obj_set_pos(box, x, 60);
+    lv_obj_set_size(box, 60, 20);
+  }
+  lv_obj_update_layout(card);
+  const int faults = fit_faults(card, "self-check");
+  lv_obj_delete(card);
+  if (faults != 4) {   // the word cut short, both boxes out of the card, and the two over each other
+    std::fprintf(stderr, "the check of the settings found %d faults on its own card instead of 4\n", faults);
+    ++g_failures;
+  }
+}
+
+// A picture of a page of the settings, checked first: the page is the second object of the screen (header, page, navigation bar, overlay).
+void save_checked(const std::string& directory, const std::string& language, const char* scene) {
+  lv_obj_update_layout(lv_screen_active());
+  const int faults = fit_faults(lv_obj_get_child(lv_screen_active(), 1), language + "_" + scene);
+  if (faults > 0) g_failures += faults;
+  save(directory, language, scene);
 }
 
 // The checker of batteries and inverters, on a simulated port with made-up units: the warning, the choice, the verdict of a battery with a cell out, of an inverter, and a failed reading.
@@ -227,33 +320,48 @@ void take_language(const std::string& directory, const std::string& language) {
   load(sim::Scenario::kNormal);
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverters");
+  // the settings: the card of state and the six sections; each section is checked for words cut short, cells out of their card and cells drawn over each other
+  g_state.radio.state = "minor";   // another minor version: shown, and its update offered, without the warning that covers every page
+  g_state.radio.coprocessor = "3.0.0";
+  g_state.radio.host = "3.1.0";
+  g_state.radio.offer = true;
   ui::show(ui::Page::kSettings);
-  save(directory, language, "settings");
-  ui::show(ui::Page::kSetup);
-  save(directory, language, "setup");
-  ui::edit("server.host");
-  save(directory, language, "setup_keyboard");
-  ui::close_overlay();
-  // the drop-down lists of the setup pages, closed and open
-  const auto list_scene = [&](ui::Page page, const char* key, const char* closed, const char* open) {
+  save_checked(directory, language, "settings");
+  const auto section = [&](ui::Page page, const char* scene, std::initializer_list<std::pair<int, const char*>> scrolled) {
     ui::show(page);
+    save_checked(directory, language, scene);
+    for (const auto& [y, name] : scrolled) {
+      ui::scroll_to(y);
+      save(directory, language, name);
+    }
+  };
+  section(ui::Page::kNetwork, "network", {{420, "network_addresses"}, {1100, "network_web"}});
+  ui::edit("server.host");
+  save(directory, language, "network_keyboard");
+  ui::close_overlay();
+  // the drop-down lists of the sections, closed and open
+  const auto list_scene = [&](ui::Page page, const char* key, const char* closed, const char* open, int scroll = 0) {
+    ui::show(page);
+    if (scroll > 0) ui::scroll_to(scroll);
     if (closed != nullptr) save(directory, language, closed);
     ui::open_choice(key);
     advance(400);
     save(directory, language, open);
     ui::show(page);   // the list goes with the page drawn again
   };
-  list_scene(ui::Page::kSetup, "server.port", nullptr, "setup_list_port");
-  list_scene(ui::Page::kSetup, "language", nullptr, "setup_list_language");
-  list_scene(ui::Page::kSystem, "time.zone", "system", "system_list_zone");
-  list_scene(ui::Page::kSystem, "screen.off", nullptr, "system_list_screen_off");
-  list_scene(ui::Page::kSystem, "screen.brightness", nullptr, "system_list_brightness");
-  list_scene(ui::Page::kSystem, "time.ntp", nullptr, "system_list_ntp");
-  list_scene(ui::Page::kNetwork, "eth.mask", "network", "network_list_mask");
-  ui::show(ui::Page::kSlots);   // with made-up slots
-  save(directory, language, "slots");
-  ui::show(ui::Page::kMaintenance);
-  save(directory, language, "maintenance");
+  list_scene(ui::Page::kNetwork, "server.port", nullptr, "network_list_port", 560);
+  list_scene(ui::Page::kNetwork, "eth.mask", nullptr, "network_list_mask", 200);
+  section(ui::Page::kScreen, "screen", {});
+  list_scene(ui::Page::kScreen, "language", nullptr, "screen_list_language");
+  list_scene(ui::Page::kScreen, "time.zone", nullptr, "screen_list_zone");
+  list_scene(ui::Page::kScreen, "screen.off", nullptr, "screen_list_screen_off");
+  list_scene(ui::Page::kScreen, "screen.brightness", nullptr, "screen_list_brightness");
+  list_scene(ui::Page::kScreen, "time.ntp", nullptr, "screen_list_ntp");
+  section(ui::Page::kEquipment, "equipment", {});
+  section(ui::Page::kCard, "card", {});
+  section(ui::Page::kUpdates, "updates", {{400, "updates_radio"}});   // with made-up slots
+  section(ui::Page::kSystem, "system", {{500, "system_log"}});
+  g_state.radio = web::Radio{};
 
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
@@ -311,6 +419,8 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.server_allows = true;
   g_state.account_may = true;
   g_state.pin_set = true;
+  ui::show(ui::Page::kNetwork);   // a PIN is set and its session is not open: the section offers the PIN pad and nothing else
+  save_checked(directory, language, "network_locked");
   ui::show(ui::Page::kCells, 0, 1);
   ui::open_pin();
   ui::type_pin("12");
@@ -324,8 +434,10 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::ask(Operation::kClearFaults);
   save(directory, language, "confirm_clear_faults");
   ui::close_overlay();
-  ui::show(ui::Page::kSystem);   // the switch of the orders, with the PIN session open
-  save(directory, language, "system_orders");
+  ui::show(ui::Page::kEquipment);   // the switch of the orders, with the PIN session open
+  save_checked(directory, language, "equipment_orders");
+  ui::show(ui::Page::kSettings);   // the card of state says the session is open
+  save_checked(directory, language, "settings_pin_open");
   ui::show(ui::Page::kCells, 0, 1);
   ui::close_overlay();
   ui::show_order(1);
@@ -456,6 +568,17 @@ ui::Actions setup_actions() {
     return file;
   };
   actions.fw_record = [](const std::string&) { return true; };
+  actions.card_export = [](std::string& folder) {
+    folder = "/armor-export-1";
+    return std::string();
+  };
+  actions.import_list = [](std::vector<std::string>& folders) {   // only for the button of the microSD section: nothing is read
+    folders = {"/armor-export/example"};
+    return std::string();
+  };
+  actions.radio_update = [] { return std::string("not_available"); };
+  actions.diagnostics = [] {};
+  actions.tester = [](bool) {};
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {
     HistoryReply reply;
@@ -490,6 +613,7 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "the screen could not be built\n");
     return 1;
   }
+  check_the_check();
   for (const std::string& language : languages) take_language(directory, language);
   std::printf("SCREENS=%s languages=%zu\n", g_failures == 0 ? "PASS" : "FAIL", languages.size());
   return g_failures == 0 ? 0 : 1;

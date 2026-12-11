@@ -122,22 +122,22 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 <p align="center"><em>Alarmes : ce qu'il faut regarder, avec icône et mot.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Emplacements du micrologiciel" width="100%">
+  <img src="images/screenshots/settings.png" alt="Réglages" width="100%">
 </p>
 
-<p align="center"><em>Les deux emplacements : version, état, démarrer l'autre ou copier celui en cours.</em></p>
+<p align="center"><em>Réglages : l'état de l'écran et six sections, chacune à une touche.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Maintenance" width="100%">
+  <img src="images/screenshots/updates.png" alt="Mises à jour" width="100%">
 </p>
 
-<p align="center"><em>Maintenance : chiffres de la carte, rapport de plantage, journal et réinitialisation.</em></p>
+<p align="center"><em>Mises à jour : cet écran, les deux emplacements du micrologiciel et la puce radio ESP32-C6.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="Système" width="100%">
 </p>
 
-<p align="center"><em>Système : horloge, luminosité et autres réglages de l'écran.</em></p>
+<p align="center"><em>Système : PIN, contrôle de la carte, rapport de plantage, redémarrage, réinitialisation, journal et À propos.</em></p>
 
 <p align="center">
   <img src="images/screenshots/about.png" alt="À propos" width="100%">
@@ -158,7 +158,7 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Écran de contrôle pour le premier jour : puce, mémoire, dalle, tactile, I2C, réseau filaire, barres de couleur et coins.
 * Une page web de l'écran (désactivée par défaut) : elle montre les mêmes chiffres et, avec un second interrupteur, configure l'écran depuis un navigateur ; l'écran affiche l'adresse ou la raison du silence.
 * Les deux emplacements du micrologiciel à la main (écran, accès web et console) : l'autre ne démarre qu'avec une image prouvée, et un démarrage raté est annulé. Testé sur ordinateur, pas sur une carte.
-* Une page de maintenance derrière le PIN : chiffres de la carte, rapport de plantage, journal aux mots de passe masqués et réinitialisation. Dessinée par le simulateur, pas essayée sur une carte.
+* Des réglages en six sections, aucune à plus de deux touches : Réseau, Écran, Équipements, microSD, Mises à jour et Système, sous une carte avec l'état de l'écran. Ce qui demande le PIN le demande toujours, et tout ordre destructif se touche deux fois. Dessinés par le simulateur, pas essayés sur une carte.
 * La puissance se voit bouger sur le résumé et sur une page de flux d'énergie ; le réglage `screen.animations` arrête tout mouvement.
 * Un seul emblème, dessiné avec des formes, pour l'image de démarrage, la page À propos et l'accès web.
 * Chaque onduleur montre la tension et la fréquence du réseau et de sortie, chaque entrée solaire (une ou deux) avec le total et l'énergie du jour, si la maison est alimentée par le réseau, le soleil ou la batterie, et la priorité de sortie réglée. Affichage seul. Dessiné par le simulateur.
@@ -304,7 +304,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Essayer sur la carte l'ordre d'effacement des compteurs, avec un serveur et une batterie.
 * La couche carte partagée avec ARMOR-NODE-HMI.
 * Essayer le testeur sur de vraies batteries et de vrais onduleurs avec la carte d'adaptation.
-* Essayer sur la carte les emplacements du micrologiciel et la page de maintenance.
+* Essayer sur la carte les sections des réglages, avec les emplacements du micrologiciel et la réinitialisation.
 
 ## 🌍 Langues
 

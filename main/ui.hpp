@@ -81,7 +81,7 @@ struct ImportView {
 struct Actions {
   std::function<PinResult(const std::string&)> unlock;   // the digits typed; absent: the PIN pad refuses everything
   std::function<void()> lock;
-  std::function<void()> diagnostics;                     // present on a board: the settings page offers the board check
+  std::function<void()> diagnostics;                     // present on a board: the System section offers the board check
   std::function<void(bool inverters)> tester;            // the checker of batteries and BMS (false) or of inverters (true), main/tester_ui.cpp; absent: no checker offered
   std::function<void()> touched;                          // any touch, so that an idle session ends
   // The order that resets the counters of a battery (core/battery_order.hpp). Absent, or false: nothing is sent. The switch is refused without the PIN session.
@@ -89,11 +89,11 @@ struct Actions {
   std::function<bool(const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op)> order_start;
   std::function<bool(const std::string& serial, const std::string& pin)> order_execute;
   std::function<void()> order_dismiss;
-  // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the settings page offers no setup.
+  // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the sections of the settings offer no setup.
   std::function<std::string(const std::string& key)> value;
   std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused
   std::function<void()> restart;
-  // The networks around, the strongest first; empty when there are none or the radio is not there. It may take a few seconds. Absent: the setup page offers no search.
+  // The networks around, the strongest first; empty when there are none or the radio is not there. It may take a few seconds. Absent: the Network section offers no search.
   std::function<std::vector<WifiNetwork>()> wifi_scan;
   // The same search made by another task, so that the radio can never hold the drawing task (watchdog.guard, core/screen_watchdog.hpp). Both present: the screen starts it and
   // asks every 200 ms for the answer; absent: the screen calls wifi_scan itself, as it always did. begin returns false while a search is running.
@@ -148,7 +148,9 @@ struct Actions {
   std::function<void()> import_forget;
 };
 
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kSetup, kAbout, kNetwork, kSystem, kWeb, kHistory, kDetail, kInverterDetail, kFlow, kSlots, kMaintenance, kFirmware, kClock, kImport };
+// The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
+// firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kClock, kImport };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
@@ -165,7 +167,7 @@ void type_pin(const std::string& digits);   // as if the keys were touched, with
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();
 void show_order(int step);                   // 0 the port, 1 the serial number, 2 the PIN of the account, 3 where the order stands
-void edit(const std::string& key);           // the keyboard, for one field of the setup page
+void edit(const std::string& key);           // the keyboard, for one field of the settings
 void open_choice(const std::string& key);    // opens the drop-down list of a field, when the page shown has it
 void scroll_to(int y);                       // moves a page that scrolls (the pictures of the simulator)
 void show_inverter_chart();                  // the charts of the first inverter (the pictures of the simulator)

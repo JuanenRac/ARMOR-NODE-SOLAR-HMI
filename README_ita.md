@@ -122,22 +122,22 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 <p align="center"><em>Allarmi: ciò che va guardato, con icona e parola.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Slot del firmware" width="100%">
+  <img src="images/screenshots/settings.png" alt="Impostazioni" width="100%">
 </p>
 
-<p align="center"><em>I due slot del firmware: versione, stato, avviare l'altro o copiare quello attivo.</em></p>
+<p align="center"><em>Impostazioni: lo stato dello schermo e sei sezioni, ognuna a un tocco.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Manutenzione" width="100%">
+  <img src="images/screenshots/updates.png" alt="Aggiornamenti" width="100%">
 </p>
 
-<p align="center"><em>Manutenzione: dati della scheda, rapporto di crash, registro e ripristino.</em></p>
+<p align="center"><em>Aggiornamenti: questo schermo, i due slot del firmware e il chip radio ESP32-C6.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="Sistema" width="100%">
 </p>
 
-<p align="center"><em>Sistema: orologio, luminosità e altre impostazioni dello schermo.</em></p>
+<p align="center"><em>Sistema: PIN, controllo della scheda, rapporto di crash, riavvio, ripristino, registro e Informazioni.</em></p>
 
 <p align="center">
   <img src="images/screenshots/about.png" alt="Informazioni" width="100%">
@@ -158,7 +158,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Schermata di controllo per il primo giorno: chip, memoria, pannello, tocco, I2C, rete via cavo, barre di colore e angoli.
 * Una pagina web dello schermo (spenta per impostazione): mostra gli stessi valori e, con un secondo interruttore, configura lo schermo dal browser; lo schermo indica l'indirizzo o perché non risponde.
 * I due slot del firmware a mano (schermo, accesso web e console): l'altro parte solo con un'immagine provata e un avvio fallito viene annullato. Provato su computer, non su una scheda.
-* Una pagina di manutenzione dietro il PIN: dati della scheda, rapporto di crash, registro con password nascoste e ripristino di fabbrica. Disegnata dal simulatore, non provata su una scheda.
+* Impostazioni in sei sezioni, nessuna a più di due tocchi: Rete, Schermo, Apparecchi, microSD, Aggiornamenti e Sistema, sotto una scheda con lo stato dello schermo. Ciò che chiede il PIN lo chiede ancora e ogni ordine distruttivo si tocca due volte. Disegnate dal simulatore, non provate su una scheda.
 * La potenza si vede muovere nel riepilogo e in una pagina del flusso di energia; l'impostazione `screen.animations` ferma ogni movimento.
 * Un solo emblema, disegnato con forme, per l'immagine di avvio, la pagina Informazioni e l'accesso web.
 * Ogni inverter mostra tensione e frequenza di rete e di uscita, ogni ingresso dei pannelli (uno o due) con il totale e l'energia del giorno, se la casa è alimentata dalla rete, dal sole o dalla batteria, e la priorità di uscita impostata. Solo visualizzazione. Disegnato dal simulatore.
@@ -304,7 +304,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Provare sulla scheda l'ordine che azzera i contatori, con un server e una batteria.
 * Lo strato di scheda condiviso con ARMOR-NODE-HMI.
 * Provare il verificatore con batterie e inverter reali e la scheda di adattamento.
-* Provare sulla scheda gli slot del firmware e la pagina di manutenzione.
+* Provare sulla scheda le sezioni delle impostazioni, con gli slot del firmware e il ripristino di fabbrica.
 
 ## 🌍 Lingue
 

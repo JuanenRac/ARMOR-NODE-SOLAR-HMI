@@ -57,7 +57,7 @@ by setting, with and without passwords, and with a table of another version.
 
 ## Web access
 
-Off by default. When it is switched on (setup page or console) it starts without a restart: an HTTPS server on port 443 with a certificate the screen made for itself (its key is sealed in flash, and both go with `forget`). While `web.http` is on (the default once the access is on) a second server answers plain HTTP on port 80 with the very same pages, paths and rules: both register one table of endpoints (`kEndpoints` in `core/web_api.hpp`) with the same handlers, and the only difference is that the cookie of an HTTP request has no `Secure` attribute (a browser would drop it, and nobody could sign in). A password sent over HTTP is readable on the network: switch it off with `set web.http off` where that matters. The TLS handshake offers HTTP/1.1 only (never `h2`), and every answer says `Connection: close` so that a browser opening several connections for the four files of a page does not leave the two served sockets waiting. Only the private networks of a house, or the list of `web.sources`, are answered. At most two connections are served, the buffers of TLS are taken from the external RAM, the HTTPS server is not started with less than 64 KB of internal memory free (the HTTP one needs 32 KB) and answers `busy` when the largest free block is under 8 KB. Its task has a stack of 12 KB in the internal memory (it writes to flash). `GET /api/v1/status` says the free memory and what is left of that stack, and the same figures go to the log.
+Off by default. When it is switched on (Settings, Network on the screen, or the console) it starts without a restart: an HTTPS server on port 443 with a certificate the screen made for itself (its key is sealed in flash, and both go with `forget`). While `web.http` is on (the default once the access is on) a second server answers plain HTTP on port 80 with the very same pages, paths and rules: both register one table of endpoints (`kEndpoints` in `core/web_api.hpp`) with the same handlers, and the only difference is that the cookie of an HTTP request has no `Secure` attribute (a browser would drop it, and nobody could sign in). A password sent over HTTP is readable on the network: switch it off with `set web.http off` where that matters. The TLS handshake offers HTTP/1.1 only (never `h2`), and every answer says `Connection: close` so that a browser opening several connections for the four files of a page does not leave the two served sockets waiting. Only the private networks of a house, or the list of `web.sources`, are answered. At most two connections are served, the buffers of TLS are taken from the external RAM, the HTTPS server is not started with less than 64 KB of internal memory free (the HTTP one needs 32 KB) and answers `busy` when the largest free block is under 8 KB. Its task has a stack of 12 KB in the internal memory (it writes to flash). `GET /api/v1/status` says the free memory and what is left of that stack, and the same figures go to the log.
 
 Signing in: one account, written on the screen or on the console, never from a browser; no account to start with. The password is 8 to 64 characters and only its PBKDF2 hash with a random salt is stored, sealed. The session cookie is HttpOnly, Secure and SameSite=Strict and ends after 30 minutes idle; wrong passwords make the address and the account wait. A request that changes something needs the header `X-Requested-With: armor`. The screen's PIN is a separate thing.
 
@@ -83,7 +83,7 @@ off: `set link on` reads the server, `set wifi on` joins Wi-Fi (Wi-Fi image only
 
 An update must be of this program, for this board (`jc1060-rev1-newpanel` and the like), newer than the one that runs, hash to its `.sha256` and carry the signature `.sig2` of its
 manifest made with the key of the A.R.M.O.R. releases. A file of the release that cannot be read is never told as a wrong one: `no_answer`, `low_memory` and `hash_missing` (or `sig_missing`, `image_missing`) are
-different faults, a fault of the connection is tried again after a pause, and the System page says when GitHub was last asked and why a look failed (`core/release_check.hpp`).
+different faults, a fault of the connection is tried again after a pause, and the Updates section of the settings says when GitHub was last asked and why a look failed (`core/release_check.hpp`).
 The new image is on probation. It is confirmed after one minute of running with the screen up and, when the cable or Wi-Fi is set up, with an address from the network (a fixed address
 counts once the cable or the Wi-Fi network is there). Without that for five minutes (`CONFIG_SOLAR_OTA_CONFIRM_DEADLINE_S`, 90 to 1800 seconds) the screen goes back to the previous
 image and restarts; a restart during the probation does the same. So a router that is off for longer than the deadline undoes an update, which is then installed again by hand. A normal
@@ -91,11 +91,22 @@ start, an image written by cable and a confirmed one are never rolled back (`cor
 
 ## The two firmware slots by hand
 
-A page of the screen (System, with the PIN), the update page of the web access (signed in, changes from the web switched on, asked again) and the console (`slots`, `slot switch`, `slot copy`) show the version and state of `ota_0` and `ota_1`, start the other one and copy the running one into it. Before the other slot is set to start, the screen reads all of it and asks for the signature of the releases for this variant, or for the very bytes of an image that already ran here and was confirmed (`core/slot_trust.hpp`). An image refused after it was written, or cut half way, is erased at its header, so it cannot start. The start of the other slot is rolled back as an update is. A slot written by cable that never ran cannot be started from here. Tested on a computer; not tried on a board.
+The Updates section of the settings of the screen (with the PIN), the update page of the web access (signed in, changes from the web switched on, asked again) and the console (`slots`, `slot switch`, `slot copy`) show the version and state of `ota_0` and `ota_1`, start the other one and copy the running one into it. Before the other slot is set to start, the screen reads all of it and asks for the signature of the releases for this variant, or for the very bytes of an image that already ran here and was confirmed (`core/slot_trust.hpp`). An image refused after it was written, or cut half way, is erased at its header, so it cannot start. The start of the other slot is rolled back as an update is. A slot written by cable that never ran cannot be started from here. Tested on a computer; not tried on a board.
 
-## Maintenance on the screen
+## The settings on the screen
 
-Behind the PIN, from the page of the firmware slots: time on, last restart, internal and external memory, chip and temperature, whether a crash report is kept (and erasing it), the last lines of the log with passwords hidden, and the factory reset. Each destructive order is touched twice. Drawn by the simulator; not tried on a board.
+Settings opens on a card with the state of the screen (network address, version, microSD card and its free space, PIN, the version of the radio chip against that of the screen, and the language) and six sections, each one touch away and none deeper than that; a section that does not fit the glass scrolls, and Back always returns to Settings. About, the file explorer of the microSD card and the clock view open from their section and go back to it.
+
+| Section | What it holds |
+| --- | --- |
+| Network | Wi-Fi (switch, search and choice of a network, its password), the fixed address of the cable and of Wi-Fi (or DHCP) and the rescue network, the ARMOR server (address, port, TLS, fingerprint, account, reading switch) and the web access (switches, account, allowed addresses, the address to type in a browser and the fingerprint of its certificate) |
+| Screen | language, brightness, animations, switch-off after a time without a touch, time zone and time server, and the clock view |
+| Equipment | the switch of the orders to a battery, the demonstration mode and the checkers of batteries and of inverters |
+| microSD | its state and free space, switching it on or off, the export of the settings and the log and, with the PIN, their import, and the explorer that prepares the firmware of an equipment (and installs a signed image of this screen) |
+| Updates | this screen (the daily look, look now, install), the two firmware slots and the radio chip (ESP32-C6), with its update |
+| System | the PIN, the board check with the figures of the board, the guard of a frozen screen, the crash report, the restart, the factory reset, the log with passwords hidden and About |
+
+Nothing asks for less than it did: what needs the PIN (every setting, the switches, the slots, the updates, the crash report, the restart, the factory reset, the figures and the log) is drawn only with the PIN session open, and a section that holds it shows instead a button that opens the PIN pad; the board check, About, the clock view, the checkers, the export and the file explorer need no PIN, as before. Each destructive order (start the other slot, copy it, install, erase the crash report, factory reset, update the radio chip) is touched twice, and opening a section forgets a first touch. The simulator checks every section in the eight languages: no word cut short, nothing out of its card and nothing drawn over something else. Drawn by the simulator; not tried on a board.
 
 ## Emblem and movement
 
@@ -126,7 +137,7 @@ writing to batteries is off in the server unless an administrator turns it on.
 The screen sends one order, `clear_stats` (reset all the counters of a battery), by `POST /api/v1/panel/solar/battery-ops`, `GET .../{id}` and `POST .../{id}/execute` of ARMOR-SERVER. Nothing
 is asked of the server that it did not already offer.
 
-1. A person turns on "Battery orders" on the system page of the screen. It takes the PIN of the screen. It is off by default; the console and the web access cannot turn it on, and it goes off
+1. A person turns on "Battery orders" in Settings, Equipment, on the screen. It takes the PIN of the screen. It is off by default; the console and the web access cannot turn it on, and it goes off
    when the web access changes the server or the account, or when the PIN is set or forgotten from the console.
 2. On the cells page, "Reset counters", then the confirmation. The server must say that both of its switches are on and that the account may order, the data must be fresh and the PIN session open.
 3. The person types the port of the battery on its node, its serial number and the PIN of the panel account in the server. The screen keeps neither once the step has left.
@@ -162,7 +173,7 @@ build when the file is not the one the header names), so nothing has to be copie
 still fits its 6 MB slot. The read-only data of the screen is copied to PSRAM at the start (`CONFIG_SPIRAM_RODATA`), so the image is sent from where it is, with no second copy, and
 a write to the flash during the update cannot stall it; it is proved again before the link is used. The C6 writes it to the slot it does not run and checks it before it starts from it; the screen then restarts, which resets the C6. A cut
 before that leaves the C6 with the firmware it had; an image that the C6 accepts but cannot start leaves it without Wi-Fi until it is written by cable (CN3, its serial port).
-It is asked by a person only: Maintenance on the screen with the PIN, or the Update page of the web access with the word RADIO and the password. Not tried on a board.
+It is asked by a person only: Settings, Updates on the screen with the PIN, or the Update page of the web access with the word RADIO and the password. Not tried on a board.
 
 ## Plan
 

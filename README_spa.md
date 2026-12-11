@@ -122,22 +122,22 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 <p align="center"><em>Alarmas: lo que hay que mirar, con icono y palabra.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/slots.png" alt="Ranuras de firmware" width="100%">
+  <img src="images/screenshots/settings.png" alt="Ajustes" width="100%">
 </p>
 
-<p align="center"><em>Las dos ranuras de firmware: versión, estado, arrancar la otra o copiar la que corre.</em></p>
+<p align="center"><em>Ajustes: el estado de la pantalla y seis secciones, cada una a un toque.</em></p>
 
 <p align="center">
-  <img src="images/screenshots/maintenance.png" alt="Mantenimiento" width="100%">
+  <img src="images/screenshots/updates.png" alt="Actualizaciones" width="100%">
 </p>
 
-<p align="center"><em>Mantenimiento: datos de la placa, informe de fallo, registro y borrado de fábrica.</em></p>
+<p align="center"><em>Actualizaciones: esta pantalla, las dos ranuras de firmware y el chip de radio ESP32-C6.</em></p>
 
 <p align="center">
   <img src="images/screenshots/system.png" alt="Sistema" width="100%">
 </p>
 
-<p align="center"><em>Sistema: reloj, brillo y los demás ajustes de la pantalla.</em></p>
+<p align="center"><em>Sistema: PIN, comprobación de la placa, informe de fallo, reinicio, borrado de fábrica, registro y Acerca de.</em></p>
 
 <p align="center">
   <img src="images/screenshots/about.png" alt="Acerca de" width="100%">
@@ -158,7 +158,7 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 * Pantalla de comprobación para el primer día: chip, memoria, panel, táctil, I2C, red por cable, barras de color y esquinas.
 * Una web de la pantalla (apagada por defecto): muestra las mismas cifras y, con un segundo interruptor, configura la pantalla desde el navegador; la pantalla enseña la dirección o por qué no responde.
 * Las dos ranuras de firmware a mano (pantalla, acceso web y consola): la otra solo se arranca con una imagen probada, y un arranque fallido se deshace. Probado en un ordenador, no en una placa.
-* Una página de mantenimiento tras el PIN: datos de la placa, informe de fallo, registro con las contraseñas ocultas y borrado de fábrica. Dibujada por el simulador, no probada en una placa.
+* Ajustes en seis secciones, ninguna a más de dos toques: Red, Pantalla, Equipos, microSD, Actualizaciones y Sistema, bajo una tarjeta con el estado de la pantalla. Lo que pide el PIN lo sigue pidiendo y toda orden destructiva se toca dos veces. Dibujado por el simulador, no probado en una placa.
 * La potencia se ve moverse en el resumen y en una página de flujo de energía; el ajuste `screen.animations` detiene todo el movimiento.
 * Un solo emblema, dibujado con formas, en la imagen de arranque, en Acerca de y en el acceso web.
 * Cada inversor muestra la tensión y la frecuencia de red y de salida, cada entrada de paneles (una o dos) con el total y la energía del día, si la casa se alimenta de la red, del sol o de la batería, y la prioridad de salida configurada. Solo se muestra. Dibujado por el simulador.
@@ -304,7 +304,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Probar en la placa la orden de borrar contadores, con un servidor y una batería.
 * La capa de placa compartida con ARMOR-NODE-HMI.
 * Probar el comprobador con baterías e inversores reales y la placa de adaptación.
-* Probar en la placa las ranuras de firmware y la página de mantenimiento.
+* Probar en la placa las secciones de los ajustes, con las ranuras de firmware y el borrado de fábrica.
 
 ## 🌍 Idiomas
 

@@ -51,7 +51,7 @@ enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, k
 
 std::function<State()> g_source;
 
-// The fields of the setup page: the key of the console, the word and whether it is a switch or a secret.
+// The fields of the settings: the key of the console, the word and whether it is a switch or a secret. Each section draws its own fields by their key (field_of).
 struct SetupField {
   const char* key;
   const char* name;
@@ -62,15 +62,15 @@ constexpr SetupField kSetupFields[] = {
     {"server.fingerprint", "fingerprint", false, false}, {"server.user", "user", false, false},      {"server.password", "password", false, true},
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
     {"link", "link_switch", true, false},            {"pin", "pin_field", false, true},
-    // from here the fields of the system page: the screen, the updates and the clock
+    // the switch-off of the screen, the daily look for updates, the clock, the guard of a frozen screen and the rescue network
     {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},   {"time.zone", "time_zone", false, false},
     {"time.ntp", "time_server", false, false},   {"watchdog", "watchdog_guard", true, false},   {"rescue", "rescue_net", true, false},
-    // from here the fields of the network page: the address of the cable and of the radio
+    // the address of the cable and of the radio
     {"eth.dhcp", "ip_dhcp", true, false},            {"eth.ip", "ip_address", false, false},          {"eth.mask", "ip_mask", false, false},
     {"eth.gw", "ip_gateway", false, false},          {"eth.dns", "ip_dns", false, false},
     {"wifi.dhcp", "ip_dhcp", true, false},           {"wifi.ip", "ip_address", false, false},         {"wifi.mask", "ip_mask", false, false},
     {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
-    // from here the fields of the page of the web access
+    // the web access
     {"web", "web_switch", true, false},              {"web.edit", "web_edit", true, false},          {"web.sources", "web_sources", false, false},
     {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
     // chosen from their lists, in cells of their own
@@ -79,12 +79,6 @@ constexpr SetupField kSetupFields[] = {
     {"language", "language", false, false},
 };
 constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(kSetupFields[0]));
-constexpr int kMainCount = 11;     // the fields of the setup page itself: the first ones
-constexpr int kSystemFirst = 11;   // then the 6 of the system page, then the 10 of the network page
-constexpr int kSystemRows = 6;
-constexpr int kNetworkFirst = 17;
-constexpr int kWebFirst = 27;     // then the 5 of the web access
-constexpr int kWebRows = 5;
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
@@ -100,6 +94,11 @@ void take_state() {
   g_state = std::move(next);
 }
 Page g_page = Page::kSummary;
+// The pages under Settings: its own, the six sections and the pages a section opens (About, the equipment firmware); the navigation bar lights Settings for all of them.
+bool in_settings(Page page) {
+  return page == Page::kSettings || page == Page::kNetwork || page == Page::kScreen || page == Page::kEquipment || page == Page::kCard || page == Page::kUpdates || page == Page::kSystem ||
+         page == Page::kAbout || page == Page::kFirmware || page == Page::kImport;
+}
 std::size_t g_battery = 0;
 int g_module = 1;
 Overlay g_overlay = Overlay::kNone;
@@ -650,9 +649,9 @@ void on_about(lv_event_t*) {
   later();
 }
 
-void on_about_back(lv_event_t*) {
+void on_about_back(lv_event_t*) {   // About opens from the System section and goes back to it
   touched();
-  g_page = Page::kSettings;
+  g_page = Page::kSystem;
   later();
 }
 
@@ -675,11 +674,10 @@ void on_back(lv_event_t*) {
 // ---- the setup by touch ----
 bool may_set_up() { return g_actions.value && g_actions.apply && setup_allowed(g_state.pin_set, g_state.pin_session, g_state.configured); }
 
-void on_setup(lv_event_t*) {
+// The PIN pad, from a section whose settings are closed: once the PIN is right the section is drawn again with them. Without a PIN set nothing opens (the console sets it).
+void on_unlock(lv_event_t*) {
   touched();
-  if (may_set_up()) {
-    g_page = Page::kSetup;
-  } else if (g_state.pin_set) {
+  if (!may_set_up() && g_state.pin_set) {
     g_digits.clear();
     g_notice = "";
     g_pin_then_operation = false;
@@ -765,8 +763,8 @@ void on_networks_close(lv_event_t*) {
 
 void on_search_again(lv_event_t*) { start_search(); }
 
-// The cells of the setup page that are not a field: the codes go in the data of the button, above every index of a field.
-constexpr int kNetworkCell = 1001, kSearchCell = 1002, kSystemCell = 1003, kWebCell = 1004;
+// The cell of the Network section that is not a field: its code goes in the data of the button, above every index of a field.
+constexpr int kSearchCell = 1002;
 
 void on_field(lv_event_t* event) {
   touched();
@@ -776,13 +774,7 @@ void on_field(lv_event_t* event) {
     start_search();
     return;
   }
-  if (index == kWebCell) {   // the page of the web access
-    g_page = Page::kWeb;
-  } else if (index == kNetworkCell) {   // the page of the addresses
-    g_page = Page::kNetwork;
-  } else if (index == kSystemCell) {   // the page of the screen, the updates and the clock
-    g_page = Page::kSystem;
-  } else if (index < 0 || index >= kSetupFieldCount) {
+  if (index < 0 || index >= kSetupFieldCount) {
     return;
   } else if (kSetupFields[index].toggle) {
     g_actions.apply(kSetupFields[index].key, g_actions.value(kSetupFields[index].key) == "on" ? "off" : "on");
@@ -864,18 +856,12 @@ void choice_list(lv_obj_t* parent, int x, int y, int w, int h, int index) {
 
 // A row of a field with a list: its name on the left, the list from `at` to the end of the row.
 void choice_row(lv_obj_t* parent, int x, int y, int w, int h, int at, const std::string& name, int index) {
-  lv_obj_t* cell = box(parent, x, y, w, h, kPanel);
+  lv_obj_t* cell = box(parent, x, y, w, h, kBack);   // set into the card of its group, as every field is
   label(cell, 12, (h - lv_font_get_line_height(font_of(Size::kSmall))) / 2, at - 18, name, Size::kSmall, kSoft);
   choice_list(cell, at, 2, w - at - 2, h - 4, index);
 }
 
 bool has_list(int index) { return static_cast<bool>(choices::of(kSetupFields[index].key, current_value(kSetupFields[index].key))); }
-
-void on_network_back(lv_event_t*) {
-  touched();
-  g_page = Page::kSetup;
-  later();
-}
 
 void on_typed(lv_event_t* event) {
   touched();
@@ -910,118 +896,6 @@ void on_sd(lv_event_t*) {
   later();
 }
 
-void page_setup() {
-  if (!may_set_up()) {   // the PIN session ended
-    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
-    return;
-  }
-  // the fields, then the language, the pages of the system and of the addresses and, with a radio, the search of networks
-  const int cells = kMainCount + 3 + (g_actions.wifi_scan ? 1 : 0);   // after them the restart and the web access
-  for (int i = 0; i < cells; ++i) {
-    const int x = 12 + (i % 2) * 504, y = 2 + (i / 2) * 48;
-    if (i >= kMainCount + 1) {
-      const int which = i - kMainCount - 1;   // 0 system, 1 addresses, 2 search
-      button(g_content, x, y, 496, 44, word(which == 0 ? "sys_button" : which == 1 ? "net_button" : "search_networks"), kPanelHigh, on_field, which == 0 ? kSystemCell : which == 1 ? kNetworkCell : kSearchCell,
-             Size::kSmall, kAccent);
-      continue;
-    }
-    const int field = i == kMainCount ? field_of("language") : i;
-    if (has_list(field)) {
-      choice_row(g_content, x, y, 496, 44, 240, word(kSetupFields[field].name), field);
-      continue;
-    }
-    lv_obj_t* row = button(g_content, x, y, 496, 44, "", kPanel, on_field, i);
-    std::string shown = g_actions.value(kSetupFields[i].key);
-    if (kSetupFields[i].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-    else if (kSetupFields[i].secret && !shown.empty()) shown = word("value_set");
-    label(row, 12, 12, 220, word(kSetupFields[i].name), Size::kSmall, kSoft);
-    label(row, 240, 12, 244, shown.empty() ? "-" : shown, Size::kSmall);
-  }
-  // the restart takes the next free cell; the hint goes under the last row
-  if (g_actions.restart) button(g_content, 12 + (cells % 2) * 504, 2 + (cells / 2) * 48, 496, 44, word("restart"), kPanelHigh, on_restart, 0, Size::kSmall);
-  // the web access, after the restart: with the address to type while it answers
-  const int next = cells + (g_actions.restart ? 1 : 0);
-  const std::string where = g_state.web_running && !g_state.address.empty() ? ": " + std::string(web::https_up(g_state.web_state) ? "https://" : "http://") + g_state.address : std::string();
-  button(g_content, 12 + (next % 2) * 504, 2 + (next / 2) * 48, 496, 44, word("web_button") + where, kPanelHigh, on_field, kWebCell, Size::kSmall, kAccent);
-  // the demonstration mode, in the next cell; like the rest of this page it takes effect at the restart
-  const int demo_cell = next + 1;
-  const bool demo_on = g_actions.value("demo") == "on";
-  button(g_content, 12 + (demo_cell % 2) * 504, 2 + (demo_cell / 2) * 48, 496, 44, word("demo_switch") + ": " + word(demo_on ? "value_on" : "value_off"), demo_on ? kPanelHigh : kPanel, on_demo, 0, Size::kSmall,
-         demo_on ? kWarn : kInk);
-  // the microSD card, in the cell after it; this one takes effect at once. The page scrolls when the cells do not fit
-  const int sd_cell = demo_cell + 1;
-  const bool sd_on = g_actions.value("sdcard") == "on";
-  button(g_content, 12 + (sd_cell % 2) * 504, 2 + (sd_cell / 2) * 48, 496, 44, word("sd_card") + ": " + word(sd_on ? "value_on" : "value_off"), sd_on ? kPanelHigh : kPanel, on_sd, 0, Size::kSmall);
-  label(g_content, 12, 2 + (sd_cell / 2 + 1) * 48 + 2, 1000, word("restart_hint"), Size::kSmall, kSoft);
-  label(g_content, 12, 2 + (sd_cell / 2 + 1) * 48 + 30, 1000, word("sd_shared"), Size::kSmall, kSoft);
-  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
-}
-
-// The addresses: the cable on the left, the radio on the right. DHCP, or the address, mask, gateway and DNS by hand. A fixed address that is not good as a whole is not used: DHCP is.
-void page_network() {
-  if (!may_set_up()) {
-    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
-    return;
-  }
-  for (int side = 0; side < 2; ++side) {
-    const int x = 12 + side * 504;
-    label(g_content, x + 4, 4, 480, side == 0 ? "Ethernet" : "Wi-Fi", Size::kNormal, kAccent);
-    for (int row = 0; row < 5; ++row) {
-      const int index = kNetworkFirst + side * 5 + row;
-      const int y = 44 + row * 52;
-      if (has_list(index)) {
-        choice_row(g_content, x, y, 496, 46, 240, word(kSetupFields[index].name), index);
-        continue;
-      }
-      lv_obj_t* cell = button(g_content, x, y, 496, 46, "", kPanel, on_field, index);
-      std::string shown = g_actions.value(kSetupFields[index].key);
-      if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-      label(cell, 12, 13, 220, word(kSetupFields[index].name), Size::kSmall, kSoft);
-      label(cell, 240, 13, 244, shown.empty() ? "-" : shown, Size::kSmall);
-    }
-  }
-  button(g_content, 12, 316, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  button(g_content, 516, 316, 496, 52, word("web_button"), kPanelHigh, on_field, kWebCell, Size::kSmall, kAccent);
-  label(g_content, 12, 382, 1000, word("restart_hint"), Size::kSmall, kSoft);
-}
-
-// The web access: its switch, who may use it, the address to type in a browser and the fingerprint to compare with what the browser shows.
-void page_web() {
-  if (!may_set_up()) {
-    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
-    return;
-  }
-  for (int row = 0; row < kWebRows; ++row) {
-    const int index = kWebFirst + row;
-    lv_obj_t* cell = button(g_content, 12, 2 + row * 48, 1000, 44, "", kPanel, on_field, index);
-    std::string shown = g_actions.value(kSetupFields[index].key);
-    if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-    else if (kSetupFields[index].secret && !shown.empty()) shown = word("value_set");
-    else if (shown.empty()) shown = std::string_view(kSetupFields[index].key) == "web.sources" ? word("web_private") : std::string("-");
-    label(cell, 14, 12, 420, word(kSetupFields[index].name), Size::kSmall, kSoft);
-    label(cell, 450, 12, 536, shown, Size::kSmall);
-  }
-  // the address to type, and why a browser gets no answer
-  if (g_state.web_running) {
-    std::string where;
-    if (!g_state.address.empty()) {
-      if (web::https_up(g_state.web_state)) where = "https://" + g_state.address;
-      if (web::http_up(g_state.web_state, g_state.web_http)) where += (where.empty() ? "http://" : "   http://") + g_state.address;
-    }
-    label(g_content, 12, 246, 1000, where.empty() ? word("no_address") : where, Size::kNormal, kAccent);
-  }
-  const char* why = web::state_word(g_state.web_state);
-  if (why[0] != '\0') label(g_content, 12, g_state.web_running ? 276 : 246, 1000, word(why), Size::kSmall, g_state.web_on ? kWarn : kSoft);
-  if (!g_state.web_fingerprint.empty()) {
-    label(g_content, 12, 300, 1000, word("web_fingerprint"), Size::kSmall, kSoft);
-    for (int half = 0; half < 2; ++half) label(g_content, 12, 320 + half * 20, 1000, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
-  }
-  const bool no_account = g_actions.value("web.password").empty();
-  paragraph(g_content, 12, 364, 1000, word(no_account ? "web_no_user" : "web_hint"), Size::kSmall, no_account ? kWarn : kSoft);
-  button(g_content, 12, 414, 316, 48, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-}
-
 // Asks GitHub for the latest release, now, because a person touched the button. Nothing is installed.
 void on_update_check(lv_event_t*) {
   touched();
@@ -1052,76 +926,6 @@ void on_orders_switch(lv_event_t*) {
   }
   take_state();
   later();
-}
-
-// The screen, the updates and the clock.
-void on_open_slots(lv_event_t*);   // the page of the two firmware slots, below
-
-void page_system() {
-  if (!may_set_up()) {
-    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
-    return;
-  }
-  for (int row = 0; row < kSystemRows; ++row) {
-    const int index = kSystemFirst + row;
-    const int y = 6 + row * 52;
-    if (has_list(index)) {
-      choice_row(g_content, 12, y, 700, 48, 350, word(kSetupFields[index].name), index);
-      continue;
-    }
-    lv_obj_t* cell = button(g_content, 12, y, 700, 48, "", kPanel, on_field, index);
-    std::string shown = g_actions.value(kSetupFields[index].key);
-    if (kSetupFields[index].toggle) shown = word(shown == "on" ? "value_on" : "value_off");
-    label(cell, 14, 14, 320, word(kSetupFields[index].name), Size::kSmall, kSoft);
-    label(cell, 350, 14, 336, shown.empty() ? "-" : shown, Size::kSmall);
-  }
-  lv_obj_t* light = box(g_content, 724, 6, 288, 100, kPanel);
-  label(light, 14, 18, 260, word("brightness"), Size::kSmall, kSoft);
-  choice_list(light, 12, 48, 264, 44, field_of("screen.brightness"));
-  if (g_actions.orders_switch) {
-    lv_obj_t* orders = button(g_content, 724, 114, 288, 100, "", kPanel, on_orders_switch, 0);
-    label(orders, 14, 18, 260, word("orders_switch"), Size::kSmall, kSoft);
-    label(orders, 14, 56, 260, word(g_state.orders_on ? "value_on" : "value_off"), Size::kNormal, g_state.orders_on ? kWarn : kInk);
-    lv_obj_t* help = paragraph(g_content, 724, 220, 288, word("orders_help"), Size::kSmall, kSoft);
-    lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
-  }
-  // the update: what GitHub says is out and the button that installs it (never by itself)
-  const std::string& state = g_state.update_state;
-  if (state == "installing" || state == "restarting") {
-    label(g_content, 12, 372, 1000, word(state == "installing" ? "update_installing" : "update_restarting"), Size::kSmall, kAccent);
-  } else if (!g_state.update_available.empty() && g_actions.update_install) {
-    label(g_content, 340, 406, 372, word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", Size::kSmall, kAccent);
-    button(g_content, 724, 398, 288, 48, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0, Size::kSmall);
-    if (state.rfind("failed:", 0) == 0) label(g_content, 340, 428, 372, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
-  } else if (state.rfind("failed:", 0) == 0) {
-    label(g_content, 340, 406, 372, word("update_failed") + " " + reason_word(state.substr(7)), Size::kSmall, kWarn);
-  }
-  if (state != "installing" && state != "restarting") {
-    if (g_state.update_available.empty() && g_actions.update_check_now)
-      button(g_content, 340, 398, 372, 52, word(g_state.update_checking ? "update_checking" : "update_check_now"), kPanelHigh, on_update_check, 0, Size::kSmall);
-    // the version that runs and the latest one GitHub told
-    label(g_content, 12, 458, 1000, word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "   " + word("update_latest") + " " +
-                                       (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), Size::kSmall, kInk);
-  }
-  // when GitHub was last asked and why it did not answer: a screen that never learns of a release says so here, not only in the log
-  if (state != "installing" && state != "restarting") {
-    const std::string language(text::effective_language(g_state.language));
-    label(g_content, 12, 372, 700, text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), Size::kSmall, g_state.update_look_reason.empty() ? kSoft : kWarn);
-  }
-  choice_row(g_content, 12, 318, 700, 48, 350, word("animations"), field_of("screen.animations"));
-  button(g_content, 12, 398, 316, 52, word("back"), kPanelHigh, on_network_back, 0, Size::kSmall);
-  // the three explanations are longer than what is left under the button: each wraps below the one before, and the page scrolls to read them
-  if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) button(g_content, 724, 318, 288, 48, word("slots_button"), kPanelHigh, on_open_slots, 0, Size::kSmall);
-  int y = 488;
-  for (const char* help : {"restart_hint", "watchdog_help", "rescue_help"}) {
-    lv_obj_t* text_of_help = paragraph(g_content, 12, y, 1000, word(help), Size::kSmall, kSoft);
-    lv_obj_set_style_text_align(text_of_help, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_update_layout(text_of_help);
-    y += static_cast<int>(lv_obj_get_height(text_of_help)) + 8;
-  }
-  box(g_content, 12, y + 8, 1, 1, kBack, 0);   // room under the last line, so that it can be scrolled clear of the navigation bar
-  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
 }
 
 // The networks found: one row each, the strongest first. A touch on a row chooses it.
@@ -1256,19 +1060,323 @@ void on_card_page(lv_event_t* event) {
   later();
 }
 
-// ---- the two application slots ----
-void on_open_maintenance(lv_event_t*);   // below
-int g_slot_armed = 0;         // 1: a start from the other slot waits for its second touch; 2: a copy does
-std::string g_slot_said;      // why the last order was not taken
+// ---- the sections of the settings: a card per group, two cells a row, and the page scrolls when a section does not fit ----
+// What each one asks is what it asked before the settings were sorted into sections: the fields and the orders behind the PIN (may_set_up) are drawn only with it, and
+// every destructive order waits for its second touch on the same button.
+constexpr int kCellW = 488, kRowH = 44, kRowStep = 50, kGroupW = 1008;
+lv_obj_t* g_group = nullptr;   // the card of the group being drawn
+int g_row = 0;                 // where the next row of that group goes
+int g_page_y = 0;              // where the next group of the page goes
+Page g_clock_back = Page::kSummary;   // where the clock view goes back to: the summary, or the Screen section that opened it
+std::string g_export_note;            // how the last export to the card went
 
-void on_open_slots(lv_event_t*) {
-  touched();
+int cell_x(int column) { return 12 + column * 496; }
+
+// The head of a section: Back to the settings, the name and what it holds. The page scrolls when its groups do not fit.
+void section_head(const char* name, const char* what) {
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSettings), Size::kSmall);
+  label(g_content, 156, 4, 856, word(name), Size::kNormal, kAccent);
+  label(g_content, 156, 36, 856, word(what), Size::kSmall, kSoft);
+  g_page_y = 72;
+}
+
+void group_open(const std::string& title) {
+  g_group = card(g_content, 8, g_page_y, kGroupW, 60);
+  label(g_group, 16, 10, 976, title, Size::kNormal, kInk);
+  g_row = 48;
+}
+
+void group_close() {
+  lv_obj_set_height(g_group, g_row + 8);
+  g_page_y += g_row + 8 + 12;
+}
+
+void group_row() { g_row += kRowStep; }
+
+// A text of the group across its width, wrapped; the next row goes under it.
+void group_text(const std::string& text, std::uint32_t colour, const lv_font_t* font = nullptr) {
+  lv_obj_t* object = paragraph(g_group, 14, g_row, 976, text, Size::kSmall, colour);
+  lv_obj_set_style_text_align(object, LV_TEXT_ALIGN_LEFT, 0);
+  if (font != nullptr) lv_obj_set_style_text_font(object, font, 0);
+  lv_obj_update_layout(object);
+  g_row += static_cast<int>(lv_obj_get_height(object)) + 8;
+}
+
+// What a field shows: on or off, "set" for a secret, or its value.
+std::string shown_value(int index) {
+  std::string shown = g_actions.value(kSetupFields[index].key);
+  if (kSetupFields[index].toggle) return word(shown == "on" ? "value_on" : "value_off");
+  if (kSetupFields[index].secret && !shown.empty()) return word("value_set");
+  if (shown.empty()) return std::string_view(kSetupFields[index].key) == "web.sources" ? word("web_private") : std::string("-");
+  return shown;
+}
+
+// A field in a cell of the group (column 0 or 1, or the whole width): its list, or its name and value with a touch that switches it or opens the keyboard.
+void field_cell(int column, const char* key, bool wide = false, const std::string& prefix = std::string()) {
+  const int index = field_of(key);
+  const int x = cell_x(column), w = wide ? 984 : kCellW, at = wide ? 450 : 260;
+  const std::string name = prefix + word(kSetupFields[index].name);
+  if (has_list(index)) {
+    choice_row(g_group, x, g_row, w, kRowH, at, name, index);
+    return;
+  }
+  lv_obj_t* cell = button(g_group, x, g_row, w, kRowH, "", kBack, on_field, index);
+  const int y = (kRowH - lv_font_get_line_height(font_of(Size::kSmall))) / 2;
+  label(cell, 12, y, at - 18, name, Size::kSmall, kSoft);
+  label(cell, at, y, w - at - 12, shown_value(index), Size::kSmall);
+}
+
+// An order of a section in a cell of the group.
+void group_button(int column, const std::string& text, std::uint32_t colour, lv_event_cb_t callback, std::intptr_t data, std::uint32_t ink = kInk, bool wide = false) {
+  button(g_group, cell_x(column), g_row, wide ? 984 : kCellW, kRowH, text, colour, callback, data, Size::kSmall, ink);
+}
+
+// A switch that is not a field of the console: its name and on or off, in a cell.
+void switch_cell(int column, const std::string& name, bool on, lv_event_cb_t callback) {
+  lv_obj_t* cell = button(g_group, cell_x(column), g_row, kCellW, kRowH, "", kBack, callback, 0);
+  const int y = (kRowH - lv_font_get_line_height(font_of(Size::kSmall))) / 2;
+  label(cell, 12, y, 330, name, Size::kSmall, kSoft);
+  label(cell, 350, y, 126, word(on ? "value_on" : "value_off"), Size::kSmall, on ? kWarn : kInk, LV_TEXT_ALIGN_RIGHT);
+}
+
+// The card of a section whose settings are closed: the way to open them with the PIN, or that only the console can set them up.
+void locked_card() {
+  group_open(word("block_no_pin"));
+  if (g_state.pin_set) {
+    label(g_group, 14, g_row + 10, 470, word("sec_locked"), Size::kSmall, kSoft);
+    group_button(1, word("pin_title"), kAccent, on_unlock, 0, kBack);
+  } else {
+    label(g_group, 14, g_row + 10, 970, word("setup_locked"), Size::kSmall, kWarn);
+  }
+  group_row();
+  group_close();
+}
+
+// The way out of the page: room under the last group, so that it can be scrolled clear of the navigation bar.
+void section_end() { box(g_content, 12, g_page_y + 4, 1, 1, kBack, 0); }
+
+// The two firmware slots, the update of the screen and the radio chip: every order waits for its second touch, and opening a section forgets a first one.
+int g_slot_armed = 0;          // 1: a start from the other slot waits for its second touch; 2: a copy does
+std::string g_slot_said;       // why the last order was not taken
+int g_maintenance_armed = 0;   // 1: erasing the crash report waits for its second touch; 2: the factory reset does; 3: the update of the radio chip does
+std::string g_radio_said;      // why the last update of the radio chip was not started
+bool g_radio_warned = false;   // the warning of another major version is shown once after the start
+
+void forget_armed() {
+  g_update_armed = false;
   g_slot_armed = 0;
   g_slot_said.clear();
-  g_page = Page::kSlots;
+  g_maintenance_armed = 0;
+}
+
+// A card of the settings, or Back from a page that a section opened: the section, with no order left half armed.
+void on_section(lv_event_t* event) {
+  touched();
+  forget_armed();
+  g_export_note.clear();
+  g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
   later();
 }
 
+// ---- 1. Network: Wi-Fi, the fixed address, the ARMOR server and the web access (all behind the PIN) ----
+void page_network() {
+  section_head("sec_network", "sec_network_desc");
+  if (!may_set_up()) {
+    locked_card();
+    section_end();
+    return;
+  }
+  group_open("Wi-Fi");
+  field_cell(0, "wifi");
+  if (g_actions.wifi_scan) group_button(1, word("search_networks"), kPanelHigh, on_field, kSearchCell, kAccent);
+  group_row();
+  field_cell(0, "wifi.ssid");
+  field_cell(1, "wifi.password");
+  group_row();
+  group_close();
+
+  // the address of the cable on the left and of the radio on the right: automatic, or the address, mask, gateway and DNS by hand (a fixed address that is not good as a whole is not used)
+  group_open(word("grp_ip"));
+  label(g_group, cell_x(0) + 4, g_row, 480, "Ethernet", Size::kSmall, kAccent);
+  label(g_group, cell_x(1) + 4, g_row, 480, "Wi-Fi", Size::kSmall, kAccent);
+  g_row += 30;
+  static const char* const kAddress[] = {"dhcp", "ip", "mask", "gw", "dns"};
+  for (const char* part : kAddress) {
+    const std::string eth = std::string("eth.") + part, radio = std::string("wifi.") + part;
+    field_cell(0, eth.c_str());
+    field_cell(1, radio.c_str());
+    group_row();
+  }
+  field_cell(0, "rescue");
+  group_row();
+  group_text(word("rescue_help"), kSoft);
+  group_close();
+
+  group_open(word("grp_server"));
+  field_cell(0, "server.host");
+  field_cell(1, "server.port");
+  group_row();
+  field_cell(0, "server.tls");
+  field_cell(1, "link");
+  group_row();
+  field_cell(0, "server.user");
+  field_cell(1, "server.password");
+  group_row();
+  field_cell(0, "server.fingerprint", true);
+  group_row();
+  group_text(word("restart_hint"), kSoft);
+  group_close();
+
+  // the web access: its switch, who may use it, the address to type in a browser and the fingerprint to compare with what the browser shows
+  group_open(word("web_button"));
+  field_cell(0, "web");
+  field_cell(1, "web.edit");
+  group_row();
+  field_cell(0, "web.user");
+  field_cell(1, "web.password");
+  group_row();
+  field_cell(0, "web.sources", true);
+  group_row();
+  if (g_state.web_running) {
+    std::string where;
+    if (!g_state.address.empty()) {
+      if (web::https_up(g_state.web_state)) where = "https://" + g_state.address;
+      if (web::http_up(g_state.web_state, g_state.web_http)) where += (where.empty() ? "http://" : "   http://") + g_state.address;
+    }
+    label(g_group, 14, g_row, 976, where.empty() ? word("no_address") : where, Size::kNormal, kAccent);
+    g_row += 34;
+  }
+  const char* why = web::state_word(g_state.web_state);
+  if (why[0] != '\0') group_text(word(why), g_state.web_on ? kWarn : kSoft);
+  if (!g_state.web_fingerprint.empty()) {
+    label(g_group, 14, g_row, 976, word("web_fingerprint"), Size::kSmall, kSoft);
+    g_row += 26;
+    for (int half = 0; half < 2; ++half, g_row += 24) label(g_group, 14, g_row, 976, web::fingerprint_line(g_state.web_fingerprint, half), Size::kSmall, kInk);
+    g_row += 6;
+  }
+  const bool no_account = g_actions.value("web.password").empty();
+  group_text(word(no_account ? "web_no_user" : "web_hint"), no_account ? kWarn : kSoft);
+  group_close();
+  section_end();
+}
+
+// ---- 2. Screen: language, brightness, animations, switch-off and the clock (behind the PIN); the clock view for everybody ----
+void on_clock_view(lv_event_t*) {
+  touched();
+  g_clock_back = Page::kScreen;
+  g_page = Page::kClock;
+  later();
+}
+
+void page_screen() {
+  section_head("sec_screen", "sec_screen_desc");
+  if (!may_set_up()) {
+    locked_card();
+  } else {
+    group_open(word("sec_screen"));
+    field_cell(0, "language");
+    field_cell(1, "screen.brightness");
+    group_row();
+    field_cell(0, "screen.animations");
+    field_cell(1, "screen.off");
+    group_row();
+    group_close();
+  }
+  group_open(word("grp_clock"));
+  if (may_set_up()) {
+    field_cell(0, "time.zone");
+    field_cell(1, "time.ntp");
+    group_row();
+  }
+  group_button(0, word("clock_view"), kPanelHigh, on_clock_view, 0, kAccent);
+  group_row();
+  group_close();
+  section_end();
+}
+
+// ---- 3. Equipment: the switch of the orders to a battery and the demonstration (behind the PIN), and the two checkers ----
+void page_equipment() {
+  section_head("sec_equipment", "sec_equipment_desc");
+  if (!may_set_up()) {
+    locked_card();
+  } else {
+    if (g_actions.orders_switch) {   // turned on only with the PIN session open (on_orders_switch), never from the console nor from a browser
+      group_open(word("orders_switch"));
+      switch_cell(0, word("orders_switch"), g_state.orders_on, on_orders_switch);
+      group_row();
+      group_text(word("orders_help"), kSoft);
+      group_close();
+    }
+    group_open(word("demo_switch"));   // like the server and the network, it takes effect at the restart
+    switch_cell(0, word("demo_switch"), g_actions.value("demo") == "on", on_demo);
+    group_row();
+    group_text(word("restart_hint"), kSoft);
+    group_close();
+  }
+  if (g_actions.tester) {
+    group_open(word("tester_entry"));
+    group_button(0, word("tester_entry_battery"), kPanelHigh, on_tester, 0);
+    group_button(1, word("tester_entry_inverter"), kPanelHigh, on_tester, 1);
+    group_row();
+    group_close();
+  }
+  section_end();
+}
+
+// ---- 4. microSD: its state and space, on or off (behind the PIN), the export of the settings and log, and the firmware of the equipment ----
+void on_open_firmware(lv_event_t*);   // the page of the equipment firmware, below
+void on_open_import(lv_event_t*);     // the page that takes back an export of the settings, below
+
+std::string card_line() {
+  std::string line = word(g_state.sd_state == 2 ? "sd_ready" : g_state.sd_state == 1 ? "sd_none" : "value_off");
+  if (g_state.sd_state == 2 && g_state.sd_total > 0)
+    line += " - " + word("sd_free") + " " + format_number(static_cast<double>(g_state.sd_free) / 1073741824.0, 2) + " / " + format_number(static_cast<double>(g_state.sd_total) / 1073741824.0, 2) + " GB";
+  return line;
+}
+
+void on_section_export(lv_event_t*) {
+  touched();
+  std::string folder;
+  const std::string error = g_actions.card_export ? g_actions.card_export(folder) : std::string("no_card");
+  g_export_note = error.empty() ? word("sdx_done") + " " + folder : word("sdx_failed") + " (" + error + ")";
+  later();
+}
+
+void page_card() {
+  section_head("sec_card", "sec_card_desc");
+  if (!may_set_up()) locked_card();
+  group_open(word("sd_card"));
+  label(g_group, 14, g_row, 976, card_line(), Size::kNormal, g_state.sd_state == 1 ? kWarn : kInk);
+  g_row += 36;
+  if (may_set_up()) {   // it takes effect at once
+    switch_cell(0, word("sd_card"), g_actions.value("sdcard") == "on", on_sd);
+    group_row();
+  }
+  group_text(word("sd_shared"), kSoft);
+  group_close();
+  // the settings and the log to a folder of the card (no PIN, as before), and an export taken back (with the PIN session)
+  const bool may_import = g_actions.import_list && may_set_up();
+  if (g_state.sd_state == 2 && (g_actions.card_export || may_import)) {
+    group_open(word("grp_backup"));
+    if (g_actions.card_export) group_button(0, word("sdx_button"), kPanelHigh, on_section_export, 0);
+    if (may_import) group_button(1, word("sdr_button"), kPanelHigh, on_open_import, 0, kAccent);
+    group_row();
+    if (!g_export_note.empty()) group_text(g_export_note, kAccent);
+    group_close();
+  }
+  if (g_actions.fw_list && g_state.sd_state != 0) {   // a file explorer of the card: equipment firmware prepared with nothing sent, and an image of this screen installed
+    group_open(word("fwp_button"));
+    group_button(0, word("fwp_button"), kPanelHigh, on_open_firmware, 0, kAccent);
+    group_row();
+    group_text(word("fwp_nothing_sent"), kWarn);
+    group_close();
+  }
+  section_end();
+}
+
+// ---- 5. Updates: this screen (look and install), the two firmware slots and the radio chip (all behind the PIN) ----
 void on_slot_order(lv_event_t* event) {
   touched();
   const int which = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
@@ -1288,38 +1396,6 @@ const char* slot_state_word(const std::string& state) {
   return state == "valid" ? "slot_valid" : state == "pending" || state == "new" ? "slot_pending" : state == "invalid" || state == "aborted" ? "slot_failed" : "";
 }
 
-void page_slots() {
-  if (!may_set_up()) {
-    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
-    return;
-  }
-  const std::vector<web::Slot> slots = g_actions.slots();
-  for (std::size_t i = 0; i < slots.size() && i < 2; ++i) {
-    const web::Slot& slot = slots[i];
-    lv_obj_t* object = card(g_content, 12 + static_cast<int>(i) * 504, 8, 496, 150);
-    label(object, 18, 14, 200, slot.name, Size::kNormal, kAccent);
-    label(object, 224, 14, 254, slot.version.empty() ? word("slot_empty_image") : "v" + slot.version, Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
-    if (slot.running) label(object, 18, 62, 460, word("slot_running_now"), Size::kSmall, kOk);
-    else if (slot.next_boot) label(object, 18, 62, 460, word("slot_starts_next"), Size::kSmall, kWarn);
-    const char* state = slot_state_word(slot.state);
-    if (*state != '\0') label(object, 18, 104, 460, word(state), Size::kSmall, std::string_view(state) == "slot_failed" ? kWarn : kSoft);
-  }
-  button(g_content, 12, 176, 496, 64, word(g_slot_armed == 1 ? "slot_confirm" : "slot_boot_other"), g_slot_armed == 1 ? kWarn : kPanelHigh, on_slot_order, 1, Size::kSmall);
-  button(g_content, 516, 176, 496, 64, word(g_slot_armed == 2 ? "slot_confirm" : "slot_copy_button"), g_slot_armed == 2 ? kWarn : kPanelHigh, on_slot_order, 2, Size::kSmall);
-  const std::string copy = g_actions.slot_copy_result ? g_actions.slot_copy_result() : std::string();
-  std::string said = g_slot_said.empty() ? std::string() : reason_word(g_slot_said);
-  if (said.empty() && !copy.empty()) said = copy == "copying" ? word("slot_copying") : copy == "done" ? word("slot_copied") : reason_word(copy);
-  if (!said.empty()) label(g_content, 12, 256, 1000, said, Size::kNormal, copy == "done" && g_slot_said.empty() ? kOk : kWarn);
-  lv_obj_t* help = paragraph(g_content, 12, 300, 1000, word("slot_help"), Size::kSmall, kSoft);
-  lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
-  button(g_content, 12, 396, 316, 56, word("back"), kPanelHigh, on_field, kSystemCell, Size::kSmall);
-  if (g_actions.board_figures) button(g_content, 696, 396, 316, 56, word("maintenance_button"), kPanelHigh, on_open_maintenance, 0, Size::kSmall);
-}
-
-// ---- the radio chip (ESP32-C6): its firmware against the library of the screen and its update from the card, asked by a person and confirmed with a second touch ----
-bool g_radio_warned = false;   // the warning of another major version is shown once after the start
-std::string g_radio_said;      // why the last update was not started
-
 std::string radio_step_text(const web::Radio& radio) {
   const std::string& step = radio.update;
   if (step == "reading") return word("radio_step_reading");
@@ -1331,14 +1407,14 @@ std::string radio_step_text(const web::Radio& radio) {
   return "";
 }
 
-// One line of a radio: its firmware, the library of the screen and what that means. Returns the next y.
-int radio_line(int y, const web::Radio& radio, bool made_up) {
-  if (radio.state == "none") return y;
-  label(g_content, 16, y, 220, (made_up ? std::string("DEMO ") : std::string()) + word("figure_radio"), Size::kSmall, made_up ? kAlarm : kSoft);
+// One line of a radio in its group: its firmware, the library of the screen and what that means.
+void radio_line(const web::Radio& radio, bool made_up) {
+  if (radio.state == "none") return;
+  label(g_group, 14, g_row, 220, (made_up ? std::string("DEMO ") : std::string()) + word("figure_radio"), Size::kSmall, made_up ? kAlarm : kSoft);
   const bool bad = radio.state == "major" || radio.state == "minor";
-  label(g_content, 242, y, 770, (radio.coprocessor.empty() ? std::string("--") : radio.coprocessor) + " / " + radio.host + "   " + word("radio_state_" + radio.state), Size::kSmall,
+  label(g_group, 240, g_row, 750, (radio.coprocessor.empty() ? std::string("--") : radio.coprocessor) + " / " + radio.host + "   " + word("radio_state_" + radio.state), Size::kSmall,
         radio.state == "major" ? kAlarm : bad ? kWarn : kInk);
-  return y + 30;
+  g_row += 30;
 }
 
 void on_maintenance_order(lv_event_t* event);   // below
@@ -1346,41 +1422,11 @@ void on_maintenance_order(lv_event_t* event);   // below
 // The order of maintenance number 3 (on_maintenance_order).
 void radio_order() { g_radio_said = g_actions.radio_update ? g_actions.radio_update() : std::string("not_available"); }
 
-int g_maintenance_armed = 0;   // 1: erasing the crash report waits for its second touch; 2: the factory reset does; 3: the update of the radio chip does
-
-int radio_section(int y) {
-  y = radio_line(y, g_state.radio, false);
-  if (g_state.demo_radio) y = radio_line(y, *g_state.demo_radio, true);
-  const std::string& step = g_state.radio.update;
-  const bool running = step != "idle" && step != "failed";
-  std::string said = running ? radio_step_text(g_state.radio) : step == "failed" ? reason_word(g_state.radio.reason) : std::string();
-  if (!g_radio_said.empty() && !running) said = reason_word(g_radio_said);
-  if (g_actions.radio_update && g_state.radio.offer && !running) {
-    button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 3 ? "slot_confirm" : "radio_update_button"), g_maintenance_armed == 3 ? kAlarm : kPanelHigh, on_maintenance_order, 3, Size::kSmall);
-    lv_obj_t* help = paragraph(g_content, 16, y + 4, 636, text::fill(word("radio_update_help"), radio::kImage.version), Size::kSmall, kSoft);
-    lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
-    y += 150;
-  }
-  if (!said.empty()) {
-    label(g_content, 16, y, 996, said, Size::kSmall, running ? kAccent : kWarn);
-    y += 34;
-  }
-  return y;
-}
-
-void on_radio_open(lv_event_t*) {
+void on_radio_open(lv_event_t*) {   // from the warning of another major version: the section where the radio chip is updated
   touched();
   g_overlay = Overlay::kNone;
-  g_maintenance_armed = 0;
-  g_page = Page::kMaintenance;
-  later();
-}
-
-// ---- maintenance: what the board says of itself, the last lines of its log, the report of a crash and the reset to the factory state ----
-void on_open_maintenance(lv_event_t*) {
-  touched();
-  g_maintenance_armed = 0;
-  g_page = Page::kMaintenance;
+  forget_armed();
+  g_page = Page::kUpdates;
   later();
 }
 
@@ -1399,46 +1445,139 @@ void on_maintenance_order(lv_event_t* event) {
   later();
 }
 
-void page_maintenance() {
+void page_updates() {
+  section_head("sec_updates", "sec_updates_desc");
   if (!may_set_up()) {
-    label(g_content, 20, 20, 980, word("setup_locked"), Size::kNormal, kWarn);
+    locked_card();
+    section_end();
     return;
   }
-  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
-  int y = 8;
-  int column = 0;
-  if (g_actions.board_figures) {
-    for (const auto& figure : g_actions.board_figures()) {
-      const int x = 16 + column * 500;
-      label(g_content, x, y, 220, word(figure.first), Size::kSmall, kSoft);
-      label(g_content, x + 226, y, 264, figure.second, Size::kSmall, kInk);
-      column = 1 - column;
-      if (column == 0) y += 30;
+  // this screen: what GitHub says is out and the button that installs it (never by itself), the daily look and when GitHub was last asked
+  group_open(word("grp_this_screen"));
+  field_cell(0, "update.check");
+  const std::string& state = g_state.update_state;
+  const bool busy = state == "installing" || state == "restarting";
+  if (!busy && !g_state.update_available.empty() && g_actions.update_install)
+    group_button(1, word(g_update_armed ? "update_confirm" : "update_install"), g_update_armed ? kWarn : kPanelHigh, on_update, 0);
+  else if (!busy && g_state.update_available.empty() && g_actions.update_check_now)
+    group_button(1, word(g_state.update_checking ? "update_checking" : "update_check_now"), kPanelHigh, on_update_check, 0);
+  group_row();
+  if (busy) {
+    group_text(word(state == "installing" ? "update_installing" : "update_restarting"), kAccent);
+  } else {
+    if (!g_state.update_available.empty() && g_actions.update_install) group_text(word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", kAccent);
+    if (state.rfind("failed:", 0) == 0) group_text(word("update_failed") + " " + reason_word(state.substr(7)), kWarn);
+    group_text(word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "   " + word("update_latest") + " " + (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), kInk);
+    const std::string language(text::effective_language(g_state.language));
+    group_text(text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), g_state.update_look_reason.empty() ? kSoft : kWarn);
+  }
+  group_close();
+
+  // the two application slots: the version and state of each, start the other one (proved first) or copy the running one into it
+  if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) {
+    group_open(word("slots_button"));
+    const std::vector<web::Slot> slots = g_actions.slots();
+    for (std::size_t i = 0; i < slots.size() && i < 2; ++i) {
+      const web::Slot& slot = slots[i];
+      lv_obj_t* object = box(g_group, cell_x(static_cast<int>(i)), g_row, kCellW, 112, kBack);
+      label(object, 14, 10, 200, slot.name, Size::kNormal, kAccent);
+      label(object, 220, 10, 254, slot.version.empty() ? word("slot_empty_image") : "v" + slot.version, Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+      if (slot.running) label(object, 14, 48, 460, word("slot_running_now"), Size::kSmall, kOk);
+      else if (slot.next_boot) label(object, 14, 48, 460, word("slot_starts_next"), Size::kSmall, kWarn);
+      const char* slot_state = slot_state_word(slot.state);
+      if (*slot_state != '\0') label(object, 14, 78, 460, word(slot_state), Size::kSmall, std::string_view(slot_state) == "slot_failed" ? kWarn : kSoft);
     }
-    if (column != 0) y += 30;
+    g_row += 122;
+    group_button(0, word(g_slot_armed == 1 ? "slot_confirm" : "slot_boot_other"), g_slot_armed == 1 ? kWarn : kPanelHigh, on_slot_order, 1);
+    group_button(1, word(g_slot_armed == 2 ? "slot_confirm" : "slot_copy_button"), g_slot_armed == 2 ? kWarn : kPanelHigh, on_slot_order, 2);
+    group_row();
+    const std::string copy = g_actions.slot_copy_result ? g_actions.slot_copy_result() : std::string();
+    std::string said = g_slot_said.empty() ? std::string() : reason_word(g_slot_said);
+    if (said.empty() && !copy.empty()) said = copy == "copying" ? word("slot_copying") : copy == "done" ? word("slot_copied") : reason_word(copy);
+    if (!said.empty()) group_text(said, copy == "done" && g_slot_said.empty() ? kOk : kWarn);
+    group_text(word("slot_help"), kSoft);
+    group_close();
   }
-  y = radio_section(y + 4);
+
+  // the radio chip (ESP32-C6): its firmware against the library of the screen, and its update from the image this firmware carries, asked by a person and confirmed with a second touch
+  if (g_state.radio.state != "none" || g_state.demo_radio) {
+    group_open(word("grp_radio"));
+    radio_line(g_state.radio, false);
+    if (g_state.demo_radio) radio_line(*g_state.demo_radio, true);
+    const std::string& step = g_state.radio.update;
+    const bool running = step != "idle" && step != "failed";
+    std::string said = running ? radio_step_text(g_state.radio) : step == "failed" ? reason_word(g_state.radio.reason) : std::string();
+    if (!g_radio_said.empty() && !running) said = reason_word(g_radio_said);
+    if (g_actions.radio_update && g_state.radio.offer && !running) {
+      g_row += 6;
+      group_button(0, word(g_maintenance_armed == 3 ? "slot_confirm" : "radio_update_button"), g_maintenance_armed == 3 ? kAlarm : kPanelHigh, on_maintenance_order, 3);
+      group_row();
+      group_text(text::fill(word("radio_update_help"), radio::kImage.version), kSoft);
+    }
+    if (!said.empty()) group_text(said, running ? kAccent : kWarn);
+    group_close();
+  }
+  section_end();
+}
+
+// ---- 6. System: the PIN, the board check, the log, the crash report, the restart, the factory reset and About ----
+void page_system() {
+  section_head("sec_system", "sec_system_desc");
+  if (!may_set_up()) locked_card();
+  // the board check and About need no PIN; the figures of the board do
+  group_open(word("diag_button"));
+  if (g_actions.diagnostics) group_button(0, word("diag_button"), kPanelHigh, on_diagnostics, 0, kAccent);
+  group_button(1, word("about_button"), kPanelHigh, on_about, 0, kAccent);
+  group_row();
+  if (may_set_up() && g_actions.board_figures) {
+    int column = 0;
+    for (const auto& figure : g_actions.board_figures()) {
+      const int x = cell_x(column);
+      label(g_group, x + 4, g_row, 220, word(figure.first), Size::kSmall, kSoft);
+      label(g_group, x + 230, g_row, 254, figure.second, Size::kSmall, kInk);
+      column = 1 - column;
+      if (column == 0) g_row += 30;
+    }
+    if (column != 0) g_row += 30;
+  }
+  group_close();
+  if (!may_set_up()) {
+    section_end();
+    return;
+  }
+  group_open(word("pin_field"));
+  field_cell(0, "pin");
+  group_row();
+  field_cell(0, "watchdog", true);
+  group_row();
+  group_text(word("watchdog_help"), kSoft);
+  group_close();
+
+  // the crash report, the restart and the factory reset: each destructive order is touched twice
+  group_open(word("maintenance_button"));
   const std::size_t dump = g_actions.dump_size ? g_actions.dump_size() : 0;
-  y += 8;
-  label(g_content, 16, y + 14, 640, word(dump > 0 ? "crash_kept" : "crash_none"), Size::kSmall, dump > 0 ? kWarn : kSoft);
-  if (dump > 0 && g_actions.dump_erase)
-    button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 1 ? "slot_confirm" : "crash_erase"), g_maintenance_armed == 1 ? kWarn : kPanelHigh, on_maintenance_order, 1, Size::kSmall);
-  y += 64;
+  group_text(word(dump > 0 ? "crash_kept" : "crash_none"), dump > 0 ? kWarn : kSoft);
+  if (dump > 0 && g_actions.dump_erase) {
+    group_button(1, word(g_maintenance_armed == 1 ? "slot_confirm" : "crash_erase"), g_maintenance_armed == 1 ? kWarn : kPanelHigh, on_maintenance_order, 1);
+    group_row();
+  }
+  if (g_actions.restart) {
+    group_button(0, word("restart"), kPanelHigh, on_restart, 0);
+    group_row();
+  }
   if (g_actions.factory_reset) {
-    button(g_content, 668, y, 344, 52, word(g_maintenance_armed == 2 ? "slot_confirm" : "factory_button"), g_maintenance_armed == 2 ? kAlarm : kPanelHigh, on_maintenance_order, 2, Size::kSmall);
-    lv_obj_t* help = paragraph(g_content, 16, y + 4, 636, word("factory_help"), Size::kSmall, kSoft);
-    lv_obj_set_style_text_align(help, LV_TEXT_ALIGN_LEFT, 0);
-    y += 64;
+    group_button(1, word(g_maintenance_armed == 2 ? "slot_confirm" : "factory_button"), g_maintenance_armed == 2 ? kAlarm : kPanelHigh, on_maintenance_order, 2);
+    group_row();
+    group_text(word("factory_help"), kSoft);
   }
-  button(g_content, 12, y, 316, 52, word("back"), kPanelHigh, on_field, kSystemCell, Size::kSmall);
-  y += 66;
-  if (g_actions.log_tail) {
-    label(g_content, 16, y, 980, word("log_button"), Size::kNormal, kAccent);
-    lv_obj_t* text = paragraph(g_content, 16, y + 34, 990, g_actions.log_tail(), Size::kSmall, kSoft);
-    lv_obj_set_style_text_align(text, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_style_text_font(text, &lv_font_montserrat_14, 0);
+  group_close();
+
+  if (g_actions.log_tail) {   // the last lines of the log, passwords hidden
+    group_open(word("log_button"));
+    group_text(g_actions.log_tail(), kSoft, &lv_font_montserrat_14);
+    group_close();
   }
+  section_end();
 }
 
 void on_open_flow(lv_event_t*) {
@@ -1620,11 +1759,13 @@ void page_clock() {
   lv_obj_t* home = badge(g_content, 804, 180, 110, LV_SYMBOL_HOME, kAccent);
   lv_obj_remove_flag(home, LV_OBJ_FLAG_CLICKABLE);
   if (flow::moving(plant.home)) motion::halo(g_content, 859, 235, 140, kAccent, plant.home.period_ms);
-  button(g_content, 842, 398, 170, 60, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
+  // back where it was opened from: the summary (a touch on the time) or the Screen section
+  button(g_content, 842, 398, 170, 60, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(g_clock_back), Size::kSmall);
 }
 
 void on_open_clock(lv_event_t*) {
   touched();
+  g_clock_back = Page::kSummary;
   g_page = Page::kClock;
   later();
 }
@@ -2284,29 +2425,61 @@ void page_alarms() {
 
 void on_open_firmware(lv_event_t*);   // the page of the equipment firmware, below
 
-void page_settings() {
-  lv_obj_t* card = box(g_content, 12, 8, 1000, 240, kPanel);
-  label(card, 20, 20, 300, word("language"), Size::kNormal, kSoft);
-  lv_obj_set_style_text_font(label(card, 330, 20, 640, std::string(text::language_name(text::effective_language(g_state.language))), Size::kNormal), &solar_font_names_m, 0);
-  label(card, 20, 70, 300, word("address"), Size::kNormal, kSoft);
-  label(card, 330, 70, 640, g_state.address.empty() ? word("no_address") : g_state.address, Size::kNormal);
-  label(card, 20, 120, 300, word("version"), Size::kNormal, kSoft);
-  label(card, 330, 120, 640, g_state.version, Size::kNormal);
-  std::string card_line = word("sd_card") + ": " + word(g_state.sd_state == 2 ? "sd_ready" : g_state.sd_state == 1 ? "sd_none" : "value_off");
-  if (g_state.sd_state == 2 && g_state.sd_total > 0)
-    card_line += " - " + word("sd_free") + " " + format_number(static_cast<double>(g_state.sd_free) / 1073741824.0, 2) + " / " + format_number(static_cast<double>(g_state.sd_total) / 1073741824.0, 2) + " GB";
-  label(card, 20, 210, 960, card_line, Size::kSmall, g_state.sd_state == 1 ? kWarn : kSoft);
-  label(card, 20, 180, 960, g_state.pin_set ? (g_state.pin_session ? "PIN: " + word("level_ok") : "PIN: " + word("block_no_pin")) : word("pin_none"), Size::kSmall, kSoft);
-  if (g_actions.fw_list && g_state.sd_state != 0) button(g_content, 716, 110, 280, 64, word("fwp_button"), kPanelHigh, on_open_firmware, 0, Size::kSmall);
-  if (g_actions.diagnostics) button(g_content, 12, 262, 340, 72, word("diag_button"), kPanelHigh, on_diagnostics, 0);
-  if (g_actions.value && g_actions.apply) {
-    button(g_content, 364, 262, 340, 72, word("setup_button"), kPanelHigh, on_setup, 0);
-    if (!may_set_up() && !g_state.pin_set) label(g_content, 12, 344, 1000, word("setup_locked"), Size::kSmall, kSoft);
+// Settings: a card with the state of the screen and the six sections, each one touch away; what is behind the PIN is opened inside the section.
+struct Section {
+  Page page;
+  const char* name;
+  const char* what;
+  const char* symbol;
+  std::uint32_t colour;
+};
+constexpr Section kSections[] = {
+    {Page::kNetwork, "sec_network", "sec_network_desc", LV_SYMBOL_WIFI, kAccent},       {Page::kScreen, "sec_screen", "sec_screen_desc", LV_SYMBOL_IMAGE, kSun},
+    {Page::kEquipment, "sec_equipment", "sec_equipment_desc", LV_SYMBOL_CHARGE, kOk},  {Page::kCard, "sec_card", "sec_card_desc", LV_SYMBOL_SD_CARD, 0xA78BFA},
+    {Page::kUpdates, "sec_updates", "sec_updates_desc", LV_SYMBOL_DOWNLOAD, kWarn},    {Page::kSystem, "sec_system", "sec_system_desc", LV_SYMBOL_SETTINGS, kSoft},
+};
+
+// The line of the radio chip on the card of state: its version and that of the screen, in the colour of what that means.
+void radio_state_line(lv_obj_t* parent, int x, int y, int w) {
+  const web::Radio& radio = g_state.radio;
+  if (radio.state == "none") {
+    label(parent, x, y, w, "--", Size::kSmall, kSoft);
+  } else if (radio.state == "not_started" || radio.state == "no_answer") {
+    label(parent, x, y, w, word("radio_state_" + radio.state), Size::kSmall, kWarn);
+  } else {
+    const std::uint32_t colour = radio.state == "major" ? kAlarm : radio.state == "minor" ? kWarn : kOk;
+    label(parent, x, y, w, (radio.coprocessor.empty() ? std::string("--") : radio.coprocessor) + " / " + (radio.host.empty() ? std::string("--") : radio.host), Size::kSmall, colour);
   }
-  button(g_content, 716, 262, 296, 72, word("about_button"), kPanelHigh, on_about, 0);
-  if (g_actions.tester) {
-    button(g_content, 12, 380, 484, 72, word("tester_entry_battery"), kPanelHigh, on_tester, 0);
-    button(g_content, 516, 380, 496, 72, word("tester_entry_inverter"), kPanelHigh, on_tester, 1);
+}
+
+void page_settings() {
+  // the state: address and version, the card and the PIN, the radio chip and the language
+  lv_obj_t* state = card(g_content, 12, 8, 1000, 134);
+  const auto pair = [state](int x, int y, int name_w, const std::string& name) { label(state, x, y, name_w, name, Size::kSmall, kSoft); };
+  pair(20, 14, 150, word("ip_address"));
+  label(state, 176, 14, 320, g_state.address.empty() ? word("no_address") : g_state.address, Size::kSmall);
+  pair(510, 14, 120, word("version"));
+  label(state, 636, 14, 346, g_state.version, Size::kSmall);
+  pair(20, 54, 150, "microSD");
+  label(state, 176, 54, 320, card_line(), Size::kSmall, g_state.sd_state == 1 ? kWarn : kInk);
+  pair(510, 54, 60, "PIN");
+  label(state, 576, 54, 406, g_state.pin_set ? word(g_state.pin_session ? "level_ok" : "block_no_pin") : word("pin_none"), Size::kSmall, g_state.pin_set ? kInk : kWarn);
+  pair(20, 94, 150, word("figure_radio"));
+  radio_state_line(state, 176, 94, 320);
+  pair(510, 94, 120, word("language"));
+  lv_obj_set_style_text_font(label(state, 636, 94, 346, std::string(text::language_name(text::effective_language(g_state.language))), Size::kSmall), &solar_font_names_s, 0);
+  // the six sections, three to a row
+  for (std::size_t i = 0; i < sizeof(kSections) / sizeof(kSections[0]); ++i) {
+    const Section& section = kSections[i];
+    lv_obj_t* tile = card(g_content, 12 + static_cast<int>(i % 3) * 336, 154 + static_cast<int>(i / 3) * 154, 328, 146);
+    lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(tile, on_section, LV_EVENT_CLICKED, reinterpret_cast<void*>(static_cast<std::intptr_t>(section.page)));
+    lv_obj_set_style_bg_color(tile, lv_color_hex(kPanelHigh), LV_STATE_PRESSED);
+    lv_obj_t* mark = badge(tile, 14, 14, 48, section.symbol, section.colour);
+    lv_obj_remove_flag(mark, LV_OBJ_FLAG_CLICKABLE);   // the touch goes to the card
+    label(tile, 74, 24, 240, word(section.name), Size::kNormal, kInk);
+    lv_obj_t* what = paragraph(tile, 14, 72, 300, word(section.what), Size::kSmall, kSoft);
+    lv_obj_set_style_text_align(what, LV_TEXT_ALIGN_LEFT, 0);
   }
 }
 
@@ -2351,14 +2524,14 @@ void on_firmware_up(lv_event_t*) {
   go_to_folder(fw::parent(g_fw_folder));
   later();
 }
-void on_firmware_back(lv_event_t*) {
+void on_firmware_back(lv_event_t*) {   // back to the microSD section that opened it
   touched();
-  g_page = Page::kSettings;
+  g_page = Page::kCard;
   later();
 }
 bool g_fw_installable = false;      // the file touched is an image of this screen with its signature next to it
 bool g_fw_install_armed = false;    // the install was touched once: a second touch starts it
-std::string g_card_note;            // how the last export or install from the card went, shown on the page
+std::string g_card_note;            // how the last install from the card went, shown on the page (the export is in the microSD section)
 
 void pick_firmware(const std::string& name) {
   g_fw_chosen = name;
@@ -2369,13 +2542,6 @@ void pick_firmware(const std::string& name) {
   // asked before the file is read: the reading holds the card
   g_fw_installable = g_actions.card_installable && g_actions.card_installable(name);
   if (g_actions.fw_choose) g_actions.fw_choose(name);
-}
-void on_card_export(lv_event_t*) {
-  touched();
-  std::string folder;
-  const std::string error = g_actions.card_export ? g_actions.card_export(folder) : std::string("no_card");
-  g_card_note = error.empty() ? word("sdx_done") + " " + folder : word("sdx_failed") + " (" + error + ")";
-  later();
 }
 void on_card_install(lv_event_t*) {
   touched();
@@ -2412,8 +2578,6 @@ void on_firmware_simulate(lv_event_t*) {   // only words on the glass
   g_fw_step = (g_fw_step + 1) % 5;
   later();
 }
-
-void on_open_import(lv_event_t*);   // the page that takes back an export of the settings, below
 
 // A wrapped text of the right column from `y` down; returns where the next one goes.
 int firmware_text(int y, const std::string& text, std::uint32_t colour) {
@@ -2462,16 +2626,7 @@ void page_firmware() {
   g_fw_phase = file.phase;
   int y = 76;
   if (g_fw_chosen.empty()) {
-    y = firmware_text(y, word("fwp_pick"), kSoft);
-    if (g_actions.card_export) {
-      button(g_content, 372, y + 4, 636, 52, word("sdx_button"), kPanelHigh, on_card_export, 0, Size::kSmall);
-      y += 64;
-    }
-    if (g_actions.import_list && may_set_up()) {   // the way back of an export, with the PIN session
-      button(g_content, 372, y + 4, 636, 52, word("sdr_button"), kPanelHigh, on_open_import, 0, Size::kSmall);
-      y += 64;
-    }
-    if (!g_card_note.empty()) firmware_text(y, g_card_note, kAccent);
+    firmware_text(y, word("fwp_pick"), kSoft);
     return;
   }
   y = firmware_text(y, g_fw_chosen, kInk);
@@ -2565,7 +2720,7 @@ void on_import_back(lv_event_t*) {
   touched();
   forget_import();
   g_import_note.clear();
-  g_page = Page::kFirmware;
+  g_page = Page::kCard;   // back to the microSD section that opened it
   later();
 }
 void on_import_look(lv_event_t*) {
@@ -2939,7 +3094,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || ((g_page == Page::kSetup || g_page == Page::kAbout || g_page == Page::kNetwork || g_page == Page::kSystem || g_page == Page::kWeb || g_page == Page::kSlots || g_page == Page::kMaintenance || g_page == Page::kFirmware || g_page == Page::kImport) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -2984,18 +3139,18 @@ void rebuild() {
     case Page::kInverters: page_inverters(); break;
     case Page::kAlarms: page_alarms(); break;
     case Page::kSettings: page_settings(); break;
-    case Page::kSetup: page_setup(); break;
-    case Page::kAbout: page_about(); break;
     case Page::kNetwork: page_network(); break;
+    case Page::kScreen: page_screen(); break;
+    case Page::kEquipment: page_equipment(); break;
+    case Page::kCard: page_card(); break;
+    case Page::kUpdates: page_updates(); break;
     case Page::kSystem: page_system(); break;
-    case Page::kWeb: page_web(); break;
+    case Page::kAbout: page_about(); break;
     case Page::kHistory: page_history(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
     case Page::kClock: page_clock(); break;
-    case Page::kSlots: page_slots(); break;
-    case Page::kMaintenance: page_maintenance(); break;
     case Page::kFirmware: page_firmware(); break;
     case Page::kImport: page_import(); break;
   }
@@ -3227,7 +3382,7 @@ void tick(lv_timer_t*) {
   } else if (g_overlay == Overlay::kOrderSerial) {
     return;
   }
-  if (g_page == Page::kMaintenance && now == g_drawn_signature && g_overlay == Overlay::kNone) return;   // it is read at leisure; opening it again reads it again
+  if (g_page == Page::kSystem && now == g_drawn_signature && g_overlay == Overlay::kNone) return;   // its figures and log are read at leisure; opening it again reads them again
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation || g_history_dirty) {
     g_history_dirty = false;
     if (g_overlay == Overlay::kEdit) g_overlay = Overlay::kNone;
