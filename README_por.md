@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-33%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.4-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.2.1-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (33 programas de host). **Limites conhecidos: a rádio Wi-Fi é irregular, ainda não foi instalada uma atualização na placa e a única ordem a uma bateria (apagar os contadores, desligada por omissão) só correu com duplos de teste, nunca com uma placa, um servidor ou uma bateria.**
+**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (38 programas de host). **Limites conhecidos: a rádio Wi-Fi é irregular, ainda não foi instalada uma atualização na placa e a única ordem a uma bateria (apagar os contadores, desligada por omissão) só correu com duplos de teste, nunca com uma placa, um servidor ou uma bateria.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versão | `0.1.4` |
+| Versão | `0.2.1` |
 | Maturidade | Funcional |
 | Função | Ecrã tátil solar do A.R.M.O.R. (família: Clients, principal: ARMOR-SERVER) |
 | Tecnologia | Núcleo e simulador em C++17, CMake; verificações em Python |
-| Testes | 33 programas de host |
+| Testes | 38 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 com ESP32-C6, 7 polegadas, 1024 x 600); funciona nela, Wi-Fi com limites conhecidos |
 | Funciona em | Um computador com CMake, um compilador C++17 e Python 3.11+ |
 | Em hardware real | Funciona: os ecrãs, a ligação ao servidor, as definições e a procura de atualizações |
@@ -158,13 +158,19 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 * Ecrã de verificação para o primeiro dia: chip, memória, painel, toque, I2C, rede por cabo, barras de cor e cantos.
 * Uma página web do ecrã (desligada por omissão): mostra os mesmos valores e, com um segundo interruptor, configura o ecrã a partir do navegador; o ecrã mostra o endereço ou porque não responde.
 * As duas ranhuras de firmware à mão (ecrã, acesso web e consola): a outra só arranca com uma imagem comprovada, e um arranque falhado é anulado. Testado num computador, não numa placa.
-* Definições em seis secções, nenhuma a mais de dois toques: Rede, Ecrã, Equipamentos, microSD, Atualizações e Sistema, sob um cartão com o estado do ecrã. O que pede o PIN continua a pedi-lo e toda a ordem destrutiva é tocada duas vezes. Desenhadas pelo simulador, não testadas numa placa.
+* Uma página de manutenção atrás do PIN: dados da placa, relatório de falha, registo com as palavras-passe ocultas e reposição de fábrica. Desenhada pelo simulador, não testada numa placa.
 * A potência vê-se a mover no resumo e numa página de fluxo de energia; a definição `screen.animations` para todo o movimento.
 * Um só emblema, desenhado com formas, na imagem de arranque, em Acerca de e no acesso web.
 * Cada inversor mostra a tensão e a frequência da rede e de saída, cada entrada de painéis (uma ou duas) com o total e a energia do dia, se a casa é alimentada pela rede, pelo sol ou pela bateria, e a prioridade de saída configurada. Apenas mostra. Desenhado pelo simulador.
 * Um modo de demonstração com leituras inventadas, marcado DEMO em todas as páginas.
 * Um gestor de ficheiros do cartão microSD nas páginas web, desligado de origem. Não testado numa placa.
 * O firmware de um equipamento pode ser preparado a partir de um ficheiro do cartão microSD (tamanho, SHA-256, descrição e verificações por bateria ou inversor), sem enviar nada a nenhum equipamento. Um inversor com duas entradas de painéis tem um gráfico de cada uma. Apenas simulador e testes em computador.
+* Definições em seis secções (Rede, Ecrã, Equipamentos, microSD, Atualizações, Sistema), nenhuma a mais de dois toques, com um cartão do estado do ecrã no topo. Desenhado pelo simulador, não testado numa placa.
+* O chip de rádio (ESP32-C6) é mostrado em Acerca de, no ecrã e no acesso web (chip, firmware, versão do `esp_hosted`, ligação, Wi-Fi) e pode ser atualizado a partir do ecrã ou do acesso web: a imagem com `esp_hosted` 3.1.0 viaja dentro da compilação com Wi-Fi e nada é enviado antes de comprovar o seu tamanho, hash, chip e versão. O chip de rádio da placa corre `esp_hosted` 3.1.0, como confirma Acerca de; a atualização a partir do ecrã só foi testada num computador.
+* As definições exportadas para o cartão microSD podem ser recuperadas, a partir do ecrã ou do acesso web: cada definição é mostrada antes e depois, e tudo só é aplicado após um segundo toque. Testado num computador, não numa placa.
+* Etiquetas de bateria a partir do acesso web: uma página Etiquetas lista as baterias que o ecrã conhece e imprime folhas de 150 x 100 mm com seis etiquetas de 50 x 50 mm para uma impressora térmica de etiquetas de 203 ppp, cada uma com um QR `ARMOR-BAT:<marca>:<série>` que a própria página desenha, sem nenhuma biblioteca. Testado num computador; ainda não impresso numa impressora de etiquetas.
+* Uma bateria encontrada pelo QR da sua etiqueta: onde a câmara frontal (OV02C10) responde, um botão Ler abre a página da bateria cuja etiqueta é mostrada, ou diz que a etiqueta é de uma bateria que este ecrã não mostra, ou que não é uma etiqueta de bateria ARMOR. A câmara só funciona enquanto a vista está aberta e desliga-se aos 60 s. Não testado numa placa.
+* A linha que diz que células um módulo equilibra tem uma fila própria por baixo dos valores das células, já não por cima da célula mais baixa e da mais alta.
 
 ## 🔒 Segurança e proteção
 
@@ -204,6 +210,11 @@ python -I tools/armor_ci_validate.py
 | `test_screen_model.cpp` | alarmes listados, números, pinos |
 | `test_slot_trust.cpp` | que ranhura de firmware pode arrancar |
 | `test_flow_model.cpp` | para que lado se vê ir a potência |
+| `test_battery_code.cpp` | o código de uma etiqueta de bateria, escrito e lido |
+| `test_scan_model.cpp` | o que a vista de leitura diz para cada código lido |
+| `test_radio_update.cpp` | o aviso do chip de rádio, a prova da sua imagem e cada passo da atualização |
+| `test_config_import.cpp` | a importação das definições exportadas para o cartão, uma a uma |
+| `test_labels.js` | a página de etiquetas: o QR que desenha e a folha |
 | `check_font_glyphs.py` | os tipos de letra têm cada carácter |
 | `check_simulator.py` | o simulador cumpre os esquemas |
 | `check_base_copies.py` | os ficheiros partilhados coincidem com a origem |
@@ -304,7 +315,10 @@ ARMOR-NODE-SOLAR-HMI/
 * Experimentar na placa a ordem de apagar contadores, com um servidor e uma bateria.
 * A camada de placa partilhada com o ARMOR-NODE-HMI.
 * Experimentar o verificador com baterias e inversores reais e a placa de adaptação.
-* Experimentar na placa as secções das definições, com as ranhuras de firmware e a reposição de fábrica.
+* Testar na placa o leitor de etiquetas de bateria com a câmara frontal.
+* Imprimir as etiquetas de bateria na impressora de etiquetas e medi-las.
+* Testar na placa as secções das definições, a importação das definições e a atualização do chip de rádio.
+* Experimentar na placa as ranhuras de firmware e a página de manutenção.
 
 ## 🌍 Idiomas
 

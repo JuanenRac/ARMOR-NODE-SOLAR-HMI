@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-33%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.4-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.2.1-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (33 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (38 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.4` |
+| Version | `0.2.1` |
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 33 programmes hôte |
+| Tests | 38 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -158,13 +158,19 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Écran de contrôle pour le premier jour : puce, mémoire, dalle, tactile, I2C, réseau filaire, barres de couleur et coins.
 * Une page web de l'écran (désactivée par défaut) : elle montre les mêmes chiffres et, avec un second interrupteur, configure l'écran depuis un navigateur ; l'écran affiche l'adresse ou la raison du silence.
 * Les deux emplacements du micrologiciel à la main (écran, accès web et console) : l'autre ne démarre qu'avec une image prouvée, et un démarrage raté est annulé. Testé sur ordinateur, pas sur une carte.
-* Des réglages en six sections, aucune à plus de deux touches : Réseau, Écran, Équipements, microSD, Mises à jour et Système, sous une carte avec l'état de l'écran. Ce qui demande le PIN le demande toujours, et tout ordre destructif se touche deux fois. Dessinés par le simulateur, pas essayés sur une carte.
+* Une page de maintenance derrière le PIN : chiffres de la carte, rapport de plantage, journal aux mots de passe masqués et réinitialisation. Dessinée par le simulateur, pas essayée sur une carte.
 * La puissance se voit bouger sur le résumé et sur une page de flux d'énergie ; le réglage `screen.animations` arrête tout mouvement.
 * Un seul emblème, dessiné avec des formes, pour l'image de démarrage, la page À propos et l'accès web.
 * Chaque onduleur montre la tension et la fréquence du réseau et de sortie, chaque entrée solaire (une ou deux) avec le total et l'énergie du jour, si la maison est alimentée par le réseau, le soleil ou la batterie, et la priorité de sortie réglée. Affichage seul. Dessiné par le simulateur.
 * Un mode de démonstration avec des mesures inventées, marqué DEMO sur chaque page.
 * Un gestionnaire de fichiers de la carte microSD dans les pages web, désactivé par défaut. Pas essayé sur une carte.
 * Le micrologiciel d'un appareil se prépare à partir d'un fichier de la carte microSD (taille, SHA-256, description et contrôles par batterie ou onduleur), sans rien envoyer à un appareil. Un onduleur à deux entrées solaires a un graphique de chacune. Simulateur et tests sur ordinateur seulement.
+* Réglages en six sections (Réseau, Écran, Équipements, microSD, Mises à jour, Système), aucune à plus de deux touchers, avec une carte de l'état de l'écran en haut. Dessiné par le simulateur, non essayé sur une carte.
+* La puce radio (ESP32-C6) s'affiche dans À propos, sur l'écran et sur l'accès web (puce, micrologiciel, version d'`esp_hosted`, liaison, Wi-Fi) et peut être mise à jour depuis l'écran ou l'accès web : l'image avec `esp_hosted` 3.1.0 voyage dans la version avec Wi-Fi et rien n'est envoyé avant d'avoir prouvé sa taille, son empreinte, sa puce et sa version. La puce radio de la carte fait tourner `esp_hosted` 3.1.0, comme le confirme À propos ; la mise à jour depuis l'écran n'est testée que sur ordinateur.
+* Les réglages exportés sur la carte microSD peuvent être repris, depuis l'écran ou l'accès web : chaque réglage est montré avant et après, et tout n'est appliqué qu'après un second toucher. Testé sur ordinateur, pas sur une carte.
+* Étiquettes de batterie depuis l'accès web : une page Étiquettes liste les batteries que l'écran connaît et imprime des feuilles de 150 x 100 mm avec six étiquettes de 50 x 50 mm pour une imprimante thermique d'étiquettes de 203 ppp, chacune avec un QR `ARMOR-BAT:<marque>:<série>` que la page dessine elle-même, sans bibliothèque. Testé sur ordinateur ; pas encore imprimé sur une imprimante d'étiquettes.
+* Une batterie retrouvée par le QR de son étiquette : là où la caméra frontale (OV02C10) répond, un bouton Scanner ouvre la page de la batterie dont l'étiquette est montrée, ou dit que l'étiquette est d'une batterie que cet écran ne montre pas, ou que ce n'est pas une étiquette de batterie ARMOR. La caméra ne tourne que tant que la vue est ouverte et s'éteint après 60 s. Non essayé sur une carte.
+* La ligne qui dit quelles cellules un module équilibre a sa propre rangée sous les valeurs des cellules, et non plus sur la cellule la plus basse et la plus haute.
 
 ## 🔒 Sécurité et protection
 
@@ -204,6 +210,11 @@ python -I tools/armor_ci_validate.py
 | `test_screen_model.cpp` | alarmes listées, chiffres, broches |
 | `test_slot_trust.cpp` | quel emplacement peut démarrer |
 | `test_flow_model.cpp` | le sens montré de la puissance |
+| `test_battery_code.cpp` | le code d'une étiquette de batterie, écrit et lu |
+| `test_scan_model.cpp` | ce que dit la vue de scan pour chaque code lu |
+| `test_radio_update.cpp` | l'avertissement de la puce radio, la preuve de son image et chaque étape de la mise à jour |
+| `test_config_import.cpp` | l'import des réglages exportés sur la carte, réglage par réglage |
+| `test_labels.js` | la page des étiquettes : le QR qu'elle dessine et la feuille |
 | `check_font_glyphs.py` | les polices ont chaque caractère |
 | `check_simulator.py` | le simulateur respecte les schémas |
 | `check_base_copies.py` | les fichiers partagés correspondent à leur source |
@@ -304,7 +315,10 @@ ARMOR-NODE-SOLAR-HMI/
 * Essayer sur la carte l'ordre d'effacement des compteurs, avec un serveur et une batterie.
 * La couche carte partagée avec ARMOR-NODE-HMI.
 * Essayer le testeur sur de vraies batteries et de vrais onduleurs avec la carte d'adaptation.
-* Essayer sur la carte les sections des réglages, avec les emplacements du micrologiciel et la réinitialisation.
+* Essayer sur la carte le lecteur d'étiquettes de batterie avec la caméra frontale.
+* Imprimer les étiquettes de batterie sur l'imprimante d'étiquettes et les mesurer.
+* Essayer sur la carte les sections des réglages, l'import des réglages et la mise à jour de la puce radio.
+* Essayer sur la carte les emplacements du micrologiciel et la page de maintenance.
 
 ## 🌍 Langues
 

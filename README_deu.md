@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-33%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.1.4-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.2.1-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (33 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (38 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.1.4` |
+| Version | `0.2.1` |
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 33 Host-Programme |
+| Tests | 38 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -158,13 +158,19 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Platinentest für den ersten Tag: Chip, Speicher, Panel, Touch, I2C, Kabelnetz, Farbbalken und Ecken.
 * Eine Webseite des Bildschirms (standardmäßig aus): zeigt dieselben Werte und konfiguriert mit einem zweiten Schalter den Bildschirm im Browser; der Bildschirm zeigt die Adresse oder warum sie nicht antwortet.
 * Die zwei Firmware-Slots von Hand (Bildschirm, Webzugang und Konsole): Der andere startet nur mit geprüftem Abbild, ein misslungener Start wird zurückgenommen. Am Computer getestet, nicht auf einer Platine.
-* Einstellungen in sechs Bereichen, keiner tiefer als zwei Berührungen: Netzwerk, Bildschirm, Geräte, microSD, Aktualisierungen und System, unter einer Karte mit dem Zustand des Bildschirms. Was die PIN verlangt, verlangt sie weiter, und jeder zerstörende Befehl wird zweimal berührt. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
+* Eine Wartungsseite hinter der PIN: Werte der Platine, Absturzbericht, Protokoll mit verdeckten Passwörtern und Werksreset. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
 * Die Leistung ist auf der Übersicht und einer Energieflussseite in Bewegung zu sehen; die Einstellung `screen.animations` stoppt jede Bewegung.
 * Ein Emblem, aus Formen gezeichnet, für Startbild, Info-Seite und Webzugang.
 * Jeder Wechselrichter zeigt Netz- und Ausgangsspannung und -frequenz, jeden Moduleingang (einen oder zwei) mit Summe und Tagesenergie, ob das Haus vom Netz, von der Sonne oder von der Batterie versorgt wird, und den eingestellten Ausgangsvorrang. Nur Anzeige. Vom Simulator gezeichnet.
 * Ein Vorführmodus mit erfundenen Messwerten, auf jeder Seite mit DEMO gekennzeichnet.
 * Eine Dateiverwaltung der microSD-Karte auf den Webseiten, ab Werk ausgeschaltet. Nicht auf einer Platine erprobt.
 * Gerätefirmware lässt sich aus einer Datei der microSD-Karte vorbereiten (Größe, SHA-256, Beschreibung und Prüfungen je Batterie oder Wechselrichter), ohne etwas an ein Gerät zu senden. Ein Wechselrichter mit zwei Moduleingängen hat ein Diagramm für jeden. Nur Simulator und Tests am Computer.
+* Einstellungen in sechs Bereichen (Netz, Bildschirm, Geräte, microSD, Updates, System), keiner mehr als zwei Berührungen tief, mit einer Karte zum Zustand des Bildschirms oben. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
+* Der Funkchip (ESP32-C6) wird unter Info, auf dem Bildschirm und im Webzugang gezeigt (Chip, Firmware, `esp_hosted`-Version, Verbindung, WLAN) und lässt sich vom Bildschirm oder Webzugang aus aktualisieren: Das Abbild mit `esp_hosted` 3.1.0 steckt in der WLAN-Fassung, und nichts wird gesendet, bevor Größe, Hash, Chip und Version geprüft sind. Der Funkchip der Platine läuft mit `esp_hosted` 3.1.0, wie Info bestätigt; das Update vom Bildschirm aus ist nur auf einem Computer getestet.
+* Auf die microSD-Karte exportierte Einstellungen lassen sich vom Bildschirm oder vom Webzugang wieder einlesen: Jede Einstellung wird vorher und nachher gezeigt, und alles wird erst nach einer zweiten Berührung angewendet. Auf einem Computer getestet, nicht auf einer Platine.
+* Batterie-Etiketten vom Webzugang: Eine Seite Etiketten listet die Batterien, die der Bildschirm kennt, und druckt Bögen von 150 x 100 mm mit sechs Etiketten von 50 x 50 mm für einen Thermo-Etikettendrucker mit 203 dpi, jedes mit einem QR `ARMOR-BAT:<Marke>:<Seriennummer>`, den die Seite selbst zeichnet, ohne Bibliothek. Auf einem Computer getestet; noch nicht auf einem Etikettendrucker gedruckt.
+* Eine Batterie über den QR ihres Etiketts finden: Wo die Frontkamera (OV02C10) antwortet, öffnet die Schaltfläche Scannen die Seite der Batterie, deren Etikett gezeigt wird, oder sagt, dass das Etikett zu einer Batterie gehört, die dieser Bildschirm nicht zeigt, oder dass es kein ARMOR-Batterie-Etikett ist. Die Kamera läuft nur, solange die Ansicht offen ist, und schaltet sich nach 60 s ab. Nicht auf einer Platine erprobt.
+* Die Zeile, die sagt, welche Zellen ein Modul ausgleicht, hat eine eigene Reihe unter den Zellwerten und liegt nicht mehr über der niedrigsten und höchsten Zelle.
 
 ## 🔒 Sicherheit und Schutz
 
@@ -204,6 +210,11 @@ python -I tools/armor_ci_validate.py
 | `test_screen_model.cpp` | gelistete Alarme, Zahlen, Pins |
 | `test_slot_trust.cpp` | welcher Firmware-Slot starten darf |
 | `test_flow_model.cpp` | in welche Richtung die Leistung läuft |
+| `test_battery_code.cpp` | der Code eines Batterie-Etiketts, geschrieben und gelesen |
+| `test_scan_model.cpp` | was die Scan-Ansicht zu jedem gelesenen Code sagt |
+| `test_radio_update.cpp` | die Warnung zum Funkchip, der Nachweis seines Abbilds und jeder Schritt des Updates |
+| `test_config_import.cpp` | Import der auf die Karte exportierten Einstellungen, Einstellung für Einstellung |
+| `test_labels.js` | die Etiketten-Seite: der gezeichnete QR und der Bogen |
 | `check_font_glyphs.py` | die Schriften haben jedes Zeichen |
 | `check_simulator.py` | der Simulator folgt den Schemas |
 | `check_base_copies.py` | gemeinsame Dateien entsprechen der Quelle |
@@ -304,7 +315,10 @@ ARMOR-NODE-SOLAR-HMI/
 * Den Befehl zum Zählerlöschen auf der Platine mit Server und Batterie erproben.
 * Die mit ARMOR-NODE-HMI gemeinsame Platinenschicht.
 * Den Prüfer mit echten Batterien und Wechselrichtern und der Adapterplatine erproben.
-* Die Bereiche der Einstellungen auf der Platine erproben, mit den Firmware-Slots und dem Werksreset.
+* Den Batterie-Etiketten-Scanner mit der Frontkamera auf der Platine erproben.
+* Die Batterie-Etiketten auf dem Etikettendrucker drucken und ausmessen.
+* Die Einstellungsbereiche, den Import der Einstellungen und das Update des Funkchips auf der Platine erproben.
+* Die Firmware-Slots und die Wartungsseite auf der Platine erproben.
 
 ## 🌍 Sprachen
 

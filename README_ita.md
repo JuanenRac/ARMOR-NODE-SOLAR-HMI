@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-33%20host%20programs-2ea44f.svg" alt="Test">
-  <img src="https://img.shields.io/badge/Version-0.1.4-0f6cbd.svg" alt="Versione">
+  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Version-0.2.1-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (33 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (38 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versione | `0.1.4` |
+| Versione | `0.2.1` |
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 33 programmi host |
+| Test | 38 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -158,13 +158,19 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Schermata di controllo per il primo giorno: chip, memoria, pannello, tocco, I2C, rete via cavo, barre di colore e angoli.
 * Una pagina web dello schermo (spenta per impostazione): mostra gli stessi valori e, con un secondo interruttore, configura lo schermo dal browser; lo schermo indica l'indirizzo o perché non risponde.
 * I due slot del firmware a mano (schermo, accesso web e console): l'altro parte solo con un'immagine provata e un avvio fallito viene annullato. Provato su computer, non su una scheda.
-* Impostazioni in sei sezioni, nessuna a più di due tocchi: Rete, Schermo, Apparecchi, microSD, Aggiornamenti e Sistema, sotto una scheda con lo stato dello schermo. Ciò che chiede il PIN lo chiede ancora e ogni ordine distruttivo si tocca due volte. Disegnate dal simulatore, non provate su una scheda.
+* Una pagina di manutenzione dietro il PIN: dati della scheda, rapporto di crash, registro con password nascoste e ripristino di fabbrica. Disegnata dal simulatore, non provata su una scheda.
 * La potenza si vede muovere nel riepilogo e in una pagina del flusso di energia; l'impostazione `screen.animations` ferma ogni movimento.
 * Un solo emblema, disegnato con forme, per l'immagine di avvio, la pagina Informazioni e l'accesso web.
 * Ogni inverter mostra tensione e frequenza di rete e di uscita, ogni ingresso dei pannelli (uno o due) con il totale e l'energia del giorno, se la casa è alimentata dalla rete, dal sole o dalla batteria, e la priorità di uscita impostata. Solo visualizzazione. Disegnato dal simulatore.
 * Una modalità dimostrativa con letture inventate, contrassegnata DEMO in ogni pagina.
 * Un gestore dei file della scheda microSD nelle pagine web, spento di default. Non provato su una scheda.
 * Il firmware di un apparecchio si prepara da un file della scheda microSD (dimensione, SHA-256, descrizione e controlli per batteria o inverter), senza inviare nulla ad alcun apparecchio. Un inverter con due ingressi dei pannelli ha un grafico per ciascuno. Solo simulatore e test su computer.
+* Impostazioni in sei sezioni (Rete, Schermo, Apparecchi, microSD, Aggiornamenti, Sistema), nessuna a più di due tocchi, con una scheda dello stato dello schermo in alto. Disegnato dal simulatore, non provato su una scheda.
+* Il chip radio (ESP32-C6) è mostrato in Informazioni, sullo schermo e nell'accesso web (chip, firmware, versione di `esp_hosted`, collegamento, Wi-Fi) e si può aggiornare dallo schermo o dall'accesso web: l'immagine con `esp_hosted` 3.1.0 viaggia dentro la versione con Wi-Fi e non si invia nulla prima di aver provato dimensione, hash, chip e versione. Il chip radio della scheda esegue `esp_hosted` 3.1.0, come conferma Informazioni; l'aggiornamento dallo schermo è provato solo su un computer.
+* Le impostazioni esportate sulla scheda microSD si possono riprendere, dallo schermo o dall'accesso web: ogni impostazione è mostrata prima e dopo, e tutto è applicato solo dopo un secondo tocco. Provato su un computer, non su una scheda.
+* Etichette delle batterie dall'accesso web: una pagina Etichette elenca le batterie che lo schermo conosce e stampa fogli da 150 x 100 mm con sei etichette da 50 x 50 mm per una stampante termica di etichette da 203 dpi, ognuna con un QR `ARMOR-BAT:<marca>:<seriale>` che la pagina disegna da sé, senza librerie. Provato su un computer; non ancora stampato su una stampante di etichette.
+* Una batteria trovata dal QR della sua etichetta: dove la fotocamera frontale (OV02C10) risponde, un pulsante Scansiona apre la pagina della batteria la cui etichetta è mostrata, oppure dice che l'etichetta è di una batteria che questo schermo non mostra, o che non è un'etichetta di batteria ARMOR. La fotocamera funziona solo mentre la vista è aperta e si spegne dopo 60 s. Non provato su una scheda.
+* La riga che dice quali celle un modulo bilancia ha una riga propria sotto le cifre delle celle, non più sopra la cella più bassa e quella più alta.
 
 ## 🔒 Sicurezza e protezione
 
@@ -204,6 +210,11 @@ python -I tools/armor_ci_validate.py
 | `test_screen_model.cpp` | allarmi elencati, cifre, pin |
 | `test_slot_trust.cpp` | quale slot del firmware può partire |
 | `test_flow_model.cpp` | il verso mostrato della potenza |
+| `test_battery_code.cpp` | il codice di un'etichetta di batteria, scritto e letto |
+| `test_scan_model.cpp` | cosa dice la vista di scansione per ogni codice letto |
+| `test_radio_update.cpp` | l'avviso del chip radio, la prova della sua immagine e ogni passo dell'aggiornamento |
+| `test_config_import.cpp` | l'importazione delle impostazioni esportate sulla scheda, una per una |
+| `test_labels.js` | la pagina delle etichette: il QR che disegna e il foglio |
 | `check_font_glyphs.py` | i font hanno ogni carattere |
 | `check_simulator.py` | il simulatore rispetta gli schemi |
 | `check_base_copies.py` | i file condivisi coincidono con l'origine |
@@ -304,7 +315,10 @@ ARMOR-NODE-SOLAR-HMI/
 * Provare sulla scheda l'ordine che azzera i contatori, con un server e una batteria.
 * Lo strato di scheda condiviso con ARMOR-NODE-HMI.
 * Provare il verificatore con batterie e inverter reali e la scheda di adattamento.
-* Provare sulla scheda le sezioni delle impostazioni, con gli slot del firmware e il ripristino di fabbrica.
+* Provare sulla scheda il lettore di etichette delle batterie con la fotocamera frontale.
+* Stampare le etichette delle batterie sulla stampante di etichette e misurarle.
+* Provare sulla scheda le sezioni delle impostazioni, l'importazione delle impostazioni e l'aggiornamento del chip radio.
+* Provare sulla scheda gli slot del firmware e la pagina di manutenzione.
 
 ## 🌍 Lingue
 
