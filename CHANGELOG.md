@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.2] - The front camera works on the board and the QR of a label can be read
+
 - **The screen no longer restarts when it reads a QR:** the decoder of the codes holds a 9 KB data stream on the stack while it decodes, and the task of the camera had 6 KB; it now has 16 KB (it is only alive while the scan view is open and gives it back after). Tried on a board up to the first code that reached the decoder.
 
 - **The front camera starts on a board:** the receiver of the camera refused to start (`ESP_ERR_INVALID_ARG`) because its own backup buffer, for a picture of 1288 x 728 points, is not a whole number of cache lines and the driver syncs the cache over all of it. The backup buffer is switched off and the frames go to two buffers of this program, each starting on a cache line and with its length rounded up to whole cache lines; the receiver never writes into the frame being read. Tried on a board up to the start of the camera; the picture and the reading of a label are still to be seen.
