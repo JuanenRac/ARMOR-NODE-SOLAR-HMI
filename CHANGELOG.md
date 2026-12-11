@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The screen no longer restarts when it reads a QR:** the decoder of the codes holds a 9 KB data stream on the stack while it decodes, and the task of the camera had 6 KB; it now has 16 KB (it is only alive while the scan view is open and gives it back after). Tried on a board up to the first code that reached the decoder.
+
 - **The front camera starts on a board:** the receiver of the camera refused to start (`ESP_ERR_INVALID_ARG`) because its own backup buffer, for a picture of 1288 x 728 points, is not a whole number of cache lines and the driver syncs the cache over all of it. The backup buffer is switched off and the frames go to two buffers of this program, each starting on a cache line and with its length rounded up to whole cache lines; the receiver never writes into the frame being read. Tried on a board up to the start of the camera; the picture and the reading of a label are still to be seen.
 
 - **A check that the application keeps room in its slot:** `tests/check_image_size.py` (test `image_fits_its_slot`) measures the newest image kept in `dist/` against the application slot of `partitions.csv` and fails when it takes more than 97 % of it; it is skipped when there is no image to measure. Measured on the images kept: the slot is 6,291,456 bytes; 0.1.9 took 4,535,152 (72.1 %), 0.2.0 took 5,788,960 (92.0 %) and 0.2.1 takes 5,964,912 (94.8 %), which leaves 326,544 bytes (about 319 KiB) free and 137,800 bytes (about 135 KiB) before the 97 % line. 0.2.1 grew by 175,952 bytes over 0.2.0, so one more version of that size would cross the line.
