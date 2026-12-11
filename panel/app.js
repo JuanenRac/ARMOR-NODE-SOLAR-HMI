@@ -934,7 +934,9 @@ function checkerPage(data, thresholds) {
 
 function aboutPage(data) {
   return [wide(card('A.R.M.O.R. Solar HMI', emblem(160), el('p', { class: 'eyebrow' }, 'AUTONOMOUS RADAR & MULTIMODAL OBSERVATION RANGE'), el('p', { class: 'muted' }, 'JuanenRac (Electro Hobby 3D) · GPL-3.0-or-later'),
-    list(data.facts.map((f) => [t(f.name), f.value])), el('p', { class: 'muted mono' }, 'github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI')))];
+    list(data.facts.map((f) => [t(f.name), f.value])), el('p', { class: 'muted mono' }, 'github.com/JuanenRac/ARMOR-NODE-SOLAR-HMI')),
+    // the radio chip as the screen last read it (core/radio_about.hpp): a value that is a word is translated, one not known is a dash
+    (data.radio || []).length ? card(t('about_radio'), list(data.radio.map((f) => [t(f.name), f.word ? t(f.value) : f.value]))) : null)];
 }
 
 const HELP_TOPICS = ['summary', 'batteries', 'inverters', 'files', 'checker', 'network', 'config', 'system', 'update', 'diagnostics'];   // one for every page but help and about (tests/check_panel.py)

@@ -132,4 +132,12 @@ class PinGate {
   std::int64_t opened_at_ = 0, touched_at_ = 0, locked_until_ = 0;
 };
 
+// The first PIN made on the glass, typed twice: the same rules as every PIN (only digits, as many as the policy wants), and the second time must be the same.
+enum class NewPin { kOk, kBadFormat, kDiffers };
+
+inline NewPin check_new_pin(std::string_view first, std::string_view again, const PinPolicy& policy = {}) {
+  if (!PinGate(policy).well_formed(first)) return NewPin::kBadFormat;
+  return first == again ? NewPin::kOk : NewPin::kDiffers;
+}
+
 }  // namespace armor::solarhmi

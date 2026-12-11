@@ -23,6 +23,7 @@
 #include "esp_log.h"
 #include "esp_lvgl_port.h"
 #include "esp_mac.h"
+#include "esp_netif.h"
 #include "esp_netif_sntp.h"
 #include "esp_psram.h"
 #include "esp_system.h"
@@ -52,6 +53,7 @@
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "psram_task.hpp"
+#include "radio_about.hpp"
 #include "radio_ota.hpp"
 #include "ui.hpp"
 #include "update_policy.hpp"
@@ -227,6 +229,25 @@ std::vector<std::pair<std::string, std::string>> about_facts() {
       {"about_mac", mac_text},
       {"about_uptime", uptime_and_end_text()},
   };
+}
+
+// The radio chip on the About pages (core/radio_about.hpp): the last answer of the C6 and what the Wi-Fi interface already holds. Nothing is asked of the C6 here, so the drawing
+// task can call it.
+std::vector<armor::solarhmi::radio::Fact> radio_about_facts() {
+  std::string mac;
+  bool joined = false;
+  esp_netif_t* netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
+  if (netif != nullptr) {
+    std::uint8_t bytes[6] = {0};
+    if (esp_netif_get_mac(netif, bytes) == ESP_OK) {
+      char text[20];
+      std::snprintf(text, sizeof text, "%02X:%02X:%02X:%02X:%02X:%02X", bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5]);
+      mac = text;
+    }
+    esp_netif_ip_info_t info{};
+    joined = esp_netif_get_ip_info(netif, &info) == ESP_OK && info.ip.addr != 0;
+  }
+  return armor::solarhmi::radio::about_facts(armor::solarhmi::radio_ota::seen(), mac, joined);
 }
 
 std::string ethernet_text() {
@@ -475,6 +496,7 @@ armor::solarhmi::web::Sources web_sources() {
     facts.version = esp_app_get_description()->version;
     facts.board = armor::solarhmi::ota::board();
     facts.about = about_facts();
+    facts.radio = radio_about_facts();
     return facts;
   };
   sources.change = [](const std::string& body, std::uint32_t source) {
@@ -866,6 +888,7 @@ void start_screen() {
   actions.factory_reset = [] { return armor::solarhmi::store::forget(); };
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
+  actions.radio_about = radio_about_facts;
   // preparing a firmware update from the card: it is read and noted, never sent
   actions.fw_list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };

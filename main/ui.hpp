@@ -16,6 +16,7 @@
 #include "web_api.hpp"
 #include "web_board.hpp"
 #include "pin_gate.hpp"
+#include "radio_about.hpp"
 #include "server_link.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
@@ -103,6 +104,7 @@ struct Actions {
   std::function<void(int percent)> backlight;
   // The facts of the About page as (word of the label, value). Absent: the page shows only the name, the author and the licences.
   std::function<std::vector<std::pair<std::string, std::string>>()> about;
+  std::function<std::vector<radio::Fact>()> radio_about;   // the block of the radio chip on About (core/radio_about.hpp); absent: no block
   // Installs the release that State::update_available names (the screen restarts by itself). Absent: the page offers no button.
   std::function<bool()> update_install;
   // Asks GitHub now (it only looks, nothing is installed). Absent: the page offers no button.
@@ -163,6 +165,7 @@ void show(Page page, std::size_t battery = 0, int module = 1);
 // Picks the chart of the charts page (0: voltage ... 6: spread, the order of its tabs), the range (0: 1 h, 1: 6 h, 2: 24 h) and how far it is zoomed in (0 to 3); call before `show(Page::kHistory, battery)`.
 void choose_chart(int chart, int range, int zoom_level = 0);
 void open_pin();
+void open_new_pin();                         // the pad of the first PIN, as a screen with a server set up and no PIN opens it
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();

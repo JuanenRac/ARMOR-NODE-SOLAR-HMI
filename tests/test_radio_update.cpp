@@ -8,10 +8,12 @@
 #include <vector>
 
 #include "../core/demo_plant.hpp"
+#include "../core/radio_about.hpp"
 #include "../core/radio_image.hpp"
 #include "../core/radio_update.hpp"
 #include "../core/web_api.hpp"
 #include "../core/web_board.hpp"
+#include "../core/web_data.hpp"
 #include "check.hpp"
 
 using namespace armor::solarhmi;
@@ -286,6 +288,55 @@ int main() {
   const web::Radio shown = demo::radio_at(80);   // the warning phase
   CHECK(shown.state == "major" && shown.coprocessor == "2.3.2");
   CHECK(web::board_json(web::Board{}).find("\"demo\":false") != std::string::npos);
+
+  // ---- the block of the radio chip on About ----
+  CHECK(radio::compat_word("match") == "radio_compat_ok" && radio::compat_word("patch") == "radio_compat_ok");
+  CHECK(radio::compat_word("minor") == "radio_state_minor");
+  CHECK(radio::compat_word("major") == "radio_compat_major");
+  CHECK(radio::compat_word("none").empty() && radio::compat_word("not_started").empty() && radio::compat_word("no_answer").empty());
+  CHECK(radio::link_word("none", true).empty());
+  CHECK(radio::link_word("not_started", true) == "radio_state_not_started" && radio::link_word("no_answer", false) == "radio_state_no_answer");
+  CHECK(radio::link_word("match", true) == "radio_link_joined" && radio::link_word("major", false) == "radio_link_none");
+  {
+    const std::string dash = radio::kUnknown;
+    const char* names[] = {"about_chip", "radio_fact_firmware", "radio_fact_host", "radio_fact_compat", "radio_fact_image", "radio_fact_transport", "radio_fact_mac", "radio_fact_link"};
+    // no radio in this build: the eight lines, every value a dash, none a word
+    const std::vector<radio::Fact> none = radio::about_facts(web::Radio{}, "F4:12:FA:00:00:01", true);
+    CHECK(none.size() == 8);
+    for (std::size_t i = 0; i < none.size() && i < 8; ++i) CHECK(none[i].name == names[i] && none[i].value == dash && !none[i].word);
+    // a C6 of another major version, joined to a network
+    web::Radio major;
+    major.state = "major";
+    major.coprocessor = "2.3.2";
+    major.host = "3.1.0";
+    major.image = "3.1.0";
+    const std::vector<radio::Fact> facts = radio::about_facts(major, "F4:12:FA:00:00:01", true);
+    CHECK(facts.size() == 8);
+    for (std::size_t i = 0; i < facts.size() && i < 8; ++i) CHECK(facts[i].name == names[i]);
+    if (facts.size() == 8) {
+      CHECK(facts[0].value == "ESP32-C6" && facts[1].value == "2.3.2" && facts[2].value == "3.1.0");
+      CHECK(facts[3].word && facts[3].value == "radio_compat_major");
+      CHECK(facts[4].value == "3.1.0" && facts[5].value == "SDIO" && facts[6].value == "F4:12:FA:00:00:01");
+      CHECK(facts[7].word && facts[7].value == "radio_link_joined");
+    }
+    // not started yet: what is not known is a dash, what is known stays
+    web::Radio waiting;
+    waiting.state = "not_started";
+    waiting.host = "3.1.0";
+    const std::vector<radio::Fact> early = radio::about_facts(waiting, "", false);
+    if (early.size() == 8) {
+      CHECK(early[1].value == dash && early[2].value == "3.1.0" && early[3].value == dash && !early[3].word);
+      CHECK(early[4].value == dash && early[6].value == dash);   // no image in this build, no address read
+      CHECK(early[7].word && early[7].value == "radio_state_not_started");
+    }
+    // the web pages carry the same block
+    web::BoardFacts board;
+    board.radio = facts;
+    const std::string json = web::about_json(board);
+    CHECK(json.find("\"radio\":[{\"name\":\"about_chip\",\"value\":\"ESP32-C6\",\"word\":false}") != std::string::npos);
+    CHECK(json.find("{\"name\":\"radio_fact_compat\",\"value\":\"radio_compat_major\",\"word\":true}") != std::string::npos);
+    CHECK(web::about_json(web::BoardFacts{}).find("\"radio\":[]") != std::string::npos);
+  }
 
   FINISH("test_radio_update");
 }

@@ -47,7 +47,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder, kPassphrase };
+enum class Overlay { kNone, kPin, kNewPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder, kPassphrase };
 
 std::function<State()> g_source;
 
@@ -104,6 +104,10 @@ int g_module = 1;
 Overlay g_overlay = Overlay::kNone;
 Operation g_operation = Operation::kOther;
 bool g_pin_then_operation = false;   // the PIN of the screen was asked for a battery operation: once it is right, the operation goes on to its question
+bool g_pin_then_page = false;        // the PIN (or the first PIN) was asked on the way to a page of the settings: once it is right, that page opens
+Page g_after_pin = Page::kSettings;
+std::string g_new_pin_first;         // the first PIN made on the glass, as typed the first time, until it is typed again
+bool g_scroll_to_radio = false;      // the Updates section opens at the radio chip (from the warning of another major version)
 std::string g_digits;
 const char* g_notice = "";
 std::uint32_t g_drawn_generation = 0;
@@ -205,9 +209,14 @@ void touched() {
 }
 
 // ---- events ----
+bool offer_pin();
+void ask_pin_for(Page page);
+
 void on_nav(lv_event_t* event) {
   touched();
+  g_scroll_to_radio = false;
   g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (g_page == Page::kSettings && offer_pin()) ask_pin_for(Page::kSettings);   // a server set up and no PIN: the first PIN opens the settings
   later();
 }
 
@@ -474,12 +483,19 @@ void on_key(lv_event_t* event) {
   } else if (key == 12) {
     g_digits.clear();
     g_pin_then_operation = false;
+    g_pin_then_page = false;
+    g_scroll_to_radio = false;
     g_overlay = Overlay::kNone;
   } else {
     const PinResult result = g_actions.unlock ? g_actions.unlock(g_digits) : PinResult::kNotSet;
     g_digits.clear();
     if (result == PinResult::kOk) {
       g_overlay = Overlay::kNone;
+      if (g_pin_then_page) {   // on the way to a page of the settings: it opens now
+        g_pin_then_page = false;
+        g_page = g_after_pin;
+        take_state();
+      }
       if (g_pin_then_operation) {   // before, the pad just closed and the operation had to be pressed again
         g_pin_then_operation = false;
         take_state();
@@ -674,14 +690,66 @@ void on_back(lv_event_t*) {
 // ---- the setup by touch ----
 bool may_set_up() { return g_actions.value && g_actions.apply && setup_allowed(g_state.pin_set, g_state.pin_session, g_state.configured); }
 
-// The PIN pad, from a section whose settings are closed: once the PIN is right the section is drawn again with them. Without a PIN set nothing opens (the console sets it).
+// A server set up and no PIN: the settings are closed and the first PIN is made on the glass (core/panel_console.hpp offer_new_pin).
+bool offer_pin() { return g_actions.apply && offer_new_pin(g_state.pin_set, g_state.pin_session, g_state.configured); }
+
+// Asks for the PIN on the way to a page of the settings: the pad when the screen has a PIN, the first PIN (typed twice) when it has none. Once it is right the page opens.
+void ask_pin_for(Page page) {
+  g_digits.clear();
+  order::wipe(g_new_pin_first);
+  g_notice = "";
+  g_pin_then_operation = false;
+  g_pin_then_page = true;
+  g_after_pin = page;
+  g_overlay = g_state.pin_set ? Overlay::kPin : Overlay::kNewPin;
+}
+
+// The PIN pad, from a section whose settings are closed: once the PIN is right the section is drawn again with them. Without a PIN set, the first PIN is made here.
 void on_unlock(lv_event_t*) {
   touched();
-  if (!may_set_up() && g_state.pin_set) {
-    g_digits.clear();
+  if (!may_set_up() && (g_state.pin_set || offer_pin())) ask_pin_for(g_page);
+  later();
+}
+
+// The keys of the first PIN: typed once, then again; both the same and as long as every PIN, it is set the way the PIN row and the console set it, and its session opens.
+void on_new_key(lv_event_t* event) {
+  touched();
+  const auto key = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (key >= 0 && key <= 9) {
+    if (g_digits.size() < PinPolicy{}.max_digits) g_digits.push_back(static_cast<char>('0' + key));
+  } else if (key == 10) {
+    order::wipe(g_digits);
+  } else if (key == 12) {
+    order::wipe(g_digits);
+    order::wipe(g_new_pin_first);
     g_notice = "";
-    g_pin_then_operation = false;
-    g_overlay = Overlay::kPin;
+    g_pin_then_page = false;
+    g_scroll_to_radio = false;
+    g_overlay = Overlay::kNone;
+  } else if (g_new_pin_first.empty()) {
+    if (check_new_pin(g_digits, g_digits) == NewPin::kBadFormat) {
+      g_notice = "new_pin_rule";
+    } else {
+      g_new_pin_first = g_digits;
+      g_notice = "";
+    }
+    order::wipe(g_digits);
+  } else {
+    const NewPin checked = check_new_pin(g_new_pin_first, g_digits);
+    const bool set = checked == NewPin::kOk && g_actions.apply && g_actions.apply("pin", g_digits);
+    order::wipe(g_digits);
+    order::wipe(g_new_pin_first);
+    if (!set) {
+      g_notice = checked == NewPin::kOk ? "value_refused" : "new_pin_differs";
+    } else {
+      g_notice = "";
+      g_overlay = Overlay::kNone;
+      take_state();
+      if (g_pin_then_page) {
+        g_pin_then_page = false;
+        g_page = g_after_pin;
+      }
+    }
   }
   later();
 }
@@ -1147,10 +1215,15 @@ void locked_card() {
   if (g_state.pin_set) {
     label(g_group, 14, g_row + 10, 470, word("sec_locked"), Size::kSmall, kSoft);
     group_button(1, word("pin_title"), kAccent, on_unlock, 0, kBack);
+    group_row();
+  } else if (offer_pin()) {   // a server set up and no PIN: the first PIN is made here
+    group_text(word("new_pin_hint"), kWarn);
+    group_button(0, word("new_pin_title"), kAccent, on_unlock, 0, kBack);
+    group_row();
   } else {
     label(g_group, 14, g_row + 10, 970, word("setup_locked"), Size::kSmall, kWarn);
+    group_row();
   }
-  group_row();
   group_close();
 }
 
@@ -1177,6 +1250,7 @@ void on_section(lv_event_t* event) {
   forget_armed();
   g_export_note.clear();
   g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (offer_pin()) ask_pin_for(g_page);
   later();
 }
 
@@ -1422,11 +1496,14 @@ void on_maintenance_order(lv_event_t* event);   // below
 // The order of maintenance number 3 (on_maintenance_order).
 void radio_order() { g_radio_said = g_actions.radio_update ? g_actions.radio_update() : std::string("not_available"); }
 
-void on_radio_open(lv_event_t*) {   // from the warning of another major version: the section where the radio chip is updated
+void on_radio_open(lv_event_t*) {   // from the warning of another major version: the section where the radio chip is updated, through the PIN when its settings are closed
   touched();
   g_overlay = Overlay::kNone;
+  g_notice = "";
   forget_armed();
   g_page = Page::kUpdates;
+  g_scroll_to_radio = true;
+  if (!may_set_up() && (g_state.pin_set || offer_pin())) ask_pin_for(Page::kUpdates);
   later();
 }
 
@@ -1500,7 +1577,9 @@ void page_updates() {
   }
 
   // the radio chip (ESP32-C6): its firmware against the library of the screen, and its update from the image this firmware carries, asked by a person and confirmed with a second touch
+  int radio_y = -1;
   if (g_state.radio.state != "none" || g_state.demo_radio) {
+    radio_y = g_page_y;
     group_open(word("grp_radio"));
     radio_line(g_state.radio, false);
     if (g_state.demo_radio) radio_line(*g_state.demo_radio, true);
@@ -1518,6 +1597,11 @@ void page_updates() {
     group_close();
   }
   section_end();
+  if (g_scroll_to_radio && radio_y >= 0) {   // from the warning of another major version: the page opens at the radio chip
+    g_scroll_to_radio = false;
+    lv_obj_update_layout(g_content);
+    lv_obj_scroll_to_y(g_content, radio_y, LV_ANIM_OFF);
+  }
 }
 
 // ---- 6. System: the PIN, the board check, the log, the crash report, the restart, the factory reset and About ----
@@ -2938,6 +3022,20 @@ void page_about() {
     label(g_content, 560, y, 450, fact.second, Size::kSmall, kInk);
     y += 26;
   }
+  // the radio chip: what was last read of it, never asked here (core/radio_about.hpp)
+  if (!g_actions.radio_about) return;
+  y += 10;
+  label(g_content, 360, y, 640, word("about_radio"), Size::kSmall, kAccent);
+  y += 28;
+  for (const radio::Fact& fact : g_actions.radio_about()) {
+    const std::uint32_t colour = fact.value == "radio_compat_major" ? kAlarm : fact.value == "radio_state_minor" ? kWarn : fact.value == "radio_compat_ok" ? kOk : kInk;
+    label(g_content, 360, y, 264, word(fact.name), Size::kSmall, kSoft);   // the names of this block are longer than those above
+    lv_obj_t* value = paragraph(g_content, 632, y, 378, fact.word ? word(fact.value) : fact.value, Size::kSmall, colour);
+    lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_update_layout(value);
+    y += std::max(26, static_cast<int>(lv_obj_get_height(value)) + 4);
+  }
+  box(g_content, 360, y + 8, 1, 1, kBack, 0);   // room under the last line, so that it can be scrolled clear of the navigation bar
 }
 
 void draw_order_serial() {
@@ -3026,17 +3124,21 @@ void draw_overlay() {
     draw_order();
     return;
   }
-  if (g_overlay == Overlay::kPin) {
+  if (g_overlay == Overlay::kPin || g_overlay == Overlay::kNewPin) {
+    // the same pad for the PIN and for the first PIN, which is typed twice
+    const bool made = g_overlay == Overlay::kNewPin;
+    const lv_event_cb_t keys = made ? on_new_key : on_key;
     lv_obj_t* card = box(g_layer, 262, 20, 500, 560, kPanel);
-    label(card, 20, 14, 460, word("pin_title"), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
+    label(card, 20, 14, 460, word(!made ? "pin_title" : g_new_pin_first.empty() ? "new_pin_title" : "new_pin_again"), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
     // the digits are never shown, only how many there are
     label(card, 20, 52, 460, std::string(g_digits.size(), '*'), Size::kLarge, kAccent, LV_TEXT_ALIGN_CENTER);
     if (g_notice[0] != '\0') label(card, 20, 106, 460, word(g_notice), Size::kSmall, kAlarm, LV_TEXT_ALIGN_CENTER);
-    for (int key = 1; key <= 9; ++key) button(card, 40 + ((key - 1) % 3) * 144, 136 + ((key - 1) / 3) * 86, 132, 76, std::to_string(key), kPanelHigh, on_key, key, Size::kNormal);
-    button(card, 40, 394, 132, 76, word("clear"), kPanelHigh, on_key, 10, Size::kSmall);
-    button(card, 184, 394, 132, 76, "0", kPanelHigh, on_key, 0);
-    button(card, 328, 394, 132, 76, word("ok"), kAccent, on_key, 11, Size::kSmall, kBack);
-    button(card, 40, 480, 420, 66, word("cancel"), kPanelHigh, on_key, 12);
+    else if (made) label(card, 20, 106, 460, word("new_pin_rule"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+    for (int key = 1; key <= 9; ++key) button(card, 40 + ((key - 1) % 3) * 144, 136 + ((key - 1) / 3) * 86, 132, 76, std::to_string(key), kPanelHigh, keys, key, Size::kNormal);
+    button(card, 40, 394, 132, 76, word("clear"), kPanelHigh, keys, 10, Size::kSmall);
+    button(card, 184, 394, 132, 76, "0", kPanelHigh, keys, 0);
+    button(card, 328, 394, 132, 76, word("ok"), kAccent, keys, 11, Size::kSmall, kBack);
+    button(card, 40, 480, 420, 66, word("cancel"), kPanelHigh, keys, 12);
     return;
   }
   lv_obj_t* card = box(g_layer, 162, 130, 700, 330, kPanel);
@@ -3507,6 +3609,8 @@ void open_pin() {
   refresh();
 }
 
+void open_new_pin() { ask_pin_for(Page::kSettings); refresh(); }
+
 void type_pin(const std::string& digits) {
   g_digits = digits;
   refresh();
@@ -3528,6 +3632,8 @@ void show_order(int step) {
 
 void close_overlay() {
   g_overlay = Overlay::kNone;
+  g_pin_then_page = false;
+  order::wipe(g_new_pin_first);
   refresh();
 }
 

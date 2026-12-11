@@ -97,5 +97,22 @@ int main() {
   CHECK(bytes.find("4821") == std::string::npos);
   CHECK(kept.iterations == 10);
 
+  // the first PIN typed twice on the glass
+  CHECK(check_new_pin("4821", "4821") == NewPin::kOk);
+  CHECK(check_new_pin("4821", "4812") == NewPin::kDiffers && check_new_pin("4821", "") == NewPin::kDiffers);
+  CHECK(check_new_pin("482", "482") == NewPin::kBadFormat);                     // shorter than the policy
+  CHECK(check_new_pin("48211234567", "48211234567") == NewPin::kBadFormat);     // longer
+  CHECK(check_new_pin("48a1", "48a1") == NewPin::kBadFormat && check_new_pin("", "") == NewPin::kBadFormat);
+  CHECK(check_new_pin("1234567890", "1234567890") == NewPin::kOk);
+  {
+    PinPolicy six;
+    six.min_digits = 6;
+    six.iterations = 10;
+    CHECK(check_new_pin("4821", "4821", six) == NewPin::kBadFormat && check_new_pin("482100", "482100", six) == NewPin::kOk);
+    // what the check lets through is what set_pin takes
+    PinGate gate(six);
+    CHECK(gate.set_pin("482100", Salt{}, 0) && gate.enter("482100", 0) == PinResult::kOk);
+  }
+
   FINISH("pin_gate");
 }

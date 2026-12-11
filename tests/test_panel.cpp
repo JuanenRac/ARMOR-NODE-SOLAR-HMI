@@ -260,6 +260,8 @@ void test_update() {
   {
     PanelConfig c;
     CHECK(setup_allowed(false, false, false) && !setup_allowed(true, false, false) && !setup_allowed(false, false, true) && setup_allowed(true, true, true));
+    // a server set up and no PIN: the first PIN is offered; with a PIN, or while the setup is open, it is not
+    CHECK(offer_new_pin(false, false, true) && !offer_new_pin(true, false, true) && !offer_new_pin(false, false, false) && !offer_new_pin(false, true, true) && !offer_new_pin(true, true, true));
     CHECK(screen_set(c, "server.host", "armor.lan") && screen_value(c, "server.host") == "armor.lan" && !screen_set(c, "server.host", "a b"));
     CHECK(screen_set(c, "server.password", "secret") && screen_value(c, "server.password") == "*");
     CHECK(screen_set(c, "server.password", "") && screen_value(c, "server.password").empty() && !screen_set(c, "update", "on") && !screen_set(c, "server.port", ""));

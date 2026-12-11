@@ -218,6 +218,10 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
 // Who may change settings by touch: somebody with the PIN session open, or anybody while the screen is new (no PIN, and no server set up when it started).
 inline bool setup_allowed(bool pin_set, bool pin_session, bool configured) { return pin_session || (!pin_set && !configured); }
 
+// A screen with a server set up and no PIN: the setup is closed and nobody has a PIN to open it. The screen then offers to create the first PIN (typed twice, core/pin_gate.hpp
+// check_new_pin), which opens the session. A screen that has a PIN keeps its lock; a forgotten PIN is taken away only at the serial console (`pin forget`).
+inline bool offer_new_pin(bool pin_set, bool pin_session, bool configured) { return !pin_set && !setup_allowed(pin_set, pin_session, configured); }
+
 // What a field of the setup page shows. A secret is never given back: "*" when it is set.
 inline std::string screen_value(const PanelConfig& config, std::string_view key) {
   const auto on = [](bool value) { return std::string(value ? "on" : "off"); };

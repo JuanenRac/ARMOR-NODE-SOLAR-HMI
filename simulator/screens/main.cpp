@@ -271,6 +271,18 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::skip_splash();
   ui::show(ui::Page::kAbout);
   save(directory, language, "about");
+  // the block of the radio chip at the end of About, with a C6 of another major version (the warning of every page is left out of this picture)
+  g_state.radio.state = "major";
+  g_state.radio.coprocessor = "2.3.2";
+  g_state.radio.host = "3.1.0";
+  g_state.radio.image = "3.1.0";
+  ui::show(ui::Page::kAbout);
+  advance(1500);   // the warning of another major version comes once after the start (at the next look at the state): closed, to see the page
+  ui::close_overlay();
+  ui::show(ui::Page::kAbout);
+  ui::scroll_to(1000);
+  save_checked(directory, language, "about_radio");
+  g_state.radio = web::Radio{};
 
   // before the first answer
   ui::show(ui::Page::kSummary);
@@ -418,6 +430,16 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.orders_on = true;
   g_state.server_allows = true;
   g_state.account_may = true;
+  // a server set up and no PIN: the section says how to open it and the first PIN is made on the glass
+  const bool was_configured = g_state.configured;
+  g_state.configured = true;
+  ui::show(ui::Page::kNetwork);
+  save_checked(directory, language, "network_new_pin");
+  ui::open_new_pin();
+  ui::type_pin("12");
+  save(directory, language, "new_pin");
+  ui::close_overlay();
+  g_state.configured = was_configured;
   g_state.pin_set = true;
   ui::show(ui::Page::kNetwork);   // a PIN is set and its session is not open: the section offers the PIN pad and nothing else
   save_checked(directory, language, "network_locked");
@@ -542,6 +564,7 @@ ui::Actions setup_actions() {
   actions.about = [] {
     return std::vector<std::pair<std::string, std::string>>{{"about_version", "0.0.0 (simulator)"}, {"about_idf", "-"}, {"about_image", "simulator"}, {"about_board", "simulator (no board)"}};
   };
+  actions.radio_about = [] { return radio::about_facts(g_state.radio, g_state.radio.state == "none" ? std::string() : std::string("F4:12:FA:00:00:01"), false); };
   actions.fw_list = [](const std::string& folder) {
     fw::Listing out;
     out.state = 2;

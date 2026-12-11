@@ -9,6 +9,7 @@
 
 #include "json.hpp"
 #include "panel_config.hpp"
+#include "radio_about.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
 #include "update_progress.hpp"
@@ -27,6 +28,7 @@ struct BoardFacts {
   std::string update_look_reason;               // why that look failed ("no_answer", "low_memory"...), "" when it worked
   update_progress::Progress progress;           // of an install under way
   std::vector<std::pair<std::string, std::string>> about;   // (name of the fact, value)
+  std::vector<radio::Fact> radio;   // the radio chip (core/radio_about.hpp); empty when it was not asked
 };
 
 namespace detail {
@@ -114,6 +116,9 @@ inline std::string about_json(const BoardFacts& facts) {
       .field("stalled", p.stalled).end_object();
   w.key("facts").begin_array();
   for (const auto& fact : facts.about) w.begin_object().field("name", fact.first).field("value", fact.second).end_object();
+  w.end_array();
+  w.key("radio").begin_array();
+  for (const radio::Fact& fact : facts.radio) w.begin_object().field("name", fact.name).field("value", fact.value).field("word", fact.word).end_object();
   w.end_array().end_object();
   return w.str();
 }
