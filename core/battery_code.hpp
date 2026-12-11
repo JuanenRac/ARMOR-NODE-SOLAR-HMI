@@ -69,6 +69,12 @@ inline std::optional<std::string> unescape(std::string_view field) {
 
 }  // namespace detail
 
+// Whether the code of a battery can be read back by decode(): both fields filled and none longer than kMaxField bytes. A label whose serial number does not fit gets no QR
+// instead of a QR the screen would refuse as not being a battery label.
+inline bool encodable(std::string_view brand, std::string_view serial) {
+  return !brand.empty() && !serial.empty() && brand.size() <= kMaxField && serial.size() <= kMaxField;
+}
+
 // The text of the QR for one battery.
 inline std::string encode(std::string_view brand, std::string_view serial) {
   std::string out(kPrefix);

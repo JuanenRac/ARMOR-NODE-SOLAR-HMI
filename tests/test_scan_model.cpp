@@ -61,6 +61,14 @@ void matching() {
   CHECK(m.outcome == sc::Outcome::kUnknown && m.serial == "PPTBH9999" && m.brand == "pylontech");
   m = sc::match(battery_code::encode("dyness", "PPTBH0102"), stacks);
   CHECK(m.outcome == sc::Outcome::kUnknown && m.serial == "PPTBH0102");
+  // a label printed before the maker was known says "unknown": the serial alone decides, but not when two batteries have it
+  m = sc::match(battery_code::encode("unknown", "DY-77:01"), stacks);
+  CHECK(m.outcome == sc::Outcome::kFound && m.battery == 1 && m.module == 1);
+  CHECK(sc::match(battery_code::encode("unknown", "PPTBH0101"), stacks).outcome == sc::Outcome::kUnknown);
+  CHECK(sc::match(battery_code::encode("unknown", "PPTBH9999"), stacks).outcome == sc::Outcome::kUnknown);
+  // what is told of a label that is not ours is safe to draw: no control byte, no byte that is not text
+  m = sc::match("ARMOR-BAT:pylontech:A%0AB%00C%FFD%7F", stacks);
+  CHECK(m.outcome == sc::Outcome::kUnknown && m.serial == "A?B?C?D?");
   // a battery without a serial (the account may not order batteries) never matches an empty one
   CHECK(sc::match("ARMOR-BAT:pylontech:", stacks).outcome == sc::Outcome::kForeign);
   // any other text is not one of our labels

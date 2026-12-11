@@ -74,5 +74,12 @@ int main() {
   CHECK(!battery_code::decode(std::string("ARMOR-BAT:pylon\0tech:a", 22)));
   CHECK(!battery_code::decode("ARMOR-BAT:pylontech:%2"));
   CHECK(battery_code::decode("ARMOR-BAT:pylontech:%25")->serial == "%");
+
+  // what can be printed as a code the screen takes back: a field longer than the limit, or an empty one, is not
+  CHECK(battery_code::encodable("pylontech", std::string(64, 'A')));
+  CHECK(!battery_code::encodable("pylontech", std::string(65, 'A')));
+  CHECK(!battery_code::encodable(std::string(65, 'p'), "A"));
+  CHECK(!battery_code::encodable("", "A") && !battery_code::encodable("pylontech", ""));
+  for (const armor::json::Value& v : encode->items) CHECK(battery_code::encodable(v.string_or("brand", ""), v.string_or("serial", "")));
   FINISH("test_battery_code");
 }

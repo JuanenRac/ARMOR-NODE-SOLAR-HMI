@@ -243,5 +243,11 @@ check(!LABELS.labelItems(Object.assign({}, entry, { serial: '' }), 0, 0, words).
 const long = LABELS.labelItems(Object.assign({}, entry, { serial: 'X'.repeat(40) }), 0, 0, words).find((item) => item.text === 'X'.repeat(40));
 check(long && long.attributes.textLength === LABELS.LABEL - 24, 'a long serial is squeezed to its line');
 
+// a serial number the screen would refuse (over 64 bytes), or a battery with no brand, gets the text of its label but no QR
+check(!LABELS.labelItems(Object.assign({}, entry, { serial: 'Y'.repeat(65) }), 0, 0, words).some((item) => item.tag === 'path'), 'no QR for a serial number of 65 bytes');
+check(LABELS.labelItems(Object.assign({}, entry, { serial: 'Y'.repeat(64) }), 0, 0, words).some((item) => item.tag === 'path'), 'a QR for a serial number of 64 bytes');
+check(!LABELS.labelItems(Object.assign({}, entry, { brand: '' }), 0, 0, words).some((item) => item.tag === 'path'), 'no QR without a brand');
+check(LABELS.codeFits('pylontech', 'A') && !LABELS.codeFits('pylontech', '') && !LABELS.codeFits('p'.repeat(65), 'A'), 'codeFits agrees with the limits of the reader');
+
 console.log('test_labels: ' + checks + ' checks, ' + failures + ' failed');
 process.exit(failures === 0 ? 0 : 1);

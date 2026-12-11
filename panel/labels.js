@@ -17,6 +17,12 @@ const LABELS = (() => {
     return out;
   }
 
+  // Whether the code can be read back by decode (core/battery_code.hpp encodable()): both fields filled, none over MAX_FIELD bytes. A longer serial number gets no QR.
+  function codeFits(brand, serial) {
+    const size = (text) => new TextEncoder().encode(String(text)).length;
+    return Boolean(brand) && Boolean(serial) && size(brand) <= MAX_FIELD && size(serial) <= MAX_FIELD;
+  }
+
   function batteryCode(brand, serial) {
     return PREFIX + escapeField(brand) + ':' + escapeField(serial);
   }
@@ -318,7 +324,7 @@ const LABELS = (() => {
   // One label at (left, top). `entry`: brand, maker, model, serial, firmware, chip, node, device, port, address. `words`: port, address (in the language of the page).
   function labelItems(entry, left, top, words) {
     const items = [];
-    const qr = entry.serial ? qrItem(batteryCode(entry.brand, entry.serial), left + 8, top + 8) : null;
+    const qr = entry.serial && codeFits(entry.brand, entry.serial) ? qrItem(batteryCode(entry.brand, entry.serial), left + 8, top + 8) : null;
     if (qr) items.push(qr);
     const column = left + 8 + QR_BOX + 4, columnRoom = left + LABEL - 12 - column;
     if (entry.maker) items.push(text(column, top + 44, String(entry.maker).toUpperCase(), 24, 16, columnRoom));
@@ -359,7 +365,7 @@ const LABELS = (() => {
     return out;
   }
 
-  const result = { PREFIX, MAX_FIELD, batteryCode, decodeBatteryCode, BLOCKS_M, ALIGNMENT, capacity, dataCodewords, rsDivisor, rsRemainder, formatBits, versionBits, codewordsOf,
+  const result = { PREFIX, MAX_FIELD, codeFits, batteryCode, decodeBatteryCode, BLOCKS_M, ALIGNMENT, capacity, dataCodewords, rsDivisor, rsRemainder, formatBits, versionBits, codewordsOf,
     encodeQr, penalty, DOTS_PER_MM, SHEET_W, SHEET_H, LABEL, PER_SHEET, QR_BOX, QUIET, MIN_MODULE, INK, qrItem, labelItems, cutMarks, sheets };
   return Object.freeze(result);
 })();

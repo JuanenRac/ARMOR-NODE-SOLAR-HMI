@@ -47,6 +47,13 @@ inline std::string folded(std::string_view name) {
   }
   return out;
 }
+// A text read from a code, made safe to draw: anything but printable ASCII (a control byte, a byte that is not text) shows as '?'.
+inline std::string shown(std::string_view text) {
+  std::string out(text);
+  for (char& c : out)
+    if (static_cast<unsigned char>(c) < 0x20 || static_cast<unsigned char>(c) > 0x7E) c = '?';
+  return out;
+}
 }  // namespace detail
 
 // The maker the screen knows for a battery of a stack: its own, else the one of the stack. "" when the screen knows none.
@@ -60,15 +67,23 @@ inline Match match(std::string_view text, const std::vector<Battery>& stacks) {
   const std::optional<battery_code::BatteryCode> code = battery_code::decode(text);
   if (!code) return result;
   result.outcome = Outcome::kUnknown;
-  result.brand = code->brand;
-  result.serial = code->serial;
+  result.brand = detail::shown(code->brand);
+  result.serial = detail::shown(code->serial);
   const std::string brand = detail::folded(code->brand);
+  // "unknown" is what a label says when the maker was not known at the time it was printed: it names no maker, so the serial alone decides, provided one battery has it
+  const bool no_brand = brand == "unknown";
+  int same_serial = 0;
+  std::size_t only_battery = 0;
+  int only_module = 0;
   int without_maker = 0;
   std::size_t loose_battery = 0;
   int loose_module = 0;
   for (std::size_t b = 0; b < stacks.size(); ++b) {
     for (const Module& module : stacks[b].stack) {
       if (module.serial.empty() || module.serial != code->serial) continue;
+      ++same_serial;
+      only_battery = b;
+      only_module = module.n;
       const std::string maker = detail::folded(maker_of(stacks[b], module));
       if (!maker.empty() && maker == brand) {
         result.outcome = Outcome::kFound;
@@ -82,6 +97,12 @@ inline Match match(std::string_view text, const std::vector<Battery>& stacks) {
         loose_module = module.n;
       }
     }
+  }
+  if (no_brand && same_serial == 1) {
+    result.outcome = Outcome::kFound;
+    result.battery = only_battery;
+    result.module = only_module;
+    return result;
   }
   if (without_maker == 1) {
     result.outcome = Outcome::kFound;
