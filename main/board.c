@@ -205,6 +205,8 @@ esp_err_t board_i2c_start(char* found, size_t size) {
   return ESP_OK;
 }
 
+i2c_master_bus_handle_t board_i2c_bus(void) { return s_i2c; }
+
 esp_err_t board_touch_start(lv_display_t* display, int* address) {
   if (s_i2c == NULL || display == NULL) return ESP_ERR_INVALID_STATE;
   int found = 0;

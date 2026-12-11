@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <initializer_list>
 #include <string>
@@ -16,7 +17,10 @@
 #include "demo_plant.hpp"
 #include "diag_ui.hpp"
 #include "lvgl.h"
+#include "battery_code.hpp"
 #include "plant.hpp"
+#include "scan_model.hpp"
+#include "scan_ui.hpp"
 #include "screen_text.hpp"
 #include "tester_sim.hpp"
 #include "tester_ui.hpp"
@@ -189,6 +193,120 @@ void save_checked(const std::string& directory, const std::string& language, con
 }
 
 // The checker of batteries and inverters, on a simulated port with made-up units: the warning, the choice, the verdict of a battery with a cell out, of an inverter, and a failed reading.
+// A made-up front camera for the scan view: it is "running" a moment after it is asked, its picture is a grey scene with something like a QR in the middle, and what it
+// "reads" is whatever the scenes put in `texts`.
+struct SimCamera {
+  bool on = false;
+  std::uint32_t started_ms = 0;
+  std::vector<std::string> texts;
+  std::vector<std::uint8_t> picture;
+} g_camera;
+
+const std::vector<std::uint8_t>& made_up_picture() {
+  if (!g_camera.picture.empty()) return g_camera.picture;
+  g_camera.picture.resize(scan::kGreyBytes);
+  for (int y = 0; y < scan::kGreyHeight; ++y)
+    for (int x = 0; x < scan::kGreyWidth; ++x) g_camera.picture[static_cast<std::size_t>(y) * scan::kGreyWidth + x] = static_cast<std::uint8_t>(40 + (x + y) / 12);
+  // a white label with modules on it, inside the lines to aim
+  const int side = 220, left = (scan::kGreyWidth - side) / 2, top = (scan::kGreyHeight - side) / 2, module = 10;
+  std::uint32_t seed = 12345;
+  for (int y = 0; y < side; ++y)
+    for (int x = 0; x < side; ++x) {
+      const int mx = x / module, my = y / module;
+      const auto finder = [](int a, int b) { const int r = std::max(std::abs(a - 3), std::abs(b - 3)); return a < 7 && b < 7 && (r == 3 || r <= 1); };
+      bool dark = false;
+      if (mx < 1 || my < 1 || mx > 20 || my > 20) dark = false;
+      else if (finder(mx - 1, my - 1) || finder(20 - mx, my - 1) || finder(mx - 1, 20 - my)) dark = true;
+      else if ((mx - 1 < 8 && my - 1 < 8) || (20 - mx < 8 && my - 1 < 8) || (mx - 1 < 8 && 20 - my < 8)) dark = false;
+      else {
+        seed = seed * 1103515245u + 12345u + static_cast<std::uint32_t>(mx * 31 + my * 17);
+        dark = ((seed >> 16) & 1u) != 0;
+      }
+      g_camera.picture[static_cast<std::size_t>(top + y) * scan::kGreyWidth + static_cast<std::size_t>(left + x)] = dark ? 20 : 235;
+    }
+  return g_camera.picture;
+}
+
+void sim_camera(ui::Actions& actions) {
+  actions.camera_start = [] {
+    g_camera.on = true;
+    g_camera.started_ms = g_tick_ms;
+    g_camera.texts.clear();
+    return true;
+  };
+  actions.camera_stop = [] { g_camera.on = false; };
+  actions.camera_state = [] { return std::string(!g_camera.on ? "off" : g_tick_ms - g_camera.started_ms >= 300 ? "running" : "starting"); };
+  actions.camera_picture = [](std::uint32_t& known, std::uint8_t* grey, int width, int height) {
+    if (!g_camera.on || g_tick_ms - g_camera.started_ms < 300 || width != scan::kGreyWidth || height != scan::kGreyHeight) return false;
+    const std::uint32_t number = (g_tick_ms - g_camera.started_ms) / 200 + 1;
+    if (number == known) return false;
+    const std::vector<std::uint8_t>& picture = made_up_picture();
+    std::copy(picture.begin(), picture.end(), grey);
+    known = number;
+    return true;
+  };
+  actions.camera_text = [](std::string& text) {
+    if (!g_camera.on || g_camera.texts.empty()) return false;
+    text = g_camera.texts.front();
+    g_camera.texts.erase(g_camera.texts.begin());
+    return true;
+  };
+  actions.camera_simulated = true;
+}
+
+// A picture of the scan view, checked first like the pages of the settings: the view is a screen of its own.
+void scan_checked(const std::string& directory, const std::string& language, const char* scene) {
+  lv_obj_update_layout(lv_screen_active());
+  const int faults = fit_faults(lv_screen_active(), language + "_" + scene);
+  if (faults > 0) g_failures += faults;
+  save(directory, language, scene);
+}
+
+// The scan view: looking, a label of a battery the screen does not show, a code that is not a label, the time limit, and a label of a battery of the screen, which opens its page.
+void take_scan(const std::string& directory, const std::string& language) {
+  load(sim::Scenario::kNormal);
+  int count = 0;   // the serials the server gives an account that may order a battery
+  for (Battery& battery : g_state.snapshot.batteries)
+    for (Module& module : battery.stack) module.serial = "SIM-PPT-" + std::to_string(++count);
+  ui::show(ui::Page::kBatteries);
+  if (g_state.snapshot.batteries.empty() || g_state.snapshot.batteries[0].stack.size() < 2) {
+    std::fprintf(stderr, "the made-up installation has no stack of two batteries to scan\n");
+    ++g_failures;
+    return;
+  }
+  const Battery& stack = g_state.snapshot.batteries[0];
+  const Module& wanted = stack.stack[1];
+  ui::open_scan();
+  advance(800);
+  if (std::string(scan_ui::stage_name()) != "looking") {
+    std::fprintf(stderr, "%s: the made-up camera did not start the view (%s)\n", language.c_str(), scan_ui::stage_name());
+    ++g_failures;
+  }
+  scan_checked(directory, language, "scan_looking");
+  g_camera.texts.push_back(battery_code::encode(scan::maker_of(stack, wanted), "SIM-NOT-HERE"));
+  advance(300);
+  scan_checked(directory, language, "scan_unknown");
+  g_camera.texts.push_back("https://example.com/menu");
+  advance(300);
+  scan_checked(directory, language, "scan_foreign");
+  advance(static_cast<int>(scan::kTimeoutMs));
+  if (std::string(scan_ui::stage_name()) != "timed_out" || g_camera.on) {
+    std::fprintf(stderr, "%s: the scan view did not stop at its time limit (%s)\n", language.c_str(), scan_ui::stage_name());
+    ++g_failures;
+  }
+  scan_checked(directory, language, "scan_timeout");
+  scan_ui::again_now();
+  advance(800);
+  g_camera.texts.push_back(battery_code::encode(scan::maker_of(stack, wanted), wanted.serial));
+  advance(400);
+  if (std::string(scan_ui::stage_name()) != "closed" || g_camera.on) {
+    std::fprintf(stderr, "%s: a label of a battery of the screen did not close the view (%s)\n", language.c_str(), scan_ui::stage_name());
+    ++g_failures;
+  }
+  save(directory, language, "scan_found");   // the page of that battery
+  load(sim::Scenario::kNormal);
+}
+
 void take_tester(const std::string& directory, const std::string& language) {
   tester::sim::SimLine line;
   tester_ui::Context context;
@@ -255,6 +373,7 @@ void take_language(const std::string& directory, const std::string& language) {
         info.i2c = "-";
         info.ethernet = "-";
         info.wifi = "-";
+        info.camera = "simulator";
         info.uptime = "0 s";
         return info;
       },
@@ -332,6 +451,7 @@ void take_language(const std::string& directory, const std::string& language) {
   load(sim::Scenario::kNormal);
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverters");
+  take_scan(directory, language);
   // the settings: the card of state and the six sections; each section is checked for words cut short, cells out of their card and cells drawn over each other
   g_state.radio.state = "minor";   // another minor version: shown, and its update offered, without the warning that covers every page
   g_state.radio.coprocessor = "3.0.0";
@@ -602,6 +722,7 @@ ui::Actions setup_actions() {
   actions.radio_update = [] { return std::string("not_available"); };
   actions.diagnostics = [] {};
   actions.tester = [](bool) {};
+  sim_camera(actions);
   actions.history_ask = [](const std::string&, const std::string&, int) {};
   actions.history_take = [](std::uint32_t known) {
     HistoryReply reply;

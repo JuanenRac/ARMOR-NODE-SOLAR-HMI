@@ -177,3 +177,8 @@ add_executable(test_battery_code test_battery_code.cpp)
 target_include_directories(test_battery_code PRIVATE "${CORE}")
 target_compile_definitions(test_battery_code PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME test_battery_code COMMAND test_battery_code)
+# reading a battery label with the camera: a code against the batteries of the screen, the steps and the time limit of the view, the picture, the exposure and the hand-over
+add_executable(test_scan_model test_scan_model.cpp)
+target_include_directories(test_scan_model PRIVATE "${CORE}")
+target_link_libraries(test_scan_model PRIVATE Threads::Threads)
+add_test(NAME test_scan_model COMMAND test_scan_model)

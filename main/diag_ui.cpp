@@ -22,8 +22,8 @@ LV_FONT_DECLARE(solar_font_names_m)
 namespace armor::solarhmi::diag {
 namespace {
 
-constexpr int kRows = 8;
-const char* const kKeys[kRows] = {"diag_chip", "diag_memory", "diag_screen", "diag_touch", "diag_i2c", "diag_ethernet", "diag_wifi", "diag_uptime"};
+constexpr int kRows = 9;
+const char* const kKeys[kRows] = {"diag_chip", "diag_memory", "diag_screen", "diag_touch", "diag_i2c", "diag_ethernet", "diag_wifi", "diag_camera", "diag_uptime"};
 
 std::function<Info()> g_info;
 std::function<void()> g_open;
@@ -81,7 +81,7 @@ lv_obj_t* button(int x, int y, int w, int h, const std::string& value, lv_event_
 void refresh() {
   if (!g_info) return;
   const Info info = g_info();
-  const std::string* const values[kRows] = {&info.chip, &info.memory, &info.screen, &info.touch, &info.i2c, &info.ethernet, &info.wifi, &info.uptime};
+  const std::string* const values[kRows] = {&info.chip, &info.memory, &info.screen, &info.touch, &info.i2c, &info.ethernet, &info.wifi, &info.camera, &info.uptime};
   for (int i = 0; i < kRows; ++i) lv_label_set_text(g_values[i], values[i]->c_str());
 }
 
@@ -122,10 +122,10 @@ void build() {
   label(g_screen, 80, 14, 600, word("diag_title"), normal_font(), 0x38BDF8);
   label(g_screen, 700, 18, 240, std::string(text::language_name(language())), &solar_font_names_s, 0x9FB0C7);
   for (int i = 0; i < kRows; ++i) {
-    const int y = 60 + i * 40;
-    box(20, y, 984, 36, 0x162033, 6);
-    label(g_screen, 32, y + 8, 220, word(kKeys[i]), small_font(), 0x9FB0C7);
-    g_values[i] = label(g_screen, 260, y + 8, 736, "-", &solar_font_latin_s, 0xF1F5F9);
+    const int y = 56 + i * 36;   // nine rows above the colour bars
+    box(20, y, 984, 33, 0x162033, 6);
+    label(g_screen, 32, y + 6, 220, word(kKeys[i]), small_font(), 0x9FB0C7);
+    g_values[i] = label(g_screen, 260, y + 6, 736, "-", &solar_font_latin_s, 0xF1F5F9);
   }
   // red, green, blue, white, always in this order: another order on the glass means the colour order or the byte order is wrong
   const std::uint32_t colours[] = {0xFF0000, 0x00FF00, 0x0000FF, 0xFFFFFF};

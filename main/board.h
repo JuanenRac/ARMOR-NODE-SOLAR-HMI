@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "driver/i2c_master.h"
 #include "esp_err.h"
 #include "lvgl.h"
 
@@ -20,6 +21,8 @@ void board_backlight(int percent);
 esp_err_t board_lvgl_start(lv_display_t** display);
 // The I2C bus. Writes the addresses that answered, as "0x14 0x18", or "none".
 esp_err_t board_i2c_start(char* found, size_t size);
+// That bus, for the other devices on it (the camera sensor): NULL before board_i2c_start made it.
+i2c_master_bus_handle_t board_i2c_bus(void);
 // The GT911 on that bus, joined to the screen. `address` gets the one it answered at.
 esp_err_t board_touch_start(lv_display_t* display, int* address);
 // A fixed address for an interface, as texts "192.168.0.50". `gateway` and `dns` may be "" (the DNS is then the gateway).

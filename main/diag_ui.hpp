@@ -15,6 +15,7 @@ struct Info {
   std::string i2c;        // the addresses that answered on the bus
   std::string ethernet;   // link and address
   std::string wifi;       // the state of the radio chip
+  std::string camera;     // the front camera: the sensor that answered, or why none did
   std::string uptime;
 };
 

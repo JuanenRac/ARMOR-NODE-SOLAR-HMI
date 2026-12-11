@@ -12,6 +12,7 @@
 #include "admin_sources.hpp"
 #include "board.h"
 #include "board_info.hpp"
+#include "camera.hpp"
 #include "config_import.hpp"
 #include "crash_report.hpp"
 #include "demo_plant.hpp"
@@ -68,6 +69,7 @@ constexpr const char* TAG = "solar-hmi";
 
 std::string g_chip, g_i2c = "-", g_touch = "not started", g_screen = "not started", g_ethernet_error, g_wifi = "not in this build";
 bool g_screen_up = false;
+bool g_camera = false;   // the front camera answered at the start: the screen offers Scan
 std::atomic<std::uint32_t> g_drawn_s{0};   // when the drawing task last ran, in seconds since the start
 
 // watchdog.guard (on by default, core/screen_watchdog.hpp): the task watchdog of the chip restarts the board when the drawing task stops reporting.
@@ -269,6 +271,11 @@ armor::solarhmi::diag::Info check_info() {
   info.wifi = "ESP32-C6: " + (wifi.empty() ? g_wifi : wifi);
   const std::string rescue_network = armor::solarhmi::rescue::status();   // open only while a fixed address leaves the screen with no gateway
   if (!rescue_network.empty()) info.wifi += " | rescue network " + rescue_network;
+#if CONFIG_SOLAR_CAMERA
+  info.camera = armor::solarhmi::camera::description();
+#else
+  info.camera = "not looked for (SOLAR_CAMERA off in this build)";
+#endif
   info.uptime = uptime_text();
   return info;
 }
@@ -924,6 +931,13 @@ void start_screen() {
     actions.wifi_scan_take = [](std::vector<armor::solarhmi::ui::WifiNetwork>& out) { return g_scan.take(out); };
   }
 #endif
+  if (g_camera) {   // reading the QR of a battery label: the camera runs in a task of its own only while its view is open
+    actions.camera_start = [] { return armor::solarhmi::camera::start(); };
+    actions.camera_stop = [] { armor::solarhmi::camera::stop(); };
+    actions.camera_state = [] { return armor::solarhmi::camera::state(); };
+    actions.camera_picture = [](std::uint32_t& known, std::uint8_t* grey, int width, int height) { return armor::solarhmi::camera::picture(known, grey, width, height); };
+    actions.camera_text = [](std::string& text) { return armor::solarhmi::camera::text(text); };
+  }
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
   armor::solarhmi::ui::splash();   // after it the screen is the summary; the board check stays in the settings page
   g_drawn_s.store(seconds_up());
@@ -961,6 +975,10 @@ extern "C" void app_main(void) {
   char found[96];
   const esp_err_t bus = board_i2c_start(found, sizeof found);
   g_i2c = bus == ESP_OK ? std::string(found) : std::string("error: ") + esp_err_to_name(bus);
+#if CONFIG_SOLAR_CAMERA
+  // the camera sensor shares that bus with the touch panel: it is only asked who it is (its reason goes to the log and to the board check when it does not answer)
+  g_camera = bus == ESP_OK && armor::solarhmi::camera::probe(board_i2c_bus());
+#endif
 
   if (armor::solarhmi::store::start()) {
     g_config = armor::solarhmi::store::load_config();

@@ -20,6 +20,7 @@
 #include "panel_console.hpp"
 #include "radio_image.hpp"
 #include "radio_update.hpp"
+#include "scan_ui.hpp"
 #include "screen_text.hpp"
 #include "setup_choices.hpp"
 #include "web_api.hpp"
@@ -679,6 +680,26 @@ void on_diagnostics(lv_event_t*) {
 void on_tester(lv_event_t* event) {
   touched();
   if (g_actions.tester) g_actions.tester(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)) == 1);
+}
+
+// The view that reads a battery label (main/scan_ui.cpp): a battery of this screen opens its page; Cancel comes back here.
+void scan_label() {
+  if (!g_actions.camera_start) return;
+  scan_ui::Context context;
+  context.start = g_actions.camera_start;
+  context.stop = g_actions.camera_stop;
+  context.state = g_actions.camera_state;
+  context.picture = g_actions.camera_picture;
+  context.text = g_actions.camera_text;
+  context.batteries = [] { return g_state.snapshot.batteries; };
+  context.found = [](std::size_t battery, int module) { show(Page::kCells, battery, module); };
+  context.simulated = g_actions.camera_simulated;
+  scan_ui::show(std::move(context), g_state.language);
+}
+
+void on_scan(lv_event_t*) {
+  touched();
+  lv_async_call([](void*) { scan_label(); }, nullptr);   // not from inside the event of a button of the page it leaves
 }
 
 void on_back(lv_event_t*) {
@@ -1975,6 +1996,10 @@ void page_batteries() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
   int y = 8;
+  if (g_actions.camera_start) {   // a battery found by the QR of its label (only when a camera answered at the start)
+    button(g_content, 812, 8, 200, 48, word("scan_button"), kAccent, on_scan, 0, Size::kNormal, kBack);
+    y = 66;
+  }
   bool any = false;
   for (std::size_t b = 0; b < g_state.snapshot.batteries.size(); ++b) {
     const Battery& battery = g_state.snapshot.batteries[b];
@@ -2162,7 +2187,9 @@ void page_cells() {
   button(g_content, 12, 454, 240, 52, word("clear_faults"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kClearFaults), Size::kSmall);
   const WriteBlock block = first_block(write_context(Operation::kResetCounters));
   if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 264, 458, 448, word(block_key(block)), Size::kSmall, kSoft);
-  if (g_state.pin_session) button(g_content, 724, 454, 288, 52, word("lock_now"), kPanelHigh, on_lock, 0);
+  // Lock and the camera share the end of the row; each keeps its place whether the other is there or not
+  if (g_state.pin_session) button(g_content, 724, 454, 140, 52, word("lock_now"), kPanelHigh, on_lock, 0, Size::kSmall);
+  if (g_actions.camera_start) button(g_content, 872, 454, 140, 52, word("scan_button"), kAccent, on_scan, 0, Size::kSmall, kBack);
 }
 
 // The chart itself: a line chart of LVGL with the grid of points the model worked out (a gap in the readings is a gap in the line), the levels as flat lines of their own colour and the
@@ -3610,6 +3637,8 @@ void open_pin() {
 }
 
 void open_new_pin() { ask_pin_for(Page::kSettings); refresh(); }
+
+void open_scan() { scan_label(); }
 
 void type_pin(const std::string& digits) {
   g_digits = digits;

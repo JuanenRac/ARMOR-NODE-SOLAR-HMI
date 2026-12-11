@@ -148,6 +148,14 @@ struct Actions {
   std::function<bool(ImportView& out)> import_take;
   std::function<std::string()> import_apply;
   std::function<void()> import_forget;
+  // The front camera, to read the QR of a battery label and open the page of that battery (main/camera.hpp, main/scan_ui.hpp): on, off (it frees what it holds), its state
+  // ("starting", "running", "off", "failed:<why>"), the newest picture (grey, turned left to right) and each text read. Absent (no camera answered at the start): no Scan button.
+  std::function<bool()> camera_start;
+  std::function<void()> camera_stop;
+  std::function<std::string()> camera_state;
+  std::function<bool(std::uint32_t& known, std::uint8_t* grey, int width, int height)> camera_picture;
+  std::function<bool(std::string& text)> camera_text;
+  bool camera_simulated = false;   // a made-up camera (the screen simulator)
 };
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
@@ -166,6 +174,7 @@ void show(Page page, std::size_t battery = 0, int module = 1);
 void choose_chart(int chart, int range, int zoom_level = 0);
 void open_pin();
 void open_new_pin();                         // the pad of the first PIN, as a screen with a server set up and no PIN opens it
+void open_scan();                            // the view that reads a battery label with the camera, as its button does (nothing without Actions::camera_start)
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();

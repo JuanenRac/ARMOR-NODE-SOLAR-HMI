@@ -223,6 +223,28 @@ menu "Solar screen: microSD card (not verified on a board)"
 
 endmenu
 
+menu "Solar screen: front camera (not verified on a board)"
+
+    config SOLAR_CAMERA
+        bool "Look for the front camera at the start (reading the QR of a battery label)"
+        default y
+        help
+            At the start the OV02C10 is asked for its id on the I2C bus of the touch panel; only when it answers does the screen offer Scan. Off: the sensor is never asked.
+
+    config SOLAR_CAMERA_LANES
+        int "MIPI-CSI data lanes of the camera"
+        range 1 2
+        default 1
+        help
+            The maker's start-up table for 1288 x 728 sends on one lane. Change it only together with a table for two lanes.
+
+    config SOLAR_CAMERA_LANE_MBPS
+        int "MIPI-CSI bit rate of each lane of the camera (Mbps)"
+        range 200 1500
+        default 400
+
+endmenu
+
 menu "Solar screen: copying a firmware slot (not verified on a board)"
 
     config SOLAR_SLOT_COPY_PAUSE_MS
