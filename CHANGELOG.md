@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A check that the application keeps room in its slot:** `tests/check_image_size.py` (test `image_fits_its_slot`) measures the newest image kept in `dist/` against the application slot of `partitions.csv` and fails when it takes more than 97 % of it; it is skipped when there is no image to measure. Measured on the images kept: the slot is 6,291,456 bytes; 0.1.9 took 4,535,152 (72.1 %), 0.2.0 took 5,788,960 (92.0 %) and 0.2.1 takes 5,964,912 (94.8 %), which leaves 326,544 bytes (about 319 KiB) free and 137,800 bytes (about 135 KiB) before the 97 % line. 0.2.1 grew by 175,952 bytes over 0.2.0, so one more version of that size would cross the line.
+
 ## [0.2.1] - Battery labels with a QR from the web access, and the front camera that finds a battery by its label
 
 - **The balancing line of a module no longer sits on the lowest and highest cell:** on the cells of a module, the line that says which cells the battery balances (or that the battery does not tell it) was drawn over the minimum, maximum and spread; the bars, their figures and that line move up so the balancing line has a row of its own.

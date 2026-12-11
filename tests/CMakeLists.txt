@@ -145,6 +145,8 @@ add_test(NAME battery_labels_print_right COMMAND ${Python3_EXECUTABLE} "${CMAKE_
 add_test(NAME web_servers_are_the_same COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_web_servers.py")
 # the files of a release, from made-up images and a stand-in signer
 add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")
+# how full the application slot is: the newest image kept in dist/ must stay under 97 % of its slot (skipped when there is none)
+add_test(NAME image_fits_its_slot COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_image_size.py")
 
 # the checker of batteries and inverters: the gate of what it may send, the thresholds file, the evaluation, the fault words, CAN and the report; then a whole check against simulated units
 add_executable(test_tester_core test_tester_core.cpp)
