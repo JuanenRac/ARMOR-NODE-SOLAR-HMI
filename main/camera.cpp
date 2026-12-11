@@ -80,7 +80,28 @@ esp_err_t write_exposure(const scan::Exposure& e) {
   return error;
 }
 
+// The two raw frames the receiver fills in turn. The driver syncs the cache over the whole buffer it is given, so each buffer starts on a cache line and its length is rounded up to
+// whole cache lines (the driver's own backup buffer is not, for this picture size, which made the start fail with ESP_ERR_INVALID_ARG: it is switched off). The receiver never writes
+// into the frame being read: the one in use is left alone and the other is filled.
+constexpr std::size_t kCacheLine = 128;
+std::uint8_t* g_frames[2] = {nullptr, nullptr};
+std::size_t g_frame_len = 0;
+std::atomic<int> g_filling{0};   // the frame the receiver is writing now
+std::atomic<int> g_ready{-1};    // the last frame that arrived whole
+std::atomic<int> g_in_use{-1};   // the frame the task is reading
+
+bool IRAM_ATTR next_frame(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t* trans, void*) {
+  const int busy = g_in_use.load();
+  const int last = g_ready.load();
+  int pick = busy == 0 ? 1 : (busy == 1 ? 0 : (last == 0 ? 1 : 0));
+  g_filling.store(pick);
+  trans->buffer = g_frames[pick];
+  trans->buflen = g_frame_len;
+  return false;
+}
+
 bool IRAM_ATTR frame_done(esp_cam_ctlr_handle_t, esp_cam_ctlr_trans_t*, void* user) {
+  g_ready.store(g_filling.load());
   BaseType_t woken = pdFALSE;
   xSemaphoreGiveFromISR(static_cast<SemaphoreHandle_t>(user), &woken);
   return woken == pdTRUE;
@@ -94,7 +115,6 @@ struct Rig {
   bool isp_on = false;
   bool streaming = false;
   SemaphoreHandle_t done = nullptr;
-  std::uint8_t* frame = nullptr;
   struct quirc* decoder = nullptr;
   struct quirc_code* code = nullptr;
   struct quirc_data* data = nullptr;
@@ -110,7 +130,12 @@ struct Rig {
     if (isp_on) esp_isp_disable(isp);
     if (isp != nullptr) esp_isp_del_processor(isp);
     if (receiver != nullptr) esp_cam_ctlr_del(receiver);
-    if (frame != nullptr) heap_caps_free(frame);
+    for (std::uint8_t*& buffer : g_frames) {
+      if (buffer != nullptr) heap_caps_free(buffer);
+      buffer = nullptr;
+    }
+    g_in_use.store(-1);
+    g_ready.store(-1);
     if (done != nullptr) vSemaphoreDelete(done);
     if (decoder != nullptr) quirc_destroy(decoder);
     std::free(code);
@@ -137,11 +162,13 @@ void run() {
   csi.input_data_color_type = CAM_CTLR_COLOR_RAW10;
   csi.output_data_color_type = CAM_CTLR_COLOR_RAW8;
   csi.queue_items = 1;
+  csi.bk_buffer_dis = 1;   // the frames go to the two buffers of this file, whose length is whole cache lines
   esp_err_t error = esp_cam_new_csi_ctlr(&csi, &rig.receiver);
   if (error != ESP_OK) return fail("receiver", error);
   rig.done = xSemaphoreCreateBinary();
   if (rig.done == nullptr) return fail("no_memory");
   esp_cam_ctlr_evt_cbs_t callbacks{};
+  callbacks.on_get_new_trans = next_frame;
   callbacks.on_trans_finished = frame_done;
   error = esp_cam_ctlr_register_event_callbacks(rig.receiver, &callbacks, rig.done);
   if (error != ESP_OK) return fail("receiver", error);
@@ -163,12 +190,16 @@ void run() {
   rig.isp_on = true;
   // the buffers: one raw frame for the receiver, the decoder's picture, the preview
   const std::size_t frame_bytes = static_cast<std::size_t>(scan::kSensorWidth) * scan::kSensorHeight;
-  rig.frame = static_cast<std::uint8_t*>(esp_cam_ctlr_alloc_buffer(rig.receiver, frame_bytes, MALLOC_CAP_SPIRAM));
+  g_frame_len = (frame_bytes + kCacheLine - 1) / kCacheLine * kCacheLine;
+  g_in_use.store(-1);
+  g_ready.store(-1);
+  g_filling.store(0);
+  for (std::uint8_t*& buffer : g_frames) buffer = static_cast<std::uint8_t*>(heap_caps_aligned_calloc(kCacheLine, 1, g_frame_len, MALLOC_CAP_SPIRAM));
   rig.decoder = quirc_new();
   rig.code = static_cast<struct quirc_code*>(std::malloc(sizeof(struct quirc_code)));
   rig.data = static_cast<struct quirc_data*>(std::malloc(sizeof(struct quirc_data)));
   rig.preview.resize(scan::kGreyBytes);
-  if (rig.frame == nullptr || rig.decoder == nullptr || rig.code == nullptr || rig.data == nullptr || quirc_resize(rig.decoder, scan::kGreyWidth, scan::kGreyHeight) < 0)
+  if (g_frames[0] == nullptr || g_frames[1] == nullptr || rig.decoder == nullptr || rig.code == nullptr || rig.data == nullptr || quirc_resize(rig.decoder, scan::kGreyWidth, scan::kGreyHeight) < 0)
     return fail("no_memory");
   error = esp_cam_ctlr_start(rig.receiver);
   if (error != ESP_OK) return fail("receiver", error);
@@ -177,23 +208,18 @@ void run() {
   if (write_reg(0x4800, 0x64) != ESP_OK || write_reg(0x0100, 0x01) != ESP_OK) return fail("sensor_stream");
   rig.streaming = true;
 
-  esp_cam_ctlr_trans_t request{};
-  request.buffer = rig.frame;
-  request.buflen = frame_bytes;
   int missed = 0, pictures = 0;
-  bool told_running = false, asked = false;
+  bool told_running = false;
   while (!g_stop.load()) {
-    if (!asked) {   // one frame asked at a time; the frames in between go to the receiver's own buffer
-      error = esp_cam_ctlr_receive(rig.receiver, &request, 100);
-      if (error != ESP_OK) return fail("receiver", error);
-      asked = true;
-    }
     if (xSemaphoreTake(rig.done, kFrameWait) != pdTRUE) {
       if (++missed >= kMissedFrames) return fail("no_frames");
       continue;
     }
-    asked = false;
     missed = 0;
+    const int frame_index = g_ready.load();
+    if (frame_index < 0) continue;
+    g_in_use.store(frame_index);   // from now on the receiver fills the other one
+    const std::uint8_t* frame = g_frames[frame_index];
     if (!told_running) {
       g_state.store(State::kRunning);
       told_running = true;
@@ -201,7 +227,7 @@ void run() {
     }
     int width = 0, height = 0;
     std::uint8_t* grey = quirc_begin(rig.decoder, &width, &height);
-    scan::bayer_to_grey(rig.frame, scan::kSensorWidth, scan::kSensorHeight, grey, false);
+    scan::bayer_to_grey(frame, scan::kSensorWidth, scan::kSensorHeight, grey, false);
     // the preview before the decoder, which writes over its picture
     scan::mirrored(grey, width, height, rig.preview.data());
     g_mailbox.post_picture(rig.preview.data(), width, height);
@@ -221,6 +247,7 @@ void run() {
       if (result == QUIRC_SUCCESS && rig.data->payload_len > 0)
         g_mailbox.post_text(std::string(reinterpret_cast<const char*>(rig.data->payload), static_cast<std::size_t>(rig.data->payload_len)));
     }
+    g_in_use.store(-1);
     vTaskDelay(1);   // the drawing task and the network before the next frame
   }
   g_state.store(State::kOff);
