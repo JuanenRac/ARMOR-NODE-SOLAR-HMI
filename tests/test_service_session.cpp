@@ -10,6 +10,8 @@
 #include "battery_code.hpp"
 #include "check.hpp"
 #include "json.hpp"
+#include "panel_config.hpp"
+#include "panel_console.hpp"
 #include "service_session.hpp"
 
 using namespace armor::solarhmi;
@@ -494,6 +496,22 @@ int main() {
     ant.seen[1].serial = "SYN-ANT1";   // a battery with no serial of its own, given a key by the owner
     CHECK(m.start(request(Case::kShort, 2), ant, s, 0).empty());
     CHECK(get(m)->battery == "SYN-ANT1" && synthetic(get(m)->battery));
+  }
+
+  // ---- the switch of the screen and the figures the owner can tune, in the settings file ----
+  {
+    PanelConfig config;
+    CHECK(!config.service_local && config.service_voltage_mv == 500 && config.service_reminder_min == 60 && config.service_default_min == 60);   // off by default
+    CHECK(console_line(config, "set service on").action == ConsoleAction::kSave && config.service_local);
+    CHECK(read_config(config_json(config)).service_local && screen_value(config, "service") == "on");
+    CHECK(screen_set(config, "service", "off") && !config.service_local && !read_config("{}").service_local);
+    config.service_voltage_mv = 700;
+    config.service_reminder_min = 30;
+    config.service_default_min = 120;
+    const PanelConfig again = read_config(config_json(config));
+    CHECK(again.service_voltage_mv == 700 && again.service_reminder_min == 30 && again.service_default_min == 120);
+    const PanelConfig wild = read_config("{\"service_voltage_mv\":1,\"service_reminder_min\":1,\"service_default_min\":99999}");
+    CHECK(wild.service_voltage_mv == 500 && wild.service_reminder_min == 60 && wild.service_default_min == 60);   // out of range: the usual figure
   }
 
   FINISH("test_service_session");

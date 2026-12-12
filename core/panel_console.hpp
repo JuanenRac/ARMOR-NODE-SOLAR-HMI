@@ -34,6 +34,7 @@ constexpr const char* kConsoleHelp =
     "set web.edit on|off (a signed-in browser may change settings) | set screen.brightness 10-100 | set screen.animations on|off\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
     "set sdcard on|off (the microSD card of the board; at once)\n"
+    "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
     "pin set DIGITS | pin forget | update URL\n"
     "slots | slot copy (the running image into the other slot) | slot switch (start the other slot: only a proved image)\n"
     "web account NAME PASSWORD (the one account of the web access) | web forget\n"
@@ -123,6 +124,7 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "link") return switch_value(value, config.link_on);
   if (key == "demo") return switch_value(value, config.demo);
   if (key == "sdcard") return switch_value(value, config.sd_on);
+  if (key == "service") return switch_value(value, config.service_local);
   if (key == "wifi") return switch_value(value, config.wifi_on);
   if (key == "wifi.ssid") return text(config.ssid, kMaxSsid);
   if (key == "wifi.password") return text(config.wifi_password, kMaxWifiPassword);
@@ -208,7 +210,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
   out += "web changes " + std::string(on(config.web_edit)) + " brightness " + std::to_string(config.screen_brightness) + " % animations " + on(config.animations) + "\n";
-  out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + "\n";
+  out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + "\n";
   out += std::string("battery orders ") + on(config.battery_orders) + " (turned on only at the screen, with the PIN)\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
@@ -251,6 +253,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "screen.animations") return on(config.animations);
   if (key == "demo") return on(config.demo);
   if (key == "sdcard") return on(config.sd_on);
+  if (key == "service") return on(config.service_local);
   if (key == "web.sources") return config.web_sources;
   const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
   if (side != nullptr) {
