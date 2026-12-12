@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.4] - The image of the app takes less room in its slot
+
 - **The web pages are carried packed with gzip, which frees about 285 KB of the slot of the application:** the four files the web access sends (the page, its script with the words of the eight languages and the labels in front, the separate words file and the style sheet) were stored as plain text and took about 440 KB of the image, which had grown to 98.5 % of its slot. The build now packs them (`tools/pack_panel.py`: gzip level 9, no time stamp, so the same files always give the same bytes) and carries them as they are; the server answers with `Content-Encoding: gzip` and the length of the packed file, and every browser unpacks them. Nothing in the pages, their words or their behaviour changes. `tests/check_panel.py` now also checks that the build embeds the packed files, that the server sends the encoding and that every page packs and unpacks to what it was (`tools/pack_panel.py --check`).
 
 ## [0.2.3] - Battery maintenance assistant, stickers for the slots, a protected push of firmware from Studio, and two safety fixes
