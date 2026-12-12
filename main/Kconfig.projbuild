@@ -159,8 +159,8 @@ menu "Solar screen: battery and inverter checker (not verified on a board)"
         depends on SOLAR_TESTER_ADAPTER
         default n
         help
-            The ESP32-P4 has the CAN controller (TWAI) but the board has no transceiver: it needs the adapter board. The controller is started with a transmit queue of zero frames, so nothing
-            can ever be sent.
+            The ESP32-P4 has the CAN controller (TWAI) but the board has no transceiver: it needs the adapter board. The controller is started in listen-only mode (it never drives the bus, not even to
+            acknowledge a frame) and with a transmit queue of zero frames, so nothing can ever be sent.
 
     config SOLAR_TESTER_CAN_TX_GPIO
         int "CAN: transmit pin (to the transceiver)"

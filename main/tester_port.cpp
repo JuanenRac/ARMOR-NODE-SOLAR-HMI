@@ -116,10 +116,11 @@ class BoardLine final : public Line {
 
  private:
 #if CONFIG_SOLAR_TESTER_CAN
-  // Normal mode, so that the battery gets its acknowledgement, but with a transmit queue of ZERO frames: nothing can ever be sent. 500 kbit/s is the only rate asked for.
+  // Listen-only mode: the controller never drives the bus, not even to acknowledge a frame, and the transmit queue has ZERO frames too, so nothing can ever be sent on the bus
+  // of the battery. 500 kbit/s is the only rate asked for.
   bool open_can(int kbit) {
     if (kbit != 500) return false;
-    twai_general_config_t general = TWAI_GENERAL_CONFIG_DEFAULT(static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_TX_GPIO), static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_RX_GPIO), TWAI_MODE_NORMAL);
+    twai_general_config_t general = TWAI_GENERAL_CONFIG_DEFAULT(static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_TX_GPIO), static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_RX_GPIO), TWAI_MODE_LISTEN_ONLY);
     general.tx_queue_len = 0;
     general.rx_queue_len = 32;
     const twai_timing_config_t timing = TWAI_TIMING_CONFIG_500KBITS();

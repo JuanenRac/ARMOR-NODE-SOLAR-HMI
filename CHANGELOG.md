@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The CAN checker only listens, and no longer acknowledges frames either:** the controller of the checker was started in normal mode (with a transmit queue of zero frames), where a controller sets the acknowledgement bit on every frame it hears, which is a transmission on the bus of the battery. It now starts in listen-only mode, so it never drives the bus at all, and the transmit queue stays at zero. A new test (`can_checker_only_listens`) fails when the driver is started in any other mode or when anything sends a frame with the CAN driver. Not tried on a battery.
+
 - **A settings file that moves the screen to another server no longer keeps the password of the old one:** when an imported file (with no passwords of its own) changes the server address, port, encryption, fingerprint or user, the password saved for the previous server is dropped, so it can never be sent to the new one, and the preview names `server.password` among the passwords that change. A file that leaves the server as it is keeps the password. Host tests `test_config_import` and `test_config_backup`.
 
 - **C and C++ sources keep LF line endings on every machine:** `.gitattributes` sets `eol=lf` for `*.c`, `*.h`, `*.cpp` and `*.hpp`, so a working copy made on Windows no longer shows the generated `main/web_files.cpp` as changed when only its stat data differs.

@@ -152,6 +152,8 @@ add_test(NAME web_pages_are_complete COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURR
 add_test(NAME battery_labels_print_right COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_labels.py")
 # the HTTPS and the HTTP server register the same table of endpoints and TLS offers HTTP/1.1 only
 add_test(NAME web_servers_are_the_same COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_web_servers.py")
+# the CAN checker only listens: listen-only mode (no acknowledgement either), a transmit queue of zero frames and no call that sends
+add_test(NAME can_checker_only_listens COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_can_listen_only.py")
 # the files of a release, from made-up images and a stand-in signer
 add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")
 # how full the application slot is: the newest image kept in dist/ must stay under 97 % of its slot (skipped when there is none)
