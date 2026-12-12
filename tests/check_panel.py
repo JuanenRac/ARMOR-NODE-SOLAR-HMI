@@ -68,8 +68,18 @@ def main() -> int:
     # the page loads one script and needs the words in it: without them app.js stops at its first word and the browser shows an empty page.
     # The build joins text.js and labels.js in front of app.js (main/CMakeLists.txt); index.html is the shared file and loads app.js alone.
     build = (PANEL.parent / "main" / "CMakeLists.txt").read_text(encoding="utf-8")
-    if 'file(WRITE "${SOLAR_PANEL_APP}" "${SOLAR_PANEL_TEXT}\n${SOLAR_PANEL_LABELS}\n${SOLAR_PANEL_CODE}")' not in build or 'EMBED_TXTFILES "../panel/index.html" "${SOLAR_PANEL_APP}"' not in build:
+    if 'file(WRITE "${SOLAR_PANEL_APP}" "${SOLAR_PANEL_TEXT}\n${SOLAR_PANEL_LABELS}\n${SOLAR_PANEL_CODE}")' not in build or '"${SOLAR_PANEL_APP}" "${CMAKE_CURRENT_LIST_DIR}/../panel/text.js"' not in build:
         problems.append("main/CMakeLists.txt does not pack text.js and labels.js in front of app.js")
+    # the four files are carried packed with gzip and sent with their encoding: one without the other and the browser shows noise or nothing
+    wanted = ("index.html.gz", "app.js.gz", "text.js.gz", "style.css.gz")
+    if "EMBED_FILES" not in build or "EMBED_TXTFILES" in build or not all(f"/{name}" in build for name in wanted):
+        problems.append("main/CMakeLists.txt does not embed the four packed files (EMBED_FILES, .gz)")
+    server = (PANEL.parent / "main" / "web_panel.cpp").read_text(encoding="utf-8")
+    if 'httpd_resp_set_hdr(request, "Content-Encoding", "gzip")' not in server or "_gz_start" not in server or "file.end - file.begin - 1" in server:
+        problems.append("main/web_panel.cpp does not send the packed files with Content-Encoding: gzip")
+    done = subprocess.run([sys.executable, str(PANEL.parent / "tools" / "pack_panel.py"), "--check"], capture_output=True, text=True)
+    if done.returncode != 0:
+        problems.append("tools/pack_panel.py --check failed: " + done.stdout.strip()[:300])
     loaded = re.findall(r'<script src="([^"]+)"', (PANEL / "index.html").read_text(encoding="utf-8"))
     if loaded != ["app.js"]:
         problems.append(f"index.html should load app.js alone, it loads {loaded}")

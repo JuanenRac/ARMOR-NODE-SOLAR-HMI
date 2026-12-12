@@ -49,14 +49,14 @@
 #include "web_history.hpp"
 
 // The files of the pages, inside the image (main/CMakeLists.txt); each ends in a NUL that is not sent.
-extern const char index_html_start[] asm("_binary_index_html_start");
-extern const char index_html_end[] asm("_binary_index_html_end");
-extern const char app_js_start[] asm("_binary_app_js_start");
-extern const char app_js_end[] asm("_binary_app_js_end");
-extern const char text_js_start[] asm("_binary_text_js_start");
-extern const char text_js_end[] asm("_binary_text_js_end");
-extern const char style_css_start[] asm("_binary_style_css_start");
-extern const char style_css_end[] asm("_binary_style_css_end");
+extern const char index_html_start[] asm("_binary_index_html_gz_start");
+extern const char index_html_end[] asm("_binary_index_html_gz_end");
+extern const char app_js_start[] asm("_binary_app_js_gz_start");
+extern const char app_js_end[] asm("_binary_app_js_gz_end");
+extern const char text_js_start[] asm("_binary_text_js_gz_start");
+extern const char text_js_end[] asm("_binary_text_js_gz_end");
+extern const char style_css_start[] asm("_binary_style_css_gz_start");
+extern const char style_css_end[] asm("_binary_style_css_gz_end");
 
 namespace armor::solarhmi::web {
 namespace {
@@ -535,7 +535,9 @@ esp_err_t send_file(httpd_req_t* request, int which) {
   httpd_resp_set_hdr(request, "Cache-Control", "no-cache");
   common_headers(request);
   httpd_resp_set_type(request, file.type);
-  return httpd_resp_send(request, file.begin, static_cast<ssize_t>(file.end - file.begin - 1));
+  // the files are carried packed (gzip, see tools/pack_panel.py) and sent as they are: every browser takes the encoding
+  httpd_resp_set_hdr(request, "Content-Encoding", "gzip");
+  return httpd_resp_send(request, file.begin, static_cast<ssize_t>(file.end - file.begin));
 }
 
 // The answer of a page, for somebody signed in.
