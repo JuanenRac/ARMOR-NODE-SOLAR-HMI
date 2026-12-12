@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-41%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (40 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (41 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 40 programmes hôte |
+| Tests | 41 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -166,7 +166,7 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Un gestionnaire de fichiers de la carte microSD dans les pages web, désactivé par défaut. Pas essayé sur une carte.
 * Le micrologiciel d'un appareil se prépare à partir d'un fichier de la carte microSD (taille, SHA-256, description et contrôles par batterie ou onduleur), sans rien envoyer à un appareil. Un onduleur à deux entrées solaires a un graphique de chacune. Simulateur et tests sur ordinateur seulement.
 * Réglages en six sections (Réseau, Écran, Équipements, microSD, Mises à jour, Système), aucune à plus de deux touchers, avec une carte de l'état de l'écran en haut. Dessiné par le simulateur, non essayé sur une carte.
-* La puce radio (ESP32-C6) s'affiche dans À propos, sur l'écran et sur l'accès web (puce, micrologiciel, version d'`esp_hosted`, liaison, Wi-Fi) et peut être mise à jour depuis l'écran ou l'accès web : l'image avec `esp_hosted` 3.1.0 voyage dans la version avec Wi-Fi et rien n'est envoyé avant d'avoir prouvé sa taille, son empreinte, sa puce et sa version. La puce radio de la carte fait tourner `esp_hosted` 3.1.0, comme le confirme À propos ; la mise à jour depuis l'écran n'est testée que sur ordinateur.
+* La puce radio (ESP32-C6) s'affiche dans À propos, sur l'écran et sur l'accès web (puce, micrologiciel, version d'`esp_hosted`, liaison, Wi-Fi) et peut être mise à jour depuis l'écran ou l'accès web : une image plus récente se place sur la carte microSD avec une fiche signée par la clé du micrologiciel, rien n'est proposé si la signature n'est pas bonne ou si sa version n'est pas plus récente que celle de la puce, et rien n'est envoyé avant d'avoir prouvé sa taille, son empreinte, sa puce et sa version. La puce radio de la carte fait tourner `esp_hosted` 3.1.0, comme le confirme À propos ; la mise à jour depuis l'écran n'est testée que sur ordinateur.
 * Les réglages exportés sur la carte microSD peuvent être repris, depuis l'écran ou l'accès web : chaque réglage est montré avant et après, et tout n'est appliqué qu'après un second toucher. Testé sur ordinateur, pas sur une carte.
 * Étiquettes de batterie depuis l'accès web : une page Étiquettes liste les batteries que l'écran connaît et imprime des feuilles de 150 x 100 mm avec six étiquettes de 50 x 50 mm pour une imprimante thermique d'étiquettes de 203 ppp, chacune avec un QR `ARMOR-BAT:<marque>:<série>` que la page dessine elle-même, sans bibliothèque. Testé sur ordinateur ; pas encore imprimé sur une imprimante d'étiquettes.
 * Une batterie retrouvée par le QR de son étiquette : là où la caméra frontale (OV02C10) répond, un bouton Scanner ouvre la page de la batterie dont l'étiquette est montrée, ou dit que l'étiquette est d'une batterie que cet écran ne montre pas, ou que ce n'est pas une étiquette de batterie ARMOR. La caméra ne tourne que tant que la vue est ouverte et s'éteint après 60 s. Non essayé sur une carte.
@@ -215,7 +215,8 @@ python -I tools/armor_ci_validate.py
 | `test_flow_model.cpp` | le sens montré de la puissance |
 | `test_battery_code.cpp` | le code d'une étiquette de batterie, écrit et lu |
 | `test_scan_model.cpp` | ce que dit la vue de scan pour chaque code lu |
-| `test_radio_update.cpp` | l'avertissement de la puce radio, la preuve de son image et chaque étape de la mise à jour |
+| `test_radio_update.cpp` | l'avertissement de la puce radio, la fiche signée de la mise à jour sur la carte microSD, l'offre, la preuve de son image et chaque étape de la mise à jour |
+| `test_order_log.cpp` | l'historique des ordres envoyés au serveur, les ordres qui y aboutissent et les valeurs de la session du code depuis le fichier de réglages |
 | `test_config_import.cpp` | l'import des réglages exportés sur la carte, réglage par réglage |
 | `test_labels.js` | la page des étiquettes : le QR qu'elle dessine et la feuille |
 | `test_service_session.cpp` | les phases, questions et réponses de l'assistant de maintenance des batteries |

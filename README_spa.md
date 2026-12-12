@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Tests-41%20host%20programs-2ea44f.svg" alt="Pruebas">
   <img src="https://img.shields.io/badge/Version-0.2.4-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (40 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (41 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 40 programas de host |
+| Pruebas | 41 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
 | En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
@@ -166,7 +166,7 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 * Un administrador de ficheros de la tarjeta microSD en las páginas web, apagado por defecto. No probado en una placa.
 * Se puede preparar el firmware de un equipo desde un fichero de la microSD (tamaño, SHA-256, descripción y comprobaciones por batería o inversor), sin enviar nada a ningún equipo. Un inversor con dos entradas de paneles tiene una gráfica de cada una. Solo simulador y pruebas en ordenador.
 * Ajustes en seis secciones (Red, Pantalla, Equipos, microSD, Actualizaciones, Sistema), ninguna a más de dos toques, con una tarjeta del estado de la pantalla arriba. Dibujado por el simulador, no probado en una placa.
-* El chip de radio (ESP32-C6) se muestra en Acerca de, en la pantalla y en el acceso web (chip, firmware, versión de `esp_hosted`, enlace, Wi-Fi) y se puede actualizar desde la pantalla o el acceso web: la imagen con `esp_hosted` 3.1.0 viaja dentro de la compilación con Wi-Fi y no se envía nada antes de comprobar su tamaño, hash, chip y versión. El chip de radio de la placa ejecuta `esp_hosted` 3.1.0, como confirma Acerca de; la actualización desde la pantalla solo está probada en un ordenador.
+* El chip de radio (ESP32-C6) se muestra en Acerca de, en la pantalla y en el acceso web (chip, firmware, versión de `esp_hosted`, enlace, Wi-Fi) y se puede actualizar desde la pantalla o el acceso web: una imagen más nueva se pone en la tarjeta microSD con una ficha firmada con la clave del firmware, no se ofrece nada si la firma no es correcta o su versión no es más nueva que la del chip, y no se envía nada antes de comprobar su tamaño, hash, chip y versión. El chip de radio de la placa ejecuta `esp_hosted` 3.1.0, como confirma Acerca de; la actualización desde la pantalla solo está probada en un ordenador.
 * Los ajustes exportados a la tarjeta microSD se pueden recuperar, desde la pantalla o desde el acceso web: cada ajuste se muestra antes y después, y todo se aplica solo tras un segundo toque. Probado en un ordenador, no en una placa.
 * Etiquetas de batería desde el acceso web: una página Etiquetas lista las baterías que conoce la pantalla e imprime hojas de 150 x 100 mm con seis etiquetas de 50 x 50 mm para una impresora térmica de etiquetas de 203 ppp, cada una con un QR `ARMOR-BAT:<marca>:<serie>` que dibuja la propia página, sin ninguna biblioteca. Probado en un ordenador; todavía no impreso en una impresora de etiquetas.
 * Una batería encontrada por el QR de su etiqueta: donde la cámara frontal (OV02C10) responde, un botón Escanear abre la página de la batería cuya etiqueta se muestra, o dice que la etiqueta es de una batería que esta pantalla no muestra, o que no es una etiqueta de batería ARMOR. La cámara funciona solo mientras la vista está abierta y se apaga a los 60 s. No probado en una placa.
@@ -215,7 +215,8 @@ python -I tools/armor_ci_validate.py
 | `test_flow_model.cpp` | hacia dónde se ve ir la potencia |
 | `test_battery_code.cpp` | el código de una etiqueta de batería, escrito y leído |
 | `test_scan_model.cpp` | lo que dice la vista de escaneo con cada código leído |
-| `test_radio_update.cpp` | el aviso del chip de radio, la prueba de su imagen y cada paso de la actualización |
+| `test_radio_update.cpp` | el aviso del chip de radio, la ficha firmada de la actualización en la tarjeta microSD, la oferta, la prueba de su imagen y cada paso de la actualización |
+| `test_order_log.cpp` | el historial de las órdenes enviadas al servidor, las órdenes que terminan en él y las cifras de la sesión del PIN desde el fichero de ajustes |
 | `test_config_import.cpp` | importar los ajustes exportados a la tarjeta, ajuste a ajuste |
 | `test_labels.js` | la página de etiquetas: el QR que dibuja y la hoja |
 | `test_service_session.cpp` | las fases, preguntas y respuestas del asistente de mantenimiento de baterías |

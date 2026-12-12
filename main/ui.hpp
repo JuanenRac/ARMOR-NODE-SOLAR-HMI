@@ -144,6 +144,7 @@ struct Actions {
   std::function<std::string()> card_install_result;
   // Starts the update of the radio chip from the image of the card (main/radio_ota.hpp): "" when it started, or why not. Absent (a build without the radio): no button.
   std::function<std::string()> radio_update;
+  std::function<void()> radio_look;   // reads the card of the update on the microSD card (in a task of its own); absent: no button
   // Settings exported to the card taken back, with the PIN session (core/config_import.hpp): the folders of the exports ("" or why not), reading one with the passphrase typed
   // ("" for a file without passwords; it runs apart: begin starts it, take gives what it found once), applying what was read as a whole ("" applied, "restart" applied and the
   // screen restarts by itself, or why not) and forgetting it. Absent: no button.

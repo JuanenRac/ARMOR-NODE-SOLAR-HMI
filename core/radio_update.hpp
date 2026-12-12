@@ -3,8 +3,10 @@
 // for it, on the glass or in the web pages, and confirms it. Pure: tested on a computer.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 //
-// The image is the one of solar_wifi/radio_c6, built for the ESP32-C6 of this board with the same esp_hosted as the screen. Its size, SHA-256 and version are fixed in core/radio_image.hpp
-// when the screen is built (tools/pin_radio_image.py), and the build of the screen carries that very file (solar_wifi/CMakeLists.txt stops when it differs); the screen still proves the bytes before the radio is touched.
+// The screen carries no image of the C6. A newer one is put on the microSD card by the person who looks after the screen: the folder /armor-radio holds the image and its card
+// (radio-c6.json), which names the image, its size, its SHA-256 and its version and carries the Ed25519 signature, with the key of the A.R.M.O.R. firmware releases (core/fw_trust.hpp),
+// of the manifest of that image (the same text a release signs: project, board, version and hash). Nothing is offered unless that signature verifies AND the version on the card is
+// newer than the one the C6 says it runs; the screen still proves the bytes (size, SHA-256, chip, version inside the image) before the radio is touched.
 // The update writes the slot of the C6 that does not run; the C6 starts from it only after the whole image was written and checked by the C6 itself. A cut before that leaves the C6
 // with the firmware it had.
 #pragma once
@@ -13,29 +15,121 @@
 #include <cstring>
 #include <string>
 
+#include "ed25519_verify.hpp"
+#include "fw_trust.hpp"
 #include "hmac_sha256.hpp"
+#include "json.hpp"
+#include "semver.hpp"
 
 namespace armor::solarhmi::radio {
 
-// The image the screen may send, as fixed by the build. size 0: no image was fixed, and the update is not offered.
+// The image the screen may send, as proved from the card (pinned_of). size 0: nothing was proved, and the update is not offered.
 struct Pinned {
-  const char* version = "";   // "3.1.0": what the C6 says of itself after the update, and the version inside the image
+  const char* version = "";   // "3.2.0": what the C6 says of itself after the update, and the version inside the image
   std::size_t size = 0;
   const char* sha256 = "";    // 64 lowercase hexadecimal digits
-  const char* file = "";      // the name of the image in solar_wifi/radio_c6/prebuilt, embedded in the Wi-Fi build
+  const char* file = "";      // the name of the image in the folder of the card
 };
+
+// ---- the card of the image kept on the microSD card ----
+
+constexpr const char* kCardFolder = "/armor-radio";
+constexpr const char* kCardFile = "radio-c6.json";
+constexpr const char* kProject = "armor-solar-radio-c6";   // the project the manifest names
+constexpr const char* kBoard = "esp32c6";                  // the chip the image is for
+constexpr std::size_t kMaxCardText = 2048;                 // a card is a few lines
+constexpr std::size_t kMaxImageBytes = 2u * 1024u * 1024u;  // the slot of the C6 holds no more
+
+struct Card {
+  std::string project, board, version, sha256, file, signature;
+  std::size_t size = 0;
+};
+
+// A name of a file inside the folder: letters, digits, dot, dash and underscore only, no folder part, not a hidden file.
+inline bool card_file_ok(const std::string& name) {
+  if (name.empty() || name.size() > 64 || name[0] == '.') return false;
+  for (const char c : name)
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_')) return false;
+  return true;
+}
+
+inline bool lower_hex64(const std::string& text) {
+  if (text.size() != 64) return false;
+  for (const char c : text)
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+  return true;
+}
+
+// The card as the text of radio-c6.json: {"project","board","version","sha256","size","file","signature"}. False for anything that is not exactly that shape.
+inline bool parse_card(const std::string& text, Card& out) {
+  out = Card{};
+  if (text.empty() || text.size() > kMaxCardText) return false;
+  json::Value document;
+  if (!json::parse(text, document) || !document.is_object()) return false;
+  Card card;
+  card.project = document.string_or("project", "");
+  card.board = document.string_or("board", "");
+  card.version = document.string_or("version", "");
+  card.sha256 = document.string_or("sha256", "");
+  card.file = document.string_or("file", "");
+  card.signature = document.string_or("signature", "");
+  card.size = static_cast<std::size_t>(document.integer_or("size", 0, 0, static_cast<long long>(kMaxImageBytes)));
+  if (card.project != kProject || card.board != kBoard || !semver::parse(card.version).ok || !lower_hex64(card.sha256) || !card_file_ok(card.file) || card.size == 0) return false;
+  if (card.signature.size() != 128) return false;
+  out = card;
+  return true;
+}
+
+enum class Verdict {
+  kReady,           // signed by the key, and newer than what the C6 runs: it may be offered
+  kBadCard,         // the card is not a card of this kind
+  kBadSignature,    // the signature is not the key's, or does not cover what the card says
+  kNotNewer,        // signed, but the C6 already runs this version or a newer one
+  kUnknownRunning,  // the C6 does not say its version, so nothing can be compared
+};
+
+// The code the pages use for a verdict (web::Radio::card; their words are rc_<code>): "" when it is ready.
+inline const char* verdict_word(Verdict verdict) {
+  switch (verdict) {
+    case Verdict::kReady: return "";
+    case Verdict::kBadCard: return "bad";
+    case Verdict::kBadSignature: return "sign";
+    case Verdict::kNotNewer: return "same";
+    case Verdict::kUnknownRunning: return "unknown";
+  }
+  return "bad";
+}
+
+// Whether the signature of the card is the one of `key` over its manifest.
+inline bool card_signature_ok(const Card& card, const std::uint8_t key[32]) {
+  std::uint8_t signature[64];
+  if (!fw_trust::parse_signature(card.signature, signature)) return false;
+  for (const std::string* part : {&card.project, &card.board, &card.version, &card.sha256})
+    for (const char c : *part)
+      if (c == '|' || c == ' ' || c == '\n' || c == '\r' || c == '\t') return false;
+  const std::string message = fw_trust::manifest_text(card.project, card.board, card.version, card.sha256);
+  return ed25519::verify(signature, reinterpret_cast<const std::uint8_t*>(message.data()), message.size(), key);
+}
+
+// What the card allows, given the version the C6 says it runs ("" when it does not say). The signature is judged first: a card that is not signed is never read any further.
+inline Verdict judge(const Card& card, const std::string& running, const std::uint8_t key[32] = fw_trust::kPublicKey) {
+  if (card.project != kProject || card.board != kBoard || card.size == 0) return Verdict::kBadCard;
+  if (!card_signature_ok(card, key)) return Verdict::kBadSignature;
+  if (running.empty() || !semver::parse(running).ok) return Verdict::kUnknownRunning;
+  if (!semver::is_newer(card.version, running)) return Verdict::kNotNewer;
+  return Verdict::kReady;
+}
+
+// The image the update may send, from a card that was judged ready. The pointers are into `card`, which has to outlive it.
+inline Pinned pinned_of(const Card& card) { return Pinned{card.version.c_str(), card.size, card.sha256.c_str(), card.file.c_str()}; }
 
 // ---- the warning and the offer ----
 
 // The verdict of core/web_board.hpp (radio_verdict and the states before it) that the screen warns about on its own: another major version speaks another protocol.
 inline bool should_warn(const std::string& state) { return state == "major"; }
 
-// Whether the button is offered: a build with the radio and an image fixed, and a C6 that does not already say the version of that image. A C6 that did not say its version (or
-// whose radio was not started) may be updated too: the update asks it again first.
-inline bool may_offer(const std::string& state, const std::string& coprocessor, const Pinned& pinned) {
-  if (pinned.size == 0 || state == "none") return false;
-  return coprocessor != pinned.version;
-}
+// Whether the button is offered: a build with the radio, and a card on the microSD card that was judged ready (signed, and newer than what the C6 runs). Never otherwise.
+inline bool may_offer(const std::string& state, bool card_ready) { return state != "none" && card_ready; }
 
 // ---- the proof of the image ----
 
@@ -162,8 +256,9 @@ inline Progress run(Link& link, const std::uint8_t* data, std::size_t size, cons
   p.step = Step::kAsking;
   tell();
   std::uint32_t running[3] = {0, 0, 0};
-  const bool known = link.version(running);
-  if (known && std::to_string(running[0]) + "." + std::to_string(running[1]) + "." + std::to_string(running[2]) == pinned.version) return fail("radio_not_needed");
+  // nothing is sent unless the C6 says what it runs and the image is newer than that: an equal or an older image is never written
+  if (!link.version(running)) return fail("radio_card_unknown");
+  if (!semver::is_newer(pinned.version, std::to_string(running[0]) + "." + std::to_string(running[1]) + "." + std::to_string(running[2]))) return fail("radio_not_needed");
   p.step = Step::kBegin;
   tell();
   if (!link.begin()) return fail("radio_begin");
@@ -181,11 +276,10 @@ inline Progress run(Link& link, const std::uint8_t* data, std::size_t size, cons
   p.step = Step::kEnding;
   tell();
   if (!link.end()) return fail("radio_end");
-  // a C6 that did not say its version is asked to start the image anyway: one that does not know the call has already set it at the end
-  if (!known || needs_activate(running)) {
+  if (needs_activate(running)) {
     p.step = Step::kActivating;
     tell();
-    if (!link.activate() && known) return fail("radio_activate");
+    if (!link.activate()) return fail("radio_activate");
   }
   p.step = Step::kDone;
   tell();

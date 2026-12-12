@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-41%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.2.4-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (40 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (41 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 40 programmi host |
+| Test | 41 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -166,7 +166,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Un gestore dei file della scheda microSD nelle pagine web, spento di default. Non provato su una scheda.
 * Il firmware di un apparecchio si prepara da un file della scheda microSD (dimensione, SHA-256, descrizione e controlli per batteria o inverter), senza inviare nulla ad alcun apparecchio. Un inverter con due ingressi dei pannelli ha un grafico per ciascuno. Solo simulatore e test su computer.
 * Impostazioni in sei sezioni (Rete, Schermo, Apparecchi, microSD, Aggiornamenti, Sistema), nessuna a più di due tocchi, con una scheda dello stato dello schermo in alto. Disegnato dal simulatore, non provato su una scheda.
-* Il chip radio (ESP32-C6) è mostrato in Informazioni, sullo schermo e nell'accesso web (chip, firmware, versione di `esp_hosted`, collegamento, Wi-Fi) e si può aggiornare dallo schermo o dall'accesso web: l'immagine con `esp_hosted` 3.1.0 viaggia dentro la versione con Wi-Fi e non si invia nulla prima di aver provato dimensione, hash, chip e versione. Il chip radio della scheda esegue `esp_hosted` 3.1.0, come conferma Informazioni; l'aggiornamento dallo schermo è provato solo su un computer.
+* Il chip radio (ESP32-C6) è mostrato in Informazioni, sullo schermo e nell'accesso web (chip, firmware, versione di `esp_hosted`, collegamento, Wi-Fi) e si può aggiornare dallo schermo o dall'accesso web: un'immagine più recente si mette sulla scheda microSD con una scheda firmata con la chiave del firmware, non si offre nulla se la firma non è giusta o la versione non è più recente di quella del chip, e non si invia nulla prima di aver provato dimensione, hash, chip e versione. Il chip radio della scheda esegue `esp_hosted` 3.1.0, come conferma Informazioni; l'aggiornamento dallo schermo è provato solo su un computer.
 * Le impostazioni esportate sulla scheda microSD si possono riprendere, dallo schermo o dall'accesso web: ogni impostazione è mostrata prima e dopo, e tutto è applicato solo dopo un secondo tocco. Provato su un computer, non su una scheda.
 * Etichette delle batterie dall'accesso web: una pagina Etichette elenca le batterie che lo schermo conosce e stampa fogli da 150 x 100 mm con sei etichette da 50 x 50 mm per una stampante termica di etichette da 203 dpi, ognuna con un QR `ARMOR-BAT:<marca>:<seriale>` che la pagina disegna da sé, senza librerie. Provato su un computer; non ancora stampato su una stampante di etichette.
 * Una batteria trovata dal QR della sua etichetta: dove la fotocamera frontale (OV02C10) risponde, un pulsante Scansiona apre la pagina della batteria la cui etichetta è mostrata, oppure dice che l'etichetta è di una batteria che questo schermo non mostra, o che non è un'etichetta di batteria ARMOR. La fotocamera funziona solo mentre la vista è aperta e si spegne dopo 60 s. Non provato su una scheda.
@@ -215,7 +215,8 @@ python -I tools/armor_ci_validate.py
 | `test_flow_model.cpp` | il verso mostrato della potenza |
 | `test_battery_code.cpp` | il codice di un'etichetta di batteria, scritto e letto |
 | `test_scan_model.cpp` | cosa dice la vista di scansione per ogni codice letto |
-| `test_radio_update.cpp` | l'avviso del chip radio, la prova della sua immagine e ogni passo dell'aggiornamento |
+| `test_radio_update.cpp` | l'avviso del chip radio, la scheda firmata dell'aggiornamento sulla scheda microSD, l'offerta, la prova della sua immagine e ogni passo dell'aggiornamento |
+| `test_order_log.cpp` | lo storico degli ordini inviati al server, gli ordini che vi finiscono e i valori della sessione del PIN dal file delle impostazioni |
 | `test_config_import.cpp` | l'importazione delle impostazioni esportate sulla scheda, una per una |
 | `test_labels.js` | la pagina delle etichette: il QR che disegna e il foglio |
 | `test_service_session.cpp` | le fasi, le domande e le risposte dell'assistente di manutenzione delle batterie |

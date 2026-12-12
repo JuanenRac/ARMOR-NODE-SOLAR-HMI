@@ -2,14 +2,11 @@
 // step of the update against a double of the link, with cuts at each of them.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include <cstdint>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <vector>
 
 #include "../core/demo_plant.hpp"
 #include "../core/radio_about.hpp"
-#include "../core/radio_image.hpp"
 #include "../core/radio_update.hpp"
 #include "../core/web_api.hpp"
 #include "../core/web_board.hpp"
@@ -99,35 +96,111 @@ int main() {
   // the verdict of the web pages and the warning of the screen agree: 3.1.0 against the 2.3.2 the C6 came with is a major difference
   CHECK(radio::should_warn(web::radio_verdict(3, 1, 0, 2, 3, 2)));
   CHECK(!radio::should_warn(web::radio_verdict(3, 1, 0, 3, 1, 2)));
-  const radio::Pinned pinned_demo{"3.1.0", 1000, "0000000000000000000000000000000000000000000000000000000000000000", "radio-c6-3.1.0.bin"};
-  CHECK(radio::may_offer("major", "2.3.2", pinned_demo));
-  CHECK(radio::may_offer("no_answer", "", pinned_demo));      // asked again by the update itself
-  CHECK(radio::may_offer("not_started", "", pinned_demo));
-  CHECK(!radio::may_offer("match", "3.1.0", pinned_demo));    // already that image
-  CHECK(!radio::may_offer("none", "", pinned_demo));          // a build with no radio
-  CHECK(!radio::may_offer("major", "2.3.2", radio::Pinned{}));  // no image fixed in the build
+  // ---- the card of the microSD card: what the screen offers ----
+  // A key made only for these tests (its private half is not anywhere in the repository); the key of the releases is never used here.
+  const std::uint8_t kTestKey[32] = {0x9c, 0xa0, 0xda, 0x86, 0x72, 0x6d, 0x82, 0x82, 0xce, 0x4e, 0x07, 0x19, 0xdf, 0x6d, 0x1f, 0x4d,
+                                     0xb2, 0x90, 0x2b, 0xdf, 0xe7, 0x86, 0x32, 0xac, 0x48, 0x90, 0xd0, 0xb9, 0xa8, 0xe3, 0x8e, 0x27};
+  const std::string kCardSha = "0ccbebe457cb46a35665fe14df6ac3eb1f494dea1965f6cb7c2610bcf2071847";
+  const std::string kCardSig =
+      "49d619eed751a34097a3c866f9c48a6518be23fc8903799d3abff760370a20dfe53385fa4b31e53c9a04104971b72452119cca342e91c5cb35fc66d5d85eed0c";
+  const std::string kOtherBoardSig =
+      "6e8f6a2d795d442a6fa03517b8387f81b93716d746ec19d4b89654d9258320b37c4a3153c8e782a53c93f057135f4b25783d392a3370548f9a3ae8c1a19d3603";
+  const auto card_text = [&](const std::string& version, const std::string& sha, const std::string& signature, const std::string& file = "radio-c6-3.2.0.bin",
+                             const std::string& project = "armor-solar-radio-c6", const std::string& board = "esp32c6", long size = 5000) {
+    return "{\"project\":\"" + project + "\",\"board\":\"" + board + "\",\"version\":\"" + version + "\",\"sha256\":\"" + sha + "\",\"size\":" + std::to_string(size) + ",\"file\":\"" + file +
+           "\",\"signature\":\"" + signature + "\"}";
+  };
+  radio::Card card;
+  CHECK(radio::parse_card(card_text("3.2.0", kCardSha, kCardSig), card));
+  CHECK(card.version == "3.2.0" && card.size == 5000 && card.file == "radio-c6-3.2.0.bin" && card.sha256 == kCardSha);
+  // a card that is not exactly of this shape is no card
+  radio::Card none;
+  CHECK(!radio::parse_card("", none) && !radio::parse_card("not json", none) && !radio::parse_card("[]", none) && !radio::parse_card(std::string(3000, ' '), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, "radio-c6-3.2.0.bin", "other-project"), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, "radio-c6-3.2.0.bin", "armor-solar-radio-c6", "esp32c3"), none));
+  CHECK(!radio::parse_card(card_text("three", kCardSha, kCardSig), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha.substr(1), kCardSig), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", "0CCBEBE457CB46A35665FE14DF6AC3EB1F494DEA1965F6CB7C2610BCF2071847", kCardSig), none));   // capitals: the hash is written in lower case
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig.substr(2)), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, "../radio.bin"), none) && !radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, "a/b.bin"), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, ".hidden"), none) && !radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, ""), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, "radio-c6-3.2.0.bin", "armor-solar-radio-c6", "esp32c6", 0), none));
+  CHECK(!radio::parse_card(card_text("3.2.0", kCardSha, kCardSig, "radio-c6-3.2.0.bin", "armor-solar-radio-c6", "esp32c6", 3 * 1024 * 1024), none));
 
-  // the image fixed in this build is one the screen can offer, with a name of the card and a hash of the right shape
-  CHECK(radio::kImage.size > radio::kSmallest);
-  CHECK(std::string(radio::kImage.sha256).size() == 64);
-  CHECK(std::string(radio::kImage.sha256).find_first_not_of("0123456789abcdef") == std::string::npos);
-  CHECK(std::string(radio::kImage.version) == "3.1.0");
-  CHECK(std::string(radio::kImage.file) == "radio-c6-3.1.0.bin");
-  CHECK(radio::may_offer("major", "2.3.2", radio::kImage));
-
-  // the image the Wi-Fi build embeds is the one fixed here, byte for byte, and a whole update of it goes through against a C6 of the factory (2.3.2)
+  // a valid signature and a newer version: ready
+  using radio::Verdict;
+  CHECK(radio::judge(card, "3.1.0", kTestKey) == Verdict::kReady);
+  CHECK(radio::judge(card, "2.3.2", kTestKey) == Verdict::kReady);
+  CHECK(radio::judge(card, "3.1.9", kTestKey) == Verdict::kReady);
+  // the same version, a newer one and an older card are never offered
+  CHECK(radio::judge(card, "3.2.0", kTestKey) == Verdict::kNotNewer);
+  CHECK(radio::judge(card, "3.2.1", kTestKey) == Verdict::kNotNewer);
+  CHECK(radio::judge(card, "4.0.0", kTestKey) == Verdict::kNotNewer);
+  // a C6 that does not say its version, or says something that is not a version: nothing to compare with
+  CHECK(radio::judge(card, "", kTestKey) == Verdict::kUnknownRunning && radio::judge(card, "unknown", kTestKey) == Verdict::kUnknownRunning);
+  // the signature is judged first, whatever the version
+  CHECK(radio::judge(card, "3.2.0", kTestKey) != Verdict::kBadSignature);
   {
-    std::ifstream file(std::string(SOURCE_ROOT) + "/solar_wifi/radio_c6/prebuilt/" + radio::kImage.file, std::ios::binary);
-    CHECK(file.good());
-    const std::vector<std::uint8_t> embedded((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-    CHECK(embedded.size() == radio::kImage.size);
-    CHECK(sha_of(embedded) == radio::kImage.sha256);
-    CHECK(radio::check_image(embedded.data(), embedded.size(), radio::kImage) == radio::ImageError::kNone);
+    radio::Card bad = card;
+    bad.version = "3.3.0";   // a signed card whose version was raised by hand: the signature covers the version
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+    bad = card;
+    bad.sha256[0] = bad.sha256[0] == '0' ? '1' : '0';
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+    bad = card;
+    bad.signature = kOtherBoardSig;   // the signature of the same image made for another chip
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+    bad = card;
+    bad.signature[10] = bad.signature[10] == 'a' ? 'b' : 'a';
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+    bad = card;
+    bad.board = "esp32c3";
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadCard);
+    bad = card;
+    bad.signature = std::string(128, '0');
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+    bad = card;
+    bad.signature = std::string(128, 'z');
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+    bad = card;
+    bad.version = "3.2.0|3.9.9";   // a part that could be read as another part
+    CHECK(radio::judge(bad, "3.1.0", kTestKey) == Verdict::kBadSignature);
+  }
+  // the key of the releases is the one the screen uses: a card signed with the test key is not accepted by it
+  CHECK(radio::judge(card, "3.1.0") == Verdict::kBadSignature);
+  CHECK(std::string(radio::verdict_word(Verdict::kReady)).empty() && std::string(radio::verdict_word(Verdict::kBadSignature)) == "sign" && std::string(radio::verdict_word(Verdict::kNotNewer)) == "same" &&
+        std::string(radio::verdict_word(Verdict::kUnknownRunning)) == "unknown" && std::string(radio::verdict_word(Verdict::kBadCard)) == "bad");
+
+  // the offer needs a radio and a card that was judged ready
+  CHECK(radio::may_offer("major", true) && radio::may_offer("match", true) && radio::may_offer("no_answer", true));
+  CHECK(!radio::may_offer("major", false));   // no card, no signature, nothing newer: never
+  CHECK(!radio::may_offer("none", true));     // a build with no radio
+
+  // the image of the card: the same bytes the card signed (size, hash, chip and the version inside)
+  {
+    std::vector<std::uint8_t> signed_image = make_image(5000, radio::kChipEsp32C6, "3.2.0");
+    CHECK(sha_of(signed_image) == kCardSha);   // the fixture and the test build the same bytes
+    const radio::Pinned from_card = radio::pinned_of(card);
+    CHECK(radio::check_image(signed_image.data(), signed_image.size(), from_card) == radio::ImageError::kNone);
+    // an image whose version inside is not the card's (the card was copied beside another image) is refused before anything is sent
+    const std::vector<std::uint8_t> other = make_image(5000, radio::kChipEsp32C6, "3.1.5");
+    CHECK(radio::check_image(other.data(), other.size(), from_card) == radio::ImageError::kHash);
+    // the whole update of the image of the card against a C6 of the factory (2.3.2), and the refusal when the C6 already runs it
     FakeLink link;
-    const radio::Progress p = radio::run(link, embedded.data(), embedded.size(), radio::kImage, nullptr);
-    CHECK(p.step == Step::kDone);
-    CHECK(link.received == embedded);
-    CHECK(link.activates == 0);   // a C6 of 2.3.2 sets the slot to start at the end, it has no activate
+    const radio::Progress done = radio::run(link, signed_image.data(), signed_image.size(), from_card, nullptr);
+    CHECK(done.step == Step::kDone && link.received == signed_image && link.activates == 0);
+    FakeLink same;
+    same.running[0] = 3; same.running[1] = 2; same.running[2] = 0;
+    const radio::Progress equal = radio::run(same, signed_image.data(), signed_image.size(), from_card, nullptr);
+    CHECK(equal.step == Step::kFailed && equal.reason == "radio_not_needed" && same.begins == 0 && same.received.empty());
+    FakeLink newer;
+    newer.running[0] = 3; newer.running[1] = 4; newer.running[2] = 1;
+    const radio::Progress older = radio::run(newer, signed_image.data(), signed_image.size(), from_card, nullptr);
+    CHECK(older.step == Step::kFailed && older.reason == "radio_not_needed" && newer.begins == 0);
+    FakeLink silent;
+    silent.answers_version = false;   // a C6 that does not say its version is never written
+    const radio::Progress unknown = radio::run(silent, signed_image.data(), signed_image.size(), from_card, nullptr);
+    CHECK(unknown.step == Step::kFailed && unknown.reason == "radio_card_unknown" && silent.begins == 0 && silent.received.empty());
   }
 
   // ---- the proof of the image ----
@@ -186,14 +259,13 @@ int main() {
     CHECK(link.writes == static_cast<int>((image.size() + 699) / 700));
     CHECK(link.calls.back() == "activate");
   }
-  // a C6 that does not say its version is still updated and asked to start it; a refusal of that call does not fail it (an old one does not know it)
+  // a C6 that does not say its version is never written: there is nothing to say the image is newer than
   {
     FakeLink link;
     link.answers_version = false;
-    link.activate_ok = false;
     const radio::Progress p = radio::run(link, image.data(), image.size(), pinned, nullptr);
-    CHECK(p.step == Step::kDone);
-    CHECK(link.activates == 1);
+    CHECK(p.step == Step::kFailed && p.reason == "radio_card_unknown");
+    CHECK(link.begins == 0 && link.received.empty() && link.activates == 0);
   }
   // a C6 that already runs that version is not touched
   {
@@ -264,12 +336,14 @@ int main() {
   board.radio.host = "3.1.0";
   board.radio.coprocessor = "2.3.2";
   board.radio.image = "3.1.0";
+  board.radio.card = "ready";
   board.radio.offer = true;
   board.radio.update = "writing";
   board.radio.sent = 2048;
   board.radio.total = 5000;
   const std::string text = web::board_json(board);
   CHECK(text.find("\"image\":\"3.1.0\"") != std::string::npos);
+  CHECK(text.find("\"card\":\"ready\"") != std::string::npos);
   CHECK(text.find("\"offer\":true") != std::string::npos);
   CHECK(text.find("\"update\":\"writing\"") != std::string::npos);
   CHECK(text.find("\"sent\":2048") != std::string::npos);

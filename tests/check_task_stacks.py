@@ -26,6 +26,7 @@ TASKS = {
     "sd-install": ("main/sd_tools.cpp", INTERNAL, "reads an image of the screen from the card by DMA and writes the flash once, then restarts or ends itself"),
     "radio-update": ("main/radio_ota.cpp", INTERNAL, "reads the image of the radio chip from the card by DMA once, sends it over the link, then restarts or ends itself"),
     "radio-guard": ("main/radio_ota.cpp", INTERNAL, "runs while the chip restarts after the update of the radio chip"),
+    "radio-look": ("main/radio_ota.cpp", INTERNAL, "reads the small card of the update of the radio chip from the microSD card once, takes the lock of the card and ends itself"),
     "radio-watch": ("main/radio_ota.cpp", INTERNAL, "asks the radio chip its version now and then; it waits on the link"),
     "sd-import": ("main/app_main.cpp", INTERNAL, "reads a settings file from the card by DMA once and ends itself; the rounds of a passphrase run at the lowest priority"),
     "sdcard": ("main/sd_card.cpp", INTERNAL, "the card is read and written by DMA, and the task runs even when the external RAM is busy"),

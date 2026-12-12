@@ -19,7 +19,6 @@
 #include "screen_layout.hpp"
 #include "screen_model.hpp"
 #include "panel_console.hpp"
-#include "radio_image.hpp"
 #include "radio_update.hpp"
 #include "scan_ui.hpp"
 #include "service_ui.hpp"
@@ -1555,6 +1554,12 @@ void on_maintenance_order(lv_event_t* event);   // below
 // The order of maintenance number 3 (on_maintenance_order).
 void radio_order() { g_radio_said = g_actions.radio_update ? g_actions.radio_update() : std::string("not_available"); }
 
+void on_radio_look(lv_event_t*) {   // the card is read by a task of its own, never by the drawing one
+  touched();
+  if (g_actions.radio_look) g_actions.radio_look();
+  later();
+}
+
 void on_radio_open(lv_event_t*) {   // from the warning of another major version: the section where the radio chip is updated, through the PIN when its settings are closed
   touched();
   g_overlay = Overlay::kNone;
@@ -1635,7 +1640,7 @@ void page_updates() {
     group_close();
   }
 
-  // the radio chip (ESP32-C6): its firmware against the library of the screen, and its update from the image this firmware carries, asked by a person and confirmed with a second touch
+  // the radio chip (ESP32-C6): its firmware against the library of the screen, and its update from the signed image on the microSD card, asked by a person and confirmed with a second touch
   int radio_y = -1;
   if (g_state.radio.state != "none" || g_state.demo_radio) {
     radio_y = g_page_y;
@@ -1646,11 +1651,20 @@ void page_updates() {
     const bool running = step != "idle" && step != "failed";
     std::string said = running ? radio_step_text(g_state.radio) : step == "failed" ? reason_word(g_state.radio.reason) : std::string();
     if (!g_radio_said.empty() && !running) said = reason_word(g_radio_said);
+    if (g_actions.radio_look && g_state.radio.state != "none" && !g_state.demo_radio && !running) {   // what the card holds: asked again by a person, never by itself
+      g_row += 6;
+      group_button(1, word("rc_look"), kPanelHigh, on_radio_look, 0, kAccent);
+      group_row();
+    }
+    if (g_state.radio.state != "none" && !g_state.radio.card.empty() && !running) {
+      const std::string code = g_state.radio.card;
+      group_text(text::fill(word("rc_" + code), g_state.radio.image), code == "ready" ? kOk : kSoft);
+    }
     if (g_actions.radio_update && g_state.radio.offer && !running) {
       g_row += 6;
       group_button(0, word(g_maintenance_armed == 3 ? "slot_confirm" : "radio_update_button"), g_maintenance_armed == 3 ? kAlarm : kPanelHigh, on_maintenance_order, 3);
       group_row();
-      group_text(text::fill(word("radio_update_help"), radio::kImage.version), kSoft);
+      group_text(text::fill(word("radio_update_help"), g_state.radio.image), kSoft);
     }
     if (!said.empty()) group_text(said, running ? kAccent : kWarn);
     group_close();
@@ -3247,7 +3261,7 @@ void draw_overlay() {
     button(card, 40, 230, 300, 76, word("no"), kPanelHigh, on_answer, 0);
     button(card, 360, 230, 300, 76, word("yes"), reset ? kAlarm : kAccent, on_answer, 1, Size::kNormal, reset ? kInk : kBack);
   } else if (std::string_view(g_notice) == "radio_warn_notice") {   // the radio chip runs another major version: the way to its update is offered at once
-    paragraph(card, 30, 24, 640, text::fill(word(g_notice), radio::kImage.version), Size::kSmall, kInk);
+    paragraph(card, 30, 24, 640, text::fill(word(g_notice), g_state.radio.image), Size::kSmall, kInk);
     button(card, 40, 230, 300, 76, word("back"), kPanelHigh, on_close, 0);
     if (g_actions.radio_update) button(card, 360, 230, 300, 76, word("radio_update_button"), kAccent, on_radio_open, 0, Size::kSmall, kBack);
   } else {
@@ -3370,7 +3384,7 @@ void rebuild() {
 std::string signature(const State& state) {
   return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
          std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state) + '|' +
-         state.radio.state + state.radio.update + std::to_string(state.radio.sent / 65536) + std::to_string(state.radio.offer) + (state.demo_radio ? state.demo_radio->state : std::string());
+         state.radio.state + state.radio.update + std::to_string(state.radio.sent / 65536) + std::to_string(state.radio.offer) + state.radio.card + state.radio.image + (state.demo_radio ? state.demo_radio->state : std::string());
 }
 
 // ---- the start-up picture ----

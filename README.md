@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-41%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (40 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (41 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturity | Functional |
 | Role | Solar touch screen of A.R.M.O.R. (family: Clients, parent: ARMOR-SERVER) |
 | Stack | C++17 core and simulator, CMake; Python checks |
-| Tests | 40 host programs |
+| Tests | 41 host programs |
 | Board | Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600); runs on it, Wi-Fi with known limits |
 | Runs on | A computer with CMake, a C++17 compiler and Python 3.11+ |
 | On real hardware | It runs: the screens, the server link, the setup and the update check |
@@ -166,7 +166,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 * A file manager for the microSD card on the web pages, off by default. Not tried on a board.
 * Equipment firmware can be prepared from a file of the microSD card (size, SHA-256, description and checks per battery or inverter), with nothing sent to any equipment. An inverter with two panel inputs has a chart of each one. Simulator and host tests only.
 * Settings in six sections (Network, Screen, Equipment, microSD, Updates, System), none more than two touches deep, with a card of the state of the screen on top. Drawn by the simulator, not tried on a board.
-* The radio chip (ESP32-C6) is shown on About, on the screen and on the web access (chip, firmware, `esp_hosted` version, link, Wi-Fi), and it can be updated from the screen or the web access: the image with `esp_hosted` 3.1.0 travels inside the Wi-Fi build and nothing is sent before its size, hash, chip and version are proved. The radio chip of the board runs `esp_hosted` 3.1.0, as About confirms; the update from the screen is tested on a computer only.
+* The radio chip (ESP32-C6) is shown on About, on the screen and on the web access (chip, firmware, `esp_hosted` version, link, Wi-Fi), and it can be updated from the screen or the web access: a newer image is put on the microSD card with a card signed with the firmware key, nothing is offered unless the signature is right and its version is newer than the one the chip runs, and nothing is sent before its size, hash, chip and version are proved. The radio chip of the board runs `esp_hosted` 3.1.0, as About confirms; the update from the screen is tested on a computer only.
 * Settings exported to the microSD card can be taken back, from the screen or from the web access: each setting is shown before and after, and everything is applied only after a second touch. Tested on a computer, not on a board.
 * Battery labels from the web access: a Labels page lists the batteries the screen knows and prints sheets of 150 x 100 mm with six labels of 50 x 50 mm for a 203 dpi thermal label printer, each with a QR `ARMOR-BAT:<brand>:<serial>` that the page draws itself, with no library. Tested on a computer; not printed on a label printer yet.
 * A battery found by the QR of its label: where the front camera (OV02C10) answers, a Scan button opens the page of the battery whose label is shown, or says that the label is of a battery this screen does not show, or that it is not an ARMOR battery label. The camera runs only while the view is open and is turned off after 60 s. Not tried on a board.
@@ -215,7 +215,8 @@ python -I tools/armor_ci_validate.py
 | `test_flow_model.cpp` | which way the power is shown to move |
 | `test_battery_code.cpp` | the code of a battery label, written and read |
 | `test_scan_model.cpp` | what the scan view says for each code read |
-| `test_radio_update.cpp` | the radio chip warning, the proof of its image and every step of the update |
+| `test_radio_update.cpp` | the radio chip warning, the signed card of the update on the microSD card, the offer, the proof of its image and every step of the update |
+| `test_order_log.cpp` | the history of the orders sent to the server, the orders that end into it and the figures of the PIN session from the settings file |
 | `test_config_import.cpp` | importing the settings exported to the card, setting by setting |
 | `test_labels.js` | the label page: the QR it draws and the sheet |
 | `test_service_session.cpp` | the phases, questions and answers of the battery maintenance assistant |

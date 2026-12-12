@@ -15,15 +15,18 @@ With ESP-IDF 5.5 for the esp32c6:
 ```
 idf.py set-target esp32c6
 idf.py build
-python ../../tools/pin_radio_image.py build/armor_solar_radio_c6.bin
 ```
 
-The last line copies the image to `prebuilt/radio-c6-<version>.bin` and writes its size, SHA-256 and version to `core/radio_image.hpp`. The Wi-Fi build of the screen embeds that file (`../CMakeLists.txt`) and stops when it is not the one the header names; the screen sends that image and no other (`core/radio_update.hpp`). `python tools/pin_radio_image.py --check` only compares the header with the embedded file. `prebuilt/radio-c6-3.1.0.bin` is the image built from this folder with ESP-IDF 5.5.5.
+The image is `build/armor_solar_radio_c6.bin`. The screen does not carry it: it is put on a microSD card with a card that the maintainer signs.
+
+1. `python ../../tools/make_radio_card.py manifest build/armor_solar_radio_c6.bin` prints the manifest of the image (project, board, version and SHA-256).
+2. The maintainer signs that text with the private key of the A.R.M.O.R. firmware releases, outside this repository (the key never goes through this tool), and keeps the 128 hexadecimal digits in a file.
+3. `python ../../tools/make_radio_card.py card build/armor_solar_radio_c6.bin <signature-file> <folder>` writes `radio-c6-<version>.bin` and `radio-c6.json` into `<folder>`; that folder is copied to `/armor-radio` on the card.
 
 ## Updating the C6 from the screen
 
-1. Write the Wi-Fi build of the screen: it carries the image, nothing goes on the microSD card.
-2. On the screen: Settings, System, Firmware slots, Maintenance (with the PIN), then "Update the ESP32-C6" and a second touch. In the web pages: Update, the card "Update the ESP32-C6", the word RADIO and the password of the account.
-3. The screen checks the size of the image it carries, its SHA-256 and that it is an image for the ESP32-C6 with that version, and only then sends it over the link. The C6 writes it to the slot it does not run and checks it; the screen then restarts, which resets the C6 into the new firmware.
+1. Put `/armor-radio` on the microSD card, switch the card on in Settings, microSD, and put it in the board (the Wi-Fi build only).
+2. On the screen: Settings, Updates, the radio chip: "Look on the card" says what it found (a signed update, or why nothing is offered), and "Update the ESP32-C6" appears only for a signed update whose version is newer than the one the C6 runs, with a second touch (with the PIN). In the web pages: Update, the card "Update the ESP32-C6", the word RADIO and the password of the account.
+3. The screen verifies the signature of the card with the key of the releases, checks the size of the image, its SHA-256 and that it is an image for the ESP32-C6 with the version the card names, and only then sends it over the link. The C6 writes it to the slot it does not run and checks it; the screen then restarts, which resets the C6 into the new firmware.
 
-A cut before the end leaves the C6 with the firmware it had. The update never starts by itself. `partitions.csv` is only for a C6 written by cable through the connector of its serial port; an update from the screen keeps the table the C6 already has.
+A cut before the end leaves the C6 with the firmware it had. The update never starts by itself and is never offered for an equal or an older version. `partitions.csv` is only for a C6 written by cable through the connector of its serial port; an update from the screen keeps the table the C6 already has.

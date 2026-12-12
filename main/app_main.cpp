@@ -913,6 +913,7 @@ void start_screen() {
   actions.import_forget = import_forget;
 #if CONFIG_SOLAR_WIFI
   actions.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
+  actions.radio_look = [] { armor::solarhmi::radio_ota::look_later(); };
 #endif
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
   actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };

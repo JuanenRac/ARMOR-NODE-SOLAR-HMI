@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-41%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（40 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
+**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（41 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
 
 ---
 
@@ -40,7 +40,7 @@
 | 成熟度 | 可用 |
 | 角色 | A.R.M.O.R. 的太阳能触摸屏（家族：Clients，上级：ARMOR-SERVER） |
 | 技术栈 | C++17 核心与模拟器、CMake；Python 检查 |
-| 测试 | 40 个主机程序 |
+| 测试 | 41 个主机程序 |
 | 电路板 | Guition JC1060P470C（ESP32-P4 搭配 ESP32-C6，7 英寸 1024 x 600）；已在板上运行，Wi-Fi 有已知限制 |
 | 运行环境 | 装有 CMake、C++17 编译器和 Python 3.11+ 的电脑 |
 | 真实硬件上 | 已运行：界面、服务器连接、设置和更新检查 |
@@ -166,7 +166,7 @@
 * 网页上的 microSD 卡文件管理器，默认关闭。未在电路板上试过。
 * 可用 microSD 卡中的文件准备设备固件（大小、SHA-256、说明以及逐个电池或逆变器的检查），不向任何设备发送内容。有两路光伏输入的逆变器可分别查看各路图表。仅经模拟器和电脑测试。
 * 设置分为六个部分（网络、屏幕、设备、microSD、更新、系统），每个都在两次点按之内，顶部有一张屏幕状态卡。由模拟器绘制，未在电路板上试过。
-* 无线芯片（ESP32-C6）显示在屏幕和网页访问的“关于”中（芯片、固件、`esp_hosted` 版本、链路、Wi-Fi），并且可以从屏幕或网页访问更新：带 `esp_hosted` 3.1.0 的映像随 Wi-Fi 版本一起提供，在验证其大小、哈希、芯片和版本之前不会发送任何内容。电路板的无线芯片运行 `esp_hosted` 3.1.0，“关于”页面可以确认；从屏幕更新仅在电脑上测试过。
+* 无线芯片（ESP32-C6）显示在屏幕和网页访问的“关于”中（芯片、固件、`esp_hosted` 版本、链路、Wi-Fi），并且可以从屏幕或网页访问更新：更新的映像连同用固件密钥签名的记录一起放在 microSD 卡上，签名不正确或不比芯片已运行的更新时不提供更新，在验证其大小、哈希、芯片和版本之前不会发送任何内容。电路板的无线芯片运行 `esp_hosted` 3.1.0，“关于”页面可以确认；从屏幕更新仅在电脑上测试过。
 * 导出到 microSD 卡的设置可以从屏幕或网页访问重新导入：每项设置都显示更改前后的值，只有再点按一次后才会全部应用。已在电脑上测试，未在电路板上试过。
 * 网页访问的电池标签：标签页列出屏幕已知的电池，并为 203 dpi 热敏标签打印机打印 150 x 100 mm 的页面，每页六张 50 x 50 mm 的标签，每张都带有由页面自己绘制（不用任何库）的二维码 `ARMOR-BAT:<品牌>:<序列号>`。已在电脑上测试；尚未在标签打印机上打印。
 * 通过标签二维码找到电池：前置摄像头（OV02C10）有响应时，扫描按钮会打开所示标签对应电池的页面；如果标签属于本屏幕未显示的电池，或不是 ARMOR 电池标签，则会如实说明。摄像头只在该视图打开期间运行，60 秒后关闭。未在电路板上试过。
@@ -215,7 +215,8 @@ python -I tools/armor_ci_validate.py
 | `test_flow_model.cpp` | 功率流动方向 |
 | `test_battery_code.cpp` | 电池标签代码的写入与读取 |
 | `test_scan_model.cpp` | 扫描视图对每个读到的代码的提示 |
-| `test_radio_update.cpp` | 无线芯片警告、其映像的验证和更新的每一步 |
+| `test_radio_update.cpp` | 无线芯片警告、microSD 卡上已签名的更新记录、更新的提供、其映像的验证和更新的每一步 |
+| `test_order_log.cpp` | 发送到服务器的指令记录、记入其中的指令以及来自设置文件的 PIN 会话数值 |
 | `test_config_import.cpp` | 逐项导入导出到卡上的设置 |
 | `test_labels.js` | 标签页：它绘制的二维码和页面 |
 | `test_service_session.cpp` | 电池维护助手的阶段、提问和回答 |

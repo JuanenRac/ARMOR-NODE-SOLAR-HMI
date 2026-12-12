@@ -4,9 +4,11 @@
 
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <sys/stat.h>
 
 #include "board_info.hpp"
 #include "esp_heap_caps.h"
@@ -15,14 +17,10 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "ota.hpp"
-#include "radio_image.hpp"
+#include "sd_card.hpp"
 #include "sdkconfig.h"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
-
-// The image of the ESP32-C6, embedded by solar_wifi/CMakeLists.txt after it checked it against core/radio_image.hpp.
-extern "C" const std::uint8_t _binary_radio_c6_image_bin_start[];
-extern "C" const std::uint8_t _binary_radio_c6_image_bin_end[];
 #endif
 
 namespace armor::solarhmi::radio_ota {
@@ -30,9 +28,14 @@ namespace {
 
 const char* TAG = "radio-update";
 
+// What the last look at the card found.
+enum class Found { kNotLooked, kOff, kNoCard, kNoFile, kBadCard, kCard };
+
 std::mutex g_lock;
 radio::Progress g_progress;      // under g_lock
 web::Radio g_seen;               // under g_lock: the last answer of the radio chip
+Found g_found = Found::kNotLooked;   // under g_lock
+radio::Card g_card;              // under g_lock: valid when g_found is kCard
 std::atomic<bool> g_busy{false};
 
 void set(const radio::Progress& progress) {
@@ -56,6 +59,43 @@ class Notes : public radio::Watcher {
   radio::Step last_ = radio::Step::kIdle;
   std::size_t told_ = 0;
 };
+
+std::string path_of(const std::string& name) { return std::string(sd::kRoot) + radio::kCardFolder + "/" + name; }
+
+// The words of the pages for what the card said, given the version the C6 runs ("" when not known). The code is the one of web::Radio::card.
+struct Judged {
+  std::string code;   // "", "off", "no_card", "no_file", "bad", "sign", "same", "unknown" or "ready"
+  std::string version;   // of the card, when its signature is right
+  bool ready = false;
+};
+
+Judged judged(const std::string& running) {
+  Found found;
+  radio::Card card;
+  {
+    const std::lock_guard<std::mutex> guard(g_lock);
+    found = g_found;
+    card = g_card;
+  }
+  Judged out;
+  switch (found) {
+    case Found::kNotLooked: return out;
+    case Found::kOff: out.code = "off"; return out;
+    case Found::kNoCard: out.code = "no_card"; return out;
+    case Found::kNoFile: out.code = "no_file"; return out;
+    case Found::kBadCard: out.code = "bad"; return out;
+    case Found::kCard: break;
+  }
+  const radio::Verdict verdict = radio::judge(card, running);
+  if (verdict == radio::Verdict::kReady) {
+    out.code = "ready";
+    out.ready = true;
+  } else {
+    out.code = radio::verdict_word(verdict);
+  }
+  if (verdict == radio::Verdict::kReady || verdict == radio::Verdict::kNotNewer || verdict == radio::Verdict::kUnknownRunning) out.version = card.version;
+  return out;
+}
 
 #if CONFIG_SOLAR_WIFI
 class BoardLink : public radio::Link {
@@ -82,39 +122,48 @@ class BoardLink : public radio::Link {
   }
 };
 
-// The image carried inside the firmware. With CONFIG_SPIRAM_RODATA (sdkconfig.defaults) the read-only data was copied to PSRAM at the start, so the bytes are read in place: a
-// write to the flash meanwhile (the settings, the log) cannot stall them, and esp_hosted copies every piece into its own buffer before the SDIO transfer. A build that keeps
-// them in the flash copies them to PSRAM first. The size is checked here, the rest (SHA-256, chip, version) by radio::run before the link is used.
-const std::uint8_t* read_image(std::size_t& size, bool& copied, std::string& error) {
-  copied = false;
-  size = static_cast<std::size_t>(_binary_radio_c6_image_bin_end - _binary_radio_c6_image_bin_start);
-  if (size != radio::kImage.size) {
+// The whole image from the card into PSRAM, with the lock of the card held only while it is read: the transfer to the C6 never touches the card, so the two never share the controller at
+// the same time. The size is the card's; the rest (SHA-256, chip, version) is proved by radio::run before the link is used.
+std::uint8_t* read_image(const radio::Card& card, std::string& error) {
+  const std::unique_lock<std::mutex> files = sd::lock();
+  if (!sd::ready()) {
+    error = "radio_no_image";
+    return nullptr;
+  }
+  const std::string path = path_of(card.file);
+  struct stat info {};
+  if (stat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode) || static_cast<std::size_t>(info.st_size) != card.size) {
     error = "radio_bad_size";
     return nullptr;
   }
-#if CONFIG_SPIRAM_RODATA
-  return _binary_radio_c6_image_bin_start;
-#else
-  auto* data = static_cast<std::uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+  auto* data = static_cast<std::uint8_t*>(heap_caps_malloc(card.size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
   if (data == nullptr) {
     error = "low_memory";
     return nullptr;
   }
-  std::memcpy(data, _binary_radio_c6_image_bin_start, size);
-  copied = true;
+  std::FILE* file = std::fopen(path.c_str(), "rb");
+  const bool good = file != nullptr && std::fread(data, 1, card.size, file) == card.size;
+  if (file != nullptr) std::fclose(file);
+  if (!good) {
+    heap_caps_free(data);
+    error = "radio_bad_size";
+    return nullptr;
+  }
   return data;
-#endif
 }
 
 void run_task(void*) {
+  radio::Card card;
+  {
+    const std::lock_guard<std::mutex> guard(g_lock);
+    card = g_card;
+  }
   radio::Progress reading;
   reading.step = radio::Step::kReading;
-  reading.total = radio::kImage.size;
+  reading.total = card.size;
   set(reading);
-  std::size_t size = 0;
-  bool copied = false;
   std::string error;
-  const std::uint8_t* data = read_image(size, copied, error);
+  std::uint8_t* data = read_image(card, error);
   radio::Progress last;
   if (data == nullptr) {
     last.step = radio::Step::kFailed;
@@ -123,12 +172,12 @@ void run_task(void*) {
   } else {
     BoardLink link;
     Notes notes;
-    last = radio::run(link, data, size, radio::kImage, &notes);
-    if (copied) heap_caps_free(const_cast<std::uint8_t*>(data));
+    last = radio::run(link, data, card.size, radio::pinned_of(card), &notes);
+    heap_caps_free(data);
   }
   if (last.step == radio::Step::kDone) {
     // the C6 starts its new image after its own short wait; the screen restarts after it, and its start resets the C6 and joins it again
-    ESP_LOGW(TAG, "the ESP32-C6 has firmware %s set to start: restarting the screen", radio::kImage.version);
+    ESP_LOGW(TAG, "the ESP32-C6 has firmware %s set to start: restarting the screen", card.version.c_str());
     vTaskDelay(pdMS_TO_TICKS(2000));
     xTaskCreate(
         [](void*) {
@@ -148,8 +197,10 @@ void run_task(void*) {
 }  // namespace
 
 void fill(web::Radio& out) {
-  out.image = radio::kImage.version;
-  out.offer = radio::may_offer(out.state, out.coprocessor, radio::kImage);
+  const Judged now_judged = judged(out.coprocessor);
+  out.image = now_judged.version;
+  out.card = now_judged.code;
+  out.offer = radio::may_offer(out.state, now_judged.ready);
   const radio::Progress now = progress();
   out.update = radio::step_name(now.step);
   out.reason = now.reason;
@@ -157,17 +208,73 @@ void fill(web::Radio& out) {
   out.total = static_cast<long long>(now.total);
 #if !CONFIG_SOLAR_WIFI
   out.image.clear();
+  out.card.clear();
   out.offer = false;
+#endif
+}
+
+std::string look() {
+#if CONFIG_SOLAR_WIFI
+  if (g_busy.load()) return "busy";
+  Found found = Found::kNoFile;
+  radio::Card card;
+  const sd::Status status = sd::status();
+  if (status.state == sd::State::kOff) {
+    found = Found::kOff;
+  } else {
+    if (status.state == sd::State::kNoCard) sd::ask();
+    const std::unique_lock<std::mutex> files = sd::lock();
+    if (!sd::ready()) {
+      found = Found::kNoCard;
+    } else {
+      const std::string path = path_of(radio::kCardFile);
+      struct stat info {};
+      if (stat(path.c_str(), &info) == 0 && S_ISREG(info.st_mode)) {
+        std::string text;
+        if (info.st_size > 0 && static_cast<std::size_t>(info.st_size) <= radio::kMaxCardText) {
+          text.resize(static_cast<std::size_t>(info.st_size));
+          std::FILE* file = std::fopen(path.c_str(), "rb");
+          const bool good = file != nullptr && std::fread(text.data(), 1, text.size(), file) == text.size();
+          if (file != nullptr) std::fclose(file);
+          if (!good) text.clear();
+        }
+        found = radio::parse_card(text, card) ? Found::kCard : Found::kBadCard;
+      }
+    }
+  }
+  const std::lock_guard<std::mutex> guard(g_lock);
+  g_found = found;
+  g_card = found == Found::kCard ? card : radio::Card{};
+  return "";
+#else
+  return "not_available";
+#endif
+}
+
+void look_later() {
+#if CONFIG_SOLAR_WIFI
+  static std::atomic<bool> looking{false};
+  bool idle = false;
+  if (!looking.compare_exchange_strong(idle, true)) return;
+  const auto task = [](void* flag) {
+    look();
+    static_cast<std::atomic<bool>*>(flag)->store(false);
+    vTaskDelete(nullptr);
+  };
+  if (xTaskCreate(task, "radio-look", 4096, &looking, 3, nullptr) != pdPASS) looking.store(false);
 #endif
 }
 
 std::string start() {
 #if CONFIG_SOLAR_WIFI
-  if (radio::kImage.size == 0) return "radio_no_image";
   if (ota::progress().phase != update_progress::Phase::kIdle) return "busy";   // the screen's own update goes first
+  // the card is looked at again now, and the verdict is taken against what the C6 runs at this moment: what was offered a minute ago does not count
+  look();
+  const web::Radio running = board_info::radio_now();
+  if (!judged(running.coprocessor).ready || running.state == "none") return "radio_no_image";
   bool idle = false;
   if (!g_busy.compare_exchange_strong(idle, true)) return "busy";
-  ESP_LOGW(TAG, "update of the ESP32-C6 to %s asked, with the image inside the firmware", radio::kImage.version);
+  ESP_LOGW(TAG, "update of the ESP32-C6 asked, with the image of the microSD card");
   set(radio::Progress{});
   // the stack holds the steps and the log; the image itself is in PSRAM
   if (xTaskCreate(run_task, "radio-update", 6144, nullptr, 4, nullptr) != pdPASS) {
@@ -187,14 +294,22 @@ radio::Progress progress() {
 
 void watch() {
 #if CONFIG_SOLAR_WIFI
-  // the first look after the start has settled, then every minute (an answer once told is kept by solar_wifi_versions, so later looks cost nothing)
+  // the first look after the start has settled, then every minute (an answer once told is kept by solar_wifi_versions, so later looks cost nothing). The card is looked at once each time
+  // it is found in its slot: a small file, never the whole image, and never while the card is off.
   const auto task = [](void*) {
     vTaskDelay(pdMS_TO_TICKS(30000));
+    bool looked_this_card = false;
     for (;;) {
       const web::Radio now = board_info::radio_now();
       {
         const std::lock_guard<std::mutex> guard(g_lock);
         g_seen = now;
+      }
+      if (sd::status().state != sd::State::kReady) {
+        looked_this_card = false;
+      } else if (!looked_this_card && !g_busy.load()) {
+        look();
+        looked_this_card = true;
       }
       vTaskDelay(pdMS_TO_TICKS(60000));
     }

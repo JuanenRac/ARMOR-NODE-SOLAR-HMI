@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-41%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (40 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (41 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 40 Host-Programme |
+| Tests | 41 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -166,7 +166,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Eine Dateiverwaltung der microSD-Karte auf den Webseiten, ab Werk ausgeschaltet. Nicht auf einer Platine erprobt.
 * Gerätefirmware lässt sich aus einer Datei der microSD-Karte vorbereiten (Größe, SHA-256, Beschreibung und Prüfungen je Batterie oder Wechselrichter), ohne etwas an ein Gerät zu senden. Ein Wechselrichter mit zwei Moduleingängen hat ein Diagramm für jeden. Nur Simulator und Tests am Computer.
 * Einstellungen in sechs Bereichen (Netz, Bildschirm, Geräte, microSD, Updates, System), keiner mehr als zwei Berührungen tief, mit einer Karte zum Zustand des Bildschirms oben. Vom Simulator gezeichnet, nicht auf einer Platine erprobt.
-* Der Funkchip (ESP32-C6) wird unter Info, auf dem Bildschirm und im Webzugang gezeigt (Chip, Firmware, `esp_hosted`-Version, Verbindung, WLAN) und lässt sich vom Bildschirm oder Webzugang aus aktualisieren: Das Abbild mit `esp_hosted` 3.1.0 steckt in der WLAN-Fassung, und nichts wird gesendet, bevor Größe, Hash, Chip und Version geprüft sind. Der Funkchip der Platine läuft mit `esp_hosted` 3.1.0, wie Info bestätigt; das Update vom Bildschirm aus ist nur auf einem Computer getestet.
+* Der Funkchip (ESP32-C6) wird unter Info, auf dem Bildschirm und im Webzugang gezeigt (Chip, Firmware, `esp_hosted`-Version, Verbindung, WLAN) und lässt sich vom Bildschirm oder Webzugang aus aktualisieren: Ein neueres Abbild kommt mit einer mit dem Firmware-Schlüssel signierten Karte auf die microSD-Karte, nichts wird angeboten, wenn die Signatur nicht stimmt oder die Version nicht neuer ist als die des Chips, und nichts wird gesendet, bevor Größe, Hash, Chip und Version geprüft sind. Der Funkchip der Platine läuft mit `esp_hosted` 3.1.0, wie Info bestätigt; das Update vom Bildschirm aus ist nur auf einem Computer getestet.
 * Auf die microSD-Karte exportierte Einstellungen lassen sich vom Bildschirm oder vom Webzugang wieder einlesen: Jede Einstellung wird vorher und nachher gezeigt, und alles wird erst nach einer zweiten Berührung angewendet. Auf einem Computer getestet, nicht auf einer Platine.
 * Batterie-Etiketten vom Webzugang: Eine Seite Etiketten listet die Batterien, die der Bildschirm kennt, und druckt Bögen von 150 x 100 mm mit sechs Etiketten von 50 x 50 mm für einen Thermo-Etikettendrucker mit 203 dpi, jedes mit einem QR `ARMOR-BAT:<Marke>:<Seriennummer>`, den die Seite selbst zeichnet, ohne Bibliothek. Auf einem Computer getestet; noch nicht auf einem Etikettendrucker gedruckt.
 * Eine Batterie über den QR ihres Etiketts finden: Wo die Frontkamera (OV02C10) antwortet, öffnet die Schaltfläche Scannen die Seite der Batterie, deren Etikett gezeigt wird, oder sagt, dass das Etikett zu einer Batterie gehört, die dieser Bildschirm nicht zeigt, oder dass es kein ARMOR-Batterie-Etikett ist. Die Kamera läuft nur, solange die Ansicht offen ist, und schaltet sich nach 60 s ab. Nicht auf einer Platine erprobt.
@@ -215,7 +215,8 @@ python -I tools/armor_ci_validate.py
 | `test_flow_model.cpp` | in welche Richtung die Leistung läuft |
 | `test_battery_code.cpp` | der Code eines Batterie-Etiketts, geschrieben und gelesen |
 | `test_scan_model.cpp` | was die Scan-Ansicht zu jedem gelesenen Code sagt |
-| `test_radio_update.cpp` | die Warnung zum Funkchip, der Nachweis seines Abbilds und jeder Schritt des Updates |
+| `test_radio_update.cpp` | die Warnung zum Funkchip, die signierte Karte des Updates auf der microSD-Karte, das Angebot, der Nachweis seines Abbilds und jeder Schritt des Updates |
+| `test_order_log.cpp` | der Verlauf der an den Server gesendeten Befehle, die Befehle, die darin enden, und die Werte der PIN-Sitzung aus der Einstellungsdatei |
 | `test_config_import.cpp` | Import der auf die Karte exportierten Einstellungen, Einstellung für Einstellung |
 | `test_labels.js` | die Etiketten-Seite: der gezeichnete QR und der Bogen |
 | `test_service_session.cpp` | die Phasen, Fragen und Antworten des Batterie-Wartungsassistenten |

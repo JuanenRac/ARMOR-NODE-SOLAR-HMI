@@ -22,8 +22,10 @@ inline const char* radio_verdict(std::uint32_t host_major, std::uint32_t host_mi
 struct Radio {
   std::string state = "none";      // "none", "not_started", "no_answer", "match", "patch", "minor" or "major"
   std::string host, coprocessor;   // versions as "3.1.0", "" when not known
-  // the update of the C6 from the screen (core/radio_update.hpp): the image this build may send ("" none), whether it is offered, and where an update is
+  // the update of the C6 from the screen (core/radio_update.hpp): the version of the signed update on the microSD card ("" none), what the card said (card: "", "off", "no_card",
+  // "no_file", "bad", "sign", "same", "unknown" or "ready"), whether it is offered, and where an update is
   std::string image;
+  std::string card;
   bool offer = false;
   std::string update = "idle";     // radio::step_name: "idle", "reading", "checking", "asking", "begin", "writing", "ending", "activating", "done" or "failed"
   std::string reason;              // why it failed: a word of the pages ("radio_bad_hash"...)
@@ -81,7 +83,7 @@ inline std::string board_json(const Board& b) {
   else w.null();
   w.field("local_time", b.local_time).field("time_zone", b.time_zone).field("server", b.server).field("server_tls", b.server_tls).field("link", b.link);
   const auto radio = [&w](const char* name, const Radio& r) {
-    w.key(name).begin_object().field("state", r.state).field("host", r.host).field("coprocessor", r.coprocessor).field("image", r.image).field("offer", r.offer).field("update", r.update)
+    w.key(name).begin_object().field("state", r.state).field("host", r.host).field("coprocessor", r.coprocessor).field("image", r.image).field("card", r.card).field("offer", r.offer).field("update", r.update)
         .field("reason", r.reason).field("sent", r.sent).field("total", r.total).field("demo", r.demo).end_object();
   };
   radio("radio", b.radio);

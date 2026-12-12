@@ -208,13 +208,17 @@ The ordinary images do not start the ESP32-C6, so that a radio chip with another
 (`rev1-newpanel-wifi`); on the real board the radio works but irregularly, and the C6 may need its firmware updated.
 
 The C6 of the board came with `esp_hosted` 2.3.2 and the screen carries 3.1.0, another major version. `solar_wifi/radio_c6` builds the C6 side with the same 3.1.0 and the link of
-the screen, and the screen can send it over that very link (`core/radio_update.hpp`, `main/radio_ota.cpp`): only the image whose size and SHA-256 the build of the screen recorded
-(`core/radio_image.hpp`). That image travels inside the Wi-Fi build of the screen (`solar_wifi/radio_c6/prebuilt`, embedded by `solar_wifi/CMakeLists.txt`, which stops the
-build when the file is not the one the header names), so nothing has to be copied to a card and the partition table is not changed: it adds about 1 MB to an application that
-still fits its 6 MB slot. The read-only data of the screen is copied to PSRAM at the start (`CONFIG_SPIRAM_RODATA`), so the image is sent from where it is, with no second copy, and
-a write to the flash during the update cannot stall it; it is proved again before the link is used. The C6 writes it to the slot it does not run and checks it before it starts from it; the screen then restarts, which resets the C6. A cut
-before that leaves the C6 with the firmware it had; an image that the C6 accepts but cannot start leaves it without Wi-Fi until it is written by cable (CN3, its serial port).
-It is asked by a person only: Settings, Updates on the screen with the PIN, or the Update page of the web access with the word RADIO and the password. Not tried on a board. About, on the screen and on the web access, ends with the facts of the C6 that the screen already read (`core/radio_about.hpp`): the chip, its firmware and the `esp_hosted` of the screen, whether they get on, the image this build could send, the SDIO link, its Wi-Fi address and whether it joined a network; a dash for what is not known. Opening the page never asks the C6.
+the screen. The screen carries no image of the C6 any more: a newer one is put on the microSD card, in the folder `/armor-radio`, with its card `radio-c6.json` (made with
+`tools/make_radio_card.py`), which names the image, its size, its SHA-256 and its version and holds the Ed25519 signature, made with the key of the A.R.M.O.R. firmware releases (the one the
+screen already uses to verify its own updates, `core/fw_trust.hpp`), of the manifest `armor-fw/1|armor-solar-radio-c6|esp32c6|<version>|<sha256>`. The screen looks at the card once each
+time it finds a card in its slot (and when a person touches "Look on the card" in Settings, Updates), reads nothing but that small file, and offers the update only when the signature
+verifies AND the version on the card is newer than the one the C6 says it runs: the same version, an older one, a C6 that does not say its version, a signature that does not cover what
+the card says and a card of another project or chip offer nothing, and each says so in words (`rc_*`). Only when a person asks for the update is the image read into PSRAM with the lock of
+the card held, so that the transfer to the C6 never touches the shared SDMMC controller from the card side; it is proved again before the link is used (size, SHA-256, the chip and the version
+inside the image), and the update itself refuses to write an image that is not newer than what the C6 reports. The C6 writes it to the slot it does not run and checks it before it starts
+from it; the screen then restarts, which resets the C6. A cut before that leaves the C6 with the firmware it had; an image that the C6 accepts but cannot start leaves it without Wi-Fi
+until it is written by cable (CN3, its serial port). The tests use a key made for them; the key of the releases is never in the repository.
+It is asked by a person only: Settings, Updates on the screen with the PIN, or the Update page of the web access with the word RADIO and the password. Not tried on a board. About, on the screen and on the web access, ends with the facts of the C6 that the screen already read (`core/radio_about.hpp`): the chip, its firmware and the `esp_hosted` of the screen, whether they get on, the version of the signed update found on the microSD card, the SDIO link, its Wi-Fi address and whether it joined a network; a dash for what is not known. Opening the page never asks the C6.
 
 ## Plan
 

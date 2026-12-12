@@ -108,12 +108,18 @@ function radioStep(radio) {
   return '';
 }
 
-// The update of the radio chip from the file of the microSD card that this firmware records (its SHA-256): the word RADIO and the current password, then a last question. It never
-// starts by itself, and the screen restarts at the end.
+// What the microSD card holds for the radio chip, as one line: the signed update found there, or why nothing is offered. '' while the card has not been looked at.
+function radioCardLine(radio) {
+  return radio.card ? t('rc_' + radio.card).replace('{}', radio.image || '') : '';
+}
+
+// The update of the radio chip from the signed image on the microSD card (newer than the firmware of the chip, signature proved by the screen): the word RADIO and the current
+// password, then a last question. It never starts by itself, and the screen restarts at the end.
 function radioUpdateCard(radio, edit) {
-  if (radio.state === 'none' || !radio.image) return null;
+  if (radio.state === 'none') return null;
   const running = !['idle', 'failed'].includes(radio.update);
-  const parts = [list([[t('radio_coprocessor'), radio.coprocessor || t('not_read')], [t('radio_image'), radio.image]])];
+  const parts = [list([[t('radio_coprocessor'), radio.coprocessor || t('not_read')], [t('radio_image'), radio.image || t('not_read')]])];
+  if (radioCardLine(radio)) parts.push(el('div', { class: radio.card === 'ready' ? 'note info' : 'note' }, radioCardLine(radio)));
   if (running) parts.push(el('div', { class: 'note info' }, radioStep(radio)));
   else if (radio.update === 'failed') parts.push(el('div', { class: 'note bad' }, t(radio.reason) || radio.reason));
   if (!radio.offer || running) {
@@ -132,7 +138,7 @@ function radioUpdateCard(radio, edit) {
   word.disabled = !edit;
   current.input.disabled = !edit;
   button.disabled = !edit;
-  return card(t('radio_update'), ...parts, el('p', { class: 'muted' }, t('radio_update_help')), field(t('radio_word'), word), field(t('current_password'), current.view), actions(button), said);
+  return card(t('radio_update'), ...parts, el('p', { class: 'muted' }, t('radio_update_help').replace('{}', radio.image)), field(t('radio_word'), word), field(t('current_password'), current.view), actions(button), said);
 }
 
 function boardCards(b) {

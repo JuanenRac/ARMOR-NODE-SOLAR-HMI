@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the facts of the radio chip (ESP32-C6) on the About page of the screen and of the web pages: its firmware, the esp_hosted of the screen, whether they get on,
-// the image this build could send, the link between them, its Wi-Fi address and whether it joined a network. Only what was already read: nothing here asks the chip, so the page that
+// the signed update found on the microSD card, the link between them, its Wi-Fi address and whether it joined a network. Only what was already read: nothing here asks the chip, so the page that
 // draws them never waits. A value not known (or a build without the radio) is a dash. Pure: tested on a computer.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
@@ -34,7 +34,7 @@ inline std::string link_word(const std::string& state, bool joined) {
   return joined ? "radio_link_joined" : "radio_link_none";
 }
 
-// The block, always the same eight lines in the same order. `radio` as last read (radio_ota::seen, with the image this build carries), `mac` the address of the Wi-Fi interface
+// The block, always the same eight lines in the same order. `radio` as last read (radio_ota::seen, with the version of the update on the card), `mac` the address of the Wi-Fi interface
 // ("" when not known) and `joined` whether it holds an address on a network.
 inline std::vector<Fact> about_facts(const web::Radio& radio, const std::string& mac, bool joined) {
   const bool present = radio.state != "none";
