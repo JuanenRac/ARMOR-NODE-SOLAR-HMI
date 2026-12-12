@@ -26,6 +26,11 @@ target_include_directories(test_radio_update PRIVATE "${CORE}")
 target_compile_definitions(test_radio_update PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
 add_test(NAME test_radio_update COMMAND test_radio_update)
 # the order that resets the counters of a battery
+# the battery service mode of the screen: the phases against ARMOR-COMMON's table, the cases, the questions, the QR a new battery needs and what survives a restart
+add_executable(test_service_session test_service_session.cpp)
+target_include_directories(test_service_session PRIVATE "${CORE}")
+target_compile_definitions(test_service_session PRIVATE SOURCE_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/..")
+add_test(NAME test_service_session COMMAND test_service_session)
 add_executable(test_battery_order test_battery_order.cpp)
 target_include_directories(test_battery_order PRIVATE "${CORE}")
 add_test(NAME test_battery_order COMMAND test_battery_order)
