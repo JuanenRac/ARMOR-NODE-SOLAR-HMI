@@ -43,6 +43,7 @@ lv_image_dsc_t g_picture{};
 std::uint32_t g_picture_number = 0;
 int g_shown_left = -1;
 std::string g_shown_result;
+std::string g_custom;            // what `accept` said of the last code it did not take
 std::int64_t g_now = 0;          // milliseconds since the view was first shown, from the tick of LVGL
 std::uint32_t g_last_tick = 0;
 
@@ -129,6 +130,7 @@ std::string status_text() {
 }
 
 std::string result_text() {
+  if (!g_custom.empty()) return g_custom;
   if (!g_session.told()) return std::string();
   const scan::Match& last = g_session.last();
   if (last.outcome == scan::Outcome::kUnknown) return text::fill(word("scan_unknown"), last.serial);
@@ -165,6 +167,13 @@ void leave_found(std::size_t battery, int module) {
   if (found) found(battery, module);
 }
 
+void leave_accepted() {
+  const std::function<void()> accepted = g_context.accepted;
+  g_context.closed = nullptr;   // the view is left for a code, not cancelled
+  close();
+  if (accepted) accepted();
+}
+
 void tick(lv_timer_t*) {
   if (g_screen == nullptr) return;
   if (g_session.camera_wanted()) {
@@ -175,7 +184,25 @@ void tick(lv_timer_t*) {
   }
   if (g_session.camera_wanted()) take_picture();
   std::string read;
-  while (g_session.camera_wanted() && g_context.text && g_context.text(read)) g_session.read(read, g_context.batteries ? g_context.batteries() : std::vector<Battery>{}, now());
+  bool took = false;
+  while (g_session.camera_wanted() && g_context.text && g_context.text(read)) {
+    if (g_context.accept) {
+      const std::string why = g_context.accept(read);
+      if (why.empty()) {
+        took = true;
+        break;
+      }
+      g_custom = why;
+      continue;
+    }
+    g_session.read(read, g_context.batteries ? g_context.batteries() : std::vector<Battery>{}, now());
+  }
+  if (took) {
+    g_session.close();   // nothing more happens here
+    stop_camera();
+    lv_async_call([](void*) { leave_accepted(); }, nullptr);
+    return;
+  }
   g_session.tick(now());
   if (!g_session.camera_wanted()) stop_camera();
   if (g_session.stage() == scan::Stage::kFound) {
@@ -223,7 +250,7 @@ void build() {
   lv_obj_clean(g_screen);
   g_image = g_left = g_status = g_result = nullptr;
   g_built = g_session.stage();
-  label(g_screen, 24, 16, g_context.simulated ? 700 : 976, word("scan_title"), normal_font(), kAccent);
+  label(g_screen, 24, 16, g_context.simulated ? 700 : 976, g_context.title.empty() ? word("scan_title") : g_context.title, normal_font(), kAccent);
   if (g_context.simulated) label(g_screen, 736, 20, 264, word("link_demo"), small_font(), kWarn, LV_TEXT_ALIGN_RIGHT);
 
   // the picture, with the lines to aim at its middle
@@ -274,6 +301,7 @@ void close() {
   std::vector<std::uint8_t>().swap(g_pixels);   // the picture goes back to the heap
   g_picture = lv_image_dsc_t{};
   std::string().swap(g_shown_result);
+  std::string().swap(g_custom);
   g_context = Context();
 }
 
@@ -294,6 +322,7 @@ void show(Context context, const std::string& asked) {
   g_picture.data_size = static_cast<std::uint32_t>(g_pixels.size());
   g_picture.data = g_pixels.data();
   g_picture_number = 0;
+  g_custom.clear();
   g_previous = lv_screen_active();
   g_screen = lv_obj_create(nullptr);
   lv_obj_remove_flag(g_screen, LV_OBJ_FLAG_SCROLLABLE);
