@@ -6,3 +6,8 @@
 CHANGELOG.md merge=union
 # The image of the radio chip carried inside the Wi-Fi build: bytes, never text.
 *.bin binary
+# C and C++ sources keep LF on every platform, so a working copy made on Windows does not show as changed.
+*.cpp text eol=lf
+*.hpp text eol=lf
+*.c text eol=lf
+*.h text eol=lf
