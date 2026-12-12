@@ -21,6 +21,7 @@
 #include "plant.hpp"
 #include "scan_model.hpp"
 #include "scan_ui.hpp"
+#include "service_ui.hpp"
 #include "screen_text.hpp"
 #include "tester_sim.hpp"
 #include "tester_ui.hpp"
@@ -307,6 +308,130 @@ void take_scan(const std::string& directory, const std::string& language) {
   load(sim::Scenario::kNormal);
 }
 
+// ---- the battery service mode: the list, a session from the opening to the end, and the stickers read with the made-up camera ----
+std::int64_t g_service_skip_ms = 0;   // time the pictures let pass without waiting for it
+std::string g_service_book;           // what the screen would keep in flash
+
+bool service_page(const char* wanted, const std::string& language) {
+  if (std::string(service_ui::page_name()) == wanted) return true;
+  std::fprintf(stderr, "%s: the service view is on %s instead of %s\n", language.c_str(), service_ui::page_name(), wanted);
+  ++g_failures;
+  return false;
+}
+
+void service_checked(const std::string& directory, const std::string& language, const char* scene) {
+  advance(600);   // the view looks again twice a second
+  lv_obj_update_layout(lv_screen_active());
+  const int faults = fit_faults(lv_screen_active(), language + "_" + scene);
+  if (faults > 0) g_failures += faults;
+  save(directory, language, scene);
+}
+
+void service_touch(const std::string& language, const std::string& touch) {
+  if (service_ui::press(touch)) return;
+  std::fprintf(stderr, "%s: the service view has no touch named %s (page %s)\n", language.c_str(), touch.c_str(), service_ui::page_name());
+  for (const service::Session& session : service_ui::machine().sessions())
+    std::fprintf(stderr, "  session %s/%s %s %s question %s data %s seen %zu\n", session.node.c_str(), session.device.c_str(), service::name(session.kase), service::name(session.phase), service::name(session.question),
+                 service::name(session.group_data), session.seen.size());
+  ++g_failures;
+}
+
+void take_service(const std::string& directory, const std::string& language) {
+  load(sim::Scenario::kNormal);
+  int count = 0;
+  for (Battery& battery : g_state.snapshot.batteries)
+    for (Module& module : battery.stack) module.serial = "SIM-PPT-" + std::to_string(++count);
+  if (g_state.snapshot.batteries.empty() || g_state.snapshot.batteries[0].stack.size() < 3) {
+    std::fprintf(stderr, "the made-up installation has no stack of three batteries for the service view\n");
+    ++g_failures;
+    return;
+  }
+  g_service_skip_ms = 0;
+  const std::string node = g_state.snapshot.batteries[0].node, device = g_state.snapshot.batteries[0].device;
+  const std::string group = node + ":" + device;
+  const int last = g_state.snapshot.batteries[0].stack.back().n;
+  ui::show(ui::Page::kEquipment);
+  ui::open_service();
+  advance(300);
+  if (!service_page("home", language)) return;
+  service_checked(directory, language, "service_home");
+
+  // a short stop of the last battery of the group
+  service_touch(language, "group:" + group);
+  service_touch(language, "case:short");
+  service_touch(language, "slot:" + std::to_string(last));
+  service_checked(directory, language, "service_start");
+  service_touch(language, "begin");
+  if (!service_page("session", language)) return;
+  service_checked(directory, language, "service_prepare");
+  service_touch(language, "sticker");   // the slot sticker of this group and address, then another group's
+  advance(800);
+  g_camera.texts.push_back(battery_code::slot_encode(node, device, last));
+  advance(400);
+  service_touch(language, "next");   // the group is off
+  service_checked(directory, language, "service_out");
+  service_touch(language, "next");   // the battery is out
+  service_touch(language, "next");   // the group is on
+  g_state.snapshot.batteries[0].stack.pop_back();   // the group answers without it
+  ++g_state.generation;
+  advance(600);   // the screen takes the new readings at its next look
+  service_ui::step_now();
+  g_service_skip_ms += 130000;
+  service_ui::step_now();
+  advance(600);
+  service_checked(directory, language, "service_question");
+  service_touch(language, "answer:check_cable");
+  service_touch(language, "cancel");
+  service_checked(directory, language, "service_cancelled");
+  service_touch(language, "done");
+  if (!service_page("home", language)) return;
+
+  // a battery added: the group shows one nobody expected, and its QR is read to register it
+  load(sim::Scenario::kNormal);
+  count = 0;
+  for (Battery& battery : g_state.snapshot.batteries)
+    for (Module& module : battery.stack) module.serial = "SIM-PPT-" + std::to_string(++count);
+  ++g_state.generation;
+  advance(600);   // the screen takes the readings again
+  service_touch(language, "group:" + group);
+  service_touch(language, "case:add");
+  service_touch(language, "begin");
+  service_touch(language, "next");
+  service_touch(language, "next");
+  service_touch(language, "next");
+  Module extra = g_state.snapshot.batteries[0].stack.back();
+  extra.n = last + 1;
+  extra.serial = "SIM-NEW-9";
+  g_state.snapshot.batteries[0].stack.push_back(extra);
+  ++g_state.generation;
+  advance(600);
+  service_ui::step_now();
+  advance(600);
+  service_checked(directory, language, "service_new_battery");
+  service_touch(language, "answer:new_battery");
+  advance(800);
+  service_checked(directory, language, "service_scan");
+  g_camera.texts.push_back(battery_code::encode("pylontech", "SIM-OTHER-1"));
+  advance(400);
+  service_checked(directory, language, "service_scan_wrong");
+  g_camera.texts.push_back(battery_code::encode("pylontech", "SIM-NEW-9"));
+  advance(600);
+  service_ui::step_now();
+  if (!service_page("session", language)) return;
+  service_checked(directory, language, "service_closed");
+  if (!service_ui::machine().sessions().empty() && service_ui::machine().sessions().back().outcome != service::Outcome::kAdded) {
+    std::fprintf(stderr, "%s: the added battery did not close the session as added\n", language.c_str());
+    ++g_failures;
+  }
+  service_touch(language, "done");
+  service_touch(language, "back");
+  if (std::string(service_ui::page_name()) != "closed" || service_ui::blocked(node, device)) {
+    std::fprintf(stderr, "%s: the service view did not close or the group is still blocked\n", language.c_str());
+    ++g_failures;
+  }
+  load(sim::Scenario::kNormal);
+}
+
 void take_tester(const std::string& directory, const std::string& language) {
   tester::sim::SimLine line;
   tester_ui::Context context;
@@ -452,6 +577,7 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverters");
   take_scan(directory, language);
+  take_service(directory, language);
   // the settings: the card of state and the six sections; each section is checked for words cut short, cells out of their card and cells drawn over each other
   g_state.radio.state = "minor";   // another minor version: shown, and its update offered, without the warning that covers every page
   g_state.radio.coprocessor = "3.0.0";
@@ -661,7 +787,7 @@ ui::Actions setup_actions() {
   actions.value = [](const std::string& key) {
     // screen.off is a value set by hand, which its list shows as it is
     return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "screen.animations" ? "on" : key == "screen.off" ? "90" : key == "time.zone" ? "Europe/Madrid"
-                       : key == "time.ntp" ? "pool.ntp.org" : key == "eth.mask" ? "255.255.255.0" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : "");
+                       : key == "time.ntp" ? "pool.ntp.org" : key == "eth.mask" ? "255.255.255.0" : key == "link" || key == "wifi" || key == "server.tls" ? "off" : key == "service" ? "on" : "");
   };
   actions.apply = [](const std::string&, const std::string&) { return true; };
   actions.restart = [] {};
@@ -681,6 +807,16 @@ ui::Actions setup_actions() {
   actions.dump_erase = [] { return true; };
   actions.factory_reset = [] { return true; };
   actions.orders_switch = [](bool) { return true; };
+  actions.service_settings = [] {
+    service::Settings settings;
+    settings.local = true;   // the pictures show the mode switched on
+    return settings;
+  };
+  actions.service_load = [] { return g_service_book; };
+  actions.service_save = [](const std::string& book) { g_service_book = book; };
+  actions.service_now = [] { return static_cast<std::int64_t>(g_tick_ms) + g_service_skip_ms; };
+  actions.service_wall = [] { return std::int64_t{0}; };
+  actions.service_entropy = [] { static std::uint64_t n = 0x0123456789abcdefULL; return n += 0x1111; };
   actions.about = [] {
     return std::vector<std::pair<std::string, std::string>>{{"about_version", "0.0.0 (simulator)"}, {"about_idf", "-"}, {"about_image", "simulator"}, {"about_board", "simulator (no board)"}};
   };

@@ -167,11 +167,24 @@ is asked of the server that it did not already offer.
 
 Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). It has never run on a board, against a server or on a battery.
 
+## The battery service mode
+
+A person takes a battery out of a group, puts one in, or moves one to another group, and the screen keeps the session and guides it: Settings, Equipment, "Battery maintenance" (the switch `service.local` is off by default and is the screen's own, apart from any switch of the server). The decisions are in `core/service_session.hpp` (tested by `tests/test_service_session.cpp`, which compares the phases and the answers with `service_phases.json` of ARMOR-COMMON when it is next to this repository); the drawing is `main/service_ui.cpp` and the book of the sessions is kept in flash by `main/service_store.cpp`.
+
+- The cases are the short stop, the long retirement, the swap, the addition and the two linked sessions of a move (`move_out` in the group a battery leaves, `move_in` in the group it goes to, joined by the link id). An operator may open and close a short stop and an addition; a retirement, a swap, a move and "leave it retired" ask for the PIN session.
+- The order of a session is always: the group is switched off, the battery is taken out (or put in), the cables are changed when the chain changed, the group is switched on, and the screen compares what the group says with what it expected, by serial and never by place (the addresses are given again when the chain changes). While the group is off, out or half read nothing is a fault: no module absent, no zero charge.
+- It asks, and never registers by itself: a battery nobody expected (it is registered only from the QR of its label, never from a serial typed by hand, and only the one the group shows), a battery that does not answer, a count that does not fit, a voltage more than `service_voltage_mv` (500) from the group (it only warns) and two batteries with one serial (none is registered). A session past its time asks whether to keep waiting or leave the battery retired, and reminds on the screen every `service_reminder_min` minutes (60), never as an alert.
+- The stickers are the two codes of the family: the battery's `ARMOR-BAT:<brand>:<serial>` and the slot's `ARMOR-SLOT:<node>:<device>:<address>` (the port of the node and the address of the module on its bus); the camera reads both, and the web access prints the slot stickers on sheets of their own.
+- While a session is open on a group, the screen offers no order to a battery of that group.
+- The screen is not linked to the ARMOR server today: everything it does is kept, as the commands a server would be given (`solar_service_command`), in an outbox of at most 32 that a server takes later, and the screen says how many wait. A route for it on the server is still to be made.
+- Not tried on a board, on a battery or against a server; the pictures of `simulator/screens` show what the code draws with a made-up installation and a made-up camera.
+
 ## What is tested where
 
 | Part | Where | How |
 | --- | --- | --- |
 | The core | the computer | `ctest`: the host programs |
+| The battery service mode | the computer | `test_service_session` (phases against the shared table, the cases, the questions, the QR a new battery needs, a restart, the outbox); the view in `simulator/screens` |
 | The battery labels | the computer | `tests/test_labels.js` with node (`tests/check_labels.py` in `ctest`): the code of the QR against the vectors of `test_battery_code`, the QR read back, the sheets in printer dots; the print on the label printer and the scan of a printed QR are tried by hand |
 | The simulator | the computer | its readings are checked against the schemas of ARMOR-COMMON (`tests/check_simulator.py`) |
 | The files taken from the shared firmware base | the computer | `tests/check_base_copies.py` |

@@ -514,5 +514,16 @@ int main() {
     CHECK(wild.service_voltage_mv == 500 && wild.service_reminder_min == 60 && wild.service_default_min == 60);   // out of range: the usual figure
   }
 
+  // the figures can be set on the console, inside their ranges only
+  {
+    PanelConfig config;
+    CHECK(console_line(config, "set service.voltage 800").action == ConsoleAction::kSave && config.service_voltage_mv == 800 && screen_value(config, "service.voltage") == "800");
+    CHECK(console_line(config, "set service.reminder 15").action == ConsoleAction::kSave && config.service_reminder_min == 15 && screen_value(config, "service.reminder") == "15");
+    CHECK(console_line(config, "set service.minutes 240").action == ConsoleAction::kSave && config.service_default_min == 240 && screen_value(config, "service.minutes") == "240");
+    CHECK(console_line(config, "set service.voltage 49").action != ConsoleAction::kSave && console_line(config, "set service.voltage 5001").action != ConsoleAction::kSave);
+    CHECK(console_line(config, "set service.reminder 4").action != ConsoleAction::kSave && console_line(config, "set service.minutes 1441").action != ConsoleAction::kSave);
+    CHECK(console_line(config, "set service.minutes abc").action != ConsoleAction::kSave && config.service_voltage_mv == 800 && config.service_default_min == 240);
+  }
+
   FINISH("test_service_session");
 }

@@ -18,6 +18,7 @@
 #include "pin_gate.hpp"
 #include "radio_about.hpp"
 #include "server_link.hpp"
+#include "service_session.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
 #include "update_progress.hpp"
@@ -156,6 +157,15 @@ struct Actions {
   std::function<bool(std::uint32_t& known, std::uint8_t* grey, int width, int height)> camera_picture;
   std::function<bool(std::string& text)> camera_text;
   bool camera_simulated = false;   // a made-up camera (the screen simulator)
+  // The battery service mode (main/service_ui.cpp, core/service_session.hpp). `service_settings` gives the switch (service.local) and the figures of the settings file; the book of the
+  // sessions is kept across restarts by `service_load` and `service_save`; `service_now` is a monotonic clock in milliseconds, `service_wall` the wall clock (0 while it is not set) and
+  // `service_entropy` something unpredictable for the id of a session. Absent (`service_settings`): the screen has no service mode.
+  std::function<service::Settings()> service_settings;
+  std::function<std::string()> service_load;
+  std::function<void(const std::string&)> service_save;
+  std::function<std::int64_t()> service_now;
+  std::function<std::int64_t()> service_wall;
+  std::function<std::uint64_t()> service_entropy;
 };
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
@@ -175,6 +185,7 @@ void choose_chart(int chart, int range, int zoom_level = 0);
 void open_pin();
 void open_new_pin();                         // the pad of the first PIN, as a screen with a server set up and no PIN opens it
 void open_scan();                            // the view that reads a battery label with the camera, as its button does (nothing without Actions::camera_start)
+void open_service();                         // the battery service view, as its button in Settings, Equipment does (nothing without Actions::service_settings)
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();

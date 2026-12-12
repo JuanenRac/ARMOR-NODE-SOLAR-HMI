@@ -35,6 +35,8 @@
 #include "fw_trust.hpp"
 #include "link.hpp"
 #include "log_buffer.hpp"
+#include "service_session.hpp"
+#include "service_store.hpp"
 #include "screen_model.hpp"
 #include "gateway_rescue.hpp"
 #include "ota.hpp"
@@ -938,6 +940,30 @@ void start_screen() {
     actions.camera_picture = [](std::uint32_t& known, std::uint8_t* grey, int width, int height) { return armor::solarhmi::camera::picture(known, grey, width, height); };
     actions.camera_text = [](std::string& text) { return armor::solarhmi::camera::text(text); };
   }
+  // the battery service mode: the switch and the figures come from the settings (off by default), the book of the sessions is kept in flash, and the clocks are the board's
+  actions.service_settings = [] {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    armor::solarhmi::service::Settings settings;
+    settings.local = g_edited.service_local;
+    settings.max_voltage_delta_mv = g_edited.service_voltage_mv;
+    settings.reminder_minutes = g_edited.service_reminder_min;
+    settings.default_minutes = g_edited.service_default_min;
+    return settings;
+  };
+  actions.service_load = [] { return armor::solarhmi::service_store::load(); };
+  actions.service_save = [](const std::string& book) { armor::solarhmi::service_store::save(book); };
+  actions.service_now = [] { return now_ms(); };
+  actions.service_wall = [] {
+    const std::time_t now = std::time(nullptr);
+    return now > 1700000000 ? static_cast<std::int64_t>(now) * 1000 : std::int64_t{0};   // 0 while the clock has not been set
+  };
+  actions.service_entropy = [] {
+    std::uint8_t bytes[8];
+    armor::solarhmi::store::random_bytes(bytes, sizeof bytes);
+    std::uint64_t value = 0;
+    for (const std::uint8_t b : bytes) value = (value << 8) | b;
+    return value;
+  };
   if (!armor::solarhmi::ui::start(screen_state, actions)) ESP_LOGE(TAG, "the screen could not be built");
   armor::solarhmi::ui::splash();   // after it the screen is the summary; the board check stays in the settings page
   g_drawn_s.store(seconds_up());

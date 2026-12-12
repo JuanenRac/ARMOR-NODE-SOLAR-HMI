@@ -30,7 +30,7 @@ namespace armor::solarhmi::service {
 
 constexpr const char* kSyntheticPrefix = "SYN-";   // a key the owner makes for a battery that tells no serial (printed in its sticker); the contract reserves it
 constexpr std::size_t kMaxSessions = 4;            // groups in service at once on one screen
-constexpr std::size_t kMaxOutbox = 64;             // orders kept for a server that is not there; the oldest is never dropped silently (see Machine::outbox_full)
+constexpr std::size_t kMaxOutbox = 32;             // orders kept for a server that is not there; the oldest is never dropped silently (see Machine::outbox_full)
 constexpr int kMaxModules = 16;
 
 enum class Phase { kPreparing, kGroupOff, kRemoved, kRewired, kGroupOn, kVerifying, kAwaitingAnswer, kClosed, kCancelled };

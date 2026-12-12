@@ -21,6 +21,7 @@
 #include "radio_image.hpp"
 #include "radio_update.hpp"
 #include "scan_ui.hpp"
+#include "service_ui.hpp"
 #include "screen_text.hpp"
 #include "setup_choices.hpp"
 #include "web_api.hpp"
@@ -563,6 +564,9 @@ void on_answer(lv_event_t* event) {
     } else if (g_operation == Operation::kCheck) {   // nothing is sent: the link reads every battery again by itself
       g_notice = "check_reading";
       g_overlay = Overlay::kNotice;
+    } else if (service_ui::blocked(g_state.snapshot.batteries[g_battery].node, g_state.snapshot.batteries[g_battery].device)) {
+      g_notice = "sv_blocked";   // a service session is open on this group: no order to its batteries meanwhile
+      g_overlay = Overlay::kNotice;
     } else if (!g_actions.order_start) {
       order_not_taken();
     } else {
@@ -695,6 +699,14 @@ void scan_label() {
   context.found = [](std::size_t battery, int module) { show(Page::kCells, battery, module); };
   context.simulated = g_actions.camera_simulated;
   scan_ui::show(std::move(context), g_state.language);
+}
+
+// The battery service view (main/service_ui.cpp): the open sessions and the groups, the opening of a session and the assistant of each one.
+void service_open() { service_ui::show(g_state.language); }
+
+void on_service_open(lv_event_t*) {
+  touched();
+  lv_async_call([](void*) { service_open(); }, nullptr);
 }
 
 void on_scan(lv_event_t*) {
@@ -982,6 +994,13 @@ void on_sd(lv_event_t*) {
   touched();
   if (!may_set_up() || !g_actions.value || !g_actions.apply) return;
   g_actions.apply("sdcard", g_actions.value("sdcard") == "on" ? "off" : "on");
+  later();
+}
+
+void on_service_switch(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.value || !g_actions.apply) return;
+  g_actions.apply("service", g_actions.value("service") == "on" ? "off" : "on");
   later();
 }
 
@@ -1402,6 +1421,14 @@ void page_equipment() {
       switch_cell(0, word("orders_switch"), g_state.orders_on, on_orders_switch);
       group_row();
       group_text(word("orders_help"), kSoft);
+      group_close();
+    }
+    if (g_actions.service_settings) {   // the battery service mode: its own switch, off by default; the sessions it opens are never an order to a battery
+      group_open(word("sv_switch"));
+      switch_cell(0, word("sv_switch"), g_actions.value("service") == "on", on_service_switch);
+      group_button(1, word("sv_open"), kPanelHigh, on_service_open, 0, kAccent);
+      group_row();
+      group_text(word("sv_switch_help"), kSoft);
       group_close();
     }
     group_open(word("demo_switch"));   // like the server and the network, it takes effect at the restart
@@ -3590,6 +3617,34 @@ bool start(std::function<State()> state, Actions actions) {
   rebuild();
   lv_timer_create(tick, 500, nullptr);
   lv_timer_create(blink, 100, nullptr);
+  if (g_actions.service_settings) {
+    service_ui::Context context;
+    context.batteries = [] { return g_state.snapshot.batteries; };
+    context.now_ms = g_actions.service_now;
+    context.wall_ms = g_actions.service_wall;
+    context.settings = g_actions.service_settings;
+    context.admin = [] { return may_set_up(); };
+    context.load = g_actions.service_load;
+    context.save = g_actions.service_save;
+    context.entropy = g_actions.service_entropy;
+    context.linked = [] { return g_state.link == Link::kOnline; };
+    context.camera_start = g_actions.camera_start;
+    context.camera_stop = g_actions.camera_stop;
+    context.camera_state = g_actions.camera_state;
+    context.camera_picture = g_actions.camera_picture;
+    context.camera_text = g_actions.camera_text;
+    context.camera_simulated = g_actions.camera_simulated;
+    // a session past its time reminds on the screen itself (never as an alert), and only where nothing else is being asked
+    context.reminder = [](const std::string& line) {
+      if (g_overlay != Overlay::kNone || service_ui::is_open() || scan_ui::stage_name() != std::string("closed")) return;
+      lv_async_call([](void* data) {
+        std::string* banner = static_cast<std::string*>(data);
+        service_ui::show(g_state.language, *banner);
+        delete banner;
+      }, new std::string(line));
+    };
+    service_ui::init(std::move(context));
+  }
   return true;
 }
 
@@ -3639,6 +3694,7 @@ void open_pin() {
 void open_new_pin() { ask_pin_for(Page::kSettings); refresh(); }
 
 void open_scan() { scan_label(); }
+void open_service() { service_open(); }
 
 void type_pin(const std::string& digits) {
   g_digits = digits;

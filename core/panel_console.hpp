@@ -35,6 +35,7 @@ constexpr const char* kConsoleHelp =
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
     "set sdcard on|off (the microSD card of the board; at once)\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
+    "set service.voltage 50-5000 (mV a returning battery may differ from its group before it is told) | set service.reminder 5-1440 | set service.minutes 5-1440 (minutes)\n"
     "pin set DIGITS | pin forget | update URL\n"
     "slots | slot copy (the running image into the other slot) | slot switch (start the other slot: only a proved image)\n"
     "web account NAME PASSWORD (the one account of the web access) | web forget\n"
@@ -125,6 +126,13 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "demo") return switch_value(value, config.demo);
   if (key == "sdcard") return switch_value(value, config.sd_on);
   if (key == "service") return switch_value(value, config.service_local);
+  if (key == "service.voltage" || key == "service.reminder" || key == "service.minutes") {
+    int number = 0;
+    const bool volts = key == "service.voltage";
+    if (!seconds_value(value, number) || number < (volts ? 50 : 5) || number > (volts ? 5000 : 1440)) return false;
+    (volts ? config.service_voltage_mv : key == "service.reminder" ? config.service_reminder_min : config.service_default_min) = number;
+    return true;
+  }
   if (key == "wifi") return switch_value(value, config.wifi_on);
   if (key == "wifi.ssid") return text(config.ssid, kMaxSsid);
   if (key == "wifi.password") return text(config.wifi_password, kMaxWifiPassword);
@@ -254,6 +262,9 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "demo") return on(config.demo);
   if (key == "sdcard") return on(config.sd_on);
   if (key == "service") return on(config.service_local);
+  if (key == "service.voltage") return std::to_string(config.service_voltage_mv);
+  if (key == "service.reminder") return std::to_string(config.service_reminder_min);
+  if (key == "service.minutes") return std::to_string(config.service_default_min);
   if (key == "web.sources") return config.web_sources;
   const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
   if (side != nullptr) {
