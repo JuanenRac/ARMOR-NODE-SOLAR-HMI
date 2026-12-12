@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (38 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (40 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 38 Host-Programme |
+| Tests | 40 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -171,6 +171,9 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Batterie-Etiketten vom Webzugang: Eine Seite Etiketten listet die Batterien, die der Bildschirm kennt, und druckt Bögen von 150 x 100 mm mit sechs Etiketten von 50 x 50 mm für einen Thermo-Etikettendrucker mit 203 dpi, jedes mit einem QR `ARMOR-BAT:<Marke>:<Seriennummer>`, den die Seite selbst zeichnet, ohne Bibliothek. Auf einem Computer getestet; noch nicht auf einem Etikettendrucker gedruckt.
 * Eine Batterie über den QR ihres Etiketts finden: Wo die Frontkamera (OV02C10) antwortet, öffnet die Schaltfläche Scannen die Seite der Batterie, deren Etikett gezeigt wird, oder sagt, dass das Etikett zu einer Batterie gehört, die dieser Bildschirm nicht zeigt, oder dass es kein ARMOR-Batterie-Etikett ist. Die Kamera läuft nur, solange die Ansicht offen ist, und schaltet sich nach 60 s ab. Nicht auf einer Platine erprobt.
 * Die Zeile, die sagt, welche Zellen ein Modul ausgleicht, hat eine eigene Reihe unter den Zellwerten und liegt nicht mehr über der niedrigsten und höchsten Zelle.
+* Eine zweite Art Batterie-Etikett für die Steckplätze: ein Bogen mit sechs Etiketten von 50 x 50 mm, jedes mit dem QR `ARMOR-SLOT:<Knoten>:<Gerät>:<Richtung>` und daneben Knoten, Gruppe, Port und Adresse im Klartext, erzeugt von der Etiketten-Seite des Webzugangs. Am Computer getestet, noch nicht auf einem Etikettendrucker gedruckt.
+* Der Batterie-Wartungsassistent (Einstellung `service.local`, standardmäßig aus): Er führt Schritt für Schritt durch das zeitweise oder endgültige Entfernen eines Moduls, den Austausch oder das Hinzufügen; er kennt jede Batterie an ihrem Code, warnt nur, wenn eine Spannung um mehr als 500 mV abweicht, erinnert jede Stunde auf dem Bildschirm und kehrt nach einem Neustart zum selben Schritt zurück. Seine Befehle warten in einem Fach mit bis zu 32 Plätzen auf die Route `POST /api/v1/panel/solar/service` von ARMOR-SERVER, die es jetzt gibt; die Übergabe vom Bildschirm wurde nicht erprobt. Vom Simulator gezeichnet und am Computer getestet, nicht auf einer Platine.
+* Eine geschützte Route `POST /api/v1/update/push` nimmt ein von einem Computer gesendetes neues Firmware-Abbild an: standardmäßig aus (Einstellung `web.push`), verlangt Konto und Passwort, nimmt nur ein mit dem Schlüssel der Versionen signiertes und gegenüber dem laufenden neueres Abbild an und startet den anderen Slot, mit Rücknahme, wenn er nicht startet. Am Computer getestet, nicht auf einer Platine.
 
 ## 🔒 Sicherheit und Schutz
 
@@ -215,6 +218,8 @@ python -I tools/armor_ci_validate.py
 | `test_radio_update.cpp` | die Warnung zum Funkchip, der Nachweis seines Abbilds und jeder Schritt des Updates |
 | `test_config_import.cpp` | Import der auf die Karte exportierten Einstellungen, Einstellung für Einstellung |
 | `test_labels.js` | die Etiketten-Seite: der gezeichnete QR und der Bogen |
+| `test_service_session.cpp` | die Phasen, Fragen und Antworten des Batterie-Wartungsassistenten |
+| `test_push_gate.cpp` | jeder Grund, ein geschicktes Firmware-Abbild abzulehnen |
 | `check_font_glyphs.py` | die Schriften haben jedes Zeichen |
 | `check_simulator.py` | der Simulator folgt den Schemas |
 | `check_base_copies.py` | gemeinsame Dateien entsprechen der Quelle |
@@ -319,6 +324,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Die Batterie-Etiketten auf dem Etikettendrucker drucken und ausmessen.
 * Die Einstellungsbereiche, den Import der Einstellungen und das Update des Funkchips auf der Platine erproben.
 * Die Firmware-Slots und die Wartungsseite auf der Platine erproben.
+* Auf der Platine den Wartungsassistenten mit einer echten Batteriegruppe, den gedruckten Etikettenbogen der Steckplätze und ein von einem Computer geschicktes Abbild erproben.
 
 ## 🌍 Sprachen
 

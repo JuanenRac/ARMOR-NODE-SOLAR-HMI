@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.2.2-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (38 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (40 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 38 programmi host |
+| Test | 40 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -171,6 +171,9 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Etichette delle batterie dall'accesso web: una pagina Etichette elenca le batterie che lo schermo conosce e stampa fogli da 150 x 100 mm con sei etichette da 50 x 50 mm per una stampante termica di etichette da 203 dpi, ognuna con un QR `ARMOR-BAT:<marca>:<seriale>` che la pagina disegna da sé, senza librerie. Provato su un computer; non ancora stampato su una stampante di etichette.
 * Una batteria trovata dal QR della sua etichetta: dove la fotocamera frontale (OV02C10) risponde, un pulsante Scansiona apre la pagina della batteria la cui etichetta è mostrata, oppure dice che l'etichetta è di una batteria che questo schermo non mostra, o che non è un'etichetta di batteria ARMOR. La fotocamera funziona solo mentre la vista è aperta e si spegne dopo 60 s. Non provato su una scheda.
 * La riga che dice quali celle un modulo bilancia ha una riga propria sotto le cifre delle celle, non più sopra la cella più bassa e quella più alta.
+* Un secondo tipo di etichetta di batteria per gli slot: un foglio di sei etichette da 50 x 50 mm, ciascuna con il QR `ARMOR-SLOT:<nodo>:<dispositivo>:<direzione>` e nodo, gruppo, porta e indirizzo scritti accanto, prodotto dalla pagina delle etichette dell'accesso web. Provato su computer, non ancora stampato con una stampante di etichette.
+* L'assistente di manutenzione delle batterie (impostazione `service.local`, spenta per impostazione predefinita): guida la persona passo dopo passo a togliere un modulo per un po' o per sempre, a sostituirne uno o ad aggiungerne uno; conosce ogni batteria dal suo codice, avvisa soltanto se una tensione differisce di oltre 500 mV, ricorda sullo schermo ogni ora e dopo un riavvio torna allo stesso passo. I suoi ordini attendono in un vassoio fino a 32 per la rotta `POST /api/v1/panel/solar/service` di ARMOR-SERVER, che ora esiste; la consegna dallo schermo non è stata provata. Disegnato dal simulatore e provato su computer, non su una scheda.
+* Una rotta protetta `POST /api/v1/update/push` riceve una nuova immagine del firmware inviata da un computer: spenta per impostazione predefinita (impostazione `web.push`), chiede l'account e la sua password, accetta solo un'immagine firmata con la chiave delle versioni e più recente di quella in esecuzione, e avvia l'altro slot, tornando indietro se non parte. Provato su computer, non su una scheda.
 
 ## 🔒 Sicurezza e protezione
 
@@ -215,6 +218,8 @@ python -I tools/armor_ci_validate.py
 | `test_radio_update.cpp` | l'avviso del chip radio, la prova della sua immagine e ogni passo dell'aggiornamento |
 | `test_config_import.cpp` | l'importazione delle impostazioni esportate sulla scheda, una per una |
 | `test_labels.js` | la pagina delle etichette: il QR che disegna e il foglio |
+| `test_service_session.cpp` | le fasi, le domande e le risposte dell'assistente di manutenzione delle batterie |
+| `test_push_gate.cpp` | ogni motivo per rifiutare un'immagine del firmware inviata |
 | `check_font_glyphs.py` | i font hanno ogni carattere |
 | `check_simulator.py` | il simulatore rispetta gli schemi |
 | `check_base_copies.py` | i file condivisi coincidono con l'origine |
@@ -319,6 +324,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Stampare le etichette delle batterie sulla stampante di etichette e misurarle.
 * Provare sulla scheda le sezioni delle impostazioni, l'importazione delle impostazioni e l'aggiornamento del chip radio.
 * Provare sulla scheda gli slot del firmware e la pagina di manutenzione.
+* Provare sulla scheda l'assistente di manutenzione con un vero gruppo di batterie, il foglio stampato delle etichette degli slot e un'immagine inviata da un computer.
 
 ## 🌍 Lingue
 

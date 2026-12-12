@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（38 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
+**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（40 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
 
 ---
 
@@ -40,7 +40,7 @@
 | 成熟度 | 可用 |
 | 角色 | A.R.M.O.R. 的太阳能触摸屏（家族：Clients，上级：ARMOR-SERVER） |
 | 技术栈 | C++17 核心与模拟器、CMake；Python 检查 |
-| 测试 | 38 个主机程序 |
+| 测试 | 40 个主机程序 |
 | 电路板 | Guition JC1060P470C（ESP32-P4 搭配 ESP32-C6，7 英寸 1024 x 600）；已在板上运行，Wi-Fi 有已知限制 |
 | 运行环境 | 装有 CMake、C++17 编译器和 Python 3.11+ 的电脑 |
 | 真实硬件上 | 已运行：界面、服务器连接、设置和更新检查 |
@@ -171,6 +171,9 @@
 * 网页访问的电池标签：标签页列出屏幕已知的电池，并为 203 dpi 热敏标签打印机打印 150 x 100 mm 的页面，每页六张 50 x 50 mm 的标签，每张都带有由页面自己绘制（不用任何库）的二维码 `ARMOR-BAT:<品牌>:<序列号>`。已在电脑上测试；尚未在标签打印机上打印。
 * 通过标签二维码找到电池：前置摄像头（OV02C10）有响应时，扫描按钮会打开所示标签对应电池的页面；如果标签属于本屏幕未显示的电池，或不是 ARMOR 电池标签，则会如实说明。摄像头只在该视图打开期间运行，60 秒后关闭。未在电路板上试过。
 * 说明模块平衡哪些电芯的那一行现在在电芯数值下方单独占一行，不再压在最低和最高电芯上。
+* 第二种用于槽位的电池标签：一页六张 50 x 50 毫米的标签，每张带二维码 `ARMOR-SLOT:<节点>:<设备>:<方向>`，旁边以文字写明节点、分组、端口和地址，由网页访问的标签页生成。已在电脑上测试，尚未用标签打印机打印。
+* 电池维护助手（设置 `service.local`，默认关闭）：一步一步引导人暂时或永久取下模块、更换或添加模块；按代码识别每块电池，电压相差超过 500 mV 时只提示不拦截，每小时在屏幕上提醒一次，重启后回到同一步。它的指令放在最多 32 条的托盘里，等待 ARMOR-SERVER 的路由 `POST /api/v1/panel/solar/service`（该路由现已存在）；从屏幕交出指令尚未试过。由模拟器绘制，已在电脑上测试，未在电路板上试过。
+* 受保护的路由 `POST /api/v1/update/push` 接收从电脑发来的新固件映像：默认关闭（设置 `web.push`），需要账户及其密码，只接受用版本密钥签名且比正在运行的更新的映像，并启动另一个槽位，若无法启动则回退。已在电脑上测试，未在电路板上试过。
 
 ## 🔒 安全与防护
 
@@ -215,6 +218,8 @@ python -I tools/armor_ci_validate.py
 | `test_radio_update.cpp` | 无线芯片警告、其映像的验证和更新的每一步 |
 | `test_config_import.cpp` | 逐项导入导出到卡上的设置 |
 | `test_labels.js` | 标签页：它绘制的二维码和页面 |
+| `test_service_session.cpp` | 电池维护助手的阶段、提问和回答 |
+| `test_push_gate.cpp` | 拒绝推送固件映像的每个原因 |
 | `check_font_glyphs.py` | 字体包含全部字符 |
 | `check_simulator.py` | 模拟器符合模式 |
 | `check_base_copies.py` | 共享文件与来源一致 |
@@ -319,6 +324,7 @@ ARMOR-NODE-SOLAR-HMI/
 * 在标签打印机上打印电池标签并测量尺寸。
 * 在电路板上试验设置的各个部分、设置导入和无线芯片更新。
 * 在电路板上试验固件槽位和维护页面。
+* 在电路板上试验用真实电池组的维护助手、打印出的槽位标签页，以及从电脑推送的映像。
 
 ## 🌍 语言
 

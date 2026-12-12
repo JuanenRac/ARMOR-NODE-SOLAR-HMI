@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-38%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-40%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.2.2-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (38 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (40 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -40,7 +40,7 @@
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 38 programmes hôte |
+| Tests | 40 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -171,6 +171,9 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Étiquettes de batterie depuis l'accès web : une page Étiquettes liste les batteries que l'écran connaît et imprime des feuilles de 150 x 100 mm avec six étiquettes de 50 x 50 mm pour une imprimante thermique d'étiquettes de 203 ppp, chacune avec un QR `ARMOR-BAT:<marque>:<série>` que la page dessine elle-même, sans bibliothèque. Testé sur ordinateur ; pas encore imprimé sur une imprimante d'étiquettes.
 * Une batterie retrouvée par le QR de son étiquette : là où la caméra frontale (OV02C10) répond, un bouton Scanner ouvre la page de la batterie dont l'étiquette est montrée, ou dit que l'étiquette est d'une batterie que cet écran ne montre pas, ou que ce n'est pas une étiquette de batterie ARMOR. La caméra ne tourne que tant que la vue est ouverte et s'éteint après 60 s. Non essayé sur une carte.
 * La ligne qui dit quelles cellules un module équilibre a sa propre rangée sous les valeurs des cellules, et non plus sur la cellule la plus basse et la plus haute.
+* Un second type d'étiquette de batterie pour les emplacements : une feuille de six étiquettes de 50 x 50 mm, chacune avec le QR `ARMOR-SLOT:<nœud>:<appareil>:<direction>` et le nœud, le groupe, le port et l'adresse écrits à côté, produite par la page d'étiquettes de l'accès web. Testé sur ordinateur, pas encore imprimé sur une imprimante d'étiquettes.
+* L'assistant de maintenance des batteries (réglage `service.local`, éteint par défaut) : il guide la personne pas à pas pour retirer un module un moment ou pour toujours, en remplacer un ou en ajouter un ; il connaît chaque batterie par son code, avertit seulement si une tension diffère de plus de 500 mV, rappelle à l'écran chaque heure et reprend à la même étape après un redémarrage. Ses ordres attendent dans un bac de 32 au plus pour la route `POST /api/v1/panel/solar/service` d'ARMOR-SERVER, qui existe maintenant ; leur remise depuis l'écran n'a pas été essayée. Dessiné par le simulateur et testé sur ordinateur, pas sur une carte.
+* Une route protégée `POST /api/v1/update/push` reçoit une nouvelle image de micrologiciel envoyée depuis un ordinateur : éteinte par défaut (réglage `web.push`), elle demande le compte et son mot de passe, n'accepte qu'une image signée avec la clé des versions et plus récente que celle qui tourne, et démarre l'autre emplacement, en revenant en arrière s'il ne démarre pas. Testé sur ordinateur, pas sur une carte.
 
 ## 🔒 Sécurité et protection
 
@@ -215,6 +218,8 @@ python -I tools/armor_ci_validate.py
 | `test_radio_update.cpp` | l'avertissement de la puce radio, la preuve de son image et chaque étape de la mise à jour |
 | `test_config_import.cpp` | l'import des réglages exportés sur la carte, réglage par réglage |
 | `test_labels.js` | la page des étiquettes : le QR qu'elle dessine et la feuille |
+| `test_service_session.cpp` | les phases, questions et réponses de l'assistant de maintenance des batteries |
+| `test_push_gate.cpp` | chaque raison de refuser une image de micrologiciel envoyée |
 | `check_font_glyphs.py` | les polices ont chaque caractère |
 | `check_simulator.py` | le simulateur respecte les schémas |
 | `check_base_copies.py` | les fichiers partagés correspondent à leur source |
@@ -319,6 +324,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Imprimer les étiquettes de batterie sur l'imprimante d'étiquettes et les mesurer.
 * Essayer sur la carte les sections des réglages, l'import des réglages et la mise à jour de la puce radio.
 * Essayer sur la carte les emplacements du micrologiciel et la page de maintenance.
+* Essayer sur la carte l'assistant de maintenance avec un vrai groupe de batteries, la feuille imprimée d'étiquettes des emplacements et une image envoyée depuis un ordinateur.
 
 ## 🌍 Langues
 
