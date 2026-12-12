@@ -54,6 +54,10 @@ class PinGate {
  public:
   explicit PinGate(const PinPolicy& policy = {}) : policy_(policy) {}
 
+  // The figures of the settings file; read once at the start, before the record is restored. A session that is open keeps counting with the new figures.
+  void set_policy(const PinPolicy& policy) { policy_ = policy; }
+  const PinPolicy& policy() const { return policy_; }
+
   bool well_formed(std::string_view digits) const {
     if (digits.size() < policy_.min_digits || digits.size() > policy_.max_digits) return false;
     for (const char c : digits)

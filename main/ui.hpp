@@ -18,6 +18,7 @@
 #include "pin_gate.hpp"
 #include "radio_about.hpp"
 #include "server_link.hpp"
+#include "order_log.hpp"
 #include "service_session.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
@@ -91,6 +92,8 @@ struct Actions {
   std::function<bool(const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op)> order_start;
   std::function<bool(const std::string& serial, const std::string& pin)> order_execute;
   std::function<void()> order_dismiss;
+  // The history of the orders that ended, newest first (core/order_log.hpp), shown behind the PIN session from the Equipment section. Absent: no button.
+  std::function<std::vector<order::LogEntry>()> order_history;
   // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the sections of the settings offer no setup.
   std::function<std::string(const std::string& key)> value;
   std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused
@@ -170,7 +173,7 @@ struct Actions {
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
 // firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kClock, kImport };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kClock, kImport, kOrders };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

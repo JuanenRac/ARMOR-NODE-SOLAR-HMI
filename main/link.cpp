@@ -15,6 +15,8 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "order_log.hpp"
+#include "order_store.hpp"
 #include "ota.hpp"
 #include "psram_task.hpp"
 #include "freertos/FreeRTOS.h"
@@ -50,6 +52,7 @@ std::uint32_t g_history_generation = 0;
 LinkResult g_history_result = LinkResult::kOk;
 bool g_history_loading = false;
 order::BatteryOrder g_order;              // under g_lock
+order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_demo{false};          // set once by start(); with it the task below never runs
@@ -58,6 +61,35 @@ server_pin::PinContext g_pin;
 bool (*g_online)() = nullptr;             // written once, before the task starts
 
 std::int64_t now_ms() { return esp_timer_get_time() / 1000; }
+
+// The orders that ended go into the history (with g_lock held) ...
+void note_ended() {
+  const std::time_t wall = std::time(nullptr);
+  for (const order::Ended& ended : g_order.take_ended()) {
+    order::LogEntry entry;
+    entry.wall_s = wall > 1600000000 ? static_cast<std::int64_t>(wall) : 0;
+    entry.uptime_s = static_cast<std::uint32_t>(now_ms() / 1000);
+    entry.op = ended.op;
+    entry.node = ended.node;
+    entry.port = ended.port;
+    entry.serial_tail = ended.serial_tail;
+    entry.result = ended.result;
+    entry.code = ended.code;
+    g_log.add(std::move(entry));
+  }
+}
+
+// ... and are written to flash when the lock is not held.
+void save_log() {
+  std::string json;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (!g_log.dirty()) return;
+    json = g_log.to_json();
+    g_log.saved();
+  }
+  if (!order_store::save(json)) ESP_LOGW(TAG, "the history of the orders could not be saved");
+}
 
 esp_err_t on_event(esp_http_client_event_t* event) {
   auto* answer = static_cast<RawAnswer*>(event->user_data);
@@ -167,15 +199,21 @@ void run_order(PanelSession& session) {
   {
     std::lock_guard<std::mutex> guard(g_lock);
     job = g_order.next(now_ms(), g_orders_allowed.load());
+    note_ended();
   }
+  save_log();
   if (job.kind == order::Job::Kind::kNone) return;
   close_connection();
   const HttpAnswer answer = job.kind == order::Job::Kind::kLook ? session.get(job.path, now_ms()) : session.post(job.path, job.body, now_ms());
   close_connection();
   order::wipe(job.body);
-  std::lock_guard<std::mutex> guard(g_lock);
-  g_order.answered(job, answer, now_ms());
-  ESP_LOGI(TAG, "battery order: %s %s", order::status_key(g_order.view()), g_order.view().code.c_str());   // never the serial number nor a PIN
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_order.answered(job, answer, now_ms());
+    note_ended();
+    ESP_LOGI(TAG, "battery order: %s %s", order::status_key(g_order.view()), g_order.view().code.c_str());   // never the serial number nor a PIN
+  }
+  save_log();
 }
 
 void task(void*) {
@@ -322,8 +360,25 @@ bool order_execute(const std::string& serial, const std::string& pin) {
 }
 
 void order_dismiss() {
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_order.dismiss();
+    note_ended();
+  }
+  save_log();
+}
+
+void order_history_load() {
+  const std::string saved = order_store::load();
   std::lock_guard<std::mutex> guard(g_lock);
-  g_order.dismiss();
+  if (!saved.empty()) g_log.from_json(saved);
+}
+
+std::vector<order::LogEntry> order_history() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  std::vector<order::LogEntry> out;
+  for (std::size_t i = 0; const order::LogEntry* entry = g_log.newest(i); ++i) out.push_back(*entry);
+  return out;
 }
 
 order::View order_view() {

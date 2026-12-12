@@ -5,7 +5,10 @@
 #include <cstdint>
 #include <string>
 
+#include <vector>
+
 #include "battery_order.hpp"
+#include "order_log.hpp"
 #include "panel_config.hpp"
 #include "server_link.hpp"
 #include "solar_data.hpp"
@@ -37,6 +40,9 @@ bool order_start(const std::string& node, int port, const std::string& serial, c
 bool order_execute(const std::string& serial, const std::string& pin);
 void order_dismiss();
 order::View order_view();
+// The history of the orders that ended (core/order_log.hpp), kept in flash: loaded once at the start, newest first. Every order that ends is in it, with how it ended and why; no PIN.
+void order_history_load();
+std::vector<order::LogEntry> order_history();
 // "off", or what the last turn ended with, for the console.
 const char* last_result();
 

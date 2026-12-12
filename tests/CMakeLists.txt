@@ -195,3 +195,7 @@ add_executable(test_scan_model test_scan_model.cpp)
 target_include_directories(test_scan_model PRIVATE "${CORE}")
 target_link_libraries(test_scan_model PRIVATE Threads::Threads)
 add_test(NAME test_scan_model COMMAND test_scan_model)
+# the history of the orders sent to the server, the orders that end into it, and the figures of the PIN session that the settings file gives
+add_executable(test_order_log test_order_log.cpp)
+target_include_directories(test_order_log PRIVATE "${CORE}")
+add_test(NAME test_order_log COMMAND test_order_log)

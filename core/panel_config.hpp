@@ -61,10 +61,24 @@ struct PanelConfig {
   int service_voltage_mv = 500;     // a battery that rejoins a group with more difference than this to the others is told (it only warns; 50 to 5000)
   int service_reminder_min = 60;    // a session past its time is reminded on the screen every so many minutes, never as an alert (5 to 1440)
   int service_default_min = 60;     // the time a session is opened for, and what "keep waiting" adds (5 to 1440)
+  int pin_idle_s = 60;              // the PIN session ends after this long without a touch (10 to 3600); read at the start
+  int pin_session_s = 300;          // and never lasts longer than this (30 to 3600); read at the start
+  int pin_attempts = 3;             // wrong PINs before the first lock (1 to 10); read at the start
+  int pin_lock_s = 60;              // the first lock, in seconds (10 to 3600); each following one doubles up to fifteen minutes; read at the start
   bool battery_orders = false;      // send the order that resets the counters of a battery; off by default, turned on only at the screen with the PIN (never from the console or the web)
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
+
+// The rules of the PIN session as the settings file gives them (the other figures of the policy keep their usual values).
+inline PinPolicy pin_policy(const PanelConfig& config) {
+  PinPolicy policy;
+  policy.idle_ms = static_cast<std::int64_t>(config.pin_idle_s) * 1000;
+  policy.session_ms = static_cast<std::int64_t>(config.pin_session_s) * 1000;
+  policy.attempts = static_cast<unsigned>(config.pin_attempts);
+  policy.lock_ms = static_cast<std::int64_t>(config.pin_lock_s) * 1000;
+  return policy;
+}
 
 constexpr std::size_t kMaxHost = 128, kMaxUser = 64, kMaxPassword = 128, kMaxSsid = 32, kMaxWifiPassword = 63;
 constexpr int kMaxScreenOff = 86400;   // a day: more is the same as never
@@ -171,6 +185,10 @@ inline std::string config_json(const PanelConfig& config) {
       .field("web_edit", config.web_edit)
       .field("screen_brightness", config.screen_brightness)
       .field("animations", config.animations)
+      .field("pin_idle_s", config.pin_idle_s)
+      .field("pin_session_s", config.pin_session_s)
+      .field("pin_attempts", config.pin_attempts)
+      .field("pin_lock_s", config.pin_lock_s)
       .field("battery_orders", config.battery_orders)
       .field("demo", config.demo)
       .field("sd_on", config.sd_on)
@@ -230,6 +248,10 @@ inline PanelConfig read_config(std::string_view text) {
   config.web_edit = document.bool_or("web_edit", false);
   config.screen_brightness = static_cast<int>(document.integer_or("screen_brightness", 80, kMinBrightness, 100));
   config.animations = document.bool_or("animations", true);
+  config.pin_idle_s = static_cast<int>(document.integer_or("pin_idle_s", 60, 10, 3600));
+  config.pin_session_s = static_cast<int>(document.integer_or("pin_session_s", 300, 30, 3600));
+  config.pin_attempts = static_cast<int>(document.integer_or("pin_attempts", 3, 1, 10));
+  config.pin_lock_s = static_cast<int>(document.integer_or("pin_lock_s", 60, 10, 3600));
   config.battery_orders = document.bool_or("battery_orders", false);
   config.demo = document.bool_or("demo", false);
   config.sd_on = document.bool_or("sd_on", false);

@@ -144,6 +144,8 @@ The start-up picture, the About page and the web access show one emblem drawn wi
 | An operation is offered only when the server allows it, the data is fresh, the PIN session is open and the person confirmed | `core/write_gate.hpp` |
 | The order is sent only while the switch of the screen is on: off by default, turned on only at the screen with the PIN, never from the console or the web | `core/panel_console.hpp`, `main/app_main.cpp` |
 | A step that may have changed a battery is never repeated, and silence after the second step is "unknown" | `core/battery_order.hpp` |
+| How long the PIN session lasts, its idle end, the wrong tries before a lock and the first lock are settings of the file (`pin_idle_s`, `pin_session_s`, `pin_attempts`, `pin_lock_s`), read at the start and not changeable from the web | `core/panel_config.hpp`, `core/pin_gate.hpp` |
+| Every order that ends, or is dropped before it leaves, is written in a history kept in flash (forty lines, no PIN, only the end of the serial number), shown behind the PIN session | `core/order_log.hpp`, `main/link.cpp` |
 
 A short PIN hashed in flash does not resist somebody who can read the flash: the board has to encrypt it. Whatever the screen allows, the server decides every order on its own, and
 writing to batteries is off in the server unless an administrator turns it on.

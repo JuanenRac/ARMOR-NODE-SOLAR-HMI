@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <ctime>
 #include <utility>
 #include <vector>
 
@@ -99,7 +100,7 @@ Page g_page = Page::kSummary;
 // The pages under Settings: its own, the six sections and the pages a section opens (About, the equipment firmware); the navigation bar lights Settings for all of them.
 bool in_settings(Page page) {
   return page == Page::kSettings || page == Page::kNetwork || page == Page::kScreen || page == Page::kEquipment || page == Page::kCard || page == Page::kUpdates || page == Page::kSystem ||
-         page == Page::kAbout || page == Page::kFirmware || page == Page::kImport;
+         page == Page::kAbout || page == Page::kFirmware || page == Page::kImport || page == Page::kOrders;
 }
 std::size_t g_battery = 0;
 int g_module = 1;
@@ -667,6 +668,12 @@ void on_lock(lv_event_t*) {
 void on_about(lv_event_t*) {
   touched();
   g_page = Page::kAbout;
+  later();
+}
+
+void on_orders_history(lv_event_t*) {   // the history of the orders opens from the Equipment section (behind the PIN session)
+  touched();
+  g_page = Page::kOrders;
   later();
 }
 
@@ -1422,6 +1429,7 @@ void page_equipment() {
     if (g_actions.orders_switch) {   // turned on only with the PIN session open (on_orders_switch), never from the console nor from a browser
       group_open(word("orders_switch"));
       switch_cell(0, word("orders_switch"), g_state.orders_on, on_orders_switch);
+      if (g_actions.order_history) group_button(1, word("oh_button"), kPanelHigh, on_orders_history, 0, kAccent);
       group_row();
       group_text(word("orders_help"), kSoft);
       group_close();
@@ -3055,6 +3063,38 @@ void page_import() {
   box(g_content, 12, y + 8, 1, 1, kBack, 0);
 }
 
+// The history of the orders sent from this screen: when, what, to which battery and how it ended. Behind the PIN session; it never shows a PIN nor a whole serial number.
+void page_orders() {
+  section_head("oh_button", "oh_help");
+  if (!may_set_up() || !g_actions.order_history) {
+    locked_card();
+    section_end();
+    return;
+  }
+  const std::vector<order::LogEntry> entries = g_actions.order_history();
+  group_open(word("oh_button"));
+  if (entries.empty()) group_text(word("oh_empty"), kSoft);
+  for (const order::LogEntry& entry : entries) {
+    std::string when = "--";
+    if (entry.wall_s > 0) {
+      const std::time_t seconds = static_cast<std::time_t>(entry.wall_s);
+      char stamp[24];
+      std::tm local{};
+      if (localtime_r(&seconds, &local) != nullptr && std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H:%M", &local) > 0) when = stamp;
+    }
+    const std::string key = "oh_" + entry.result;
+    const bool known = entry.result == "done" || entry.result == "partial" || entry.result == "failed" || entry.result == "refused" || entry.result == "not_sent";
+    const std::uint32_t colour = entry.result == "done" ? kOk : entry.result == "partial" || entry.result == "not_sent" ? kWarn : kAlarm;
+    std::string line = when + "   " + word(entry.op == "fault_clear" ? "clear_faults" : "reset_counters") + "   " + entry.node + " / " + word("order_port_label") + " " + std::to_string(entry.port);
+    if (!entry.serial_tail.empty()) line += " / ..." + entry.serial_tail;
+    line += "   " + word(known ? key : std::string("oh_unknown"));
+    if (!entry.code.empty()) line += " (" + entry.code + ")";
+    group_text(line, colour);
+  }
+  group_close();
+  section_end();
+}
+
 // The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.
 void page_about() {
   brand::emblem(g_content, 170, 166, 424, animations_on());
@@ -3305,6 +3345,7 @@ void rebuild() {
     case Page::kUpdates: page_updates(); break;
     case Page::kSystem: page_system(); break;
     case Page::kAbout: page_about(); break;
+    case Page::kOrders: page_orders(); break;
     case Page::kHistory: page_history(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;

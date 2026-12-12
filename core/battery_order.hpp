@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "json.hpp"
 #include "server_link.hpp"
@@ -55,6 +56,24 @@ struct View {
   std::string model;   // what the node says answers on that port, once armed
   std::string op = kOperation;   // what is asked: kOperation or kClearFaults
   std::uint32_t revision = 0;   // goes up with every change, so that the screen knows when to draw again
+};
+
+// The word the history keeps for how an order ended.
+inline const char* result_word(Result result) {
+  switch (result) {
+    case Result::kDone: return "done";
+    case Result::kPartial: return "partial";
+    case Result::kFailed: return "failed";
+    case Result::kRefused: return "refused";
+    case Result::kNotSent: return "not_sent";
+    default: return "unknown";
+  }
+}
+
+// An order that ended, as the history wants it (taken with take_ended). The serial number is only its last characters.
+struct Ended {
+  std::string op, node, serial_tail, result, code;
+  int port = 0;
 };
 
 struct Job {
@@ -110,6 +129,7 @@ class BatteryOrder {
     id_.clear();
     doubt_.clear();
     keep(serial, pin);
+    serial_tail_ = serial.size() > 4 ? serial.substr(serial.size() - 4) : serial;
     enter(Phase::kSendingArm, now_ms);
     return true;
   }
@@ -126,12 +146,20 @@ class BatteryOrder {
   // be taken back, so it is followed to its end.
   void dismiss() {
     if (view_.phase == Phase::kSendingExecute || view_.phase == Phase::kSent || view_.phase == Phase::kIdle) return;
+    if (view_.phase != Phase::kFinished) note_ended(Result::kNotSent, "dismissed");   // an order dropped before it left is in the history too
     forget_secrets();
     ++number_;   // an answer still on its way is for nobody
     out_ = false;
     const std::uint32_t revision = view_.revision + 1;
     view_ = View{};
     view_.revision = revision;
+  }
+
+  // The orders that ended since the last call, oldest first, for the history; the caller writes them down.
+  std::vector<Ended> take_ended() {
+    std::vector<Ended> out;
+    out.swap(ended_);
+    return out;
   }
 
   // What to ask the server now, if anything. `allowed`: the switch of this screen is still on, asked again before each step leaves. One job at a time: `answered` ends it.
@@ -301,7 +329,12 @@ class BatteryOrder {
     since_ms_ = now_ms;
     ++view_.revision;
   }
+  void note_ended(Result result, const std::string& code) {
+    if (ended_.size() >= 8) ended_.erase(ended_.begin());
+    ended_.push_back(Ended{view_.op, view_.node, serial_tail_, result_word(result), code, view_.port});
+  }
   void finish(Result result, const std::string& code) {
+    note_ended(result, code);
     forget_secrets();
     view_.phase = Phase::kFinished;
     view_.result = result;
@@ -310,7 +343,8 @@ class BatteryOrder {
   }
 
   View view_;
-  std::string id_, serial_, pin_, doubt_;
+  std::string id_, serial_, pin_, doubt_, serial_tail_;
+  std::vector<Ended> ended_;
   std::int64_t since_ms_ = 0;
   std::uint32_t number_ = 0;
   bool out_ = false;

@@ -860,6 +860,7 @@ void start_screen() {
     return armor::solarhmi::net::order_execute(serial, pin);
   };
   actions.order_dismiss = [] { armor::solarhmi::net::order_dismiss(); };
+  actions.order_history = [] { return armor::solarhmi::net::order_history(); };
   actions.update_install = [] { return armor::solarhmi::update_check::install(); };
   actions.update_check_now = [] { return armor::solarhmi::update_check::check_now(); };
   actions.slots = [] { return armor::solarhmi::ota::slots(); };
@@ -1008,8 +1009,10 @@ extern "C" void app_main(void) {
 
   if (armor::solarhmi::store::start()) {
     g_config = armor::solarhmi::store::load_config();
+    g_pin.set_policy(armor::solarhmi::pin_policy(g_config));   // the figures of the settings file, before the record is restored
     g_pin.restore(armor::solarhmi::store::load_pin(), now_ms());   // before any other task exists
     armor::solarhmi::web::load_account();
+    armor::solarhmi::net::order_history_load();
   }
   g_edited = g_config;
   armor::solarhmi::web::install_tls_memory();   // before anything uses TLS

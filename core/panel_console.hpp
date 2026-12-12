@@ -37,6 +37,7 @@ constexpr const char* kConsoleHelp =
     "set sdcard on|off (the microSD card of the board; at once)\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
     "set service.voltage 50-5000 (mV a returning battery may differ from its group before it is told) | set service.reminder 5-1440 | set service.minutes 5-1440 (minutes)\n"
+    "set pin.idle 10-3600 (seconds without a touch that end the PIN session) | set pin.session 30-3600 (longest PIN session) | set pin.attempts 1-10 (wrong PINs before a lock) | set pin.lock 10-3600 (first lock, seconds; used after 'restart')\n"
     "pin set DIGITS | pin forget | update URL\n"
     "slots | slot copy (the running image into the other slot) | slot switch (start the other slot: only a proved image)\n"
     "web account NAME PASSWORD (the one account of the web access) | web forget\n"
@@ -132,6 +133,15 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
     const bool volts = key == "service.voltage";
     if (!seconds_value(value, number) || number < (volts ? 50 : 5) || number > (volts ? 5000 : 1440)) return false;
     (volts ? config.service_voltage_mv : key == "service.reminder" ? config.service_reminder_min : config.service_default_min) = number;
+    return true;
+  }
+  if (key == "pin.idle" || key == "pin.session" || key == "pin.attempts" || key == "pin.lock") {
+    int number = 0;
+    const bool tries = key == "pin.attempts";
+    const bool idle = key == "pin.idle";
+    const bool session = key == "pin.session";
+    if (!seconds_value(value, number) || number < (tries ? 1 : idle ? 10 : session ? 30 : 10) || number > (tries ? 10 : 3600)) return false;
+    (tries ? config.pin_attempts : idle ? config.pin_idle_s : session ? config.pin_session_s : config.pin_lock_s) = number;
     return true;
   }
   if (key == "wifi") return switch_value(value, config.wifi_on);
@@ -268,6 +278,10 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "service.voltage") return std::to_string(config.service_voltage_mv);
   if (key == "service.reminder") return std::to_string(config.service_reminder_min);
   if (key == "service.minutes") return std::to_string(config.service_default_min);
+  if (key == "pin.idle") return std::to_string(config.pin_idle_s);
+  if (key == "pin.session") return std::to_string(config.pin_session_s);
+  if (key == "pin.attempts") return std::to_string(config.pin_attempts);
+  if (key == "pin.lock") return std::to_string(config.pin_lock_s);
   if (key == "web.sources") return config.web_sources;
   const IpSettings* side = key.substr(0, 4) == "eth." ? &config.ethernet : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? &config.wifi_net : nullptr;
   if (side != nullptr) {
