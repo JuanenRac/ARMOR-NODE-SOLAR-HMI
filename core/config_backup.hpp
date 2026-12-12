@@ -182,6 +182,13 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
     }
   }
   // another server or account is somebody else to send an order to: the switch of the orders goes off
+  // and the password kept for the old server is never offered to the new one: when the file moves the screen to another server and brings no password of its own, the
+  // saved one is dropped (and named among the passwords that change), so it has to be typed again
+  const bool server_moved = out.next.host != current.host || out.next.port != current.port || out.next.tls != current.tls || out.next.fingerprint != current.fingerprint || out.next.user != current.user;
+  if (server_moved && out.next.password == current.password && !current.password.empty()) {
+    out.next.password.clear();
+    out.secrets_replaced.emplace_back("server.password");
+  }
   const PanelConfig& next = out.next;
   if (next.host != current.host || next.port != current.port || next.tls != current.tls || next.fingerprint != current.fingerprint || next.user != current.user || next.password != current.password)
     out.next.battery_orders = false;

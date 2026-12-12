@@ -35,14 +35,14 @@ int main() {
   const PanelConfig source = installed();
   const std::uint32_t few = backup::kLeastIterations;
 
-  // without a passphrase: no secret, and the passwords of the screen that reads it are kept
+  // without a passphrase: no secret, and the password of the radio network of the screen that reads it is kept; the one of the server is dropped, as the file moves the screen to another server
   const std::string open = backup::save(source, "", kSalt, kNonce);
   CHECK(!open.empty() && open.find("secret-") == std::string::npos && open.find("\"secrets\"") == std::string::npos);
   PanelConfig other;
   CHECK(screen_set(other, "server.password", "kept-password"));
   other.battery_orders = true;
   backup::Loaded got = backup::load(other, open, "");
-  CHECK(got.error.empty() && !got.has_secrets && got.secrets_replaced.empty() && got.next.password == "kept-password" && got.next.host == "192.0.2.10" && got.next.language == "es");
+  CHECK(got.error.empty() && !got.has_secrets && got.secrets_replaced.size() == 1 && got.secrets_replaced[0] == "server.password" && got.next.password.empty() && got.next.host == "192.0.2.10" && got.next.language == "es");
   CHECK(!got.changed.empty() && !got.next.battery_orders);
 
   // a short passphrase saves nothing

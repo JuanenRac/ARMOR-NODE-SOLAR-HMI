@@ -119,7 +119,8 @@ void compatibility() {
     CHECK(p.missing.size() == now_table.size() - old_table.size());
     CHECK(p.lines.size() == old_table.size());
     CHECK(same_as(p.next, source, old_table));
-    CHECK(p.next.password == screen.password && p.next.wifi_password == screen.wifi_password);   // no secrets in that file: the passwords of the screen stay
+    CHECK(p.next.wifi_password == screen.wifi_password);   // no secrets in that file: the password of the radio network stays
+    CHECK(p.next.password == (from_defaults ? std::string() : screen.password));   // the one of the server goes with the server it was for
   }
   // the export of today, export then import, setting by setting, with and without the passwords
   restore::Preview p = restore::preview(PanelConfig{}, backup::save(every, "", kSalt, kNonce), "");
@@ -173,11 +174,22 @@ int main() {
   CHECK(screen_set(screen, "server.password", "kept-password"));
   screen.battery_orders = true;
   restore::Preview p = restore::preview(screen, open, "");
-  CHECK(p.error.empty() && !p.has_secrets && p.secrets.empty() && p.restart && p.orders_off && !p.token.empty());
+  CHECK(p.error.empty() && !p.has_secrets && p.secrets.size() == 1 && p.restart && p.orders_off && !p.token.empty());
   CHECK(has_line(p, "server.host", "", "192.0.2.10") && has_line(p, "server.user", "", "wall") && has_line(p, "language", "en", "es"));
-  CHECK(p.next.password == "kept-password" && !p.next.battery_orders && p.base.battery_orders && restore::same_settings(p.base, screen));
+  CHECK(p.next.password.empty() && p.secrets.size() == 1 && p.secrets[0] == "server.password" && !p.next.battery_orders && p.base.battery_orders && restore::same_settings(p.base, screen));
   const std::string shown = restore::preview_json(p);
   CHECK(shown.find("kept-password") == std::string::npos && shown.find("\"before\":\"en\"") != std::string::npos && shown.find("\"token\":\"" + p.token + "\"") != std::string::npos);
+
+  // the same server in the file keeps the password; another user on the same address loses it too
+  PanelConfig same_server = source;
+  CHECK(screen_set(same_server, "server.password", "kept-password"));
+  CHECK(screen_set(same_server, "language", "de"));
+  restore::Preview kept_pw = restore::preview(same_server, open, "");
+  CHECK(kept_pw.error.empty() && kept_pw.next.password == "kept-password" && kept_pw.secrets.empty());
+  PanelConfig other_user = same_server;
+  CHECK(screen_set(other_user, "server.user", "someone-else"));
+  restore::Preview other_pw = restore::preview(other_user, open, "");
+  CHECK(other_pw.error.empty() && other_pw.next.password.empty() && other_pw.secrets.size() == 1);
 
   // only settings used at once: no restart, the switch of the orders stays
   PanelConfig near = source;

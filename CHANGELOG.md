@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **A settings file that moves the screen to another server no longer keeps the password of the old one:** when an imported file (with no passwords of its own) changes the server address, port, encryption, fingerprint or user, the password saved for the previous server is dropped, so it can never be sent to the new one, and the preview names `server.password` among the passwords that change. A file that leaves the server as it is keeps the password. Host tests `test_config_import` and `test_config_backup`.
+
 - **C and C++ sources keep LF line endings on every machine:** `.gitattributes` sets `eol=lf` for `*.c`, `*.h`, `*.cpp` and `*.hpp`, so a working copy made on Windows no longer shows the generated `main/web_files.cpp` as changed when only its stat data differs.
 
 - **The README tells the labels of the slots, the battery maintenance assistant and the protected push of a firmware image,** in the eight languages, with the two new test files.
