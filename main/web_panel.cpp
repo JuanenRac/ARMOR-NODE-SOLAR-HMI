@@ -38,6 +38,7 @@
 #include "mbedtls/pkcs5.h"
 #include "mbedtls/platform.h"
 #include "ota.hpp"
+#include "push_gate.hpp"
 #include "store.hpp"
 #include "tester_store.hpp"
 #include "tls_cert.hpp"
@@ -386,6 +387,37 @@ esp_err_t upload_image(httpd_req_t* request) {
   return sent;
 }
 
+// A firmware image pushed by ARMOR Studio (core/push_gate.hpp): the body is the image, the signature of its manifest is in X-Armor-Signature and the current password of the account in
+// X-Armor-Password. It is open only while "Firmware sent from Studio" is on at the screen (not the switch of changes from the web: it is its own, off by default), and asks for what the
+// factory reset asks for, a signed-in account and its password with the waits of a sign-in. The image then goes the way of an image sent by a browser (upload_image): the signature of the
+// manifest, the SHA-256, the program, the board and a newer version are proved while it is written to the OTHER slot, which is set to start only when all of them hold.
+esp_err_t push_image(httpd_req_t* request, const std::string& user) {
+  const std::string password = header_of(request, push::kPasswordHeader), signature = header_of(request, push::kSignatureHeader);
+  push::Request asked;
+  asked.switch_on = g_pages.settings().push_on;
+  asked.signed_in = !user.empty();
+  asked.password = password;
+  asked.signature = signature;
+  asked.length = request->content_len;
+  const push::Refusal refused = push::admit(asked);
+  if (refused != push::Refusal::kNone) {
+    ESP_LOGW(TAG, "a firmware image pushed from the web was refused: %s", push::code(refused));
+    return send_json(request, status_line(push::status(refused)), error_json(push::code(refused)));
+  }
+  json::Writer check;
+  check.begin_object().field("user", user).field("password", password).end_object();
+  LoginAnswer answer;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
+    if (answer.status == 200) g_gate->logout(answer.token);
+  }
+  if (answer.status == 401) return send_json(request, status_line(403), error_json("wrong_credentials"));
+  if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+  ESP_LOGW(TAG, "a firmware image is being pushed from the web by a signed-in account");
+  return upload_image(request);
+}
+
 esp_err_t post_answer(httpd_req_t* request) {
   esp_err_t answered = ESP_OK;
   if (!admitted(request, answered)) return answered;
@@ -404,12 +436,13 @@ esp_err_t post_answer(httpd_req_t* request) {
   std::string body;
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
-      route != Route::kUpload && route != Route::kDumpErase && route != Route::kFactoryReset &&
+      route != Route::kUpload && route != Route::kPush && route != Route::kDumpErase && route != Route::kFactoryReset &&
       route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
       route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kImportPreview && route != Route::kImportApply)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
+  if (route == Route::kPush) return push_image(request, user);   // its own switch and its own order of refusals (core/push_gate.hpp)
   if (user.empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
   if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
   if (route == Route::kUpload) return upload_image(request);   // its body is the image: it is not read into memory

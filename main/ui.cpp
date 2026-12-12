@@ -73,7 +73,7 @@ constexpr SetupField kSetupFields[] = {
     {"wifi.dhcp", "ip_dhcp", true, false},           {"wifi.ip", "ip_address", false, false},         {"wifi.mask", "ip_mask", false, false},
     {"wifi.gw", "ip_gateway", false, false},         {"wifi.dns", "ip_dns", false, false},
     // the web access
-    {"web", "web_switch", true, false},              {"web.edit", "web_edit", true, false},          {"web.sources", "web_sources", false, false},
+    {"web", "web_switch", true, false},              {"web.edit", "web_edit", true, false},          {"web.push", "web_push", true, false},          {"web.sources", "web_sources", false, false},
     {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
     // chosen from their lists, in cells of their own
     {"screen.brightness", "brightness", false, false},
@@ -1353,6 +1353,9 @@ void page_network() {
   group_row();
   field_cell(0, "web.sources", true);
   group_row();
+  field_cell(0, "web.push");   // ARMOR Studio may push a signed firmware image (core/push_gate.hpp): its own switch, off by default
+  group_row();
+  group_text(word("web_push_help"), kSoft);
   if (g_state.web_running) {
     std::string where;
     if (!g_state.address.empty()) {

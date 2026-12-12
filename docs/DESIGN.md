@@ -179,12 +179,17 @@ A person takes a battery out of a group, puts one in, or moves one to another gr
 - The screen is not linked to the ARMOR server today: everything it does is kept, as the commands a server would be given (`solar_service_command`), in an outbox of at most 32 that a server takes later, and the screen says how many wait. A route for it on the server is still to be made.
 - Not tried on a board, on a battery or against a server; the pictures of `simulator/screens` show what the code draws with a made-up installation and a made-up camera.
 
+## Firmware pushed from ARMOR Studio
+
+`POST /api/v1/update/push` (`core/push_gate.hpp`) takes an image as its body, the signature of its manifest in `X-Armor-Signature` and the current password of the signed-in account in `X-Armor-Password`. It is closed unless "Firmware from Studio" (`web.push`) is on at the screen or on the console: off by default, never switched from the web access or by an imported file, and independent of the switch of changes from the web. Once the gate lets it in (switch, account, password checked with the waits of a sign-in, form of the signature, size of the image) the image goes the way of an image sent by a browser (`ota::install_upload`): it is written to the OTHER application slot while its SHA-256 is worked out, and the slot is set to start only when the signature of the manifest holds with the key of the releases, and the image is for this program and this board and is newer than the one that runs. The new image is on probation until the screen is up, and the board goes back to the previous slot when it is not. An older image is refused (going back is the slots page, or the older image in the other slot).
+
 ## What is tested where
 
 | Part | Where | How |
 | --- | --- | --- |
 | The core | the computer | `ctest`: the host programs |
 | The battery service mode | the computer | `test_service_session` (phases against the shared table, the cases, the questions, the QR a new battery needs, a restart, the outbox); the view in `simulator/screens` |
+| The push of a firmware from Studio | the computer | `test_push_gate` (the order of the refusals, the signature form, the size, the route, the switch); the install itself is the one of the browser upload |
 | The battery labels | the computer | `tests/test_labels.js` with node (`tests/check_labels.py` in `ctest`): the code of the QR against the vectors of `test_battery_code`, the QR read back, the sheets in printer dots; the print on the label printer and the scan of a printed QR are tried by hand |
 | The simulator | the computer | its readings are checked against the schemas of ARMOR-COMMON (`tests/check_simulator.py`) |
 | The files taken from the shared firmware base | the computer | `tests/check_base_copies.py` |

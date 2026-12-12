@@ -32,6 +32,7 @@ constexpr const char* kConsoleHelp =
     "set time.zone ID (for example Europe/Madrid) | set time.ntp HOST\n"
     "set web on|off (web access, HTTPS) | set web.http on|off (also over plain HTTP, the same pages) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
     "set web.edit on|off (a signed-in browser may change settings) | set screen.brightness 10-100 | set screen.animations on|off\n"
+    "set web.push on|off (ARMOR Studio may push a signed firmware image to the other slot; off by default)\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
     "set sdcard on|off (the microSD card of the board; at once)\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
@@ -156,6 +157,7 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "web") return switch_value(value, config.web_on);
   if (key == "web.http") return switch_value(value, config.web_http);
   if (key == "web.edit") return switch_value(value, config.web_edit);
+  if (key == "web.push") return switch_value(value, config.push_on);
   if (key == "screen.animations") return switch_value(value, config.animations);
   if (key == "screen.brightness") {
     int percent = 0;
@@ -217,7 +219,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += side("ethernet", config.ethernet) + side("wifi", config.wifi_net);
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
-  out += "web changes " + std::string(on(config.web_edit)) + " brightness " + std::to_string(config.screen_brightness) + " % animations " + on(config.animations) + "\n";
+  out += "web changes " + std::string(on(config.web_edit)) + " studio push " + on(config.push_on) + " brightness " + std::to_string(config.screen_brightness) + " % animations " + on(config.animations) + "\n";
   out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + "\n";
   out += std::string("battery orders ") + on(config.battery_orders) + " (turned on only at the screen, with the PIN)\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
@@ -257,6 +259,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "web") return on(config.web_on);
   if (key == "web.http") return on(config.web_http);
   if (key == "web.edit") return on(config.web_edit);
+  if (key == "web.push") return on(config.push_on);
   if (key == "screen.brightness") return std::to_string(config.screen_brightness);
   if (key == "screen.animations") return on(config.animations);
   if (key == "demo") return on(config.demo);

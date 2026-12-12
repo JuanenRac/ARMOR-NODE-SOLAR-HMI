@@ -56,6 +56,7 @@ struct PanelConfig {
   bool animations = true;           // things move on the screen (energy flow, sun, battery, soft pulse, transitions, start-up picture)
   bool sd_on = false;               // use the microSD card of the board (main/sd_card.hpp); off by default: it shares its controller with the radio
   bool demo = false;                // demonstration mode (core/demo_plant.hpp): made-up readings, the link to the server is not started; read at the start
+  bool push_on = false;             // ARMOR Studio may push a firmware image to this screen (POST /api/v1/update/push, core/push_gate.hpp); off by default, switched only at the screen or on the console, never from the web
   bool service_local = false;       // the battery service mode may be opened and closed at the screen itself (core/service_session.hpp); off by default, separate from the server's switch
   int service_voltage_mv = 500;     // a battery that rejoins a group with more difference than this to the others is told (it only warns; 50 to 5000)
   int service_reminder_min = 60;    // a session past its time is reminded on the screen every so many minutes, never as an alert (5 to 1440)
@@ -173,6 +174,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("battery_orders", config.battery_orders)
       .field("demo", config.demo)
       .field("sd_on", config.sd_on)
+      .field("push_on", config.push_on)
       .field("service_local", config.service_local)
       .field("service_voltage_mv", config.service_voltage_mv)
       .field("service_reminder_min", config.service_reminder_min)
@@ -231,6 +233,7 @@ inline PanelConfig read_config(std::string_view text) {
   config.battery_orders = document.bool_or("battery_orders", false);
   config.demo = document.bool_or("demo", false);
   config.sd_on = document.bool_or("sd_on", false);
+  config.push_on = document.bool_or("push_on", false);
   config.service_local = document.bool_or("service_local", false);
   config.service_voltage_mv = static_cast<int>(document.integer_or("service_voltage_mv", 500, 50, 5000));
   config.service_reminder_min = static_cast<int>(document.integer_or("service_reminder_min", 60, 5, 1440));
