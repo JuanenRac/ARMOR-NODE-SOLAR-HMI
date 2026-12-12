@@ -81,5 +81,33 @@ int main() {
   CHECK(!battery_code::encodable(std::string(65, 'p'), "A"));
   CHECK(!battery_code::encodable("", "A") && !battery_code::encodable("pylontech", ""));
   for (const armor::json::Value& v : encode->items) CHECK(battery_code::encodable(v.string_or("brand", ""), v.string_or("serial", "")));
+  // the code of a slot sticker: the vectors the web page is held to as well, the limits of its fields and that it is never taken for a battery label
+  const armor::json::Value* slots = vectors.get("slot_encode");
+  const armor::json::Value* slot_reject = vectors.get("slot_reject");
+  CHECK(slots != nullptr && slot_reject != nullptr);
+  if (slots == nullptr || slot_reject == nullptr) FINISH("test_battery_code");
+  CHECK(slots->items.size() >= 4 && slot_reject->items.size() >= 10);
+  for (const armor::json::Value& v : slots->items) {
+    const std::string node = v.string_or("node", ""), device = v.string_or("device", ""), code = v.string_or("code", "");
+    const int position = static_cast<int>(v.number_or("position", 0));
+    CHECK(battery_code::slot_encodable(node, device, position));
+    CHECK(battery_code::slot_encode(node, device, position) == code);
+    const auto back = battery_code::slot_decode(code);
+    CHECK(back && back->node == node && back->device == device && back->position == position);
+    CHECK(!battery_code::decode(code));
+  }
+  for (const armor::json::Value& v : slot_reject->items) {
+    CHECK(v.is_string() && !battery_code::slot_decode(v.text));
+    if (battery_code::slot_decode(v.text)) std::printf("  slot taken: %s\n", v.text.c_str());
+  }
+  CHECK(!battery_code::slot_decode(battery_code::encode("pylontech", "PPT1")));
+  CHECK(battery_code::slot_decode("ARMOR-SLOT:" + std::string(64, 'a') + ":battery-1:16"));
+  CHECK(!battery_code::slot_decode("ARMOR-SLOT:" + std::string(65, 'a') + ":battery-1:16"));
+  CHECK(!battery_code::slot_encodable("solar-1", "battery-1", 0) && !battery_code::slot_encodable("solar-1", "battery-1", 17));
+  CHECK(!battery_code::slot_encodable("Solar-1", "battery-1", 4) && !battery_code::slot_encodable("", "battery-1", 4) && !battery_code::slot_encodable("solar-1", "", 4));
+  for (int position = battery_code::kSlotMin; position <= battery_code::kSlotMax; ++position) {
+    const auto back = battery_code::slot_decode(battery_code::slot_encode("solar-1", "battery-3", position));
+    CHECK(back && back->position == position && back->device == "battery-3");
+  }
   FINISH("test_battery_code");
 }

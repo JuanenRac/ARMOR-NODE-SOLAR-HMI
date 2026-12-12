@@ -41,5 +41,31 @@
     {"maker": "JK", "brand": "jk"},
     {"maker": "", "brand": "unknown"},
     {"maker": "É--", "brand": "unknown"}
+  ],
+  "slot_encode": [
+    {"node": "solar-1", "device": "battery-1", "position": 4, "code": "ARMOR-SLOT:solar-1:battery-1:4"},
+    {"node": "nodo-solar-1", "device": "battery-1", "position": 3, "code": "ARMOR-SLOT:nodo-solar-1:battery-1:3"},
+    {"node": "nodo-solar-1", "device": "battery-2", "position": 16, "code": "ARMOR-SLOT:nodo-solar-1:battery-2:16"},
+    {"node": "a_b", "device": "x9", "position": 1, "code": "ARMOR-SLOT:a_b:x9:1"}
+  ],
+  "slot_reject": [
+    "",
+    "ARMOR-SLOT:",
+    "ARMOR-SLOT:solar-1:battery-1",
+    "ARMOR-SLOT:solar-1:battery-1:0",
+    "ARMOR-SLOT:solar-1:battery-1:17",
+    "ARMOR-SLOT:solar-1:battery-1:04",
+    "ARMOR-SLOT:solar-1:battery-1:4:5",
+    "ARMOR-SLOT:Solar-1:battery-1:4",
+    "ARMOR-SLOT:solar-1:battery-1:-1",
+    "ARMOR-SLOT:solar-1:battery-1:",
+    "ARMOR-SLOT::battery-1:4",
+    "ARMOR-SLOT:solar-1::4",
+    "ARMOR-SLOT:solar 1:battery-1:4",
+    "ARMOR-SLOT:solar-1:battery-1:4 ",
+    "armor-slot:solar-1:battery-1:4",
+    " ARMOR-SLOT:solar-1:battery-1:4",
+    "ARMOR-BAT:pylontech:PPT1",
+    "ARMOR-SLOT:solar-1:battery-1:\u0664"
   ]
 }

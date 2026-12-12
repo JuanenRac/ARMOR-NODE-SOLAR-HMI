@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Stickers for the slots of the batteries, on sheets of their own (to be built: it changes the web page):** the Labels page has a second kind, Slots, beside Batteries. A slot sticker is the second code of the battery service mode: a QR with `ARMOR-SLOT:<node>:<device>:<position>` (the node, the battery port of the node and the address of the module on the bus of that port, 1 to 16, as the owner chose; a module that changes its address needs the sticker of its slot printed again) and, in plain type, the node, the group (the battery port), the console port and the address, with the code itself in small type under them. They are listed from the modules that say an address, print on sheets of 150 x 100 mm with six stickers of 50 x 50 mm like the battery labels but never on the same sheet, with the same copies and first place choice. The code is written and read by `core/battery_code.hpp` (`slot_encode`, `slot_decode`, `slot_encodable`) and written the same by `panel/labels.js` (`slotCode`, `decodeSlotCode`, `slotSheets`), both held to the shared vectors in `tests/battery_code_vectors.json` (`slot_encode`, `slot_reject`, also the ones of the shared contract). Texts in eight languages. Host tests: `test_battery_code`, `test_labels.js`; not tried on a printer.
+
 ## [0.2.2] - The front camera works on the board and the QR of a label can be read
 
 - **The screen no longer restarts when it reads a QR:** the decoder of the codes holds a 9 KB data stream on the stack while it decodes, and the task of the camera had 6 KB; it now has 16 KB (it is only alive while the scan view is open and gives it back after). Tried on a board up to the first code that reached the decoder.

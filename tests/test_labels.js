@@ -35,6 +35,38 @@ check(LABELS.decodeBatteryCode('ARMOR-BAT:pylontech:' + 'A'.repeat(64)) !== null
 check(LABELS.decodeBatteryCode('ARMOR-BAT:pylontech:' + 'A'.repeat(65)) === null, 'a field of 65 bytes is refused');
 check(LABELS.decodeBatteryCode('ARMOR-BAT:pylontech:' + '%41'.repeat(65)) === null, 'a field of 65 escaped bytes is refused');
 
+// ---- the code of the QR of a slot, the same vectors as tests/test_battery_code.cpp and the slot sheets ---------------------------------------------
+for (const v of vectors.slot_encode) {
+  check(LABELS.slotFits(v.node, v.device, v.position), 'slot fits ' + v.code);
+  check(LABELS.slotCode(v.node, v.device, v.position) === v.code, 'slot code of ' + JSON.stringify(v));
+  const back = LABELS.decodeSlotCode(v.code);
+  check(back !== null && back.node === v.node && back.device === v.device && back.position === v.position, 'slot round trip of ' + v.code);
+  check(LABELS.decodeBatteryCode(v.code) === null, 'a slot code is not a battery code: ' + v.code);
+}
+for (const text of vectors.slot_reject) check(LABELS.decodeSlotCode(text) === null, 'slot reject ' + JSON.stringify(text));
+check(LABELS.decodeSlotCode('ARMOR-BAT:pylontech:PPT1') === null, 'a battery code is not a slot code');
+check(!LABELS.slotFits('solar-1', 'battery-1', 0) && !LABELS.slotFits('solar-1', 'battery-1', 17) && !LABELS.slotFits('Solar', 'battery-1', 1), 'a slot out of range or with capitals has no code');
+{
+  const words = { slot: 'Slot', group: 'Group', port: 'Port', address: 'Addr.' };
+  const entries = [];
+  for (let n = 1; n <= 7; n++) entries.push({ node: 'nodo-solar-1', device: 'battery-1', port: 1, address: n });
+  const pages = LABELS.slotSheets(entries, 1, 1, words);
+  check(pages.length === 2 && pages[0].labels === 6 && pages[1].labels === 1, 'seven slot stickers make two sheets of their own');
+  const paths = pages[0].items.filter((item) => item.tag === 'path');
+  check(paths.length === 6, 'a QR on each of the six slot stickers');
+  const texts = pages[0].items.filter((item) => item.tag === 'text').map((item) => item.text);
+  for (const wanted of ['SLOT', 'nodo-solar-1', 'battery-1', 'Port 1 · Addr. 1', 'ARMOR-SLOT:nodo-solar-1:battery-1:1']) check(texts.includes(wanted), 'the sticker says ' + wanted);
+  const none = LABELS.slotSheets([{ node: 'nodo-solar-1', device: 'battery-1', port: 1, address: 0 }], 1, 1, words);
+  check(none[0].items.filter((item) => item.tag === 'path').length === 0, 'no address, no QR');
+  const second = LABELS.slotSheets([entries[0]], 2, 5, words);
+  check(second.length === 1 && second[0].labels === 2, 'start at 5 uses the last two places of the first sheet');
+  // every length stays a whole number of printer dots and inside the sheet
+  for (const page of pages) for (const item of page.items) for (const key of ['x', 'y']) if (item.attributes[key] !== undefined) check(Number.isInteger(item.attributes[key]) && item.attributes[key] >= 0 && item.attributes[key] < LABELS.SHEET_W, 'slot item ' + key + ' in the sheet');
+  // a battery sheet is unchanged by the generalised sheets()
+  const bat = LABELS.sheets([{ brand: 'pylontech', maker: 'Pylontech', model: 'US2000C', serial: 'PPT1', node: 'n', device: 'battery-1', port: 1, address: 2 }], 1, 1, words);
+  check(bat.length === 1 && bat[0].items.some((item) => item.tag === 'path'), 'battery sheets still draw their QR');
+}
+
 // ---- the parts of the encoder against published values ---------------------------------------------------------------------------------
 // the bytes each version holds in byte mode at level M
 check(JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(LABELS.capacity)) === JSON.stringify([14, 26, 42, 62, 84, 106, 122, 152, 180, 213]), 'byte capacity of versions 1-10 at M');

@@ -57,6 +57,33 @@ const LABELS = (() => {
     return brand === null || serial === null ? null : { brand, serial };
   }
 
+  // ---- the code of the QR of a slot: ARMOR-SLOT:<node>:<device>:<position> ----------------------------------------------------------
+  // The second sticker of the service mode (the same text as core/battery_code.hpp slot_encode and as slot_code of ARMOR-COMMON): the node, the battery port of the node (`device`)
+  // and the ADDRESS of the module on the bus of that port, 1 to 16. Node and device are lowercase letters, digits, '-' and '_'; nothing in it is secret.
+  const SLOT_PREFIX = 'ARMOR-SLOT:';
+  const SLOT_MIN = 1, SLOT_MAX = 16;
+  const slotName = (text) => typeof text === 'string' && text.length > 0 && text.length <= MAX_FIELD && /^[a-z0-9_-]+$/.test(text);
+  const slotPosition = (n) => Number.isInteger(n) && n >= SLOT_MIN && n <= SLOT_MAX;
+
+  // Whether the slot has a code the screen can read back: a valid node and device and an address from 1 to 16 (a battery that says no module has no slot).
+  function slotFits(node, device, position) {
+    return slotName(node) && slotName(device) && slotPosition(position);
+  }
+
+  function slotCode(node, device, position) {
+    return SLOT_PREFIX + node + ':' + device + ':' + position;
+  }
+
+  // The node, the device and the address of a scanned slot code, or null (core/battery_code.hpp slot_decode()).
+  function decodeSlotCode(text) {
+    if (typeof text !== 'string' || !text.startsWith(SLOT_PREFIX)) return null;
+    const parts = text.slice(SLOT_PREFIX.length).split(':');
+    if (parts.length !== 3 || !/^[0-9]{1,2}$/.test(parts[2])) return null;
+    const position = Number(parts[2]);
+    if (String(position) !== parts[2] || !slotFits(parts[0], parts[1], position)) return null;
+    return { node: parts[0], device: parts[1], position };
+  }
+
   // ---- the QR: byte mode, error correction M, versions 1 to 10 -----------------------------------------------------------------------
   // Per version: the error correction codewords of a block, then the blocks of the first group and their data codewords, then those of the second group.
   const BLOCKS_M = [null, [10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0], [16, 4, 27, 0, 0], [18, 4, 31, 0, 0],
@@ -340,6 +367,25 @@ const LABELS = (() => {
     return items;
   }
 
+  // The label of one SLOT at (left, top): the QR of ARMOR-SLOT, and in plain type the node, the group (the battery port of the node), the console port and the address on its bus, so that
+  // a person can read what the code says. `entry`: node, device, port, address. `words`: slot, group, port, address (in the language of the page). A slot with no address has no QR.
+  function slotItems(entry, left, top, words) {
+    const items = [];
+    const qr = slotFits(entry.node, entry.device, entry.address) ? qrItem(slotCode(entry.node, entry.device, entry.address), left + 8, top + 8) : null;
+    if (qr) items.push(qr);
+    const column = left + 8 + QR_BOX + 4, columnRoom = left + LABEL - 12 - column;
+    items.push(text(column, top + 44, String(words.slot).toUpperCase(), 28, 16, columnRoom));
+    if (entry.node) items.push(text(column, top + 96, entry.node, 36, 14, columnRoom));
+    if (entry.device) items.push(text(column, top + 136, words.group, 20, 20, columnRoom), text(column, top + 172, entry.device, 30, 14, columnRoom));
+    const wideRoom = LABEL - 24;
+    const place = [entry.port ? words.port + ' ' + entry.port : '', entry.address ? words.address + ' ' + entry.address : ''].filter(Boolean).join(' · ');
+    if (place) items.push(text(left + 12, top + 296, place, 52, 20, wideRoom));
+    const where = [entry.node, entry.device, entry.address].filter(Boolean).join(' / ');
+    if (where) items.push(text(left + 12, top + 350, where, 24, 14, wideRoom));
+    if (qr) items.push(text(left + 12, top + 384, slotCode(entry.node, entry.device, entry.address), 20, 10, wideRoom));
+    return items;
+  }
+
   // Faint cut marks at the border of a sheet, where the columns and the row meet it: 1 dot wide, 3 mm long, never across a label.
   function cutMarks() {
     const mark = (x, y, width, height) => ({ tag: 'rect', attributes: { x, y, width, height, fill: INK, 'shape-rendering': 'crispEdges' } });
@@ -349,8 +395,10 @@ const LABELS = (() => {
     return out;
   }
 
-  // Every sheet: `copies` labels of each entry, the first one at `start` (1 to 6, left to right then the row below) so that a sheet already begun is used up.
-  function sheets(entries, copies, start, words) {
+  // Every sheet: `copies` labels of each entry, the first one at `start` (1 to 6, left to right then the row below) so that a sheet already begun is used up. `draw` makes the items of
+  // one label (labelItems for batteries, slotItems for slots): the two kinds are never mixed on a sheet, the page makes the sheets of one kind at a time.
+  function sheets(entries, copies, start, words, draw) {
+    const make = draw || labelItems;
     const queue = [];
     for (const entry of entries) for (let c = 0; c < copies; c++) queue.push(entry);
     const out = [];
@@ -358,14 +406,17 @@ const LABELS = (() => {
     for (const entry of queue) {
       const page = Math.floor(position / PER_SHEET), cell = position % PER_SHEET;
       while (out.length <= page) out.push({ items: cutMarks(), labels: 0 });
-      out[page].items.push(...labelItems(entry, (cell % COLUMNS) * LABEL, Math.floor(cell / COLUMNS) * LABEL, words));
+      out[page].items.push(...make(entry, (cell % COLUMNS) * LABEL, Math.floor(cell / COLUMNS) * LABEL, words));
       out[page].labels++;
       position++;
     }
     return out;
   }
 
-  const result = { PREFIX, MAX_FIELD, codeFits, batteryCode, decodeBatteryCode, BLOCKS_M, ALIGNMENT, capacity, dataCodewords, rsDivisor, rsRemainder, formatBits, versionBits, codewordsOf,
+  // The sheets of slot stickers: a page of their own, never sharing a sheet with battery labels.
+  const slotSheets = (entries, copies, start, words) => sheets(entries, copies, start, words, slotItems);
+
+  const result = { PREFIX, MAX_FIELD, codeFits, batteryCode, decodeBatteryCode, SLOT_PREFIX, slotFits, slotCode, decodeSlotCode, slotItems, slotSheets, BLOCKS_M, ALIGNMENT, capacity, dataCodewords, rsDivisor, rsRemainder, formatBits, versionBits, codewordsOf,
     encodeQr, penalty, DOTS_PER_MM, SHEET_W, SHEET_H, LABEL, PER_SHEET, QR_BOX, QUIET, MIN_MODULE, INK, qrItem, labelItems, cutMarks, sheets };
   return Object.freeze(result);
 })();

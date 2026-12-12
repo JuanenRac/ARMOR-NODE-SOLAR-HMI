@@ -373,7 +373,8 @@ function invertersPage(data) {
 // ---- the battery labels --------------------------------------------------------------------------------------------------------
 // Labels of 50 x 50 mm, six on a sheet of 150 x 100 mm, for a 203 dpi thermal printer (labels.js draws them in whole printer dots). Anybody signed in may print: a label only shows
 // what this page already reads. What was ticked is kept while the page is drawn again.
-const labelChoice = { chosen: new Set(), copies: 1, start: 1 };
+// The page has two modes: the labels of the batteries and, on sheets of their own, the stickers of the slots (the second code of the service mode, ARMOR-SLOT).
+const labelChoice = { chosen: new Set(), slotChosen: new Set(), copies: 1, start: 1, mode: 'batteries' };
 
 // One entry for each module of each battery, or one for a battery that says no module; each with the label the board made of it (core/web_solar.hpp).
 function labelEntries(view) {
@@ -387,9 +388,16 @@ function labelEntries(view) {
   return out;
 }
 
-function labelSheets(entries) {
-  const words = { port: t('port'), address: t('lbl_address') };
-  return LABELS.sheets(entries, labelChoice.copies, labelChoice.start, words).map((sheet) => {
+// One entry for each module that says its address on the bus: the slot it sits in (node, battery port of the node, console port and address). A battery that says no module has no slot.
+function slotEntries(view) {
+  return labelEntries(view).filter((entry) => entry.address).map((entry) => ({ key: entry.node + '/' + entry.device + '/' + entry.address, node: entry.node, device: entry.device,
+    port: entry.port, address: entry.address }));
+}
+
+function labelSheets(entries, slots) {
+  const words = { port: t('port'), address: t('lbl_address'), slot: t('lbl_slot'), group: t('lbl_group') };
+  const sheetsOf = slots ? LABELS.slotSheets : LABELS.sheets;
+  return sheetsOf(entries, labelChoice.copies, labelChoice.start, words).map((sheet) => {
     const svg = svgEl('svg', { viewBox: '0 0 ' + LABELS.SHEET_W + ' ' + LABELS.SHEET_H, width: '150mm', height: '100mm', role: 'img', 'aria-label': t('labels') },
       svgEl('rect', { width: LABELS.SHEET_W, height: LABELS.SHEET_H, fill: '#fff' }));
     for (const item of sheet.items) svg.append(svgEl(item.tag, item.attributes, item.text ? document.createTextNode(item.text) : null));
@@ -433,10 +441,15 @@ function printLabels(svgs, said) {
 }
 
 function labelsPage(data) {
-  const entries = labelEntries(data.view);
-  if (!entries.length) return [...linkNotes(data), card(t('labels'), el('p', { class: 'muted' }, t('lbl_none')))];
-  const usable = entries.filter((entry) => entry.serial);
-  const chosen = () => usable.filter((entry) => labelChoice.chosen.has(entry.key));
+  const slots = labelChoice.mode === 'slots';
+  const entries = slots ? slotEntries(data.view) : labelEntries(data.view);
+  const mode = choice([['batteries', t('lbl_mode_batteries')], ['slots', t('lbl_mode_slots')]], labelChoice.mode);
+  mode.addEventListener('change', () => { labelChoice.mode = mode.value; draw(); });
+  const modeField = field(t('lbl_mode'), mode);
+  if (!entries.length) return [...linkNotes(data), card(t('labels'), modeField, el('p', { class: 'muted' }, t(slots ? 'lbl_slot_none' : 'lbl_none')))];
+  const picked = slots ? labelChoice.slotChosen : labelChoice.chosen;
+  const usable = slots ? entries.filter((entry) => LABELS.slotFits(entry.node, entry.device, entry.address)) : entries.filter((entry) => entry.serial);
+  const chosen = () => usable.filter((entry) => picked.has(entry.key));
   const said = el('div', {});
   const preview = el('div', { class: 'label-preview' });
   const count = el('p', { class: 'muted' });
@@ -445,7 +458,7 @@ function labelsPage(data) {
   const boxes = [];
   const refresh = () => {
     const list = chosen();
-    const sheets = labelSheets(list);
+    const sheets = labelSheets(list, slots);
     preview.replaceChildren(...sheets);
     count.textContent = t('lbl_count') + ': ' + list.length * labelChoice.copies + ' · ' + t('lbl_sheets') + ': ' + sheets.length;
     printButton.disabled = !list.length;
@@ -453,25 +466,29 @@ function labelsPage(data) {
   };
   all.disabled = !usable.length;
   all.addEventListener('change', () => {
-    for (const entry of usable) if (all.checked) labelChoice.chosen.add(entry.key); else labelChoice.chosen.delete(entry.key);
+    for (const entry of usable) if (all.checked) picked.add(entry.key); else picked.delete(entry.key);
     for (const box of boxes) if (!box.disabled) box.checked = all.checked;
     refresh();
   });
   const body = el('tbody', {});
   for (const entry of entries) {
     const box = el('input', { type: 'checkbox', 'aria-label': entry.key });
-    box.checked = labelChoice.chosen.has(entry.key) && Boolean(entry.serial);
-    box.disabled = !entry.serial;
+    const usableEntry = usable.includes(entry);
+    box.checked = picked.has(entry.key) && usableEntry;
+    box.disabled = !usableEntry;
     box.addEventListener('change', () => {
-      if (box.checked) labelChoice.chosen.add(entry.key); else labelChoice.chosen.delete(entry.key);
+      if (box.checked) picked.add(entry.key); else picked.delete(entry.key);
       refresh();
     });
     boxes.push(box);
-    body.append(el('tr', {}, el('td', {}, box), el('td', {}, entry.node + ' / ' + entry.device + (entry.address ? ' · ' + entry.address : '')), el('td', {}, entry.model || '-'),
+    if (slots) body.append(el('tr', {}, el('td', {}, box), el('td', {}, entry.node), el('td', {}, entry.device), el('td', {}, entry.port ? String(entry.port) : '-'), el('td', {}, String(entry.address)),
+      el('td', { class: 'mono' }, usableEntry ? LABELS.slotCode(entry.node, entry.device, entry.address) : '-')));
+    else body.append(el('tr', {}, el('td', {}, box), el('td', {}, entry.node + ' / ' + entry.device + (entry.address ? ' · ' + entry.address : '')), el('td', {}, entry.model || '-'),
       entry.serial ? el('td', { class: 'mono' }, entry.serial) : el('td', { class: 'muted' }, t('lbl_no_serial')), el('td', {}, entry.firmware || '-'), el('td', {}, entry.chip || '-')));
   }
-  const head = el('thead', {}, el('tr', {}, el('th', {}, ''), el('th', {}, t('lbl_battery')), el('th', {}, t('model')), el('th', {}, t('lbl_serial')), el('th', {}, t('lbl_firmware')),
-    el('th', {}, t('chip'))));
+  const head = el('thead', {}, slots
+    ? el('tr', {}, el('th', {}, ''), el('th', {}, t('lbl_node')), el('th', {}, t('lbl_group')), el('th', {}, t('port')), el('th', {}, t('lbl_address')), el('th', {}, t('lbl_slot_code')))
+    : el('tr', {}, el('th', {}, ''), el('th', {}, t('lbl_battery')), el('th', {}, t('model')), el('th', {}, t('lbl_serial')), el('th', {}, t('lbl_firmware')), el('th', {}, t('chip'))));
   const counts = [];
   for (let n = 1; n <= 12; n++) counts.push([String(n), String(n)]);
   const copies = choice(counts, String(labelChoice.copies));
@@ -482,15 +499,15 @@ function labelsPage(data) {
     const list = chosen();
     if (!list.length) {
       said.className = 'err';
-      said.textContent = t('lbl_pick');
+      said.textContent = t(slots ? 'lbl_slot_pick' : 'lbl_pick');
       return;
     }
     said.textContent = '';
-    printLabels(labelSheets(list), said);
+    printLabels(labelSheets(list, slots), said);
   });
   refresh();
   return [...linkNotes(data), wide(
-    card(t('labels'), el('p', { class: 'muted' }, t('lbl_help')), el('label', { class: 'label-pick' }, all, t('lbl_select_all')),
+    card(t('labels'), modeField, el('p', { class: 'muted' }, t(slots ? 'lbl_slot_help' : 'lbl_help')), el('label', { class: 'label-pick' }, all, t('lbl_select_all')),
       el('div', { class: 'scroll' }, el('table', {}, head, body)), field(t('lbl_copies'), copies), field(t('lbl_start'), start), el('p', { class: 'muted' }, t('lbl_start_help')),
       actions(printButton), said),
     card(t('lbl_preview'), count, preview))];

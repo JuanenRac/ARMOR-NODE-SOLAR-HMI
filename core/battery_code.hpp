@@ -116,4 +116,65 @@ inline std::string brand_id(std::string_view maker) {
   return out.empty() ? std::string("unknown") : out;
 }
 
+// ---- the code of the QR of a slot: ARMOR-SLOT:<node>:<device>:<position> ---------------------------------------------------------------------------------------------------------
+// The second sticker of the service mode, the one of the slot of a module (the first is the label of the battery above). `device` is the battery port of the node and `position` the
+// ADDRESS of the module on the bus of that port, 1 to 16, written as digits with no leading zero; node and device are lowercase letters, digits, '-' and '_' (at most kMaxField).
+// The same text as slot_code of ARMOR-COMMON and as panel/labels.js (tests/battery_code_vectors.json). Nothing in it is secret.
+constexpr std::string_view kSlotPrefix = "ARMOR-SLOT:";
+constexpr int kSlotMin = 1;
+constexpr int kSlotMax = 16;
+
+struct SlotCode {
+  std::string node;
+  std::string device;
+  int position = 0;
+};
+
+namespace detail {
+
+inline bool slot_name(std::string_view name) {
+  if (name.empty() || name.size() > kMaxField) return false;
+  for (const char c : name)
+    if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+  return true;
+}
+
+}  // namespace detail
+
+// Whether the slot has a code decode_slot() takes back: a valid node and device and a position from 1 to 16.
+inline bool slot_encodable(std::string_view node, std::string_view device, int position) {
+  return detail::slot_name(node) && detail::slot_name(device) && position >= kSlotMin && position <= kSlotMax;
+}
+
+// The text of the QR of one slot (only for what slot_encodable() accepts).
+inline std::string slot_encode(std::string_view node, std::string_view device, int position) {
+  std::string out(kSlotPrefix);
+  out.append(node);
+  out += ':';
+  out.append(device);
+  out += ':';
+  out += std::to_string(position);
+  return out;
+}
+
+// The node, the device and the address of a scanned slot code; nothing for anything else (another prefix, a missing or extra field, a name with other characters, a position that
+// is not digits, has a leading zero or is outside 1 to 16).
+inline std::optional<SlotCode> slot_decode(std::string_view text) {
+  if (text.size() <= kSlotPrefix.size() || text.substr(0, kSlotPrefix.size()) != kSlotPrefix) return std::nullopt;
+  const std::string_view rest = text.substr(kSlotPrefix.size());
+  const std::size_t first = rest.find(':');
+  if (first == std::string_view::npos) return std::nullopt;
+  const std::size_t second = rest.find(':', first + 1);
+  if (second == std::string_view::npos || rest.find(':', second + 1) != std::string_view::npos) return std::nullopt;
+  const std::string_view node = rest.substr(0, first), device = rest.substr(first + 1, second - first - 1), digits = rest.substr(second + 1);
+  if (digits.empty() || digits.size() > 2 || digits[0] == '0') return std::nullopt;
+  int position = 0;
+  for (const char c : digits) {
+    if (c < '0' || c > '9') return std::nullopt;
+    position = position * 10 + (c - '0');
+  }
+  if (!slot_encodable(node, device, position)) return std::nullopt;
+  return SlotCode{std::string(node), std::string(device), position};
+}
+
 }  // namespace armor::solarhmi::battery_code
