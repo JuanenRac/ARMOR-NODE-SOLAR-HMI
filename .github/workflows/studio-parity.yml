@@ -14,8 +14,6 @@ on:
   push:
     branches: [main]
     paths: ["docs/parity_studio.json", "tools/check_studio_parity.py", ".github/workflows/studio-parity.yml"]
-  schedule:
-    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 permissions:
