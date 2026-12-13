@@ -57,7 +57,7 @@ struct State {
   std::string update_latest;       // the latest release GitHub told, "" while none was read
   bool update_checking = false;    // GitHub is being asked now
   battery::State board_battery;                     // the battery of the screen itself (main/battery.hpp)
-  std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server (main/server_update.hpp)
+  std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server (main/server_firmware.hpp)
   std::string wifi_using;                           // "" without a backup network; "main" or "backup"
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
   bool web_running = false;        // a server of the web access is answering

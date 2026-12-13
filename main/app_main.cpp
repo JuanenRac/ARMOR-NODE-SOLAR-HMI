@@ -53,7 +53,7 @@
 #include "sd_card.hpp"
 #include "fw_files.hpp"
 #include "sd_tools.hpp"
-#include "server_update.hpp"
+#include "server_firmware.hpp"
 #include "audio.hpp"
 #include "battery.hpp"
 #include "wifi_watch.hpp"
