@@ -311,6 +311,12 @@ void show_check() {
   armor::solarhmi::diag::show(check_info, {}, language);
 }
 
+// A copy of the settings of now, taken under the lock.
+armor::solarhmi::PanelConfig edited_config() {
+  std::lock_guard<std::mutex> guard(g_config_lock);
+  return g_edited;
+}
+
 // The checker of batteries and inverters: off until its warning has been read, read only, the thresholds from the settings partition (checker.json). NOT VERIFIED ON A BOARD.
 void show_tester(bool inverters) {
   std::string language;
@@ -362,11 +368,6 @@ void show_tester(bool inverters) {
 }
 
 // What the web access asks of the board for its pages.
-// A copy of the settings of now, taken under the lock.
-armor::solarhmi::PanelConfig edited_config() {
-  std::lock_guard<std::mutex> guard(g_config_lock);
-  return g_edited;
-}
 
 // The settings (a copy taken under the lock; passwords only with a passphrase and encrypted) and the log, to a new folder of the card.
 std::string export_settings_and_log(const std::string& passphrase, std::string& folder) {

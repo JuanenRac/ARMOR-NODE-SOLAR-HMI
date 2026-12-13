@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.7] - The PIN asked once, the adapter board of the checker, settings exported with encrypted passwords and the sound test no longer restarts the screen
+
 - **The export to the microSD card can carry the passwords, always encrypted with a passphrase (off by default):** switch `sd.passwords` (at the screen with the PIN, or on the console). The screen asks the passphrase twice; the web access needs HTTPS, the passphrase and the current password. Importing is the one that already existed. The usual export still holds no password. Not tried on a board.
 - The adapter board of the checker is supported in every build: RS232 (MAX3232) TX GPIO2 / RX GPIO3, TTL UART TX GPIO4 / RX GPIO5 and CAN (TJA1057) TX GPIO32 / RX GPIO33 on the JP1 header, RS485 on J4 (GPIO26 / GPIO27). The checker shows the connector and pins of the port chosen, and the web lists them.
 - New setting "Confirm CAN frames" (screen, web and `set can.ack on`), off by default: the CAN controller acknowledges the frames it hears, which a battery alone with the screen needs. No frame is ever sent.
