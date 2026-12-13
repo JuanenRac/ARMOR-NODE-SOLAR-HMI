@@ -42,6 +42,13 @@ LV_FONT_DECLARE(solar_font_names_m)
 namespace armor::solarhmi::ui {
 namespace {
 
+bool g_search_backup = false;   // the network chosen from the search is the backup one
+bool g_mic_test = false;
+lv_obj_t* g_mic_bar = nullptr;
+lv_obj_t* g_mic_text = nullptr;
+void on_sound_test(lv_event_t*);
+void on_mic_test(lv_event_t*);
+
 constexpr int kWidth = 1024, kHeight = 600, kHeader = 56, kNav = 76;
 constexpr int kContent = kHeight - kHeader - kNav;
 
@@ -881,7 +888,6 @@ void on_search_again(lv_event_t*) { start_search(); }
 
 // The cell of the Network section that is not a field: its code goes in the data of the button, above every index of a field.
 constexpr int kSearchCell = 1002, kSearchBackupCell = 1003;
-bool g_search_backup = false;   // the network chosen from the search is the backup one
 
 void on_field(lv_event_t* event) {
   touched();
@@ -3722,9 +3728,6 @@ void sound_tick() {
 }
 
 // The microphone test of the Screen section: the bar follows the level while the section is shown.
-bool g_mic_test = false;
-lv_obj_t* g_mic_bar = nullptr;
-lv_obj_t* g_mic_text = nullptr;
 
 void mic_tick() {
   if (g_page != Page::kScreen) g_mic_test = false;

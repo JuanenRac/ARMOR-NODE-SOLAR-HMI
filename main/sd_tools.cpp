@@ -222,7 +222,7 @@ std::string list_images(std::vector<std::string>& paths) {
   if (sd::status().state == sd::State::kNoCard) sd::ask();   // a person asked: the card is looked for once
   const std::unique_lock<std::mutex> files = sd::lock();
   if (!sd::ready()) return "no_card";
-  for (const std::string folder : {std::string(kImageFolder), std::string()}) {
+  for (const std::string& folder : {std::string(kImageFolder), std::string()}) {
     DIR* directory = opendir(full(folder.empty() ? std::string("/") : folder).c_str());
     if (directory == nullptr) continue;
     int seen = 0;
