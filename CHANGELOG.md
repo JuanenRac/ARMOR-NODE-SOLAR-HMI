@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The README files were regenerated: the figures and the descriptions follow the code.
 - **The orders of the battery service mode reach the server:** what the screen kept (a session opened, moved on, answered or cancelled at the screen) is handed to `POST /api/v1/panel/solar/service`, one order at a time and in its order, from the house or the VPN only, and leaves the outbox when the server takes it. With no server, no sign-in, too many orders or the option `solar.service` off it waits; an order the server still refuses after five minutes is let go (said in the log). Host test `test_service_delivery`; not tried on a board.
 
 ## [0.2.7] - The PIN asked once, the adapter board of the checker, settings exported with encrypted passwords and the sound test no longer restarts the screen
