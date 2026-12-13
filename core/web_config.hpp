@@ -19,8 +19,15 @@ constexpr const char* kPlainKeys[] = {
     "server.host", "server.port", "server.tls", "server.fingerprint", "server.user", "link",
     "wifi", "wifi.ssid", "eth.dhcp", "eth.ip", "eth.mask", "eth.gw", "eth.dns", "wifi.dhcp", "wifi.ip", "wifi.mask", "wifi.gw", "wifi.dns",
     "language", "screen.off", "screen.brightness", "screen.animations", "time.zone", "time.ntp", "update.check", "watchdog", "watchdog.seconds", "rescue", "rescue.seconds",
-    "web", "web.http", "web.sources"};
-constexpr const char* kSecretKeys[] = {"server.password", "wifi.password"};
+    "web", "web.http", "web.sources",
+    // added later, at the end: the first tables stay the start of this one
+    "server.public", "server.public.host", "server.public.port", "server.public.fingerprint", "wifi2.ssid"};
+constexpr const char* kSecretKeys[] = {"server.password", "wifi.password", "wifi2.password", "server.public.password"};
+
+// The secret itself (screen_value only says whether one is set).
+inline const std::string& secret_of(const PanelConfig& config, std::string_view key) {
+  return key == "server.password" ? config.password : key == "wifi.password" ? config.wifi_password : key == "wifi2.password" ? config.wifi_password2 : config.public_password;
+}
 
 inline bool plain_key(std::string_view key) {
   for (const char* known : kPlainKeys)
@@ -70,21 +77,26 @@ inline Change apply_change(PanelConfig& config, std::string_view body, std::uint
   if (values == nullptr || !values->is_object()) return {400, "invalid", "", false};
   PanelConfig next = config;
   bool restart = false;
+  // the plain settings first and the passwords after them, so that a password sent together with a new destination is the one of that destination
+  for (int pass = 0; pass < 2; ++pass)
   for (std::size_t i = 0; i < values->names.size(); ++i) {
     const std::string& key = values->names[i];
     const json::Value& value = values->items[i];
     const bool secret = secret_key(key);
     if ((!secret && !plain_key(key)) || !value.is_string()) return {400, "refused", key, false};
+    if (secret != (pass == 1)) continue;
     if (secret && value.text.empty()) continue;
     const std::string before = screen_value(next, key);
-    const std::string held = key == "server.password" ? next.password : next.wifi_password;
+    const std::string held = secret ? secret_of(next, key) : std::string();
     if (!screen_set(next, key, value.text)) return {400, "refused", key, false};
-    const bool changed = secret ? held != (key == "server.password" ? next.password : next.wifi_password) : before != screen_value(next, key);
+    const bool changed = secret ? held != secret_of(next, key) : before != screen_value(next, key);
     if (changed && !applies_at_once(key)) restart = true;
   }
   if (next.web_sources != config.web_sources && !adminsrc::allowed(source, next.web_sources)) return {400, "would_lock_out", "web.sources", false};
   // another server or account is somebody else to send an order to: the switch goes off and a person at the screen turns it on again
-  if (next.host != config.host || next.port != config.port || next.tls != config.tls || next.fingerprint != config.fingerprint || next.user != config.user || next.password != config.password)
+  if (next.host != config.host || next.port != config.port || next.tls != config.tls || next.fingerprint != config.fingerprint || next.user != config.user || next.password != config.password ||
+      next.public_on != config.public_on || next.public_host != config.public_host || next.public_port != config.public_port || next.public_fingerprint != config.public_fingerprint ||
+      next.public_password != config.public_password)
     next.battery_orders = false;
   config = next;
   return {200, "", "", restart};

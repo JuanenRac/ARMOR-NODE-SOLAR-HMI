@@ -45,6 +45,7 @@ class PanelSession {
   }
 
   bool signed_in() const { return !cookie_.empty(); }
+  const std::string& cookie() const { return cookie_; }
   std::int64_t waiting_ms(std::int64_t now_ms) const { return now_ms < retry_at_ ? retry_at_ - now_ms : 0; }
 
   // A POST that must leave once at most (an order to a battery): without a session nothing is sent (401), and a refused one is not sent again.

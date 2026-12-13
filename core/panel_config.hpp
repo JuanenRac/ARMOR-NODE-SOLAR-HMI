@@ -37,6 +37,13 @@ struct PanelConfig {
   bool wifi_on = false;             // only in an image built with Wi-Fi
   std::string ssid;
   std::string wifi_password;
+  std::string ssid2;                // the backup network (core/wifi_fallback.hpp); "" : none
+  std::string wifi_password2;
+  bool public_on = false;           // a public address of the server, used when the house one does not answer (core/server_route.hpp); off by default
+  std::string public_host;
+  int public_port = 443;            // always HTTPS
+  std::string public_fingerprint;   // of the certificate of the public address, or ""
+  std::string public_password;      // only for a public address with its own certificate
   bool update_on = false;           // accept the "update" command of the serial console
   int screen_off_s = 300;           // seconds without a touch before the picture is switched off; 0: never
   bool watchdog_guard = true;       // the task watchdog set to panic over the drawing task, and the Wi-Fi search in a task of its own (core/screen_watchdog.hpp); on by default, off: as it was before
@@ -160,6 +167,13 @@ inline std::string config_json(const PanelConfig& config) {
       .field("wifi_on", config.wifi_on)
       .field("ssid", config.ssid)
       .field("wifi_password", config.wifi_password)
+      .field("ssid2", config.ssid2)
+      .field("wifi_password2", config.wifi_password2)
+      .field("public_on", config.public_on)
+      .field("public_host", config.public_host)
+      .field("public_port", config.public_port)
+      .field("public_fingerprint", config.public_fingerprint)
+      .field("public_password", config.public_password)
       .field("update_on", config.update_on)
       .field("screen_off_s", config.screen_off_s)
       .field("update_check", config.update_check)
@@ -223,6 +237,14 @@ inline PanelConfig read_config(std::string_view text) {
   config.wifi_on = document.bool_or("wifi_on", false);
   config.ssid = bounded("ssid", kMaxSsid);
   config.wifi_password = bounded("wifi_password", kMaxWifiPassword);
+  config.ssid2 = bounded("ssid2", kMaxSsid);
+  config.wifi_password2 = bounded("wifi_password2", kMaxWifiPassword);
+  config.public_on = document.bool_or("public_on", false);
+  config.public_host = bounded("public_host", kMaxHost);
+  if (!config.public_host.empty() && !valid_host(config.public_host)) config.public_host.clear();
+  config.public_port = static_cast<int>(document.integer_or("public_port", 443, 1, 65535));
+  config.public_fingerprint = server_pin::normalize(document.string_or("public_fingerprint", ""));
+  config.public_password = bounded("public_password", kMaxPassword);
   config.update_on = document.bool_or("update_on", false);
   // a document written by an older image has none of the two: they take their defaults
   config.screen_off_s = static_cast<int>(document.integer_or("screen_off_s", 300, 0, kMaxScreenOff));

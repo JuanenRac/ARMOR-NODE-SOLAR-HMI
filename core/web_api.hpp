@@ -85,7 +85,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kPush, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdExport, kSdInstall, kHistory, kRadioUpdate, kSdImports, kImportPreview, kImportApply, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kPush, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdExport, kSdInstall, kHistory, kRadioUpdate, kSdImports, kImportPreview, kImportApply, kUpdateServer, kUpdateCard, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -105,6 +105,8 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/update") return Route::kInstall;
   if (path == "/api/v1/update/check") return Route::kCheckNow;
   if (path == "/api/v1/update/image") return Route::kUpload;
+  if (path == "/api/v1/update/server") return Route::kUpdateServer;   // the newer firmware of the ARMOR server
+  if (path == "/api/v1/update/card") return Route::kUpdateCard;       // the images of the screen on the microSD card
   if (path == "/api/v1/update/push") return Route::kPush;   // core/push_gate.hpp: its own switch, off by default
   if (path == "/api/v1/board") return Route::kBoard;
   if (path == "/api/v1/log") return Route::kLog;

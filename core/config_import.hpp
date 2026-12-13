@@ -52,7 +52,7 @@ inline std::vector<std::string> offered(std::vector<std::string> names) {
 inline bool same_settings(const PanelConfig& a, const PanelConfig& b) {
   for (const char* key : web::kPlainKeys)
     if (screen_value(a, key) != screen_value(b, key)) return false;
-  return a.password == b.password && a.wifi_password == b.wifi_password && a.battery_orders == b.battery_orders;
+  return a.password == b.password && a.wifi_password == b.wifi_password && a.wifi_password2 == b.wifi_password2 && a.public_password == b.public_password && a.battery_orders == b.battery_orders;
 }
 
 // What ties a preview to its apply: the settings of the screen when the preview was made and the text of the file. A change made in between (at the screen, from another
@@ -61,7 +61,7 @@ inline std::string token_of(const PanelConfig& current, std::string_view text) {
   std::string bound = "armor-solar-hmi-import:1\n";
   for (const char* key : web::kPlainKeys) bound += std::string(key) + "=" + screen_value(current, key) + "\n";
   // the passwords only as a digest: the token is shown to a browser
-  bound += "secrets=" + hash::to_hex(hash::sha256(current.password + "\n" + current.wifi_password)) + "\n";
+  bound += "secrets=" + hash::to_hex(hash::sha256(current.password + "\n" + current.wifi_password + "\n" + current.wifi_password2 + "\n" + current.public_password)) + "\n";
   bound += current.battery_orders ? "orders=on\n" : "orders=off\n";
   bound += "file=" + hash::to_hex(hash::sha256(text)) + "\n";
   return hash::to_hex(hash::sha256(bound));

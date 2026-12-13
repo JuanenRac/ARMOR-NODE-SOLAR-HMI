@@ -54,6 +54,8 @@ struct State {
   std::string update_look_reason;  // why that look failed ("no_answer", "low_memory"...), "" when it worked
   std::string update_latest;       // the latest release GitHub told, "" while none was read
   bool update_checking = false;    // GitHub is being asked now
+  std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server (main/server_update.hpp)
+  std::string wifi_using;                           // "" without a backup network; "main" or "backup"
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
   bool web_running = false;        // a server of the web access is answering
   web::State web_state = web::State::kOff;   // what runs of it and, when not everything, why
@@ -142,6 +144,9 @@ struct Actions {
   std::function<bool(const std::string& path)> card_installable;
   std::function<std::string(const std::string& path)> card_install;
   std::function<std::string()> card_install_result;
+  std::function<std::string(std::vector<std::string>& paths)> card_images;   // the images of the screen on the card; "" or why not
+  std::function<bool()> server_fw_look;      // asks the ARMOR server for a newer firmware; absent: not offered
+  std::function<bool()> server_fw_install;   // downloads and installs it
   // Starts the update of the radio chip from the image of the card (main/radio_ota.hpp): "" when it started, or why not. Absent (a build without the radio): no button.
   std::function<std::string()> radio_update;
   std::function<void()> radio_look;   // reads the card of the update on the microSD card (in a task of its own); absent: no button

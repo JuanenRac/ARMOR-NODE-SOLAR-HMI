@@ -53,6 +53,8 @@
 #include "sd_card.hpp"
 #include "fw_files.hpp"
 #include "sd_tools.hpp"
+#include "server_update.hpp"
+#include "wifi_watch.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
 #include "psram_task.hpp"
@@ -342,6 +344,12 @@ void show_tester(bool inverters) {
 }
 
 // What the web access asks of the board for its pages.
+// A copy of the settings of now, taken under the lock.
+armor::solarhmi::PanelConfig edited_config() {
+  std::lock_guard<std::mutex> guard(g_config_lock);
+  return g_edited;
+}
+
 // The settings (a copy taken under the lock; no password goes to the card) and the log, to a new folder of the card.
 std::string export_settings_and_log(std::string& folder) {
   armor::solarhmi::PanelConfig copy;
@@ -506,6 +514,12 @@ armor::solarhmi::web::Sources web_sources() {
     facts.board = armor::solarhmi::ota::board();
     facts.about = about_facts();
     facts.radio = radio_about_facts();
+    {
+      const armor::solarhmi::serverfw::Status server = armor::solarhmi::serverfw::status();
+      facts.server_fw_state = server.state;
+      facts.server_fw_version = server.version;
+    }
+    facts.wifi_using = armor::solarhmi::wifiwatch::using_network();
     return facts;
   };
   sources.change = [](const std::string& body, std::uint32_t source) {
@@ -552,6 +566,9 @@ armor::solarhmi::web::Sources web_sources() {
 #if CONFIG_SOLAR_WIFI
   sources.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
 #endif
+  sources.server_look = [] { return armor::solarhmi::serverfw::look(edited_config()); };
+  sources.server_install = [] { return armor::solarhmi::serverfw::install(edited_config()); };
+  sources.card_images = [](std::vector<std::string>& paths) { return armor::solarhmi::sdtools::list_images(paths); };
   return sources;
 }
 
@@ -580,6 +597,12 @@ armor::solarhmi::ui::State screen_state() {
     state.update_checking = armor::solarhmi::update_check::checking();
   }
   state.update_progress_now = armor::solarhmi::ota::progress();
+  {
+    const armor::solarhmi::serverfw::Status server = armor::solarhmi::serverfw::status();
+    state.server_fw_state = server.state;
+    state.server_fw_version = server.version;
+  }
+  state.wifi_using = armor::solarhmi::wifiwatch::using_network();
   char address[20];
   board_ethernet_address(address, sizeof address);
   state.address = address;
@@ -599,7 +622,7 @@ armor::solarhmi::ui::State screen_state() {
   if (state.demo) state.orders_on = false;
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
-  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked") + state.update_latest + (state.update_checking ? "|asking" : "");
+  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked") + state.update_latest + (state.update_checking ? "|asking" : "") + "|" + state.server_fw_state + state.server_fw_version + "|" + state.wifi_using;
   if (state.address != last_address || view.generation != last_answer || update_now != last_update) {
     last_address = state.address;
     last_answer = view.generation;
@@ -914,6 +937,9 @@ void start_screen() {
 #if CONFIG_SOLAR_WIFI
   actions.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
   actions.radio_look = [] { armor::solarhmi::radio_ota::look_later(); };
+  actions.card_images = [](std::vector<std::string>& paths) { return armor::solarhmi::sdtools::list_images(paths); };
+  actions.server_fw_look = [] { return armor::solarhmi::serverfw::look(edited_config()); };
+  actions.server_fw_install = [] { return armor::solarhmi::serverfw::install(edited_config()); };
 #endif
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
   actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
@@ -1042,6 +1068,7 @@ extern "C" void app_main(void) {
   } else {
     g_wifi = "off";
   }
+  armor::solarhmi::wifiwatch::start(g_config);
 #endif
   // a fixed address that gets no answer from the gateway: a temporary rescue Wi-Fi network (rescue.on, off by default)
   {

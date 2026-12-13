@@ -64,6 +64,10 @@ constexpr SetupField kSetupFields[] = {
     {"server.fingerprint", "fingerprint", false, false}, {"server.user", "user", false, false},      {"server.password", "password", false, true},
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
     {"link", "link_switch", true, false},            {"pin", "pin_field", false, true},
+    // the backup network and the public address of the server
+    {"wifi2.ssid", "wifi2_name", false, false},      {"wifi2.password", "wifi2_password", false, true},
+    {"server.public", "public_switch", true, false}, {"server.public.host", "public_host", false, false}, {"server.public.port", "public_port", false, false},
+    {"server.public.fingerprint", "public_fingerprint", false, false}, {"server.public.password", "public_password", false, true},
     // the switch-off of the screen, the daily look for updates, the clock, the guard of a frozen screen and the rescue network
     {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},   {"time.zone", "time_zone", false, false},
     {"time.ntp", "time_server", false, false},   {"watchdog", "watchdog_guard", true, false},   {"rescue", "rescue_net", true, false},
@@ -849,14 +853,16 @@ void on_network(lv_event_t* event) {
   const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
   if (!may_set_up() || index < 0 || index >= static_cast<int>(g_networks.size())) return;
   const WifiNetwork network = g_networks[static_cast<std::size_t>(index)];
-  if (!g_actions.apply("wifi.ssid", network.ssid)) return;
-  g_actions.apply("wifi", "on");
+  const char* name = g_search_backup ? "wifi2.ssid" : "wifi.ssid";
+  const char* password = g_search_backup ? "wifi2.password" : "wifi.password";
+  if (!g_actions.apply(name, network.ssid)) return;
+  if (!g_search_backup) g_actions.apply("wifi", "on");
   if (network.secure) {
-    g_field = field_of("wifi.password");
+    g_field = field_of(password);
     g_refused = false;
     g_overlay = Overlay::kEdit;
   } else {
-    g_actions.apply("wifi.password", "");
+    g_actions.apply(password, "");
     g_overlay = Overlay::kNone;
   }
   later();
@@ -871,13 +877,15 @@ void on_networks_close(lv_event_t*) {
 void on_search_again(lv_event_t*) { start_search(); }
 
 // The cell of the Network section that is not a field: its code goes in the data of the button, above every index of a field.
-constexpr int kSearchCell = 1002;
+constexpr int kSearchCell = 1002, kSearchBackupCell = 1003;
+bool g_search_backup = false;   // the network chosen from the search is the backup one
 
 void on_field(lv_event_t* event) {
   touched();
   const auto index = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
   if (!may_set_up()) return;
-  if (index == kSearchCell) {   // the search of Wi-Fi networks
+  if (index == kSearchCell || index == kSearchBackupCell) {   // the search of Wi-Fi networks
+    g_search_backup = index == kSearchBackupCell;
     start_search();
     return;
   }
@@ -1021,6 +1029,49 @@ void on_update_check(lv_event_t*) {
 
 // A first touch on the button of the update arms it, a second one (within the page) installs: an installation restarts the screen.
 bool g_update_armed = false;
+// the firmware of the ARMOR server and of the microSD card: an install waits for a second touch
+bool g_server_armed = false;
+int g_card_armed = -1;
+std::vector<std::string> g_card_images;
+std::string g_card_said;   // why the card was not read or the image not taken
+bool g_card_looked = false;
+
+void on_server_fw(lv_event_t* event) {
+  touched();
+  const bool install = lv_event_get_user_data(event) != nullptr;
+  if (!may_set_up()) return;
+  if (install && !g_server_armed) {
+    g_server_armed = true;
+  } else {
+    g_server_armed = false;
+    if (install && g_actions.server_fw_install) g_actions.server_fw_install();
+    if (!install && g_actions.server_fw_look) g_actions.server_fw_look();
+  }
+  later();
+}
+
+void on_card_images(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.card_images) return;
+  g_card_armed = -1;
+  g_card_said = g_actions.card_images(g_card_images);
+  g_card_looked = true;
+  later();
+}
+
+void on_card_image(lv_event_t* event) {
+  touched();
+  const int which = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || !g_actions.card_install || which < 0 || which >= static_cast<int>(g_card_images.size())) return;
+  if (g_card_armed != which) {
+    g_card_armed = which;
+  } else {
+    g_card_armed = -1;
+    g_card_said = g_actions.card_install(g_card_images[static_cast<std::size_t>(which)]);
+  }
+  later();
+}
+
 void on_update(lv_event_t*) {
   touched();
   if (!may_set_up() || !g_actions.update_install) return;
@@ -1285,6 +1336,8 @@ bool g_radio_warned = false;   // the warning of another major version is shown 
 
 void forget_armed() {
   g_update_armed = false;
+  g_server_armed = false;
+  g_card_armed = -1;
   g_slot_armed = 0;
   g_slot_said.clear();
   g_maintenance_armed = 0;
@@ -1317,6 +1370,18 @@ void page_network() {
   group_row();
   group_close();
 
+  group_open(word("grp_wifi2"));
+  field_cell(0, "wifi2.ssid");
+  field_cell(1, "wifi2.password");
+  group_row();
+  if (g_actions.wifi_scan) {
+    group_button(1, word("search_networks"), kPanelHigh, on_field, kSearchBackupCell, kAccent);
+    group_row();
+  }
+  if (!g_state.wifi_using.empty()) group_text(word(g_state.wifi_using == "backup" ? "wifi_on_backup" : "wifi_on_main"), g_state.wifi_using == "backup" ? kWarn : kSoft);
+  group_text(word("backup_help"), kSoft);
+  group_close();
+
   // the address of the cable on the left and of the radio on the right: automatic, or the address, mask, gateway and DNS by hand (a fixed address that is not good as a whole is not used)
   group_open(word("grp_ip"));
   label(g_group, cell_x(0) + 4, g_row, 480, "Ethernet", Size::kSmall, kAccent);
@@ -1347,6 +1412,19 @@ void page_network() {
   field_cell(0, "server.fingerprint", true);
   group_row();
   group_text(word("restart_hint"), kSoft);
+  group_close();
+
+  group_open(word("grp_public"));
+  field_cell(0, "server.public");
+  group_row();
+  field_cell(0, "server.public.host");
+  field_cell(1, "server.public.port");
+  group_row();
+  field_cell(0, "server.public.password");
+  group_row();
+  field_cell(0, "server.public.fingerprint", true);
+  group_row();
+  group_text(word("public_help"), kSoft);
   group_close();
 
   // the web access: its switch, who may use it, the address to type in a browser and the fingerprint to compare with what the browser shows
@@ -1613,6 +1691,39 @@ void page_updates() {
     group_text(text::look_sentence(g_state.update_look_age_s, g_state.update_look_reason, language), g_state.update_look_reason.empty() ? kSoft : kWarn);
   }
   group_close();
+
+  // the firmware the ARMOR server holds for this screen: looked for and installed only by a touch, with the same checks as any update
+  if (g_actions.server_fw_look) {
+    group_open(word("grp_server_fw"));
+    const std::string& server = g_state.server_fw_state;
+    group_button(0, word("server_fw_look"), kPanelHigh, on_server_fw, 0, kAccent);
+    if (server == "found" && !busy && g_actions.server_fw_install) group_button(1, word(g_server_armed ? "update_confirm" : "update_install"), g_server_armed ? kWarn : kPanelHigh, on_server_fw, 1);
+    group_row();
+    if (server == "looking") group_text(word("server_fw_looking"), kAccent);
+    else if (server == "none") group_text(word("server_fw_none"), kSoft);
+    else if (server == "found") group_text(word("server_fw_found") + " " + g_state.server_fw_version, kAccent);
+    else if (server.rfind("failed:", 0) == 0) group_text(word("update_failed") + " " + reason_word(server.substr(7)), kWarn);
+    group_text(word("server_fw_help"), kSoft);
+    group_close();
+  }
+
+  // the images of the screen kept on the microSD card
+  if (g_actions.card_images && g_actions.card_install) {
+    group_open(word("grp_card_fw"));
+    group_button(0, word("rc_look"), kPanelHigh, on_card_images, 0, kAccent);
+    group_row();
+    for (std::size_t i = 0; i < g_card_images.size(); ++i) {
+      const bool armed = g_card_armed == static_cast<int>(i);
+      group_button(0, (armed ? word("update_confirm") + ": " : std::string()) + g_card_images[i], armed ? kWarn : kPanelHigh, on_card_image, static_cast<std::intptr_t>(i), kInk, true);
+      group_row();
+    }
+    const std::string result = g_actions.card_install_result ? g_actions.card_install_result() : std::string();
+    if (!g_card_said.empty()) group_text(reason_word(g_card_said), kWarn);
+    else if (!result.empty() && result != "installing" && result != "done") group_text(word("update_failed") + " " + reason_word(result), kWarn);
+    else if (g_card_looked && g_card_images.empty()) group_text(word("card_fw_none"), kSoft);
+    group_text(word("card_fw_help"), kSoft);
+    group_close();
+  }
 
   // the two application slots: the version and state of each, start the other one (proved first) or copy the running one into it
   if (g_actions.slots && g_actions.slot_switch && g_actions.slot_copy) {

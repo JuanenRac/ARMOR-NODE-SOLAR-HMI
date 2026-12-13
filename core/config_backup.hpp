@@ -43,9 +43,6 @@ inline seal::Key key_of(std::string_view passphrase, const std::string& salt, st
   return key;
 }
 
-// A password itself: screen_value only says whether one is set.
-inline const std::string& secret_of(const PanelConfig& config, std::string_view key) { return key == "server.password" ? config.password : config.wifi_password; }
-
 // What is authenticated with the secrets: the header and every plain setting of the file, in the order of the file. A file is written in the order of the table of its
 // version (kPlainKeys), so this is the text that version sealed, also when a later version knows more settings or fewer.
 inline std::string bound_text(std::uint32_t iterations, const std::string& salt_hex, const json::Value& values) {
@@ -78,7 +75,7 @@ inline std::string save(const PanelConfig& config, std::string_view passphrase, 
     if (!json::parse(values, parsed)) return "";
     json::Writer secrets;
     secrets.begin_object();
-    for (const char* key : web::kSecretKeys) secrets.field(key, detail::secret_of(config, key));
+    for (const char* key : web::kSecretKeys) secrets.field(key, web::secret_of(config, key));
     secrets.end_object();
     const std::string salt_bytes = detail::bytes_text(salt, kSaltBytes);
     const std::string salt_hex = hash::to_hex(salt, kSaltBytes);
@@ -173,13 +170,19 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
         out.unknown.push_back(name);
         continue;
       }
-      if (detail::secret_of(out.next, name) == value.text) continue;
+      if (web::secret_of(out.next, name) == value.text) continue;
       if (!take(name, value.text)) {
         out.refused.push_back(name);
         continue;
       }
       out.secrets_replaced.push_back(name);
     }
+  }
+  // a public destination that moved lost its password (core/panel_console.hpp): it is named among the passwords that change
+  if (out.next.public_password != current.public_password) {
+    bool named = false;
+    for (const std::string& name : out.secrets_replaced) named = named || name == "server.public.password";
+    if (!named) out.secrets_replaced.emplace_back("server.public.password");
   }
   // another server or account is somebody else to send an order to: the switch of the orders goes off
   // and the password kept for the old server is never offered to the new one: when the file moves the screen to another server and brings no password of its own, the
@@ -190,7 +193,9 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
     out.secrets_replaced.emplace_back("server.password");
   }
   const PanelConfig& next = out.next;
-  if (next.host != current.host || next.port != current.port || next.tls != current.tls || next.fingerprint != current.fingerprint || next.user != current.user || next.password != current.password)
+  if (next.host != current.host || next.port != current.port || next.tls != current.tls || next.fingerprint != current.fingerprint || next.user != current.user || next.password != current.password ||
+      next.public_on != current.public_on || next.public_host != current.public_host || next.public_port != current.public_port || next.public_fingerprint != current.public_fingerprint ||
+      next.public_password != current.public_password)
     out.next.battery_orders = false;
   return out;
 }

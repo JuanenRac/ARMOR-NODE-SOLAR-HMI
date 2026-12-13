@@ -37,6 +37,9 @@ struct Sources {
   std::function<std::string(std::string& folder)> card_export;   // the settings (no password) and the log to a new folder of the card: "" or why not
   std::function<std::string(const std::string& path)> card_install;   // installs the image of the screen kept on the card at path (with path.sig2): "" when started, or why not
   std::function<void()> restart;     // asks for a restart, made after the answer has left
+  std::function<bool()> server_look;      // asks the ARMOR server for a newer firmware of the screen; false while one is under way
+  std::function<bool()> server_install;   // downloads and installs it
+  std::function<std::string(std::vector<std::string>& paths)> card_images;   // the images of the screen on the card: "" or why not
   std::function<std::string()> radio_update;   // starts the update of the radio chip from the image of the card: "" when started, or why not (absent: not in this build)
   // settings exported to the card taken back (core/config_import.hpp): the folders of the exports and the text of one ("" or why not), what a file would change against the
   // settings of now, and saving that as a whole ("" or "changed", "would_lock_out", "not_saved"; `source` is the browser)

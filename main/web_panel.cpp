@@ -438,7 +438,7 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kPush && route != Route::kDumpErase && route != Route::kFactoryReset &&
       route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
-      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kImportPreview && route != Route::kImportApply)
+      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kUpdateServer && route != Route::kImportPreview && route != Route::kImportApply)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -485,6 +485,18 @@ esp_err_t post_answer(httpd_req_t* request) {
     const std::string error = g_pages.card_install(document.string_or("path", ""));
     if (!error.empty()) return send_json(request, status_line(error == "busy" ? 409 : 422), error_json(error));
     ESP_LOGW(TAG, "an update of the screen from the card asked by a signed-in browser");
+    return send_json(request, status_line(200), "{\"ok\":true}");
+  }
+  if (route == Route::kUpdateServer) {
+    // {"look":true}, or {"install":true,"confirm":"INSTALL"} after the person has said yes
+    json::Value document;
+    if (!json::parse(body, document) || !document.is_object()) return send_json(request, status_line(400), error_json("invalid"));
+    const bool install = document.bool_or("install", false);
+    if (install && document.string_or("confirm", "") != "INSTALL") return send_json(request, status_line(400), error_json("confirm_required"));
+    const auto& order = install ? g_pages.server_install : g_pages.server_look;
+    if (!order) return send_json(request, status_line(404), error_json("not_available"));
+    if (!order()) return send_json(request, status_line(409), error_json("busy"));
+    if (install) ESP_LOGW(TAG, "an update of the screen from the server asked by a signed-in browser");
     return send_json(request, status_line(200), "{\"ok\":true}");
   }
   if (route == Route::kSlotSwitch || route == Route::kSlotCopy) {
@@ -643,6 +655,19 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kDump:
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       return send_dump(request);
+    case Route::kUpdateCard: {   // the card: signed in and changes from the web on, also to read
+      if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+      if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+      if (!g_pages.card_images) return send_json(request, status_line(404), error_json("not_available"));
+      std::vector<std::string> paths;
+      const std::string error = g_pages.card_images(paths);
+      if (!error.empty()) return send_json(request, status_line(409), error_json(error));
+      json::Writer w;
+      w.begin_object().key("images").begin_array();
+      for (const std::string& path : paths) w.string(path);
+      w.end_array().end_object();
+      return send_json(request, status_line(200), w.str());
+    }
     case Route::kSdList:
     case Route::kSdImports:
     case Route::kSdFile: {   // the card: signed in and changes from the web on, also to read

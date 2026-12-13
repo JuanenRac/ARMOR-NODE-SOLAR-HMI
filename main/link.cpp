@@ -27,6 +27,7 @@
 #include "panel_session.hpp"
 #include "server_link.hpp"
 #include "server_pin.hpp"
+#include "server_route.hpp"
 
 namespace armor::solarhmi::net {
 namespace {
@@ -55,6 +56,7 @@ order::BatteryOrder g_order;              // under g_lock
 order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
 std::atomic<bool> g_running{false};
+std::atomic<bool> g_remote{false};      // the screen is reading from the public address
 std::atomic<bool> g_demo{false};          // set once by start(); with it the task below never runs
 PanelConfig g_config;                     // written once, before the task starts
 server_pin::PinContext g_pin;
@@ -130,56 +132,72 @@ esp_err_t pin_attach(void* configuration) {
   return ESP_OK;
 }
 
-// The connection of the turn: the requests of one turn (the list and each battery) go over it, so that the handshake of the TLS is made once and not seven times. It is closed at the end of
-// every turn and whenever a request fails, so that the next one starts clean.
-esp_http_client_handle_t g_client = nullptr;
+// One connection to one address. The requests of one turn (the list and each battery) go over it, so that the handshake of the TLS is made once and not seven times. It is closed at the
+// end of every turn and whenever a request fails, so that the next one starts clean.
+struct Connection {
+  route::Endpoint end;
+  esp_http_client_handle_t client = nullptr;
 
-void close_connection() {
-  if (g_client != nullptr) {
-    esp_http_client_cleanup(g_client);
-    g_client = nullptr;
+  void close() {
+    if (client != nullptr) {
+      esp_http_client_cleanup(client);
+      client = nullptr;
+    }
   }
+  ~Connection() { close(); }
+};
+
+std::string url_of(const route::Endpoint& end, const std::string& path) { return std::string(end.tls ? "https://" : "http://") + end.host + ":" + std::to_string(end.port) + path; }
+
+// A client for an address: how its certificate is checked (core/server_pin.hpp) goes with it.
+esp_http_client_config_t client_config(const route::Endpoint& end, const std::string& url) {
+  esp_http_client_config_t config{};
+  config.url = url.c_str();
+  config.timeout_ms = kTimeoutMs;
+  config.disable_auto_redirect = true;
+  const server_pin::Trust trust = server_pin::trust_for(end.tls, end.fingerprint, "");
+  if (trust == server_pin::Trust::kFingerprint) config.crt_bundle_attach = pin_attach;
+  else if (trust == server_pin::Trust::kAuthorities) config.crt_bundle_attach = esp_crt_bundle_attach;
+  return config;
 }
 
-RawAnswer http(bool post, const std::string& path, const std::string& body, const std::string& cookie) {
+bool pinned(const route::Endpoint& end) { return server_pin::trust_for(end.tls, end.fingerprint, "") == server_pin::Trust::kFingerprint; }
+
+RawAnswer http(Connection& connection, bool post, const std::string& path, const std::string& body, const std::string& cookie) {
   RawAnswer answer;
-  const std::string url = std::string(g_config.tls ? "https://" : "http://") + g_config.host + ":" + std::to_string(g_config.port) + path;
-  if (g_client == nullptr) {
-    esp_http_client_config_t config{};
-    config.url = url.c_str();
-    config.timeout_ms = kTimeoutMs;
+  const std::string url = url_of(connection.end, path);
+  if (connection.client == nullptr) {
+    esp_http_client_config_t config = client_config(connection.end, url);
     config.event_handler = on_event;
     config.user_data = &answer;
-    config.disable_auto_redirect = true;
     config.keep_alive_enable = true;
-    const server_pin::Trust trust = server_pin::trust_for(g_config.tls, g_config.fingerprint, "");
-    if (trust == server_pin::Trust::kFingerprint) {
-      config.crt_bundle_attach = pin_attach;
-    } else if (trust == server_pin::Trust::kAuthorities) {
-      config.crt_bundle_attach = esp_crt_bundle_attach;
-    }
-    g_client = esp_http_client_init(&config);
-    if (g_client == nullptr) return answer;
+    connection.client = esp_http_client_init(&config);
+    if (connection.client == nullptr) return answer;
   }
+  esp_http_client_handle_t client = connection.client;
   // the certificate of the server is compared with the fingerprint during the handshake, which happens in the first request of the connection
   std::optional<server_pin::PinContext::Scope> scope;
-  if (g_config.tls && server_pin::trust_for(g_config.tls, g_config.fingerprint, "") == server_pin::Trust::kFingerprint) scope.emplace(g_pin, g_config.fingerprint, false);
-  esp_http_client_set_user_data(g_client, &answer);
-  esp_http_client_set_url(g_client, url.c_str());
-  esp_http_client_set_method(g_client, post ? HTTP_METHOD_POST : HTTP_METHOD_GET);
+  if (pinned(connection.end)) scope.emplace(g_pin, connection.end.fingerprint, false);
+  esp_http_client_set_user_data(client, &answer);
+  esp_http_client_set_url(client, url.c_str());
+  esp_http_client_set_method(client, post ? HTTP_METHOD_POST : HTTP_METHOD_GET);
   if (!body.empty()) {
-    esp_http_client_set_header(g_client, "Content-Type", "application/json");
-    esp_http_client_set_header(g_client, "X-Requested-With", "armor");
-    esp_http_client_set_post_field(g_client, body.c_str(), static_cast<int>(body.size()));
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_header(client, "X-Requested-With", "armor");
+    esp_http_client_set_post_field(client, body.c_str(), static_cast<int>(body.size()));
   } else {
-    esp_http_client_set_post_field(g_client, nullptr, 0);
-    esp_http_client_delete_header(g_client, "Content-Type");
+    esp_http_client_set_post_field(client, nullptr, 0);
+    esp_http_client_delete_header(client, "Content-Type");
   }
-  if (!cookie.empty()) esp_http_client_set_header(g_client, "Cookie", cookie.c_str());
-  else esp_http_client_delete_header(g_client, "Cookie");
-  if (esp_http_client_perform(g_client) == ESP_OK) answer.status = esp_http_client_get_status_code(g_client);
-  else close_connection();   // a request that failed leaves the connection in an unknown state
+  if (!cookie.empty()) esp_http_client_set_header(client, "Cookie", cookie.c_str());
+  else esp_http_client_delete_header(client, "Cookie");
+  if (esp_http_client_perform(client) == ESP_OK) answer.status = esp_http_client_get_status_code(client);
+  else connection.close();   // a request that failed leaves the connection in an unknown state
   return answer;
+}
+
+RawHttp over(Connection& connection) {
+  return [&connection](bool post, const std::string& path, const std::string& body, const std::string& cookie) { return http(connection, post, path, body, cookie); };
 }
 
 const char* name_of(LinkResult result) {
@@ -194,18 +212,19 @@ const char* name_of(LinkResult result) {
 }
 
 // One request of the order, when it asks for one: on a connection of its own, and without the lock while the server is waited for.
-void run_order(PanelSession& session) {
+void run_order(PanelSession& session, Connection& connection) {
   order::Job job;
   {
     std::lock_guard<std::mutex> guard(g_lock);
-    job = g_order.next(now_ms(), g_orders_allowed.load());
+    // no order leaves over the public address: the server takes them from the house or the VPN only
+    job = g_order.next(now_ms(), g_orders_allowed.load() && !g_remote.load());
     note_ended();
   }
   save_log();
   if (job.kind == order::Job::Kind::kNone) return;
-  close_connection();
+  connection.close();
   const HttpAnswer answer = job.kind == order::Job::Kind::kLook ? session.get(job.path, now_ms()) : session.post(job.path, job.body, now_ms());
-  close_connection();
+  connection.close();
   order::wipe(job.body);
   {
     std::lock_guard<std::mutex> guard(g_lock);
@@ -217,10 +236,18 @@ void run_order(PanelSession& session) {
 }
 
 void task(void*) {
-  PanelSession session(http, g_config.user, g_config.password);
-  ServerLink link([&session](const std::string& path) { return session.get(path, now_ms()); });
+  // a session and a connection of its own for each address: a cookie or a password of one never goes to the other
+  const bool outside_usable = route::public_usable(g_config);
+  if (g_config.public_on && !outside_usable) ESP_LOGW(TAG, "the public address is not used: %s", route::public_refusal(g_config));
+  Connection house{route::house(g_config)}, outside{outside_usable ? route::outside(g_config) : route::house(g_config)};
+  PanelSession house_session(over(house), g_config.user, house.end.password);
+  PanelSession outside_session(over(outside), g_config.user, outside.end.password);
+  route::Chooser chooser(outside_usable);
+  PanelSession* session = &house_session;
+  Connection* connection = &house;
+  ServerLink link([&session](const std::string& path) { return session->get(path, now_ms()); });
   while (true) {
-    run_order(session);
+    run_order(house_session, house);
     // while an update is installed the server is not read: its connection would take memory the download needs
     if (ota::progress().phase != update_progress::Phase::kIdle) {
       vTaskDelay(pdMS_TO_TICKS(kTurnMs));
@@ -231,6 +258,9 @@ void task(void*) {
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
+    const bool to_outside = chooser.next_is_public(now_ms());
+    session = to_outside ? &outside_session : &house_session;
+    connection = to_outside ? &outside : &house;
     // the page of charts asked for a history: it is read first, over the same session, so the chart does not wait for a whole turn of every battery
     HistoryAsk ask;
     {
@@ -243,7 +273,7 @@ void task(void*) {
     }
     if (ask.pending) {
       History fetched;
-      const LinkResult read = fetch_history([&session](const std::string& path) { return session.get(path, now_ms()); }, ask.node, ask.device, ask.minutes, fetched);
+      const LinkResult read = fetch_history([&session](const std::string& path) { return session->get(path, now_ms()); }, ask.node, ask.device, ask.minutes, fetched);
       std::lock_guard<std::mutex> guard(g_lock);
       g_history_loading = g_ask.pending;   // a newer ask arrived meanwhile: it is still waiting
       g_history_result = read;
@@ -255,18 +285,22 @@ void task(void*) {
     }
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
-    if (name_of(result) != g_result.load()) ESP_LOGI(TAG, "%s", name_of(result));
-    g_result.store(name_of(result));
+    chooser.ended(now_ms(), result != LinkResult::kNoServer);
+    g_remote.store(chooser.on_public());
+    const char* said = to_outside && result == LinkResult::kOk ? "reading (public address)" : name_of(result);
+    if (said != g_result.load()) ESP_LOGI(TAG, "%s", said);
+    g_result.store(said);
     if (result == LinkResult::kOk) {
       std::lock_guard<std::mutex> guard(g_lock);
       g_view.snapshot = link.snapshot();
       g_view.orders_enabled = g_view.snapshot.orders_enabled;
       g_view.orders_may = g_view.snapshot.orders_may;
       g_view.orders_no_pin = g_view.snapshot.orders_no_pin;
+      if (to_outside) g_view.orders_may = false;
       ++g_view.generation;
       g_last_answer_ms = now_ms();
     }
-    close_connection();   // one connection per turn, closed here
+    connection->close();   // one connection per turn, closed here
     vTaskDelay(pdMS_TO_TICKS(kTurnMs));
   }
 }
@@ -348,13 +382,13 @@ HistoryReply history_reply(std::uint32_t known_generation) {
 void allow_orders(bool allowed) { g_orders_allowed.store(allowed); }
 
 bool order_start(const std::string& node, int port, const std::string& serial, const std::string& pin, const std::string& op) {
-  if (!g_running.load() || !g_orders_allowed.load()) return false;
+  if (!g_running.load() || !g_orders_allowed.load() || g_remote.load()) return false;
   std::lock_guard<std::mutex> guard(g_lock);
   return g_order.start(node, port, serial, pin, now_ms(), op);
 }
 
 bool order_execute(const std::string& serial, const std::string& pin) {
-  if (!g_running.load() || !g_orders_allowed.load()) return false;
+  if (!g_running.load() || !g_orders_allowed.load() || g_remote.load()) return false;
   std::lock_guard<std::mutex> guard(g_lock);
   return g_order.execute(serial, pin, now_ms());
 }
@@ -387,5 +421,53 @@ order::View order_view() {
 }
 
 const char* last_result() { return g_result.load(); }
+
+std::string server_firmware(const PanelConfig& config, const std::string& board, const std::string& running, serverupdate::Offer& offer, const Take& take) {
+  offer = serverupdate::Offer{};
+  if (!config.server_ready()) return "no_server";
+  const std::string path = serverupdate::check_path(board, running);
+  if (path.empty()) return "bad_answer";
+  // the house address first; the public one only when nothing comes back from it
+  std::vector<route::Endpoint> ends{route::house(config)};
+  if (route::public_usable(config)) ends.push_back(route::outside(config));
+  std::string reason = "server_no_answer";
+  for (const route::Endpoint& end : ends) {
+    Connection connection{end};
+    PanelSession session(over(connection), config.user, end.password);
+    const HttpAnswer answer = session.get(path, now_ms());
+    connection.close();
+    if (answer.status == 0) continue;
+    if (answer.status != 200) return serverupdate::status_reason(answer.status);
+    reason = serverupdate::read_offer(answer.body, running, offer);
+    if (!reason.empty() || offer.version.empty() || !take) return reason;
+    const std::string url = url_of(end, serverupdate::image_path(board, offer.version));
+    esp_http_client_config_t wanted = client_config(end, url);
+    wanted.timeout_ms = 15000;
+    esp_http_client_handle_t client = esp_http_client_init(&wanted);
+    if (client == nullptr) return "low_memory";
+    esp_http_client_set_header(client, "Cookie", session.cookie().c_str());
+    esp_err_t opened = ESP_FAIL;
+    {
+      std::optional<server_pin::PinContext::Scope> scope;   // only while the handshake is made
+      if (pinned(end)) scope.emplace(g_pin, end.fingerprint, false);
+      opened = esp_http_client_open(client, 0);
+    }
+    if (opened != ESP_OK) reason = "server_no_answer";
+    else {
+      const std::int64_t length = esp_http_client_fetch_headers(client);
+      const int status = esp_http_client_get_status_code(client);
+      if (status != 200) reason = serverupdate::status_reason(status);
+      else if (length != static_cast<std::int64_t>(offer.size)) reason = "bad_answer";
+      else
+        reason = take(offer.size, offer.signature, [client](char* buffer, std::size_t size) {
+          const int got = esp_http_client_read(client, buffer, static_cast<int>(size));
+          return got > 0 ? got : -1;   // the end of the answer or a cut: the install stops
+        });
+    }
+    esp_http_client_cleanup(client);
+    return reason;
+  }
+  return reason;
+}
 
 }  // namespace armor::solarhmi::net

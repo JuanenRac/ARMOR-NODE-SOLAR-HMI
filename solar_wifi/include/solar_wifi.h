@@ -21,6 +21,11 @@ typedef struct {
 // Starts the radio and joins the network, with DHCP when `fixed` is NULL and with that address otherwise; it keeps trying after a cut.
 // An error leaves the rest of the screen working.
 esp_err_t solar_wifi_start(const char* ssid, const char* password, const solar_wifi_fixed_t* fixed);
+// Leaves the network it is joined or trying to join and takes this one instead (the backup network and the way back to the main one, core/wifi_fallback.hpp). With `fixed` NULL the
+// address comes from DHCP. The radio must have been started by solar_wifi_start.
+esp_err_t solar_wifi_change(const char* ssid, const char* password, const solar_wifi_fixed_t* fixed);
+// 1 when a network with this name is on the air, searched without leaving the one that is joined; 0 when it is not; a negative esp_err_t when the search could not be made.
+int solar_wifi_visible(const char* ssid);
 // 1, once, when the run before restarted itself because the link to the ESP32-C6 failed (esp_hosted does that on its own).
 int solar_wifi_link_failed_before(void);
 // The address, or "" while there is none.

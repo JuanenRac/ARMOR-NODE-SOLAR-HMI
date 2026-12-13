@@ -2,7 +2,9 @@
 // every few seconds (core/server_link.hpp). It only starts when the option "link" is on and the server is set up; the only thing it writes is the order to a battery a person typed, while the switch of the screen is on. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include <vector>
@@ -11,6 +13,7 @@
 #include "order_log.hpp"
 #include "panel_config.hpp"
 #include "server_link.hpp"
+#include "server_update.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
 
@@ -43,6 +46,11 @@ order::View order_view();
 // The history of the orders that ended (core/order_log.hpp), kept in flash: loaded once at the start, newest first. Every order that ends is in it, with how it ended and why; no PIN.
 void order_history_load();
 std::vector<order::LogEntry> order_history();
+// Asks the server (with the account of the wall panel, the house address first) for a newer firmware of the screen for this `board` than `running`. With `take`, and something newer,
+// the image is downloaded and handed to it. Blocks; called from a task of its own. "" when it went well (an empty offer: nothing newer), otherwise a short reason.
+using Read = std::function<int(char* buffer, std::size_t size)>;
+using Take = std::function<std::string(std::size_t size, const std::string& signature, const Read& read)>;
+std::string server_firmware(const PanelConfig& config, const std::string& board, const std::string& running, serverupdate::Offer& offer, const Take& take = nullptr);
 // "off", or what the last turn ended with, for the console.
 const char* last_result();
 

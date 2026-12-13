@@ -719,7 +719,7 @@ function settingsForm(title, data, fields) {
       control = box.input;
       view = box.view;
     } else {
-      control = el('input', key === 'server.port' ? { maxlength: '5', inputmode: 'numeric' } : { maxlength: '200' });
+      control = el('input', key.endsWith('.port') ? { maxlength: '5', inputmode: 'numeric' } : { maxlength: '200' });
       control.value = before;
     }
     control.disabled = !data.edit;
@@ -750,8 +750,10 @@ const addressFields = (side) => [[side + '.dhcp', 'dhcp', 'switch'], [side + '.i
 
 function networkPage(data, addresses) {
   return [editNote(data), el('div', { class: 'grid' },
-    card(t('address'), list([['Ethernet', addresses.ethernet.address], ['Wi-Fi', addresses.wifi.address]])),
+    card(t('address'), list([['Ethernet', addresses.ethernet.address], ['Wi-Fi', addresses.wifi.address],
+      ...(addresses.wifi_using ? [[t('backup_wifi'), t(addresses.wifi_using === 'backup' ? 'wifi_on_backup' : 'wifi_on_main')]] : [])])),
     settingsForm('Wi-Fi', data, [['wifi', 'enabled', 'switch'], ['wifi.ssid', 'network_name'], ['wifi.password', 'password', 'secret']]),
+    settingsForm(t('backup_wifi'), data, [['wifi2.ssid', 'network_name'], ['wifi2.password', 'password', 'secret']]),
     settingsForm('Ethernet', data, addressFields('eth')),
     settingsForm('Wi-Fi IP', data, addressFields('wifi')),
     settingsForm(t('rescue_network'), data, [['rescue', 'enabled', 'switch'], ['rescue.seconds', 'seconds', 'rescue']]),
@@ -762,6 +764,8 @@ function configPage(data) {
   return [editNote(data), el('div', { class: 'grid' },
     settingsForm(t('server'), data, [['server.host', 'address'], ['server.port', 'port'], ['server.tls', 'tls', 'switch'], ['server.fingerprint', 'fingerprint'], ['server.user', 'user'],
       ['server.password', 'password', 'secret'], ['link', 'read_server', 'switch']]),
+    settingsForm(t('public_server'), data, [['server.public', 'enabled', 'switch'], ['server.public.host', 'address'], ['server.public.port', 'port'], ['server.public.fingerprint', 'fingerprint'],
+      ['server.public.password', 'password', 'secret']]),
     settingsForm(t('screen'), data, [['language', 'language', 'language'], ['screen.brightness', 'brightness', 'brightness'], ['screen.animations', 'animations', 'switch'], ['screen.off', 'screen_off', 'screenoff'], ['time.zone', 'time_zone', 'zone'],
       ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds', 'watchdog']]))];
 }
@@ -1034,6 +1038,52 @@ function logCard() {
   return card(t('log_title'), box, actions(el('button', { type: 'button', class: 'b', onclick: more }, t('refresh'))));
 }
 
+// The newer firmware of the ARMOR server and the images kept on the microSD card. Both are installed only by a person and after the screen has checked the signature.
+function serverFirmwareCard(data, edit) {
+  const said = el('div', {});
+  const state_of = data.server_state || '';
+  const order = async (body) => {
+    await send(said, 'update/server', body);
+    state.following = true;
+    window.setTimeout(draw, 1500);
+  };
+  const look = el('button', { type: 'button', class: 'b', onclick: () => order({ look: true }) }, t('server_look'));
+  look.disabled = !edit || state_of === 'looking';
+  let line = '';
+  if (state_of === 'looking') line = t('server_looking');
+  else if (state_of === 'none') line = t('server_none');
+  else if (state_of === 'found') line = t('server_found') + ' ' + data.server_version;
+  else if (state_of.startsWith('failed:')) line = t('failed') + ': ' + t(state_of.slice(7));
+  const buttons = [look];
+  if (state_of === 'found') {
+    const install = el('button', { type: 'button', class: 'b danger', onclick: () => { if (window.confirm(t('restart_confirm'))) order({ install: true, confirm: 'INSTALL' }); } }, t('install'));
+    install.disabled = !edit;
+    buttons.push(install);
+  }
+  return card(t('server_title'), el('p', {}, line), actions(...buttons), said, el('p', { class: 'muted' }, t('server_help')));
+}
+
+function cardImagesCard(edit) {
+  const said = el('div', {});
+  const found = el('div', {});
+  const look = el('button', { type: 'button', class: 'b', onclick: async () => {
+    const answer = await api('update/card');
+    if (answer.status !== 200) { outcome(said, answer); return; }
+    said.textContent = answer.data.images.length ? '' : t('card_images_none');
+    found.textContent = '';
+    for (const path of answer.data.images) {
+      found.append(actions(el('button', { type: 'button', class: 'b danger', onclick: async () => {
+        if (!window.confirm(t('sd_confirm_install') + '\n' + path)) return;
+        await send(said, 'sd/install', { path, confirm: 'INSTALL' });
+        state.following = true;
+        window.setTimeout(draw, 1500);
+      } }, t('install') + ' ' + path)));
+    }
+  } }, t('card_look'));
+  look.disabled = !edit;
+  return card(t('card_images_title'), el('p', { class: 'muted' }, t('card_images_help')), actions(look), found, said);
+}
+
 function updatePage(data, config, board, dump) {
   const said = el('div', {});
   const checkSaid = el('div', {});
@@ -1057,11 +1107,12 @@ function updatePage(data, config, board, dump) {
   } }, t('install')) : null;
   if (install) install.disabled = !config.edit || busy;
   const progress = progressView(data);
-  state.following = state.following || data.checking || !['idle', 'failed'].includes(board.radio.update);
+  state.following = state.following || data.checking || data.server_state === 'looking' || data.server_state === 'installing' || !['idle', 'failed'].includes(board.radio.update);
   return [...(config.edit ? [] : [editNote(config)]), wide(
     uploadCard(data, config.edit && !busy),
     card(t('github_title'), list([[t('version'), data.version], [t('newer'), data.update_available || t('none')], [t('last_look'), lookText(data)], [t('state'), updateStateText(data.update_state)]]),
       found, actions(check, install), checkSaid, progress, said, el('div', { class: 'note info' }, t('install_signed'))),
+    serverFirmwareCard(data, config.edit && !busy), cardImagesCard(config.edit && !busy),
     slotsCard(board.slots, config.edit && !busy), radioUpdateCard(board.radio, config.edit && !busy), resetCard(config.edit && !busy), dumpCard(dump), logCard())];
 }
 

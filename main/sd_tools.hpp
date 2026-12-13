@@ -34,6 +34,13 @@ hash::Digest derive_key(std::string_view passphrase, const std::uint8_t* salt, s
 // Whether `path` names an image of the screen that can be installed from the card: a ".bin" with its signature "<path>.sig2" next to it.
 bool installable(const std::string& path);
 
+constexpr const char* kImageFolder = "/armor-update";
+constexpr std::size_t kMaxImages = 6;
+
+// The images of the screen kept on the card (".bin" with its signature) in /armor-update and in the top folder, at most kMaxImages. "" when the card was read. Whether one of them may be
+// installed (signature, program, board, version) is told by the install itself.
+std::string list_images(std::vector<std::string>& paths);
+
 // Starts the install of the image at `path` in a task of its own and restarts the screen when it is set to start. "" when started; otherwise a short reason.
 // The progress is the one of every install (ota::progress()); the end is told by install_result().
 std::string install_from_card(const std::string& path);

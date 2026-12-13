@@ -29,6 +29,8 @@ struct BoardFacts {
   update_progress::Progress progress;           // of an install under way
   std::vector<std::pair<std::string, std::string>> about;   // (name of the fact, value)
   std::vector<radio::Fact> radio;   // the radio chip (core/radio_about.hpp); empty when it was not asked
+  std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server
+  std::string wifi_using;                           // "" without a backup network; "main" or "backup"
 };
 
 namespace detail {
@@ -92,7 +94,7 @@ inline std::string network_json(const PanelConfig& config, const BoardFacts& fac
   w.begin_object();
   address_object(w, "ethernet", config.ethernet, facts.ethernet_address);
   address_object(w, "wifi", config.wifi_net, facts.wifi_address);
-  w.field("wifi_on", config.wifi_on).field("ssid", config.ssid).field("wifi_password_set", !config.wifi_password.empty()).end_object();
+  w.field("wifi_using", facts.wifi_using).field("wifi_on", config.wifi_on).field("ssid", config.ssid).field("wifi_password_set", !config.wifi_password.empty()).end_object();
   return w.str();
 }
 
@@ -108,7 +110,8 @@ inline std::string settings_json(const PanelConfig& config, const BoardFacts& fa
 inline std::string about_json(const BoardFacts& facts) {
   json::Writer w;
   w.begin_object().field("update_available", facts.update_available).field("update_state", facts.update_state)
-      .field("look_age_s", static_cast<long long>(facts.update_look_age_s)).field("look_reason", facts.update_look_reason).field("checking", facts.update_checking).field("version", facts.version).field("board", facts.board);
+      .field("look_age_s", static_cast<long long>(facts.update_look_age_s)).field("look_reason", facts.update_look_reason).field("checking", facts.update_checking).field("version", facts.version).field("board", facts.board)
+      .field("server_state", facts.server_fw_state).field("server_version", facts.server_fw_version);
   const update_progress::Progress& p = facts.progress;
   w.key("progress").begin_object().field("active", p.phase != update_progress::Phase::kIdle)
       .field("phase", p.phase == update_progress::Phase::kDownload ? "download" : p.phase == update_progress::Phase::kVerify ? "verify" : "")

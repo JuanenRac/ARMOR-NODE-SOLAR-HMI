@@ -217,6 +217,26 @@ bool installable(const std::string& path) {
   return sd::ready() && stat(full(path + ".sig2").c_str(), &info) == 0 && S_ISREG(info.st_mode);
 }
 
+std::string list_images(std::vector<std::string>& paths) {
+  paths.clear();
+  if (sd::status().state == sd::State::kNoCard) sd::ask();   // a person asked: the card is looked for once
+  const std::unique_lock<std::mutex> files = sd::lock();
+  if (!sd::ready()) return "no_card";
+  for (const std::string folder : {std::string(kImageFolder), std::string()}) {
+    DIR* directory = opendir(full(folder.empty() ? std::string("/") : folder).c_str());
+    if (directory == nullptr) continue;
+    int seen = 0;
+    while (const dirent* entry = readdir(directory)) {
+      if (++seen > 400 || paths.size() >= kMaxImages) break;
+      const std::string path = folder + "/" + entry->d_name;
+      struct stat info {};
+      if (sdpath::clean(path) && ends_with(path, ".bin") && stat(full(path + ".sig2").c_str(), &info) == 0 && S_ISREG(info.st_mode)) paths.push_back(path);
+    }
+    closedir(directory);
+  }
+  return "";
+}
+
 std::string install_from_card(const std::string& path) {
   if (!sdpath::clean(path) || !ends_with(path, ".bin")) return "not_an_image";
   {

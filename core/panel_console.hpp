@@ -26,6 +26,8 @@ constexpr const char* kConsoleHelp =
     "set server.host NAME | set server.port N | set server.tls on|off | set server.fingerprint HEX|-\n"
     "set server.user NAME | set server.password TEXT | set language en|es|de|fr|it|ja|zh|pt\n"
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
+    "set wifi2.ssid NAME|- | set wifi2.password TEXT (a backup network, used while the main one cannot be joined)\n"
+    "set server.public on|off | set server.public.host NAME|- | set server.public.port N | set server.public.fingerprint HEX|- | set server.public.password TEXT|- (HTTPS, when the house address does not answer)\n"
     "set screen.off SECONDS (0: never) | set update.check on|off | set watchdog on|off | set watchdog.seconds 10-120\n"
     "set rescue on|off (a temporary Wi-Fi network when a fixed address gets no answer) | set rescue.seconds 120-3600\n"
     "set eth.dhcp on|off | set eth.ip|eth.mask|eth.gw|eth.dns ADDRESS|-  (the same with wifi.)\n"
@@ -119,6 +121,27 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   }
   if (key == "server.user") return text(config.user, kMaxUser);
   if (key == "server.password") return text(config.password, kMaxPassword);
+  if (key == "server.public") return switch_value(value, config.public_on);
+  if (key == "server.public.password") return text(config.public_password, kMaxPassword);
+  if (key == "server.public.host" || key == "server.public.port" || key == "server.public.fingerprint") {
+    // another destination: the password typed for the old one is never offered to it
+    const std::string host = config.public_host, fingerprint = config.public_fingerprint;
+    const int port = config.public_port;
+    if (key == "server.public.host") {
+      if (value != "-" && !valid_host(value)) return false;
+      if (!text(config.public_host, kMaxHost)) return false;
+    } else if (key == "server.public.port") {
+      if (!port_value(value, config.public_port)) return false;
+    } else if (value == "-") {
+      config.public_fingerprint.clear();
+    } else {
+      const std::string normal = server_pin::normalize(value);
+      if (normal.empty()) return false;
+      config.public_fingerprint = normal;
+    }
+    if (config.public_host != host || config.public_port != port || config.public_fingerprint != fingerprint) config.public_password.clear();
+    return true;
+  }
   if (key == "language") {
     if (!known_language(value)) return false;
     config.language = std::string(value);
@@ -147,6 +170,8 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "wifi") return switch_value(value, config.wifi_on);
   if (key == "wifi.ssid") return text(config.ssid, kMaxSsid);
   if (key == "wifi.password") return text(config.wifi_password, kMaxWifiPassword);
+  if (key == "wifi2.ssid") return text(config.ssid2, kMaxSsid);
+  if (key == "wifi2.password") return text(config.wifi_password2, kMaxWifiPassword);
   if (key == "update") return switch_value(value, config.update_on);
   if (key == "screen.off") return seconds_value(value, config.screen_off_s);
   if (key == "update.check") return switch_value(value, config.update_check);
@@ -220,6 +245,8 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "user " + said(config.user) + " password " + held(config.password) + "\n";
   out += "language " + config.language + " link " + on(config.link_on) + " update " + on(config.update_on) + "\n";
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
+  out += "backup wifi " + said(config.ssid2) + " password " + held(config.wifi_password2) + "\n";
+  out += "public address " + std::string(on(config.public_on)) + " " + said(config.public_host) + " port " + std::to_string(config.public_port) + " fingerprint " + said(config.public_fingerprint) + " password " + held(config.public_password) + "\n";
   out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
   out += "watchdog " + std::string(on(config.watchdog_guard)) + " after " + std::to_string(config.watchdog_s) + " s (restarts a frozen screen)\n";
   out += "rescue network " + std::string(on(config.rescue_on)) + " after " + std::to_string(config.rescue_s) + " s (a fixed address that gets no answer)\n";
@@ -255,6 +282,13 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "server.password") return config.password.empty() ? "" : "*";
   if (key == "wifi.ssid") return config.ssid;
   if (key == "wifi.password") return config.wifi_password.empty() ? "" : "*";
+  if (key == "wifi2.ssid") return config.ssid2;
+  if (key == "wifi2.password") return config.wifi_password2.empty() ? "" : "*";
+  if (key == "server.public") return on(config.public_on);
+  if (key == "server.public.host") return config.public_host;
+  if (key == "server.public.port") return std::to_string(config.public_port);
+  if (key == "server.public.fingerprint") return config.public_fingerprint;
+  if (key == "server.public.password") return config.public_password.empty() ? "" : "*";
   if (key == "language") return config.language;
   if (key == "link") return on(config.link_on);
   if (key == "wifi") return on(config.wifi_on);
