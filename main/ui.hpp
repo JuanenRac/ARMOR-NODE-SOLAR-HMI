@@ -144,6 +144,9 @@ struct Actions {
   // the card for the screen itself: its settings and log exported to a folder ("" or why not, the folder in the argument), and an image of the screen installed from
   // the card ("" when started), whether a file is such an image, and how the last install from the card went
   std::function<std::string(std::string& folder)> card_export;
+  // the same export with the passwords, encrypted with the passphrase typed (only with the PIN and `sd.passwords` on; it runs apart: begin starts it, take gives how it went once)
+  std::function<bool(const std::string& passphrase)> export_begin;
+  std::function<bool(std::string& folder, std::string& error)> export_take;
   std::function<bool(const std::string& path)> card_installable;
   std::function<std::string(const std::string& path)> card_install;
   std::function<std::string()> card_install_result;

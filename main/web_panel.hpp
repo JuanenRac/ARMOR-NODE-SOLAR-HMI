@@ -34,7 +34,7 @@ struct Sources {
   std::function<std::string(std::size_t length, const std::string& signature, const ota::Receive& receive)> upload;   // installs an image the browser sends: "" or why not
   std::function<std::string()> slot_switch;   // proves the other slot and sets it to start: "" or why not (the restart is asked by the caller)
   std::function<std::string()> slot_copy;     // starts the copy of the running image into the other slot: "" or why not
-  std::function<std::string(std::string& folder)> card_export;   // the settings (no password) and the log to a new folder of the card: "" or why not
+  std::function<std::string(const std::string& passphrase, std::string& folder)> card_export;   // the settings (passwords only with a passphrase) and the log to a new folder of the card: "" or why not
   std::function<std::string(const std::string& path)> card_install;   // installs the image of the screen kept on the card at path (with path.sig2): "" when started, or why not
   std::function<void()> restart;     // asks for a restart, made after the answer has left
   std::function<bool()> server_look;      // asks the ARMOR server for a newer firmware of the screen; false while one is under way

@@ -100,6 +100,17 @@ inline bool admits_speed(std::string_view key, int baud) {
 // The adapter board is needed for every port but the RS485 of the board.
 inline bool needs_adapter(Port port) { return port != Port::kRs485; }
 
+// Where a port is: the connector and the pins (the adapter board is on the JP1 header of the screen). Names of pins only, so no translation is needed.
+inline const char* wiring(Port port) {
+  switch (port) {
+    case Port::kRs485: return "RS485: J4, GPIO26 / GPIO27";
+    case Port::kRs232: return "RS232 (MAX3232): JP1, TX GPIO2, RX GPIO3";
+    case Port::kTtl: return "TTL UART: JP1, TX GPIO4, RX GPIO5";
+    case Port::kCan: return "CAN (TJA1057): JP1, TX GPIO32, RX GPIO33, 120 ohm";
+  }
+  return "";
+}
+
 // The usual choice of a model; of one of its protocols.
 inline void set_protocol(Choice& c, const char* key) {
   c.protocol = protocol(key)->key;

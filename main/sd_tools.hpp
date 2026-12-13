@@ -16,9 +16,10 @@ namespace armor::solarhmi::sdtools {
 
 constexpr const char* kExportFolder = "/armor-export";
 
-// Writes the settings (without any password: core/config_backup.hpp) and the log kept in memory to a new folder inside /armor-export. "" when written, with the
-// folder in `folder`; otherwise a short reason: "no_card", "busy", "mkdir", "write".
-std::string export_to_card(const PanelConfig& config, std::string& folder);
+// Writes the settings and the log kept in memory to a new folder inside /armor-export. Without a passphrase (empty) the settings hold no password; with one the passwords go in
+// too, only encrypted, and only while `config.export_passwords` is on (core/config_backup.hpp). "" when written, with the folder in `folder`; otherwise a short reason:
+// "secrets_off", "short_passphrase", "no_card", "busy", "mkdir", "write".
+std::string export_to_card(const PanelConfig& config, std::string_view passphrase, std::string& folder);
 
 // The folders of /armor-export that hold a settings file, the newest first (core/config_import.hpp). Read once per call, only when a person asks: a card that is not mounted is
 // looked for once (sd::ask) and "no_card" is answered; the person asks again later. "" when read.

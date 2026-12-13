@@ -73,13 +73,14 @@ struct PanelConfig {
   bool animations = true;           // things move on the screen (energy flow, sun, battery, soft pulse, transitions, start-up picture)
   bool sd_on = false;               // use the microSD card of the board (main/sd_card.hpp); off by default: it shares its controller with the radio
   bool demo = false;                // demonstration mode (core/demo_plant.hpp): made-up readings, the link to the server is not started; read at the start
+  bool can_ack = false;             // the CAN checker acknowledges the frames it hears (normal mode, nothing is ever sent); off: listen only
+  bool export_passwords = false;    // an export to the card may also carry the passwords, encrypted with a passphrase (core/config_backup.hpp); off by default, switched only at the screen or on the console
   bool push_on = false;             // ARMOR Studio may push a firmware image to this screen (POST /api/v1/update/push, core/push_gate.hpp); off by default, switched only at the screen or on the console, never from the web
   bool service_local = false;       // the battery service mode may be opened and closed at the screen itself (core/service_session.hpp); off by default, separate from the server's switch
   int service_voltage_mv = 500;     // a battery that rejoins a group with more difference than this to the others is told (it only warns; 50 to 5000)
   int service_reminder_min = 60;    // a session past its time is reminded on the screen every so many minutes, never as an alert (5 to 1440)
   int service_default_min = 60;     // the time a session is opened for, and what "keep waiting" adds (5 to 1440)
-  int pin_idle_s = 60;              // the PIN session ends after this long without a touch (10 to 3600); read at the start
-  int pin_session_s = 300;          // and never lasts longer than this (30 to 3600); read at the start
+  int pin_unlock_min = 5;           // how long the settings stay open after the PIN: 1, 5 or 60 minutes, with or without touches
   int pin_attempts = 3;             // wrong PINs before the first lock (1 to 10); read at the start
   int pin_lock_s = 60;              // the first lock, in seconds (10 to 3600); each following one doubles up to fifteen minutes; read at the start
   bool battery_orders = false;      // send the order that resets the counters of a battery; off by default, turned on only at the screen with the PIN (never from the console or the web)
@@ -87,11 +88,14 @@ struct PanelConfig {
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
 
+// The times the settings can stay open after the PIN.
+inline bool valid_unlock_minutes(int minutes) { return minutes == 1 || minutes == 5 || minutes == 60; }
+
 // The rules of the PIN session as the settings file gives them (the other figures of the policy keep their usual values).
 inline PinPolicy pin_policy(const PanelConfig& config) {
   PinPolicy policy;
-  policy.idle_ms = static_cast<std::int64_t>(config.pin_idle_s) * 1000;
-  policy.session_ms = static_cast<std::int64_t>(config.pin_session_s) * 1000;
+  policy.session_ms = static_cast<std::int64_t>(config.pin_unlock_min) * 60000;
+  policy.idle_ms = policy.session_ms;   // no shorter end for lack of touches: the PIN is asked once
   policy.attempts = static_cast<unsigned>(config.pin_attempts);
   policy.lock_ms = static_cast<std::int64_t>(config.pin_lock_s) * 1000;
   return policy;
@@ -217,13 +221,14 @@ inline std::string config_json(const PanelConfig& config) {
       .field("web_edit", config.web_edit)
       .field("screen_brightness", config.screen_brightness)
       .field("animations", config.animations)
-      .field("pin_idle_s", config.pin_idle_s)
-      .field("pin_session_s", config.pin_session_s)
+      .field("pin_unlock_min", config.pin_unlock_min)
       .field("pin_attempts", config.pin_attempts)
       .field("pin_lock_s", config.pin_lock_s)
       .field("battery_orders", config.battery_orders)
       .field("demo", config.demo)
       .field("sd_on", config.sd_on)
+      .field("export_passwords", config.export_passwords)
+      .field("can_ack", config.can_ack)
       .field("push_on", config.push_on)
       .field("service_local", config.service_local)
       .field("service_voltage_mv", config.service_voltage_mv)
@@ -298,13 +303,15 @@ inline PanelConfig read_config(std::string_view text) {
   config.web_edit = document.bool_or("web_edit", false);
   config.screen_brightness = static_cast<int>(document.integer_or("screen_brightness", 80, kMinBrightness, 100));
   config.animations = document.bool_or("animations", true);
-  config.pin_idle_s = static_cast<int>(document.integer_or("pin_idle_s", 60, 10, 3600));
-  config.pin_session_s = static_cast<int>(document.integer_or("pin_session_s", 300, 30, 3600));
+  const int unlock = static_cast<int>(document.integer_or("pin_unlock_min", 5, 1, 60));
+  config.pin_unlock_min = valid_unlock_minutes(unlock) ? unlock : 5;
   config.pin_attempts = static_cast<int>(document.integer_or("pin_attempts", 3, 1, 10));
   config.pin_lock_s = static_cast<int>(document.integer_or("pin_lock_s", 60, 10, 3600));
   config.battery_orders = document.bool_or("battery_orders", false);
   config.demo = document.bool_or("demo", false);
   config.sd_on = document.bool_or("sd_on", false);
+  config.export_passwords = document.bool_or("export_passwords", false);
+  config.can_ack = document.bool_or("can_ack", false);
   config.push_on = document.bool_or("push_on", false);
   config.service_local = document.bool_or("service_local", false);
   config.service_voltage_mv = static_cast<int>(document.integer_or("service_voltage_mv", 500, 50, 5000));

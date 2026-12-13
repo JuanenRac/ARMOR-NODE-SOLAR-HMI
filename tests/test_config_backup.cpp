@@ -4,6 +4,7 @@
 
 #include "check.hpp"
 #include "config_backup.hpp"
+#include "web_config.hpp"
 
 using namespace armor::solarhmi;
 
@@ -34,6 +35,22 @@ std::string replaced(std::string text, const std::string& from, const std::strin
 int main() {
   const PanelConfig source = installed();
   const std::uint32_t few = backup::kLeastIterations;
+
+  // the export with passwords: off by default, only with the switch of the screen, over HTTPS and with a long enough passphrase; the plain export is always allowed
+  PanelConfig gate = installed();
+  CHECK(!gate.export_passwords && !read_config("{}").export_passwords);
+  CHECK(backup::export_refusal(gate, "", false).empty());
+  CHECK(backup::export_refusal(gate, kPhrase, true) == "secrets_off");
+  CHECK(console_line(gate, "set sd.passwords on").action == ConsoleAction::kSave && gate.export_passwords && screen_value(gate, "sd.passwords") == "on");
+  CHECK(read_config(config_json(gate)).export_passwords);
+  CHECK(!web::plain_key("sd.passwords") && !web::secret_key("sd.passwords"));
+  CHECK(backup::export_refusal(gate, kPhrase, false) == "https_only");
+  CHECK(backup::export_refusal(gate, "short", true) == "short_passphrase");
+  CHECK(backup::export_refusal(gate, kPhrase, true).empty());
+  // the file made with the passwords never holds them or the passphrase in clear, and the switch never travels in it
+  const std::string gated = backup::save(gate, kPhrase, kSalt, kNonce, few, &pbkdf2_block);
+  CHECK(!gated.empty() && gated.find("secret-") == std::string::npos && gated.find(kPhrase) == std::string::npos && gated.find("sd.passwords") == std::string::npos);
+  CHECK(backup::load(PanelConfig{}, gated, kPhrase).next.password == "server-secret-1");
 
   // without a passphrase: no secret, and the password of the radio network of the screen that reads it is kept; the one of the server is dropped, as the file moves the screen to another server
   const std::string open = backup::save(source, "", kSalt, kNonce);

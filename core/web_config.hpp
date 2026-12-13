@@ -22,7 +22,7 @@ constexpr const char* kPlainKeys[] = {
     "web", "web.http", "web.sources",
     // added later, at the end: the first tables stay the start of this one
     "server.public", "server.public.host", "server.public.port", "server.public.fingerprint", "wifi2.ssid",
-    "battery", "battery.capacity", "battery.low", "battery.calibration", "battery.curve", "sound", "sound.voice", "sound.volume"};
+    "battery", "battery.capacity", "battery.low", "battery.calibration", "battery.curve", "sound", "sound.voice", "sound.volume", "can.ack"};
 constexpr const char* kSecretKeys[] = {"server.password", "wifi.password", "wifi2.password", "server.public.password"};
 
 // The secret itself (screen_value only says whether one is set).

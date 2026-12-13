@@ -52,6 +52,8 @@ inline List of(std::string_view key, std::string_view current) {
     add(list, "1800", "30 min");
     add(list, "3600", "1 h");
     list.manual = true;
+  } else if (key == "pin.unlock") {
+    for (const char* minutes : {"1", "5", "60"}) add(list, minutes, std::string(minutes) + " min");
   } else if (key == "screen.brightness") {
     for (int percent = 10; percent <= 100; percent += 10) add(list, std::to_string(percent), std::to_string(percent) + " %");
   } else if (key == "screen.animations") {

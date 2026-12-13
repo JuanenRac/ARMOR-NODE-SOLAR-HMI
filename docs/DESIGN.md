@@ -51,7 +51,8 @@ clock is not set, with `-2`, `-3`... when the name exists) holding `settings.jso
 `.part` name, flushed, synced and closed, and only then renamed, so a cut never leaves a half settings file under its real name. The file (`core/config_backup.hpp`, format
 `armor-solar-hmi-settings` version 1, unchanged since the first version with the export) holds every setting a browser may change (`web::kPlainKeys`); the screen exports it
 without any password. The passwords travel only when a passphrase is given, encrypted (PBKDF2-HMAC-SHA256, ChaCha20-Poly1305, the plain settings authenticated with them in
-the order of the file). The PIN, the web account, the certificate, the switch of the battery orders, `web.edit` and the demonstration never travel.
+the order of the file). An export with them is off by default (`sd.passwords`, switched only at the screen with the PIN or on the console): the screen then asks the passphrase
+twice, and a browser needs HTTPS, the passphrase and the current password (`backup::export_refusal`). The PIN, the web account, the certificate, the switch of the battery orders, `web.edit` and the demonstration never travel.
 
 The import (`core/config_import.hpp`) takes such a folder back. On the screen it is next to the export and needs the PIN session: the exports are listed when the page opens
 or when asked (the card is never read in a loop), the file is read in a task of its own (the rounds of a passphrase run with the SHA of the chip at the lowest priority), the
@@ -64,6 +65,19 @@ and the screen restarts when a setting that is only read at the start changed. S
 never travels), a value it refuses and a setting the file does not have are left out with the value of now, and the summary names them; only a file that is not of this kind,
 or whose passwords do not open, is refused as a whole. `tests/test_config_import.cpp` rebuilds a file of the first version with the export and runs export and import setting
 by setting, with and without passwords, and with a table of another version.
+
+## The adapter board of the checker
+
+The checker reads through the RS485 of the screen or through an adapter board wired to the JP1 header. A port is opened only while it is chosen; the checker shows where it is.
+
+| Port | Where | Transmit | Receive | Part |
+| --- | --- | --- | --- | --- |
+| RS485 | J4 of the screen | GPIO26 | GPIO27 | the transceiver of the screen |
+| RS232 | JP1 | GPIO2 | GPIO3 | MAX3232 |
+| TTL UART | JP1 | GPIO4 | GPIO5 | 3.3 V, not isolated |
+| CAN | JP1 | GPIO32 | GPIO33 | TJA1057, 120 ohm fitted; the S pin goes to a jumper, not to a GPIO |
+
+The console stays on UART0 and is not used for RS232. CAN only listens. With one battery alone on the bus nobody acknowledges its frames and it may stop sending them: the setting "Confirm CAN frames" (`set can.ack on`, off by default) starts the controller in normal mode so that it acknowledges; the transmit queue stays at zero and no frame is sent. Not tried on a board.
 
 ## Web access
 
@@ -144,7 +158,7 @@ The start-up picture, the About page and the web access show one emblem drawn wi
 | An operation is offered only when the server allows it, the data is fresh, the PIN session is open and the person confirmed | `core/write_gate.hpp` |
 | The order is sent only while the switch of the screen is on: off by default, turned on only at the screen with the PIN, never from the console or the web | `core/panel_console.hpp`, `main/app_main.cpp` |
 | A step that may have changed a battery is never repeated, and silence after the second step is "unknown" | `core/battery_order.hpp` |
-| How long the PIN session lasts, its idle end, the wrong tries before a lock and the first lock are settings of the file (`pin_idle_s`, `pin_session_s`, `pin_attempts`, `pin_lock_s`), read at the start and not changeable from the web | `core/panel_config.hpp`, `core/pin_gate.hpp` |
+| The PIN is asked once, on the way into Settings, and they stay open 1, 5 (by default) or 60 minutes (`pin_unlock_min`, chosen under System), or until a restart or the lock button; the wrong tries before a lock and the first lock are `pin_attempts` and `pin_lock_s`, read at the start. None of it is changeable from the web | `core/panel_config.hpp`, `core/pin_gate.hpp` |
 | Every order that ends, or is dropped before it leaves, is written in a history kept in flash (forty lines, no PIN, only the end of the serial number), shown behind the PIN session | `core/order_log.hpp`, `main/link.cpp` |
 
 A short PIN hashed in flash does not resist somebody who can read the flash: the board has to encrypt it. Whatever the screen allows, the server decides every order on its own, and

@@ -287,6 +287,44 @@ esp_err_t radio_update(httpd_req_t* request, const std::string& user, const std:
   return send_json(request, status_line(200), "{\"ok\":true}");
 }
 
+// The current password of the signed-in user, with the waits of a sign-in. false: the answer has been sent and is in `answered`.
+bool password_confirmed(httpd_req_t* request, const std::string& user, const std::string& password, esp_err_t& answered) {
+  json::Writer check;
+  check.begin_object().field("user", user).field("password", password).end_object();
+  LoginAnswer answer;
+  {
+    std::lock_guard<std::mutex> guard(g_gate_lock);
+    answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
+    if (answer.status == 200) g_gate->logout(answer.token);
+  }
+  if (answer.status == 200) return true;
+  answered = answer.status == 401 ? send_json(request, status_line(403), error_json("wrong_credentials")) : send_json(request, status_line(answer.status), wait_json(answer));
+  return false;
+}
+
+// Settings and log to a new folder of the card. With a passphrase the passwords go in too, encrypted: only with the switch of the screen on, over HTTPS and with the current
+// password, as the file holds what the screen never shows.
+esp_err_t export_settings(httpd_req_t* request, const std::string& user, const std::string& body) {
+  if (!g_pages.card_export) return send_json(request, status_line(404), error_json("not_found"));
+  json::Value document;
+  const bool parsed = json::parse(body, document) && document.is_object();
+  std::string passphrase = parsed ? document.string_or("passphrase", "") : std::string();
+  const std::string refused = backup::export_refusal(g_pages.settings(), passphrase, secure_of(request));
+  if (!refused.empty()) return send_json(request, status_line(refused == "short_passphrase" ? 400 : 403), error_json(refused));
+  esp_err_t answered = ESP_OK;
+  if (!passphrase.empty() && !password_confirmed(request, user, document.string_or("current", ""), answered)) return answered;
+  std::string folder;
+  const std::string error = g_pages.card_export(passphrase, folder);
+  std::fill(passphrase.begin(), passphrase.end(), '\0');
+  if (!error.empty()) return send_json(request, status_line(error == "no_card" ? 409 : 500), error_json(error));
+  json::Writer w;
+  w.begin_object();
+  w.field("ok", true);
+  w.field("folder", folder);
+  w.end_object();
+  return send_json(request, status_line(200), w.str());
+}
+
 // Settings exported to the card taken back (core/config_import.hpp). The preview says what a file would change; the apply asks besides for the word IMPORT and the current
 // password, with the waits of a sign-in (it can replace the server, its account and the passwords at once), reads the file again and takes it only when the token of the
 // preview still matches: another file, or settings changed in between, and nothing is applied. A file is taken as a whole or not at all.
@@ -297,16 +335,8 @@ esp_err_t import_settings(httpd_req_t* request, const std::string& user, const s
   if (apply) {
     json::Value document;
     if (!json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != "IMPORT") return send_json(request, status_line(400), error_json("confirm_required"));
-    json::Writer check;
-    check.begin_object().field("user", user).field("password", document.string_or("current", "")).end_object();
-    LoginAnswer answer;
-    {
-      std::lock_guard<std::mutex> guard(g_gate_lock);
-      answer = g_gate->login(account_copy(), source_of(request), check.str(), random_hex(32), now_ms(), hash_password);
-      if (answer.status == 200) g_gate->logout(answer.token);
-    }
-    if (answer.status == 401) return send_json(request, status_line(403), error_json("wrong_credentials"));
-    if (answer.status != 200) return send_json(request, status_line(answer.status), wait_json(answer));
+    esp_err_t answered = ESP_OK;
+    if (!password_confirmed(request, user, document.string_or("current", ""), answered)) return answered;
   }
   std::string text = asked.text;
   if (!asked.folder.empty()) {
@@ -465,18 +495,7 @@ esp_err_t post_answer(httpd_req_t* request) {
     const files::Answer answer = files::change(route, body);
     return send_json(request, status_line(answer.status), answer.body);
   }
-  if (route == Route::kSdExport) {
-    if (!g_pages.card_export) return send_json(request, status_line(404), error_json("not_found"));
-    std::string folder;
-    const std::string error = g_pages.card_export(folder);
-    if (!error.empty()) return send_json(request, status_line(error == "no_card" ? 409 : 500), error_json(error));
-    json::Writer w;
-    w.begin_object();
-    w.field("ok", true);
-    w.field("folder", folder);
-    w.end_object();
-    return send_json(request, status_line(200), w.str());
-  }
+  if (route == Route::kSdExport) return export_settings(request, user, body);
   if (route == Route::kSdInstall) {
     // the path of an image of the screen on the card and the word typed after the person has said yes
     json::Value document;

@@ -93,6 +93,8 @@ class BoardLine final : public Line {
     return got > 0 ? static_cast<std::size_t>(got) : 0;
   }
 
+  void confirm_can(bool on) override { confirm_ = on; }
+
   bool read_can(CanFrame& frame) override {
 #if CONFIG_SOLAR_TESTER_CAN
     if (!opened_ || !can_) return false;
@@ -116,11 +118,11 @@ class BoardLine final : public Line {
 
  private:
 #if CONFIG_SOLAR_TESTER_CAN
-  // Listen-only mode: the controller never drives the bus, not even to acknowledge a frame, and the transmit queue has ZERO frames too, so nothing can ever be sent on the bus
-  // of the battery. 500 kbit/s is the only rate asked for.
+  // Listen-only mode: the controller never drives the bus, not even to acknowledge a frame. With can.ack on (off by default) it is the normal mode, only so that it acknowledges
+  // the frames of a battery that is alone with the screen. In both modes the transmit queue has ZERO frames and nothing calls a transmit, so no frame is ever sent. 500 kbit/s is the only rate asked for.
   bool open_can(int kbit) {
     if (kbit != 500) return false;
-    twai_general_config_t general = TWAI_GENERAL_CONFIG_DEFAULT(static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_TX_GPIO), static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_RX_GPIO), TWAI_MODE_LISTEN_ONLY);
+    twai_general_config_t general = TWAI_GENERAL_CONFIG_DEFAULT(static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_TX_GPIO), static_cast<gpio_num_t>(CONFIG_SOLAR_TESTER_CAN_RX_GPIO), confirm_ ? TWAI_MODE_NORMAL : TWAI_MODE_LISTEN_ONLY);
     general.tx_queue_len = 0;
     general.rx_queue_len = 32;
     const twai_timing_config_t timing = TWAI_TIMING_CONFIG_500KBITS();
@@ -134,7 +136,7 @@ class BoardLine final : public Line {
 #endif
 
   uart_port_t uart_ = UART_NUM_1;
-  bool opened_ = false, can_ = false;
+  bool opened_ = false, can_ = false, confirm_ = false;
 };
 
 }  // namespace

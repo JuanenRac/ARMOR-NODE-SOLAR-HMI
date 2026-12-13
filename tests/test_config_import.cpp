@@ -49,7 +49,7 @@ PanelConfig every_setting() {
       {"time.ntp", "ntp.example.org"}, {"update.check", "off"}, {"watchdog", "off"}, {"watchdog.seconds", "60"}, {"rescue", "on"}, {"rescue.seconds", "600"}, {"web", "on"},
       {"web.http", "off"}, {"web.sources", "192.168.1.0/24"}, {"server.public", "on"}, {"server.public.host", "home.example.org"}, {"server.public.port", "8443"},
       {"server.public.fingerprint", "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}, {"wifi2.ssid", "spare"}, {"battery", "on"}, {"battery.capacity", "3000"}, {"battery.low", "10"}, {"battery.calibration", "1050"}, {"battery.curve", "3300:0,4200:100"},
-      {"sound", "off"}, {"sound.voice", "on"}, {"sound.volume", "30"},
+      {"sound", "off"}, {"sound.voice", "on"}, {"sound.volume", "30"}, {"can.ack", "on"},
       {"server.password", "server-secret-1"}, {"wifi.password", "radio-secret-2"}, {"wifi2.password", "spare-secret-3"}, {"server.public.password", "outside-secret-4"}};
   for (const auto& pair : pairs) {
     const bool taken = screen_set(c, pair[0], pair[1]);

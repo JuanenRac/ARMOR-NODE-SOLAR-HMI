@@ -104,41 +104,51 @@ int main() {
   dropped.dismiss();                                 // nothing is on its way now
   CHECK(dropped.take_ended().empty());
 
-  // the figures of the PIN session come from the settings file, inside their ranges, with the usual ones by default
+  // the time the settings stay open and the lock figures come from the settings file, inside their ranges, with the usual ones by default
   const PanelConfig usual;
   const PinPolicy by_default = pin_policy(usual);
-  CHECK(by_default.idle_ms == 60000 && by_default.session_ms == 300000 && by_default.attempts == 3 && by_default.lock_ms == 60000);
+  CHECK(by_default.idle_ms == 300000 && by_default.session_ms == 300000 && by_default.attempts == 3 && by_default.lock_ms == 60000);
   CHECK(!usual.battery_orders);                      // the master switch is off until a person turns it on at the screen
   PanelConfig changed = usual;
-  changed.pin_idle_s = 20;
-  changed.pin_session_s = 90;
+  changed.pin_unlock_min = 1;
   changed.pin_attempts = 5;
   changed.pin_lock_s = 30;
   const PanelConfig again = read_config(config_json(changed));
-  CHECK(again.pin_idle_s == 20 && again.pin_session_s == 90 && again.pin_attempts == 5 && again.pin_lock_s == 30);
-  const PanelConfig wild = read_config("{\"pin_idle_s\":1,\"pin_session_s\":99999,\"pin_attempts\":0,\"pin_lock_s\":3}");
-  CHECK(wild.pin_idle_s == 60 && wild.pin_session_s == 300 && wild.pin_attempts == 3 && wild.pin_lock_s == 60);
+  CHECK(again.pin_unlock_min == 1 && again.pin_attempts == 5 && again.pin_lock_s == 30);
+  const PanelConfig wild = read_config("{\"pin_unlock_min\":7,\"pin_attempts\":0,\"pin_lock_s\":3}");
+  CHECK(wild.pin_unlock_min == 5 && wild.pin_attempts == 3 && wild.pin_lock_s == 60);
   PanelConfig typed;
-  CHECK(console_line(typed, "set pin.idle 45").action == ConsoleAction::kSave && typed.pin_idle_s == 45 && screen_value(typed, "pin.idle") == "45");
-  CHECK(console_line(typed, "set pin.session 600").action == ConsoleAction::kSave && typed.pin_session_s == 600);
+  for (const int minutes : {1, 5, 60}) {
+    const std::string value = std::to_string(minutes);
+    CHECK(console_line(typed, "set pin.unlock " + value).action == ConsoleAction::kSave && typed.pin_unlock_min == minutes && screen_value(typed, "pin.unlock") == value);
+    CHECK(read_config(config_json(typed)).pin_unlock_min == minutes);
+    // open for exactly that time, touched or not; then, and after a restart, the PIN is asked again
+    PinPolicy rules = pin_policy(typed);
+    rules.iterations = 10;
+    PinGate timed(rules);
+    CHECK(timed.set_pin("4821", Salt{}, 0) && timed.enter("4821", 1000) == PinResult::kOk);
+    CHECK(!ask_pin_on_settings(true, timed.unlocked(1000 + minutes * 60000LL - 1)));
+    CHECK(ask_pin_on_settings(true, timed.unlocked(1000 + minutes * 60000LL)));
+    CHECK(timed.enter("4821", 0) == PinResult::kOk);
+    PinGate restarted(rules);
+    restarted.restore(timed.record(), 0);
+    CHECK(ask_pin_on_settings(true, restarted.unlocked(0)));
+  }
+  CHECK(!ask_pin_on_settings(false, false));
   CHECK(console_line(typed, "set pin.attempts 5").action == ConsoleAction::kSave && typed.pin_attempts == 5);
   CHECK(console_line(typed, "set pin.lock 120").action == ConsoleAction::kSave && typed.pin_lock_s == 120);
-  CHECK(console_line(typed, "set pin.idle 9").action != ConsoleAction::kSave && console_line(typed, "set pin.session 29").action != ConsoleAction::kSave);
+  CHECK(console_line(typed, "set pin.unlock 2").action != ConsoleAction::kSave && console_line(typed, "set pin.unlock x").action != ConsoleAction::kSave);
   CHECK(console_line(typed, "set pin.attempts 0").action != ConsoleAction::kSave && console_line(typed, "set pin.attempts 11").action != ConsoleAction::kSave);
-  CHECK(console_line(typed, "set pin.lock 3601").action != ConsoleAction::kSave && console_line(typed, "set pin.idle x").action != ConsoleAction::kSave);
+  CHECK(console_line(typed, "set pin.lock 3601").action != ConsoleAction::kSave);
 
-  // a gate given those figures ends the session by idleness and locks as set
+  // a gate given those figures ends the session at its time and locks as set
   PinPolicy policy = pin_policy(changed);
   policy.iterations = 10;
   PinGate gate;
   gate.set_policy(policy);
   Salt salt{};
   CHECK(gate.set_pin("4821", salt, 0));
-  CHECK(gate.enter("4821", 1000) == PinResult::kOk && gate.unlocked(1000 + 19999) && !gate.unlocked(1000 + 19999 + 20000));
-  CHECK(gate.enter("4821", 100000) == PinResult::kOk);
-  gate.touch(100000 + 15000);
-  CHECK(gate.unlocked(100000 + 30000));                // a touch moved the idle end
-  CHECK(!gate.unlocked(100000 + 90000));               // and the whole session ends at its own limit
+  CHECK(gate.enter("4821", 1000) == PinResult::kOk && gate.unlocked(1000 + 59999) && !gate.unlocked(1000 + 60000));
   for (int i = 0; i < 4; ++i) CHECK(gate.enter("0000", 200000) == PinResult::kWrong);
   CHECK(gate.enter("0000", 200000) == PinResult::kLocked && gate.locked_for_ms(200000) == 30000);
   CHECK(gate.enter("4821", 200000 + 10000) == PinResult::kLocked);

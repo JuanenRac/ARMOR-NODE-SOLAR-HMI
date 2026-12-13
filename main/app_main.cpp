@@ -357,6 +357,7 @@ void show_tester(bool inverters) {
 #if CONFIG_SOLAR_TESTER_ADAPTER
   context.adapter = true;
 #endif
+  context.can_ack = edited_config().can_ack;
   armor::solarhmi::tester_ui::show(std::move(context), language, inverters ? armor::solarhmi::tester::Kind::kInverter : armor::solarhmi::tester::Kind::kBattery);
 }
 
@@ -367,14 +368,67 @@ armor::solarhmi::PanelConfig edited_config() {
   return g_edited;
 }
 
-// The settings (a copy taken under the lock; no password goes to the card) and the log, to a new folder of the card.
-std::string export_settings_and_log(std::string& folder) {
+// The settings (a copy taken under the lock; passwords only with a passphrase and encrypted) and the log, to a new folder of the card.
+std::string export_settings_and_log(const std::string& passphrase, std::string& folder) {
   armor::solarhmi::PanelConfig copy;
   {
     std::lock_guard<std::mutex> guard(g_config_lock);
     copy = g_edited;
   }
-  return armor::solarhmi::sdtools::export_to_card(copy, folder);
+  return armor::solarhmi::sdtools::export_to_card(copy, passphrase, folder);
+}
+
+// ---- an export with the passwords asked at the screen: the rounds of the passphrase run in a task of their own ----
+struct ExportJob {
+  std::mutex lock;
+  bool running = false, ready = false;
+  std::string passphrase, folder, error;   // the passphrase is wiped when read
+};
+ExportJob g_export;
+
+void export_task(void*) {
+  std::string passphrase, folder;
+  {
+    std::lock_guard<std::mutex> guard(g_export.lock);
+    passphrase.swap(g_export.passphrase);
+  }
+  std::string error = export_settings_and_log(passphrase, folder);
+  std::fill(passphrase.begin(), passphrase.end(), '\0');
+  {
+    std::lock_guard<std::mutex> guard(g_export.lock);
+    g_export.folder = std::move(folder);
+    g_export.error = std::move(error);
+    g_export.running = false;
+    g_export.ready = true;
+  }
+  vTaskDelete(nullptr);
+}
+
+bool export_begin(const std::string& passphrase) {
+  {
+    std::lock_guard<std::mutex> guard(g_export.lock);
+    if (g_export.running) return false;
+    g_export.running = true;
+    g_export.ready = false;
+    g_export.passphrase = passphrase;
+  }
+  if (xTaskCreate(export_task, "sd-export", 10240, nullptr, 2, nullptr) != pdPASS) {
+    std::lock_guard<std::mutex> guard(g_export.lock);
+    std::fill(g_export.passphrase.begin(), g_export.passphrase.end(), '\0');
+    g_export.passphrase.clear();
+    g_export.running = false;
+    return false;
+  }
+  return true;
+}
+
+bool export_take(std::string& folder, std::string& error) {
+  std::lock_guard<std::mutex> guard(g_export.lock);
+  if (!g_export.ready) return false;
+  g_export.ready = false;
+  folder = g_export.folder;
+  error = g_export.error;
+  return true;
 }
 
 // ---- settings exported to the card taken back (core/config_import.hpp) ----
@@ -575,7 +629,7 @@ armor::solarhmi::web::Sources web_sources() {
   sources.restart = [] { g_restart_asked.store(true); };
   sources.slot_switch = [] { return armor::solarhmi::ota::switch_slot(); };
   sources.slot_copy = [] { return armor::solarhmi::ota::start_copy(); };
-  sources.card_export = [](std::string& folder) { return export_settings_and_log(folder); };
+  sources.card_export = [](const std::string& passphrase, std::string& folder) { return export_settings_and_log(passphrase, folder); };
   sources.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
   sources.import_list = [](std::vector<std::string>& folders) { return armor::solarhmi::sdtools::list_exports(folders); };
   sources.import_read = [](const std::string& folder, std::string& text) { return armor::solarhmi::sdtools::read_export(folder, text); };
@@ -871,6 +925,10 @@ void start_screen() {
     }
     const bool saved = armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
     if (saved && key == "time.zone") apply_time_zone(g_edited.time_zone);   // the clock follows at once
+    if (saved && key == "pin.unlock") {   // the time the settings stay open follows at once, for the open session too
+      std::lock_guard<std::mutex> pin(g_pin_lock);
+      g_pin.set_policy(armor::solarhmi::pin_policy(g_edited));
+    }
     return saved;
   };
   actions.restart = [] { esp_restart(); };
@@ -947,7 +1005,9 @@ void start_screen() {
   // preparing a firmware update from the card: it is read and noted, never sent
   actions.fw_list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
-  actions.card_export = [](std::string& folder) { return export_settings_and_log(folder); };
+  actions.card_export = [](std::string& folder) { return export_settings_and_log("", folder); };
+  actions.export_begin = export_begin;
+  actions.export_take = export_take;
   actions.card_installable = [](const std::string& path) { return armor::solarhmi::sdtools::installable(path); };
   actions.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
   actions.card_install_result = [] { return armor::solarhmi::sdtools::install_result(); };

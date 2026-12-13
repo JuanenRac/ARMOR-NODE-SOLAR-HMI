@@ -25,6 +25,7 @@ struct Context {
   std::function<std::string(const std::string& kind)> load_choice;
   std::function<void(const std::string& kind, const std::string& value)> save_choice;
   bool adapter = false;                                    // the adapter board (RS232, TTL UART, CAN) is fitted: without it those protocols are shown greyed
+  bool can_ack = false;                                    // the CAN controller acknowledges what it hears (setting can.ack); nothing is sent
   bool simulated = false;                                  // the port is a simulated one (the screen simulator): the screen says so
   bool demo = false;                                       // the demonstration mode: whatever is chosen, one made-up unit of the kind answers (the line must be a simulated one)
 };

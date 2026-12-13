@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The export to the microSD card can carry the passwords, always encrypted with a passphrase (off by default):** switch `sd.passwords` (at the screen with the PIN, or on the console). The screen asks the passphrase twice; the web access needs HTTPS, the passphrase and the current password. Importing is the one that already existed. The usual export still holds no password. Not tried on a board.
+- The adapter board of the checker is supported in every build: RS232 (MAX3232) TX GPIO2 / RX GPIO3, TTL UART TX GPIO4 / RX GPIO5 and CAN (TJA1057) TX GPIO32 / RX GPIO33 on the JP1 header, RS485 on J4 (GPIO26 / GPIO27). The checker shows the connector and pins of the port chosen, and the web lists them.
+- New setting "Confirm CAN frames" (screen, web and `set can.ack on`), off by default: the CAN controller acknowledges the frames it hears, which a battery alone with the screen needs. No frame is ever sent.
+- Fixed: the screen restarted when the sound or the microphone was tried (the stack of the sound task was too small for the start of the codec).
+- The memory of the answers kept for the copy of an equipment is taken in one block (shared with the solar node).
+- The PIN is asked once, on the way into the menu of Settings, and no section asks again while it is open. It stays open for a time chosen under System: 1, 5 (by default) or 60 minutes (`set pin.unlock`), with or without touches; after that, or after a restart, it is asked again. It replaces the settings `pin.idle` and `pin.session`. The limits of wrong tries and the web access are as before.
+
 ## [0.2.6] - Backup Wi-Fi, a public address of the server, updates from the server and the card, battery, sound and microphone level
 
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.

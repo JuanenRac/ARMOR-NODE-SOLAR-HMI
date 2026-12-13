@@ -125,10 +125,10 @@ menu "Solar screen: battery and inverter checker (not verified on a board)"
 
     config SOLAR_TESTER_ADAPTER
         bool "The adapter board is fitted (RS232 with a level converter, a TTL UART and CAN)"
-        default n
+        default y
         help
-            Off: only the RS485 of the board opens; the other ports answer "port not available". The pins below are proposals taken from the names of the nets of the schematic that no other
-            function of the board uses; confirm them on the adapter board before turning this on.
+            The adapter board is wired to the JP1 header of the screen: RS232 (MAX3232) TX GPIO2 and RX GPIO3, TTL UART TX GPIO4 and RX GPIO5, CAN (TJA1057) TX GPIO32 and RX GPIO33. RS485 is
+            the J4 connector of the screen (GPIO26 and GPIO27). A port is opened only while it is chosen in the checker. Off: only the RS485 opens; the others answer "port not available".
 
     config SOLAR_TESTER_RS232_TX_GPIO
         int "RS232 (level converter): transmit pin"
@@ -157,10 +157,11 @@ menu "Solar screen: battery and inverter checker (not verified on a board)"
     config SOLAR_TESTER_CAN
         bool "CAN (listen only, 500 kbit/s)"
         depends on SOLAR_TESTER_ADAPTER
-        default n
+        default y
         help
-            The ESP32-P4 has the CAN controller (TWAI) but the board has no transceiver: it needs the adapter board. The controller is started in listen-only mode (it never drives the bus, not even to
-            acknowledge a frame) and with a transmit queue of zero frames, so nothing can ever be sent.
+            The ESP32-P4 has the CAN controller (TWAI) but the board has no transceiver: it needs the adapter board (TJA1057, its S pin on a jumper, 120 ohm fixed). The controller is started in
+            listen-only mode (it never drives the bus, not even to acknowledge a frame) with a transmit queue of zero frames, so no frame can ever be sent. The setting can.ack (off by
+            default) starts it in normal mode instead, only so that it acknowledges the frames it hears: a battery that is alone with the screen on the bus needs that.
 
     config SOLAR_TESTER_CAN_TX_GPIO
         int "CAN: transmit pin (to the transceiver)"

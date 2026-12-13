@@ -31,6 +31,7 @@ TASKS = {
     "radio-guard": ("main/radio_ota.cpp", INTERNAL, "runs while the chip restarts after the update of the radio chip"),
     "radio-look": ("main/radio_ota.cpp", INTERNAL, "reads the small card of the update of the radio chip from the microSD card once, takes the lock of the card and ends itself"),
     "radio-watch": ("main/radio_ota.cpp", INTERNAL, "asks the radio chip its version now and then; it waits on the link"),
+    "sd-export": ("main/app_main.cpp", INTERNAL, "writes the export to the card by DMA once and ends itself; the rounds of the passphrase run at a low priority"),
     "sd-import": ("main/app_main.cpp", INTERNAL, "reads a settings file from the card by DMA once and ends itself; the rounds of a passphrase run at the lowest priority"),
     "sdcard": ("main/sd_card.cpp", INTERNAL, "the card is read and written by DMA, and the task runs even when the external RAM is busy"),
     "camera-scan": ("main/camera.cpp", INTERNAL, "only while the scan view is open: it drives the camera receiver (DMA, cache sync) and ends itself, giving every buffer back"),

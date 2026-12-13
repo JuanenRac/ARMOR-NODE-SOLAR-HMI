@@ -79,6 +79,7 @@ constexpr SetupField kSetupFields[] = {
     {"server.public", "public_switch", true, false}, {"server.public.host", "public_host", false, false}, {"server.public.port", "public_port", false, false},
     {"server.public.fingerprint", "public_fingerprint", false, false}, {"server.public.password", "public_password", false, true},
     // the switch-off of the screen, the daily look for updates, the clock, the guard of a frozen screen and the rescue network
+    {"pin.unlock", "pin_unlock", false, false},
     {"screen.off", "screen_off", false, false},      {"update.check", "update_check", true, false},   {"time.zone", "time_zone", false, false},
     {"time.ntp", "time_server", false, false},   {"watchdog", "watchdog_guard", true, false},   {"rescue", "rescue_net", true, false},
     // the address of the cable and of the radio
@@ -89,6 +90,10 @@ constexpr SetupField kSetupFields[] = {
     // the web access
     {"web", "web_switch", true, false},              {"web.edit", "web_edit", true, false},          {"web.push", "web_push", true, false},          {"web.sources", "web_sources", false, false},
     {"web.user", "web_user", false, false},          {"web.password", "web_password", false, true},
+    // an export to the card that carries the passwords, encrypted (core/config_backup.hpp)
+    {"sd.passwords", "sdx_switch", true, false},
+    // the CAN checker acknowledges what it hears (core/panel_config.hpp)
+    {"can.ack", "canx_switch", true, false},
     // chosen from their lists, in cells of their own
     {"screen.brightness", "brightness", false, false},
     {"screen.animations", "animations", false, false},
@@ -225,6 +230,7 @@ void touched() {
 }
 
 // ---- events ----
+void ask_pin_at_settings();
 bool offer_pin();
 void ask_pin_for(Page page);
 
@@ -232,7 +238,7 @@ void on_nav(lv_event_t* event) {
   touched();
   g_scroll_to_radio = false;
   g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (g_page == Page::kSettings && offer_pin()) ask_pin_for(Page::kSettings);   // a server set up and no PIN: the first PIN opens the settings
+  ask_pin_at_settings();
   later();
 }
 
@@ -757,6 +763,12 @@ void ask_pin_for(Page page) {
   g_overlay = g_state.pin_set ? Overlay::kPin : Overlay::kNewPin;
 }
 
+// The menu of the settings asks for the PIN (or the first one, when a server is set up and there is none); the sections do not ask again while the session is open.
+void ask_pin_at_settings() {
+  if (g_page != Page::kSettings) return;
+  if (offer_pin() || (g_actions.unlock && ask_pin_on_settings(g_state.pin_set, g_state.pin_session))) ask_pin_for(Page::kSettings);
+}
+
 // The PIN pad, from a section whose settings are closed: once the PIN is right the section is drawn again with them. Without a PIN set, the first PIN is made here.
 void on_unlock(lv_event_t*) {
   touched();
@@ -1243,6 +1255,17 @@ int g_row = 0;                 // where the next row of that group goes
 int g_page_y = 0;              // where the next group of the page goes
 Page g_clock_back = Page::kSummary;   // where the clock view goes back to: the summary, or the Screen section that opened it
 std::string g_export_note;            // how the last export to the card went
+// An export with the passwords: the passphrase is typed twice (1: the first time, 2: again), then the export runs apart. 0: no such export is being typed.
+int g_export_step = 0;
+std::string g_export_first;           // the first typing, wiped as soon as it is compared
+bool g_export_running = false;
+int g_export_waited = 0;
+
+void forget_export() {
+  std::fill(g_export_first.begin(), g_export_first.end(), '\0');
+  g_export_first.clear();
+  g_export_step = 0;
+}
 
 int cell_x(int column) { return 12 + column * 496; }
 
@@ -1358,7 +1381,8 @@ void on_section(lv_event_t* event) {
   forget_armed();
   g_export_note.clear();
   g_page = static_cast<Page>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
-  if (offer_pin()) ask_pin_for(g_page);
+  if (g_page == Page::kSettings) ask_pin_at_settings();
+  else if (offer_pin()) ask_pin_for(g_page);
   later();
 }
 
@@ -1562,6 +1586,12 @@ void page_equipment() {
     group_open(word("tester_entry"));
     group_button(0, word("tester_entry_battery"), kPanelHigh, on_tester, 0);
     group_button(1, word("tester_entry_inverter"), kPanelHigh, on_tester, 1);
+    if (may_set_up()) {   // behind the PIN, like every setting
+      group_row();
+      field_cell(0, "can.ack", true);
+      group_row();
+      group_text(word("canx_help"), kSoft);
+    }
     group_row();
     group_close();
   }
@@ -1587,6 +1617,56 @@ void on_section_export(lv_event_t*) {
   later();
 }
 
+// The export with passwords runs in another task (a passphrase takes many rounds): ask every 200 ms whether it has finished; give up after two minutes.
+void poll_export(lv_timer_t* timer) {
+  std::string folder, error;
+  const bool done = g_actions.export_take && g_actions.export_take(folder, error);
+  if (!done && ++g_export_waited < 600) return;
+  g_export_note = !done ? word("sdx_failed") + " (no_answer)" : error.empty() ? word("sdx_done_secret") + " " + folder : word("sdx_failed") + " (" + error + ")";
+  g_export_running = false;
+  lv_timer_delete(timer);
+  g_drawn_signature.clear();
+  later();
+}
+
+void on_export_secret(lv_event_t*) {
+  touched();
+  if (!may_set_up() || g_export_running || !g_actions.export_begin || g_actions.value("sd.passwords") != "on") return;
+  forget_export();
+  g_export_note.clear();
+  g_export_step = 1;
+  g_overlay = Overlay::kPassphrase;
+  later();
+}
+
+// Each typing of the passphrase of an export: the second has to say the same as the first; a mistyped one would make passwords nobody can open.
+void export_typed(std::string& typed) {
+  if (typed.empty()) {
+    forget_export();
+  } else if (g_export_step == 1) {
+    if (!backup::passphrase_usable(typed)) {
+      g_export_note = word("sdx_short");
+      forget_export();
+    } else {
+      g_export_first = typed;
+      g_export_step = 2;
+      g_overlay = Overlay::kPassphrase;
+    }
+  } else {
+    if (typed != g_export_first) {
+      g_export_note = word("sdx_mismatch");
+    } else if (may_set_up() && g_actions.export_begin(typed)) {
+      g_export_note = word("sdx_working");
+      g_export_running = true;
+      g_export_waited = 0;
+      lv_timer_create(poll_export, 200, nullptr);
+    } else {
+      g_export_note = word("sdx_failed") + " (busy)";
+    }
+    forget_export();
+  }
+}
+
 void page_card() {
   section_head("sec_card", "sec_card_desc");
   if (!may_set_up()) locked_card();
@@ -1606,6 +1686,14 @@ void page_card() {
     if (g_actions.card_export) group_button(0, word("sdx_button"), kPanelHigh, on_section_export, 0);
     if (may_import) group_button(1, word("sdr_button"), kPanelHigh, on_open_import, 0, kAccent);
     group_row();
+    if (may_set_up() && g_actions.export_begin) {   // the passwords in an export: a switch, off by default, and only then its button
+      field_cell(0, "sd.passwords", true);
+      group_row();
+      if (g_actions.value("sd.passwords") == "on") {
+        group_button(0, word("sdx_secret_button"), kPanelHigh, on_export_secret, 0, kWarn, true);
+        group_row();
+      }
+    }
     if (!g_export_note.empty()) group_text(g_export_note, kAccent);
     group_close();
   }
@@ -1865,6 +1953,7 @@ void page_system() {
   }
   group_open(word("pin_field"));
   field_cell(0, "pin");
+  field_cell(1, "pin.unlock");
   group_row();
   field_cell(0, "watchdog", true);
   group_row();
@@ -3094,6 +3183,7 @@ void on_import_folder(lv_event_t* event) {
 void on_import_passphrase(lv_event_t*) {
   touched();
   if (!may_set_up() || g_import.folder.empty() || g_import_reading) return;
+  forget_export();
   g_overlay = Overlay::kPassphrase;
   later();
 }
@@ -3105,7 +3195,8 @@ void on_passphrase_typed(lv_event_t* event) {
   if (lv_event_get_code(event) == LV_EVENT_READY && g_typed != nullptr) typed = lv_textarea_get_text(g_typed);
   if (g_typed != nullptr) lv_textarea_set_text(g_typed, "");
   g_overlay = Overlay::kNone;
-  if (!typed.empty()) begin_import(g_import.folder, typed);
+  if (g_export_step != 0) export_typed(typed);
+  else if (!typed.empty()) begin_import(g_import.folder, typed);
   std::fill(typed.begin(), typed.end(), '\0');
   later();
 }
@@ -3133,7 +3224,7 @@ void on_import_apply(lv_event_t*) {
 }
 
 void draw_passphrase() {
-  label(g_layer, 20, 20, 984, word("sdr_passphrase"), Size::kNormal, kInk);
+  label(g_layer, 20, 20, 984, word(g_export_step == 0 ? "sdr_passphrase" : g_export_step == 1 ? "sdx_passphrase" : "sdx_again"), Size::kNormal, kInk);
   g_typed = lv_textarea_create(g_layer);
   lv_obj_set_pos(g_typed, 20, 70);
   lv_obj_set_size(g_typed, 880, 60);
@@ -3792,6 +3883,11 @@ void tick(lv_timer_t*) {
   if (list_open() && may_set_up()) return;   // an open list is not drawn over; it goes when the PIN session ends
   if (g_overlay == Overlay::kEdit && may_set_up()) return;   // what is being typed is not drawn over
   if (g_overlay == Overlay::kPassphrase && may_set_up()) return;
+  if (g_export_step != 0 && !may_set_up()) {   // the PIN session ended: what was typed is forgotten
+    forget_export();
+    if (g_overlay == Overlay::kPassphrase) g_overlay = Overlay::kNone;
+    g_drawn_signature.clear();
+  }
   if (g_page == Page::kImport && !may_set_up() && (!g_import.folder.empty() || g_overlay == Overlay::kPassphrase)) {   // the PIN session ended: what was read is forgotten
     forget_import();
     if (g_overlay == Overlay::kPassphrase) g_overlay = Overlay::kNone;

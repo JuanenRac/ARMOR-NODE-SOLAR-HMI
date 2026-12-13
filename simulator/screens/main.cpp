@@ -851,6 +851,12 @@ ui::Actions setup_actions() {
     folder = "/armor-export-1";
     return std::string();
   };
+  actions.export_begin = [](const std::string&) { return true; };
+  actions.export_take = [](std::string& folder, std::string& error) {
+    folder = "/armor-export-2";
+    error.clear();
+    return true;
+  };
   actions.import_list = [](std::vector<std::string>& folders) {   // only for the button of the microSD section: nothing is read
     folders = {"/armor-export/example"};
     return std::string();

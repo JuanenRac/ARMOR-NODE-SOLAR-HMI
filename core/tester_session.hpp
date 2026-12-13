@@ -33,6 +33,8 @@ class Line {
   // The next frame heard on the CAN bus (listen only); false when there is none.
   virtual bool read_can(CanFrame&) { return false; }
   virtual void flush() = 0;
+  // Before CAN is opened: whether the controller acknowledges the frames it hears (normal mode, still nothing to send). A port with no controller ignores it.
+  virtual void confirm_can(bool) {}
 };
 
 struct SessionConfig {

@@ -391,6 +391,7 @@ void page_setup() {
   // what the chosen reader was written from (a community description says so), then what the port needs
   label(g_screen, 24, 380, 976, word(community ? "tester_community" : "tester_documented"), small_font(), community ? 0xF59E0B : 0x9FB0C7);
   if (missing) label(g_screen, 24, 412, 976, word("tester_needs_adapter"), small_font(), 0xF59E0B);
+  else label(g_screen, 24, 412, 976, std::string(choice::wiring(g_choice.port)) + (g_choice.port == tester::Port::kCan && g_context.can_ack ? " (ACK)" : ""), small_font(), 0x9FB0C7);
   if (g_context.simulated && choice::needs_adapter(g_choice.port)) label(g_screen, 24, 444, 976, word("tester_simulated"), small_font(), 0xF59E0B);
   // the address of a Modbus unit, or of the Pylontech or Dyness battery asked (its DIP switches; 2 is the master)
   const tester::ProtocolInfo& chosen = tester::kProtocols[g_protocol];

@@ -135,13 +135,15 @@ void install_task(void*) {
 
 }  // namespace
 
-std::string export_to_card(const PanelConfig& config, std::string& folder) {
+std::string export_to_card(const PanelConfig& config, std::string_view passphrase, std::string& folder) {
   folder.clear();
+  const std::string refused = backup::export_refusal(config, passphrase, true);   // a browser is checked for HTTPS before this
+  if (!refused.empty()) return refused;
   std::uint8_t salt[backup::kSaltBytes];
   std::uint8_t nonce[seal::kNonceBytes];
   esp_fill_random(salt, sizeof salt);
   esp_fill_random(nonce, sizeof nonce);
-  const std::string settings = backup::save(config, "", salt, nonce);   // no passphrase: no password goes in
+  const std::string settings = backup::save(config, passphrase, salt, nonce, backup::kDefaultIterations, &derive_key);
   const std::string log = logbuf::read_all();                           // all that is kept, without passwords
   const std::unique_lock<std::mutex> files = sd::lock();
   if (!sd::ready()) return "no_card";

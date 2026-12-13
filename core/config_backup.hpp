@@ -64,9 +64,18 @@ inline std::string values_json(const PanelConfig& config) {
 
 }  // namespace detail
 
+// Whether an export may be made with this passphrase: "" when it may. An empty passphrase is the usual export, without any password, and is always allowed. With one, the switch of
+// the screen (`sd.passwords`, off by default) has to be on, a browser has to be on HTTPS (`secure`; the screen itself always is) and the passphrase has to be long enough.
+inline std::string export_refusal(const PanelConfig& config, std::string_view passphrase, bool secure) {
+  if (passphrase.empty()) return "";
+  if (!config.export_passwords) return "secrets_off";
+  if (!secure) return "https_only";
+  return passphrase_usable(passphrase) ? "" : "short_passphrase";
+}
+
 // The text of the file. Without a passphrase (empty) it holds no secret. "" when the passphrase is too short or too long. `salt` and `nonce` must be new random bytes each time.
 inline std::string save(const PanelConfig& config, std::string_view passphrase, const std::uint8_t (&salt)[kSaltBytes], const std::uint8_t (&nonce)[seal::kNonceBytes],
-                        std::uint32_t iterations = kDefaultIterations) {
+                        std::uint32_t iterations = kDefaultIterations, Derive derive = &pbkdf2_block) {
   if (!passphrase.empty() && (!passphrase_usable(passphrase) || iterations < kLeastIterations || iterations > kMostIterations)) return "";
   const std::string values = detail::values_json(config);
   std::string out = std::string("{\"format\":\"") + kFormat + "\",\"version\":1,\"values\":" + values;
@@ -79,7 +88,7 @@ inline std::string save(const PanelConfig& config, std::string_view passphrase, 
     secrets.end_object();
     const std::string salt_bytes = detail::bytes_text(salt, kSaltBytes);
     const std::string salt_hex = hash::to_hex(salt, kSaltBytes);
-    const seal::Key key = detail::key_of(passphrase, salt_bytes, iterations);
+    const seal::Key key = detail::key_of(passphrase, salt_bytes, iterations, derive);
     const std::string sealed = seal::encrypt(key, nonce, detail::bound_text(iterations, salt_hex, parsed), secrets.str());
     out += ",\"secrets\":{\"kdf\":\"pbkdf2-sha256\",\"cipher\":\"chacha20-poly1305\",\"iterations\":" + std::to_string(iterations) + ",\"salt\":\"" + salt_hex + "\",\"nonce\":\"" +
            hash::to_hex(nonce, seal::kNonceBytes) + "\",\"data\":\"" + hash::to_hex(reinterpret_cast<const std::uint8_t*>(sealed.data()), sealed.size()) + "\"}";

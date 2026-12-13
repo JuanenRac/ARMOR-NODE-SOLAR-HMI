@@ -26,7 +26,7 @@ namespace armor::solarhmi::audio {
 namespace {
 
 constexpr const char* TAG = "audio";
-constexpr int kStackBytes = 6144;   // it reads the card by DMA: its stack stays in the internal memory
+constexpr int kStackBytes = 10240;   // it reads the card by DMA: its stack stays in the internal memory; starting the codec and writing its log need about 6 KB
 constexpr std::size_t kChunk = 512;
 constexpr int kMeterMs = 3000;      // how long one ask keeps the microphone read
 
@@ -150,9 +150,9 @@ void sound_out(sound::Event event, const PanelConfig& config) {
 
 void meter() {
   if (!open_codec()) return;
-  std::int16_t frame[2 * 800];   // 50 ms, the two channels of the line
+  static std::int16_t frame[2 * 800];   // 50 ms, the two channels of the line; only this task reads, and they are too big for its stack
   if (esp_codec_dev_read(g_codec, frame, sizeof frame) != ESP_CODEC_DEV_OK) return;
-  std::int16_t mono[800];
+  static std::int16_t mono[800];
   for (int i = 0; i < 800; ++i) mono[i] = frame[2 * i];
   g_level.store(sound::level_of(mono, 800));
 }

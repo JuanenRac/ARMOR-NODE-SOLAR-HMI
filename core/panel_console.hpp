@@ -35,13 +35,15 @@ constexpr const char* kConsoleHelp =
     "set web on|off (web access, HTTPS) | set web.http on|off (also over plain HTTP, the same pages) | set web.sources LIST|- (for example 192.168.0.0/24; - for the private networks)\n"
     "set web.edit on|off (a signed-in browser may change settings) | set screen.brightness 10-100 | set screen.animations on|off\n"
     "set web.push on|off (ARMOR Studio may push a signed firmware image to the other slot; off by default)\n"
+    "set can.ack on|off (the CAN checker acknowledges the frames it hears, so that a battery alone with the screen is heard; no frame is sent; off by default)\n"
+    "set sd.passwords on|off (an export to the card may also carry the passwords, encrypted with a passphrase; off by default)\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
     "set sdcard on|off (the microSD card of the board; at once)\n"
     "set battery on|off | set battery.capacity 500-100000 (mAh) | set battery.low 0-50 (percent; 0: no warning) | set battery.calibration 800-1200 | set battery.curve mV:percent,...|-\n"
     "set sound on|off | set sound.voice on|off (spoken messages of the card) | set sound.volume 0-100\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
     "set service.voltage 50-5000 (mV a returning battery may differ from its group before it is told) | set service.reminder 5-1440 | set service.minutes 5-1440 (minutes)\n"
-    "set pin.idle 10-3600 (seconds without a touch that end the PIN session) | set pin.session 30-3600 (longest PIN session) | set pin.attempts 1-10 (wrong PINs before a lock) | set pin.lock 10-3600 (first lock, seconds; used after 'restart')\n"
+    "set pin.unlock 1|5|60 (minutes the settings stay open after the PIN) | set pin.attempts 1-10 (wrong PINs before a lock) | set pin.lock 10-3600 (first lock, seconds; used after 'restart')\n"
     "pin set DIGITS | pin forget | update URL\n"
     "slots | slot copy (the running image into the other slot) | slot switch (start the other slot: only a proved image)\n"
     "web account NAME PASSWORD (the one account of the web access) | web forget\n"
@@ -185,13 +187,17 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
     (volts ? config.service_voltage_mv : key == "service.reminder" ? config.service_reminder_min : config.service_default_min) = number;
     return true;
   }
-  if (key == "pin.idle" || key == "pin.session" || key == "pin.attempts" || key == "pin.lock") {
+  if (key == "pin.unlock") {
+    int minutes = 0;
+    if (!seconds_value(value, minutes) || !valid_unlock_minutes(minutes)) return false;
+    config.pin_unlock_min = minutes;
+    return true;
+  }
+  if (key == "pin.attempts" || key == "pin.lock") {
     int number = 0;
     const bool tries = key == "pin.attempts";
-    const bool idle = key == "pin.idle";
-    const bool session = key == "pin.session";
-    if (!seconds_value(value, number) || number < (tries ? 1 : idle ? 10 : session ? 30 : 10) || number > (tries ? 10 : 3600)) return false;
-    (tries ? config.pin_attempts : idle ? config.pin_idle_s : session ? config.pin_session_s : config.pin_lock_s) = number;
+    if (!seconds_value(value, number) || number < (tries ? 1 : 10) || number > (tries ? 10 : 3600)) return false;
+    (tries ? config.pin_attempts : config.pin_lock_s) = number;
     return true;
   }
   if (key == "wifi") return switch_value(value, config.wifi_on);
@@ -220,6 +226,8 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "web.http") return switch_value(value, config.web_http);
   if (key == "web.edit") return switch_value(value, config.web_edit);
   if (key == "web.push") return switch_value(value, config.push_on);
+  if (key == "sd.passwords") return switch_value(value, config.export_passwords);
+  if (key == "can.ack") return switch_value(value, config.can_ack);
   if (key == "screen.animations") return switch_value(value, config.animations);
   if (key == "screen.brightness") {
     int percent = 0;
@@ -284,7 +292,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
   out += "web changes " + std::string(on(config.web_edit)) + " studio push " + on(config.push_on) + " brightness " + std::to_string(config.screen_brightness) + " % animations " + on(config.animations) + "\n";
-  out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + "\n";
+  out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + " export passwords " + on(config.export_passwords) + " can ack " + on(config.can_ack) + "\n";
   out += std::string("battery ") + on(config.battery_on) + " capacity " + std::to_string(config.battery_capacity_mah) + " mAh low " + std::to_string(config.battery_low) + " % calibration " + std::to_string(config.battery_calibration) + "\n";
   out += std::string("sound ") + on(config.sound_on) + " voice " + on(config.voice_on) + " volume " + std::to_string(config.volume) + "\n";
   out += std::string("battery orders ") + on(config.battery_orders) + " (turned on only at the screen, with the PIN)\n";
@@ -299,6 +307,9 @@ inline bool setup_allowed(bool pin_set, bool pin_session, bool configured) { ret
 // A screen with a server set up and no PIN: the setup is closed and nobody has a PIN to open it. The screen then offers to create the first PIN (typed twice, core/pin_gate.hpp
 // check_new_pin), which opens the session. A screen that has a PIN keeps its lock; a forgotten PIN is taken away only at the serial console (`pin forget`).
 inline bool offer_new_pin(bool pin_set, bool pin_session, bool configured) { return !pin_set && !setup_allowed(pin_set, pin_session, configured); }
+
+// The PIN is asked once, on the way into the menu of the settings; while its session is open no section asks again.
+inline bool ask_pin_on_settings(bool pin_set, bool pin_session) { return pin_set && !pin_session; }
 
 // What a field of the setup page shows. A secret is never given back: "*" when it is set.
 inline std::string screen_value(const PanelConfig& config, std::string_view key) {
@@ -333,6 +344,8 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "web.http") return on(config.web_http);
   if (key == "web.edit") return on(config.web_edit);
   if (key == "web.push") return on(config.push_on);
+  if (key == "sd.passwords") return on(config.export_passwords);
+  if (key == "can.ack") return on(config.can_ack);
   if (key == "screen.brightness") return std::to_string(config.screen_brightness);
   if (key == "screen.animations") return on(config.animations);
   if (key == "demo") return on(config.demo);
@@ -349,8 +362,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "service.voltage") return std::to_string(config.service_voltage_mv);
   if (key == "service.reminder") return std::to_string(config.service_reminder_min);
   if (key == "service.minutes") return std::to_string(config.service_default_min);
-  if (key == "pin.idle") return std::to_string(config.pin_idle_s);
-  if (key == "pin.session") return std::to_string(config.pin_session_s);
+  if (key == "pin.unlock") return std::to_string(config.pin_unlock_min);
   if (key == "pin.attempts") return std::to_string(config.pin_attempts);
   if (key == "pin.lock") return std::to_string(config.pin_lock_s);
   if (key == "web.sources") return config.web_sources;

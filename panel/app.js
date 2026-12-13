@@ -580,13 +580,29 @@ function filesPage() {
     else tell('sd_install_started', false);
   }
 
-  async function exported() {
-    const answer = await api('sd/export', {});
+  async function exported(secret) {
+    const answer = await api('sd/export', secret || {});
     if (answer.status !== 200) return tell(answer.data.error || 'failed', true);
     said.className = 'note info';
-    said.textContent = t('sd_exported') + ' ' + answer.data.folder;
+    said.textContent = t(secret ? 'sd_exported_secret' : 'sd_exported') + ' ' + answer.data.folder;
     return read();
   }
+
+  // the export that carries the passwords, encrypted: a passphrase typed twice and the current password; the boxes are emptied as soon as they are read
+  const phrase = passwordBox({ autocomplete: 'off' });
+  const again = passwordBox({ autocomplete: 'off' });
+  const own = passwordBox({ autocomplete: 'current-password', maxlength: '64' });
+  async function exportedSecret() {
+    const body = { passphrase: phrase.input.value, current: own.input.value };
+    const same = phrase.input.value === again.input.value;
+    for (const box of [phrase, again, own]) box.input.value = '';
+    if (!same) return tell('export_mismatch', true);
+    if (body.passphrase.length < 10) return tell('short_passphrase', true);
+    return exported(body);
+  }
+  const secretForm = el('form', { onsubmit: (event) => { event.preventDefault(); exportedSecret().catch(() => tell('no_answer', true)); } },
+    el('p', { class: 'muted' }, t('export_secret_help')), field(t('export_passphrase'), phrase.view), field(t('export_again'), again.view), field(t('current_password'), own.view),
+    actions(el('button', { type: 'submit', class: 'b' }, t('export_secret'))));
 
   async function send(file) {
     const path = joined(files.path, file.name);
@@ -626,7 +642,7 @@ function filesPage() {
   const look = el('button', { type: 'button', class: 'b', onclick: () => { read().catch(() => tell('no_answer', true)); setTimeout(() => read().catch(() => tell('no_answer', true)), 4000); } }, t('sd_look'));
   const exportButton = el('button', { type: 'button', class: 'b', onclick: () => { exported().catch(() => tell('no_answer', true)); } }, t('sd_export'));
   read().catch(() => tell('no_answer', true));
-  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input), look, exportButton), said,
+  return [card(t('files'), el('p', { class: 'muted' }, t('sd_help')), where, room, actions(up, folder, el('label', { class: 'b' }, t('sd_upload'), input), look, exportButton), secretForm, said,
     el('div', { class: 'scroll' }, el('table', {}, body)))];
 }
 
@@ -761,6 +777,9 @@ function networkPage(data, addresses) {
     settingsForm(t('web_access'), data, [['web', 'enabled', 'switch'], ['web.http', 'web_http', 'switch'], ['web.sources', 'allowed']]))];
 }
 
+// The connectors and pins of the ports of the checker (the adapter board is on the JP1 header of the screen); the same as core/tester_choice.hpp.
+const CHECKER_PORTS = [['RS485', 'J4: GPIO26 / GPIO27'], ['RS232 (MAX3232)', 'JP1: TX GPIO2, RX GPIO3'], ['TTL UART', 'JP1: TX GPIO4, RX GPIO5'], ['CAN (TJA1057)', 'JP1: TX GPIO32, RX GPIO33, 120 ohm']];
+
 function configPage(data) {
   return [editNote(data), el('div', { class: 'grid' },
     settingsForm(t('server'), data, [['server.host', 'address'], ['server.port', 'port'], ['server.tls', 'tls', 'switch'], ['server.fingerprint', 'fingerprint'], ['server.user', 'user'],
@@ -770,7 +789,9 @@ function configPage(data) {
     settingsForm(t('screen'), data, [['language', 'language', 'language'], ['screen.brightness', 'brightness', 'brightness'], ['screen.animations', 'animations', 'switch'], ['screen.off', 'screen_off', 'screenoff'], ['time.zone', 'time_zone', 'zone'],
       ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds', 'watchdog']]),
     settingsForm(t('own_battery'), data, [['battery', 'enabled', 'switch'], ['battery.capacity', 'battery_capacity'], ['battery.low', 'battery_low'], ['battery.calibration', 'battery_calibration'], ['battery.curve', 'battery_curve']]),
-    settingsForm(t('sound_title'), data, [['sound', 'enabled', 'switch'], ['sound.voice', 'voice_switch', 'switch'], ['sound.volume', 'sound_volume']]))];
+    settingsForm(t('sound_title'), data, [['sound', 'enabled', 'switch'], ['sound.voice', 'voice_switch', 'switch'], ['sound.volume', 'sound_volume']]),
+    settingsForm(t('checker_title'), data, [['can.ack', 'can_ack', 'switch']]),
+    card(t('checker_ports'), el('p', { class: 'muted' }, t('can_ack_help')), list(CHECKER_PORTS)))];
 }
 
 // A copy of the settings (no password is in it) and its way back; the password of the web access; a restart.
