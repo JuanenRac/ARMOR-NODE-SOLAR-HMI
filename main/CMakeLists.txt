@@ -22,7 +22,7 @@ ${SOLAR_PANEL_CODE}")
     message(FATAL_ERROR "tools/pack_panel.py could not pack the web pages")
   endif()
 endif()
-idf_component_register(SRCS "app_main.cpp" "board.c" "board_info.cpp" "log_buffer.cpp" "crash_report.cpp" "diag_ui.cpp" "emblem.cpp" "gateway_rescue.cpp" "link.cpp" "motion.cpp" "ota.cpp" "serial_console.cpp" "store.cpp" "tester_port.cpp" "tester_store.cpp" "tester_ui.cpp" "ui.cpp" "update_check.cpp" "tls_cert.cpp" "web_panel.cpp" "web_files.cpp" "sd_card.cpp" "fw_files.cpp" "sd_tools.cpp" "radio_ota.cpp" "scan_ui.cpp" "service_ui.cpp" "service_store.cpp" "order_store.cpp" "camera.cpp" "wifi_watch.cpp" "server_update.cpp" ${SOLAR_FONTS}
+idf_component_register(SRCS "app_main.cpp" "board.c" "board_info.cpp" "log_buffer.cpp" "crash_report.cpp" "diag_ui.cpp" "emblem.cpp" "gateway_rescue.cpp" "link.cpp" "motion.cpp" "ota.cpp" "serial_console.cpp" "store.cpp" "tester_port.cpp" "tester_store.cpp" "tester_ui.cpp" "ui.cpp" "update_check.cpp" "tls_cert.cpp" "web_panel.cpp" "web_files.cpp" "sd_card.cpp" "fw_files.cpp" "sd_tools.cpp" "radio_ota.cpp" "scan_ui.cpp" "service_ui.cpp" "service_store.cpp" "order_store.cpp" "camera.cpp" "wifi_watch.cpp" "server_update.cpp" "battery.cpp" "audio.cpp" ${SOLAR_FONTS}
                        INCLUDE_DIRS "." "../core" ".."
                        EMBED_FILES "${SOLAR_PANEL_PACKED}/index.html.gz" "${SOLAR_PANEL_PACKED}/app.js.gz" "${SOLAR_PANEL_PACKED}/text.js.gz" "${SOLAR_PANEL_PACKED}/style.css.gz")
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)

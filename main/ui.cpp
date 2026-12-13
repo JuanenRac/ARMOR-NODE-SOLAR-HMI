@@ -65,6 +65,9 @@ constexpr SetupField kSetupFields[] = {
     {"wifi.ssid", "wifi_name", false, false},        {"wifi.password", "wifi_password", false, true}, {"wifi", "wifi_switch", true, false},
     {"link", "link_switch", true, false},            {"pin", "pin_field", false, true},
     // the backup network and the public address of the server
+    {"battery", "battery_switch", true, false},      {"battery.capacity", "battery_capacity", false, false}, {"battery.low", "battery_low", false, false},
+    {"battery.calibration", "battery_calibration", false, false}, {"battery.curve", "battery_curve", false, false},
+    {"sound", "sound_switch", true, false},          {"sound.voice", "voice_switch", true, false},    {"sound.volume", "sound_volume", false, false},
     {"wifi2.ssid", "wifi2_name", false, false},      {"wifi2.password", "wifi2_password", false, true},
     {"server.public", "public_switch", true, false}, {"server.public.host", "public_host", false, false}, {"server.public.port", "public_port", false, false},
     {"server.public.fingerprint", "public_fingerprint", false, false}, {"server.public.password", "public_password", false, true},
@@ -1494,6 +1497,30 @@ void page_screen() {
   group_button(0, word("clock_view"), kPanelHigh, on_clock_view, 0, kAccent);
   group_row();
   group_close();
+  g_mic_bar = nullptr;
+  g_mic_text = nullptr;
+  if (may_set_up() && g_actions.sound) {
+    group_open(word("grp_sound"));
+    field_cell(0, "sound");
+    field_cell(1, "sound.voice");
+    group_row();
+    field_cell(0, "sound.volume");
+    group_button(1, word("sound_test"), kPanelHigh, on_sound_test, 0, kAccent);
+    group_row();
+    group_text(word("sound_help"), kSoft);
+    group_close();
+  }
+  if (may_set_up() && g_actions.microphone) {   // only a level meter, only while this section is shown and asked for
+    group_open(word("grp_mic"));
+    group_button(0, word(g_mic_test ? "mic_stop" : "mic_test"), kPanelHigh, on_mic_test, 0, kAccent);
+    if (g_mic_test) {
+      g_mic_bar = meter(g_group, cell_x(1), g_row + 12, 400, 20, Reading(0.0), kOk);
+      g_mic_text = label(g_group, cell_x(1) + 410, g_row + 10, 70, "--", Size::kSmall, kInk);
+    }
+    group_row();
+    group_text(word("mic_help"), kSoft);
+    group_close();
+  }
   section_end();
 }
 
@@ -1792,6 +1819,23 @@ void page_updates() {
 void page_system() {
   section_head("sec_system", "sec_system_desc");
   if (!may_set_up()) locked_card();
+  if (may_set_up()) {   // the battery of the screen
+    group_open(word("grp_battery_own"));
+    field_cell(0, "battery");
+    field_cell(1, "battery.capacity");
+    group_row();
+    field_cell(0, "battery.low");
+    field_cell(1, "battery.calibration");
+    group_row();
+    field_cell(0, "battery.curve", true);
+    group_row();
+    if (g_actions.value("battery") == "on") {
+      const battery::State& own = g_state.board_battery;
+      group_text(own.present ? std::to_string(own.percent) + " %   " + format_number(own.mv / 1000.0, 2) + " V" : word("battery_none"), own.low ? kWarn : kInk);
+    }
+    group_text(word("battery_help"), kSoft);
+    group_close();
+  }
   // the board check and About need no PIN; the figures of the board do
   group_open(word("diag_button"));
   if (g_actions.diagnostics) group_button(0, word("diag_button"), kPanelHigh, on_diagnostics, 0, kAccent);
@@ -3396,7 +3440,17 @@ void draw_demo_badge() {
 void draw_header() {
   draw_demo_badge();
   lv_obj_clean(g_header);
-  label(g_header, 16, 14, 300, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
+  label(g_header, 16, 14, 208, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
+  if (g_state.board_battery.present) {   // the battery of the screen: an estimate from its voltage
+    const Reading charge = static_cast<double>(g_state.board_battery.percent);
+    const std::uint32_t colour = g_state.board_battery.low ? kWarn : kOk;
+    lv_obj_t* icon = lv_label_create(g_header);
+    lv_obj_set_pos(icon, 230, 16);
+    lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(icon, lv_color_hex(colour), 0);
+    lv_label_set_text(icon, battery_symbol(charge));
+    label(g_header, 262, 17, 46, std::to_string(g_state.board_battery.percent) + "%", Size::kSmall, colour);
+  }
   const bool online = g_state.link == Link::kOnline;
   if (g_state.link == Link::kStale) {
     lv_obj_t* banner = box(g_header, g_state.demo ? 366 : 310, 10, g_state.demo ? 316 : 360, 36, kWarn, 8);
@@ -3493,7 +3547,7 @@ void rebuild() {
 }
 
 std::string signature(const State& state) {
-  return state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
+  return std::to_string(state.board_battery.present ? state.board_battery.percent : -1) + std::to_string(state.board_battery.low) + '|' + state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
          std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state) + '|' +
          state.radio.state + state.radio.update + std::to_string(state.radio.sent / 65536) + std::to_string(state.radio.offer) + state.radio.card + state.radio.image + (state.demo_radio ? state.demo_radio->state : std::string());
 }
@@ -3652,9 +3706,50 @@ bool person_is_scrolling() {
   return false;
 }
 
+// The sounds: once when an alarm, a question of the service mode, a cut in the chain or a low battery begins.
+sound::Watch g_sounds;
+void sound_tick() {
+  if (!g_actions.sound) return;
+  sound::Now now;
+  for (const AlarmItem& alarm : alarms_of(g_state.snapshot, g_state.limits)) now.alarms += alarm.level >= Level::kAlarm ? 1 : 0;
+  for (const service::Session& session : service_ui::machine().sessions()) {
+    now.question = now.question || session.question != service::Question::kNone;
+    if (service_ui::is_open())
+      for (const service::Warning warning : session.warnings) now.chain_cut = now.chain_cut || warning == service::Warning::kChainCut;
+  }
+  now.battery_low = g_state.board_battery.low;
+  for (const sound::Event event : g_sounds.look(now)) g_actions.sound(event);
+}
+
+// The microphone test of the Screen section: the bar follows the level while the section is shown.
+bool g_mic_test = false;
+lv_obj_t* g_mic_bar = nullptr;
+lv_obj_t* g_mic_text = nullptr;
+
+void mic_tick() {
+  if (g_page != Page::kScreen) g_mic_test = false;
+  if (!g_mic_test || g_mic_bar == nullptr || !g_actions.microphone) return;
+  const int level = g_actions.microphone();
+  lv_bar_set_value(g_mic_bar, level < 0 ? 0 : level, LV_ANIM_OFF);
+  if (g_mic_text != nullptr) lv_label_set_text(g_mic_text, level < 0 ? "--" : (std::to_string(level) + " %").c_str());
+}
+
+void on_sound_test(lv_event_t*) {
+  touched();
+  if (g_actions.sound) g_actions.sound(sound::Event::kQuestion);
+}
+
+void on_mic_test(lv_event_t*) {
+  touched();
+  g_mic_test = !g_mic_test;
+  later();
+}
+
 void tick(lv_timer_t*) {
   if (!g_source) return;
   take_state();
+  sound_tick();
+  mic_tick();
   // the radio chip runs another major version: said once after the start (also by the demonstration), with the way to its update
   if (!g_radio_warned && g_overlay == Overlay::kNone && g_splash == nullptr) {
     const bool made_up = g_state.demo_radio && radio::should_warn(g_state.demo_radio->state);

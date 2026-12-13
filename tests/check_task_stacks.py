@@ -20,6 +20,7 @@ TASKS = {
     "restart-guard": ("main/ota.cpp", INTERNAL, "runs while the chip restarts"),
     "server-fw": ("main/server_update.cpp", INTERNAL, "asks the server over TLS and writes the flash, then restarts or ends itself"),
     "wifi-watch": ("main/wifi_watch.cpp", INTERNAL, "drives the radio, which may reach the flash"),
+    "sound": ("main/audio.cpp", INTERNAL, "plays the beeps and reads a spoken message from the card by DMA; reads the microphone only while its test is shown"),
     "slot-copy": ("main/ota.cpp", INTERNAL, "writes the flash"),
     "solar-console": ("main/serial_console.cpp", INTERNAL, "a command saves settings to flash"),
     "gw-rescue": ("main/gateway_rescue.cpp", INTERNAL, "sets up the radio, which may reach the flash"),

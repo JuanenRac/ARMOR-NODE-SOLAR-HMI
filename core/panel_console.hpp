@@ -37,6 +37,8 @@ constexpr const char* kConsoleHelp =
     "set web.push on|off (ARMOR Studio may push a signed firmware image to the other slot; off by default)\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
     "set sdcard on|off (the microSD card of the board; at once)\n"
+    "set battery on|off | set battery.capacity 500-100000 (mAh) | set battery.low 0-50 (percent; 0: no warning) | set battery.calibration 800-1200 | set battery.curve mV:percent,...|-\n"
+    "set sound on|off | set sound.voice on|off (spoken messages of the card) | set sound.volume 0-100\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
     "set service.voltage 50-5000 (mV a returning battery may differ from its group before it is told) | set service.reminder 5-1440 | set service.minutes 5-1440 (minutes)\n"
     "set pin.idle 10-3600 (seconds without a touch that end the PIN session) | set pin.session 30-3600 (longest PIN session) | set pin.attempts 1-10 (wrong PINs before a lock) | set pin.lock 10-3600 (first lock, seconds; used after 'restart')\n"
@@ -151,6 +153,31 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "demo") return switch_value(value, config.demo);
   if (key == "sdcard") return switch_value(value, config.sd_on);
   if (key == "service") return switch_value(value, config.service_local);
+  if (key == "battery") return switch_value(value, config.battery_on);
+  if (key == "sound") return switch_value(value, config.sound_on);
+  if (key == "sound.voice") return switch_value(value, config.voice_on);
+  if (key == "battery.capacity" || key == "battery.low" || key == "battery.calibration" || key == "sound.volume") {
+    int number = 0;
+    bool digits = !value.empty() && value.size() <= 6;
+    for (const char c : value) {
+      if (!digits || c < '0' || c > '9') return false;
+      number = number * 10 + (c - '0');
+    }
+    if (!digits) return false;
+    const bool capacity = key == "battery.capacity", low = key == "battery.low", calibration = key == "battery.calibration";
+    const int least = capacity ? battery::kMinCapacityMah : calibration ? battery::kMinCalibration : 0;
+    const int most = capacity ? battery::kMaxCapacityMah : low ? battery::kMaxLowPercent : calibration ? battery::kMaxCalibration : 100;
+    if (number < least || number > most) return false;
+    (capacity ? config.battery_capacity_mah : low ? config.battery_low : calibration ? config.battery_calibration : config.volume) = number;
+    return true;
+  }
+  if (key == "battery.curve") {
+    battery::Curve curve;
+    if (value == "-") config.battery_curve = battery::kDefaultCurve;
+    else if (value.size() <= 160 && battery::read_curve(value, curve)) config.battery_curve = std::string(value);
+    else return false;
+    return true;
+  }
   if (key == "service.voltage" || key == "service.reminder" || key == "service.minutes") {
     int number = 0;
     const bool volts = key == "service.voltage";
@@ -258,6 +285,8 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
   out += "web changes " + std::string(on(config.web_edit)) + " studio push " + on(config.push_on) + " brightness " + std::to_string(config.screen_brightness) + " % animations " + on(config.animations) + "\n";
   out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + "\n";
+  out += std::string("battery ") + on(config.battery_on) + " capacity " + std::to_string(config.battery_capacity_mah) + " mAh low " + std::to_string(config.battery_low) + " % calibration " + std::to_string(config.battery_calibration) + "\n";
+  out += std::string("sound ") + on(config.sound_on) + " voice " + on(config.voice_on) + " volume " + std::to_string(config.volume) + "\n";
   out += std::string("battery orders ") + on(config.battery_orders) + " (turned on only at the screen, with the PIN)\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
@@ -309,6 +338,14 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "demo") return on(config.demo);
   if (key == "sdcard") return on(config.sd_on);
   if (key == "service") return on(config.service_local);
+  if (key == "battery") return on(config.battery_on);
+  if (key == "battery.capacity") return std::to_string(config.battery_capacity_mah);
+  if (key == "battery.low") return std::to_string(config.battery_low);
+  if (key == "battery.calibration") return std::to_string(config.battery_calibration);
+  if (key == "battery.curve") return config.battery_curve;
+  if (key == "sound") return on(config.sound_on);
+  if (key == "sound.voice") return on(config.voice_on);
+  if (key == "sound.volume") return std::to_string(config.volume);
   if (key == "service.voltage") return std::to_string(config.service_voltage_mv);
   if (key == "service.reminder") return std::to_string(config.service_reminder_min);
   if (key == "service.minutes") return std::to_string(config.service_default_min);

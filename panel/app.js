@@ -148,6 +148,7 @@ function boardCards(b) {
     card(t('board_title'), list([[t('chip'), b.chip], [t('cores'), b.cores], [t('cpu_clock'), b.cpu_mhz + ' MHz'], [t('version'), b.version], ['ESP-IDF', b.idf], [t('variant'), b.variant],
       [t('uptime'), uptime(b.uptime_s)], [t('last_reset'), t('reset_' + b.reset.replaceAll(' ', '_'))], [t('temperature'), b.temperature_c === null ? t('not_read') : b.temperature_c.toFixed(1) + ' °C']])),
     radioCard(b.radio),
+    ...(b.battery && b.battery !== '--' ? [card(t('own_battery'), list([[t('own_battery'), b.battery]]), el('p', { class: 'muted' }, t('own_battery_help')))] : []),
     ...(b.demo_radio ? [radioCard(b.demo_radio)] : []),
     card(t('internal_memory'), list(parts(m.internal_free, m.internal_min, m.internal_largest))),
     card('PSRAM', list([[t('mem_total'), size(m.psram_total)], ...parts(m.psram_free, m.psram_min, m.psram_largest)])),
@@ -767,7 +768,9 @@ function configPage(data) {
     settingsForm(t('public_server'), data, [['server.public', 'enabled', 'switch'], ['server.public.host', 'address'], ['server.public.port', 'port'], ['server.public.fingerprint', 'fingerprint'],
       ['server.public.password', 'password', 'secret']]),
     settingsForm(t('screen'), data, [['language', 'language', 'language'], ['screen.brightness', 'brightness', 'brightness'], ['screen.animations', 'animations', 'switch'], ['screen.off', 'screen_off', 'screenoff'], ['time.zone', 'time_zone', 'zone'],
-      ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds', 'watchdog']]))];
+      ['time.ntp', 'time_server'], ['update.check', 'update_check', 'switch'], ['watchdog', 'watchdog_guard', 'switch'], ['watchdog.seconds', 'seconds', 'watchdog']]),
+    settingsForm(t('own_battery'), data, [['battery', 'enabled', 'switch'], ['battery.capacity', 'battery_capacity'], ['battery.low', 'battery_low'], ['battery.calibration', 'battery_calibration'], ['battery.curve', 'battery_curve']]),
+    settingsForm(t('sound_title'), data, [['sound', 'enabled', 'switch'], ['sound.voice', 'voice_switch', 'switch'], ['sound.volume', 'sound_volume']]))];
 }
 
 // A copy of the settings (no password is in it) and its way back; the password of the web access; a restart.

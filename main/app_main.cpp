@@ -54,6 +54,8 @@
 #include "fw_files.hpp"
 #include "sd_tools.hpp"
 #include "server_update.hpp"
+#include "audio.hpp"
+#include "battery.hpp"
 #include "wifi_watch.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
@@ -191,6 +193,20 @@ std::string clock_text() {
 }
 
 // The facts of the About page: what image this is and whether it can be trusted (the hash of the program, the key its updates must be signed with).
+// "87 % (3.98 V), 6000 mAh", "--" while no battery is read.
+std::string battery_text() {
+  const armor::solarhmi::battery::State own = armor::solarhmi::batt::state();
+  if (!own.present) return "--";
+  int capacity = 0;
+  {
+    std::lock_guard<std::mutex> guard(g_config_lock);
+    capacity = g_edited.battery_capacity_mah;
+  }
+  char text[48];
+  std::snprintf(text, sizeof text, "%d %% (%d.%02d V), %d mAh", own.percent, own.mv / 1000, own.mv % 1000 / 10, capacity);
+  return text;
+}
+
 std::vector<std::pair<std::string, std::string>> about_facts() {
   const esp_app_desc_t* app = esp_app_get_description();
   char hash[17] = {0};
@@ -234,6 +250,7 @@ std::vector<std::pair<std::string, std::string>> about_facts() {
       {"about_memory", memory},
       {"about_mac", mac_text},
       {"about_uptime", uptime_and_end_text()},
+      {"about_battery", battery_text()},
   };
 }
 
@@ -537,6 +554,7 @@ armor::solarhmi::web::Sources web_sources() {
   sources.board = [] {
     armor::solarhmi::web::Board board = armor::solarhmi::board_info::read();
     board.variant = armor::solarhmi::ota::board();
+    board.battery = battery_text();
     board.link = armor::solarhmi::net::last_result();
     board.local_time = clock_text();
     std::lock_guard<std::mutex> guard(g_config_lock);
@@ -603,6 +621,8 @@ armor::solarhmi::ui::State screen_state() {
     state.server_fw_version = server.version;
   }
   state.wifi_using = armor::solarhmi::wifiwatch::using_network();
+  state.board_battery = armor::solarhmi::batt::state();
+  if (g_config.demo) state.board_battery = {true, 3900, 68, false};   // made up, like the rest of the demonstration
   char address[20];
   board_ethernet_address(address, sizeof address);
   state.address = address;
@@ -922,6 +942,8 @@ void start_screen() {
   actions.backlight = [](int percent) { board_backlight(percent); };
   actions.about = about_facts;
   actions.radio_about = radio_about_facts;
+  actions.sound = [](armor::solarhmi::sound::Event event) { armor::solarhmi::audio::play(event, edited_config()); };
+  actions.microphone = [] { return armor::solarhmi::audio::microphone_level(); };
   // preparing a firmware update from the card: it is read and noted, never sent
   actions.fw_list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
@@ -1131,6 +1153,7 @@ extern "C" void app_main(void) {
       now = g_edited;
     }
     armor::solarhmi::web::service(now, pages, network_layer);   // the switch of the screen works without a restart
+    if (tick % 5 == 0) armor::solarhmi::batt::sample(now);
     if (++tick % 10 != 0) continue;
     if (!settled) settled = armor::solarhmi::ota::settle_probation(g_screen_up, needs_address, online());
     if (g_screen_up && seconds_up() - g_drawn_s.load() > 120) armor::solarhmi::crash::screen_stuck();

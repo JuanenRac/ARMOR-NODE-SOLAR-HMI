@@ -32,6 +32,10 @@ add_test(NAME test_push_gate COMMAND test_push_gate)
 add_executable(test_remote_and_backup test_remote_and_backup.cpp)
 target_include_directories(test_remote_and_backup PRIVATE "${CORE}")
 add_test(NAME test_remote_and_backup COMMAND test_remote_and_backup)
+# the battery of the screen, its sounds and its microphone
+add_executable(test_board_extras test_board_extras.cpp)
+target_include_directories(test_board_extras PRIVATE "${CORE}")
+add_test(NAME test_board_extras COMMAND test_board_extras)
 # the battery service mode of the screen: the phases against ARMOR-COMMON's table, the cases, the questions, the QR a new battery needs and what survives a restart
 add_executable(test_service_session test_service_session.cpp)
 target_include_directories(test_service_session PRIVATE "${CORE}")

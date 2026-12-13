@@ -35,5 +35,16 @@
 #define SOLAR_DSI_LDO_CHANNEL 3
 #define SOLAR_DSI_LDO_MV 2500
 
+// the sound: the codec ES8311 (on the I2C bus) on one I2S port, its amplifier NS4150 and its enable; from the schematic of the board, NOT VERIFIED ON A BOARD
+#define SOLAR_PIN_I2S_MCLK 13
+#define SOLAR_PIN_I2S_BCLK 12
+#define SOLAR_PIN_I2S_LRCK 10
+#define SOLAR_PIN_I2S_DOUT 9
+#define SOLAR_PIN_I2S_DIN 48
+#define SOLAR_PIN_AUDIO_AMPLIFIER 11
+
+// the battery: the divider R52/R57 from the battery connector; the charger (IP5306) is not wired to the processor
+#define SOLAR_PIN_BATTERY_ADC 53
+
 #define SOLAR_SCREEN_WIDTH 1024
 #define SOLAR_SCREEN_HEIGHT 600

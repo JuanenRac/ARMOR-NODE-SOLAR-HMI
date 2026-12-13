@@ -22,6 +22,8 @@
 #include "service_session.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
+#include "audio_plan.hpp"
+#include "battery_level.hpp"
 #include "update_progress.hpp"
 #include "write_gate.hpp"
 
@@ -54,6 +56,7 @@ struct State {
   std::string update_look_reason;  // why that look failed ("no_answer", "low_memory"...), "" when it worked
   std::string update_latest;       // the latest release GitHub told, "" while none was read
   bool update_checking = false;    // GitHub is being asked now
+  battery::State board_battery;                     // the battery of the screen itself (main/battery.hpp)
   std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server (main/server_update.hpp)
   std::string wifi_using;                           // "" without a backup network; "main" or "backup"
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
@@ -147,6 +150,8 @@ struct Actions {
   std::function<std::string(std::vector<std::string>& paths)> card_images;   // the images of the screen on the card; "" or why not
   std::function<bool()> server_fw_look;      // asks the ARMOR server for a newer firmware; absent: not offered
   std::function<bool()> server_fw_install;   // downloads and installs it
+  std::function<void(sound::Event)> sound;   // the sound of an event, with the settings of now; absent: no speaker
+  std::function<int()> microphone;           // the level of the microphone test, 0 to 100, -1 while there is none; absent: no test
   // Starts the update of the radio chip from the image of the card (main/radio_ota.hpp): "" when it started, or why not. Absent (a build without the radio): no button.
   std::function<std::string()> radio_update;
   std::function<void()> radio_look;   // reads the card of the update on the microSD card (in a task of its own); absent: no button

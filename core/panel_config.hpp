@@ -10,6 +10,8 @@
 #include <string_view>
 
 #include "admin_sources.hpp"
+#include "audio_plan.hpp"
+#include "battery_level.hpp"
 #include "gateway_rescue.hpp"
 #include "json.hpp"
 #include "pin_gate.hpp"
@@ -44,6 +46,14 @@ struct PanelConfig {
   int public_port = 443;            // always HTTPS
   std::string public_fingerprint;   // of the certificate of the public address, or ""
   std::string public_password;      // only for a public address with its own certificate
+  bool battery_on = false;          // the battery on the connector of the board is read and shown (core/battery_level.hpp); off by default: a screen with none must not show one
+  int battery_capacity_mah = battery::kDefaultCapacityMah;
+  int battery_low = battery::kDefaultLowPercent;           // percent that warns; 0: never
+  int battery_calibration = 1000;                          // thousandths the voltage read is multiplied by
+  std::string battery_curve = battery::kDefaultCurve;      // "mV:percent,..."
+  bool sound_on = true;             // the beeps of an alarm, a question and a cut in the chain (core/audio_plan.hpp); off: mute
+  bool voice_on = false;            // also the recorded messages of the microSD card; off by default
+  int volume = sound::kDefaultVolume;
   bool update_on = false;           // accept the "update" command of the serial console
   int screen_off_s = 300;           // seconds without a touch before the picture is switched off; 0: never
   bool watchdog_guard = true;       // the task watchdog set to panic over the drawing task, and the Wi-Fi search in a task of its own (core/screen_watchdog.hpp); on by default, off: as it was before
@@ -174,6 +184,14 @@ inline std::string config_json(const PanelConfig& config) {
       .field("public_port", config.public_port)
       .field("public_fingerprint", config.public_fingerprint)
       .field("public_password", config.public_password)
+      .field("battery_on", config.battery_on)
+      .field("battery_capacity_mah", config.battery_capacity_mah)
+      .field("battery_low", config.battery_low)
+      .field("battery_calibration", config.battery_calibration)
+      .field("battery_curve", config.battery_curve)
+      .field("sound_on", config.sound_on)
+      .field("voice_on", config.voice_on)
+      .field("volume", config.volume)
       .field("update_on", config.update_on)
       .field("screen_off_s", config.screen_off_s)
       .field("update_check", config.update_check)
@@ -245,6 +263,16 @@ inline PanelConfig read_config(std::string_view text) {
   config.public_port = static_cast<int>(document.integer_or("public_port", 443, 1, 65535));
   config.public_fingerprint = server_pin::normalize(document.string_or("public_fingerprint", ""));
   config.public_password = bounded("public_password", kMaxPassword);
+  config.battery_on = document.bool_or("battery_on", false);
+  config.battery_capacity_mah = static_cast<int>(document.integer_or("battery_capacity_mah", battery::kDefaultCapacityMah, battery::kMinCapacityMah, battery::kMaxCapacityMah));
+  config.battery_low = static_cast<int>(document.integer_or("battery_low", battery::kDefaultLowPercent, 0, battery::kMaxLowPercent));
+  config.battery_calibration = static_cast<int>(document.integer_or("battery_calibration", 1000, battery::kMinCalibration, battery::kMaxCalibration));
+  config.battery_curve = bounded("battery_curve", 160);
+  battery::Curve curve;
+  if (!battery::read_curve(config.battery_curve, curve)) config.battery_curve = battery::kDefaultCurve;
+  config.sound_on = document.bool_or("sound_on", true);
+  config.voice_on = document.bool_or("voice_on", false);
+  config.volume = static_cast<int>(document.integer_or("volume", sound::kDefaultVolume, 0, 100));
   config.update_on = document.bool_or("update_on", false);
   // a document written by an older image has none of the two: they take their defaults
   config.screen_off_s = static_cast<int>(document.integer_or("screen_off_s", 300, 0, kMaxScreenOff));

@@ -57,6 +57,7 @@ struct Board {
   std::string server;                  // "host:port", "" while none is set
   bool server_tls = false;
   std::string link;                    // what the reading of the server last came to
+  std::string battery;                 // the battery of the screen as text; "" or "--" while none is read
   Radio radio;
   std::optional<Radio> demo_radio;     // while the demonstration runs: its own radio, beside the real one
   std::vector<Interface> interfaces;
@@ -81,7 +82,7 @@ inline std::string board_json(const Board& b) {
   w.key("temperature_c");
   if (b.temperature_c) w.number(*b.temperature_c, 1);
   else w.null();
-  w.field("local_time", b.local_time).field("time_zone", b.time_zone).field("server", b.server).field("server_tls", b.server_tls).field("link", b.link);
+  w.field("local_time", b.local_time).field("time_zone", b.time_zone).field("server", b.server).field("server_tls", b.server_tls).field("link", b.link).field("battery", b.battery);
   const auto radio = [&w](const char* name, const Radio& r) {
     w.key(name).begin_object().field("state", r.state).field("host", r.host).field("coprocessor", r.coprocessor).field("image", r.image).field("card", r.card).field("offer", r.offer).field("update", r.update)
         .field("reason", r.reason).field("sent", r.sent).field("total", r.total).field("demo", r.demo).end_object();
