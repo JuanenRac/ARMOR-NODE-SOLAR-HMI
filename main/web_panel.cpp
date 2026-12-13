@@ -332,6 +332,11 @@ esp_err_t import_settings(httpd_req_t* request, const std::string& user, const s
   if (!g_pages.import_read || !g_pages.import_preview || !g_pages.import_apply) return send_json(request, status_line(404), error_json("not_available"));
   restore::Request asked = restore::request_of(body);
   if (!asked.valid) return send_json(request, status_line(400), error_json("invalid"));
+  const std::string refused = restore::request_refusal(asked, secure_of(request));
+  if (!refused.empty()) {
+    std::fill(asked.passphrase.begin(), asked.passphrase.end(), '\0');
+    return send_json(request, status_line(403), error_json(refused));
+  }
   if (apply) {
     json::Value document;
     if (!json::parse(body, document) || !document.is_object() || document.string_or("confirm", "") != "IMPORT") return send_json(request, status_line(400), error_json("confirm_required"));

@@ -172,4 +172,7 @@ inline Request request_of(std::string_view body) {
   return out;
 }
 
+// Whether the board takes that request: "" when it does. A passphrase only travels over HTTPS (`secure`), as for the export that carries passwords; without one anything goes.
+inline std::string request_refusal(const Request& asked, bool secure) { return !asked.passphrase.empty() && !secure ? "https_only" : ""; }
+
 }  // namespace armor::solarhmi::restore

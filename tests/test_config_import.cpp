@@ -244,6 +244,10 @@ int main() {
   CHECK(!restore::request_of("{\"folder\":\"../../x\"}").valid);
   CHECK(!restore::request_of("{\"text\":\"" + std::string(backup::kMaxFile + 1, 'a') + "\"}").valid);
   CHECK(!restore::request_of("{\"text\":\"x\",\"passphrase\":\"" + std::string(backup::kMaxPassphrase + 1, 'a') + "\"}").valid);
+  // a passphrase is refused over plain HTTP, as for the export; a file without passwords goes either way
+  CHECK(restore::request_refusal(r, false) == "https_only");
+  CHECK(restore::request_refusal(r, true).empty());
+  CHECK(restore::request_refusal(restore::request_of("{\"text\":\"{}\"}"), false).empty());
   compatibility();
   FINISH("test_config_import");
 }
