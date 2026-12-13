@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The orders of the battery service mode reach the server:** what the screen kept (a session opened, moved on, answered or cancelled at the screen) is handed to `POST /api/v1/panel/solar/service`, one order at a time and in its order, from the house or the VPN only, and leaves the outbox when the server takes it. With no server, no sign-in, too many orders or the option `solar.service` off it waits; an order the server still refuses after five minutes is let go (said in the log). Host test `test_service_delivery`; not tried on a board.
+
 ## [0.2.7] - The PIN asked once, the adapter board of the checker, settings exported with encrypted passwords and the sound test no longer restarts the screen
 
 - **The export to the microSD card can carry the passwords, always encrypted with a passphrase (off by default):** switch `sd.passwords` (at the screen with the PIN, or on the console). The screen asks the passphrase twice; the web access needs HTTPS, the passphrase and the current password. Importing is the one that already existed. The usual export still holds no password. Not tried on a board.

@@ -3991,6 +3991,7 @@ bool start(std::function<State()> state, Actions actions) {
     context.save = g_actions.service_save;
     context.entropy = g_actions.service_entropy;
     context.linked = [] { return g_state.link == Link::kOnline; };
+    context.deliver = g_actions.service_deliver;
     context.camera_start = g_actions.camera_start;
     context.camera_stop = g_actions.camera_stop;
     context.camera_state = g_actions.camera_state;

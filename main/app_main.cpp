@@ -1063,6 +1063,7 @@ void start_screen() {
   };
   actions.service_load = [] { return armor::solarhmi::service_store::load(); };
   actions.service_save = [](const std::string& book) { armor::solarhmi::service_store::save(book); };
+  actions.service_deliver = [](const std::string& order) { return armor::solarhmi::net::service_deliver(order); };
   actions.service_now = [] { return now_ms(); };
   actions.service_wall = [] {
     const std::time_t now = std::time(nullptr);

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the battery service mode as the wall screen runs it: a person takes a battery out of a group (or puts one in, or moves one), and the screen keeps the
 // session, guides the steps, compares what the group tells afterwards with what it expected and asks when the two differ. It never gives an order to a battery and writes nothing to
-// the book of batteries: the book is the server's, and the orders the screen would send are only kept in an outbox until a server takes them (the screen is not linked to it today).
+// the book of batteries: the book is the server's, and the orders the screen would send are only kept in an outbox until the server takes them (core/service_delivery.hpp).
 //
 // The phases, their order, the cases and the questions are the ones of ARMOR-COMMON (service_phases.json, tests/test_service_session.cpp compares them when the sibling is there);
 // the codes of the questions, the answers and the warnings are the contract's own words (solar_service_state / solar_service_command). A battery is told by its SERIAL, never by its

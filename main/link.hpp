@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the reading link of the screen to ARMOR-SERVER, in a task of its own: it signs in with the panel account (core/panel_session.hpp) and reads the solar equipment
-// every few seconds (core/server_link.hpp). It only starts when the option "link" is on and the server is set up; the only thing it writes is the order to a battery a person typed, while the switch of the screen is on. NOT VERIFIED ON A BOARD.
+// every few seconds (core/server_link.hpp). It only starts when the option "link" is on and the server is set up; it writes only the order to a battery a person typed, while the switch of the screen is on, and the orders of the battery service mode the screen kept. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
@@ -43,6 +43,9 @@ bool order_start(const std::string& node, int port, const std::string& serial, c
 bool order_execute(const std::string& serial, const std::string& pin);
 void order_dismiss();
 order::View order_view();
+// The orders of the battery service mode the screen keeps (core/service_delivery.hpp). The screen offers the oldest one every turn; the link task sends it, from the house or the VPN only. True when
+// it has been dealt with (taken by the server, or let go after being refused for minutes) and can leave the outbox.
+bool service_deliver(const std::string& order);
 // The history of the orders that ended (core/order_log.hpp), kept in flash: loaded once at the start, newest first. Every order that ends is in it, with how it ended and why; no PIN.
 void order_history_load();
 std::vector<order::LogEntry> order_history();

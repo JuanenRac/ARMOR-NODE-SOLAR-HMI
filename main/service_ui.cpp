@@ -135,6 +135,7 @@ void engine() {
     if (!service::is_final(session.phase)) open.emplace_back(session.node, session.device);
   for (const auto& [node, device] : open) g_machine.observe(node, device, view_of(node, device), s, t, wall());
   g_machine.tick(t);
+  if (g_ctx.deliver && g_machine.pending() > 0 && g_ctx.deliver(g_machine.outbox().front())) g_machine.outbox_sent(1);
   for (const auto& [node, device] : open)
     if (g_machine.take_reminder(node, device, s, t) && g_ctx.reminder) g_ctx.reminder(fill("sv_reminder", node + " / " + device));
   if (t - g_checkpoint_ms >= kSaveEveryMs) {

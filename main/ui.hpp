@@ -180,6 +180,7 @@ struct Actions {
   std::function<service::Settings()> service_settings;
   std::function<std::string()> service_load;
   std::function<void(const std::string&)> service_save;
+  std::function<bool(const std::string&)> service_deliver;   // the kept orders towards the server (link.hpp)
   std::function<std::int64_t()> service_now;
   std::function<std::int64_t()> service_wall;
   std::function<std::uint64_t()> service_entropy;

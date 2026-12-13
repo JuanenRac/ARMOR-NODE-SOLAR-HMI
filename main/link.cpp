@@ -28,6 +28,7 @@
 #include "server_link.hpp"
 #include "server_pin.hpp"
 #include "server_route.hpp"
+#include "service_delivery.hpp"
 
 namespace armor::solarhmi::net {
 namespace {
@@ -55,6 +56,7 @@ bool g_history_loading = false;
 order::BatteryOrder g_order;              // under g_lock
 order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
+service_delivery::Sender g_service;    // under g_lock: the kept order of the service mode that is being handed over
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_remote{false};      // the screen is reading from the public address
 std::atomic<bool> g_demo{false};          // set once by start(); with it the task below never runs
@@ -235,6 +237,22 @@ void run_order(PanelSession& session, Connection& connection) {
   save_log();
 }
 
+// The oldest kept order of the service mode, when it is its turn: on a connection of its own, and without the lock while the server is waited for.
+void run_service(PanelSession& session, Connection& connection) {
+  std::string order;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    order = g_service.due(now_ms());
+  }
+  if (order.empty()) return;
+  connection.close();
+  const HttpAnswer answer = session.post(service_delivery::kPath, order, now_ms());
+  connection.close();
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_service.answered(order, answer.status, answer.body, now_ms());
+  if (g_service.done(order) && g_service.refused()) ESP_LOGW(TAG, "service mode: an order was let go, the server refuses it (%d)", answer.status);
+}
+
 void task(void*) {
   // a session and a connection of its own for each address: a cookie or a password of one never goes to the other
   const bool outside_usable = route::public_usable(g_config);
@@ -258,6 +276,7 @@ void task(void*) {
       vTaskDelay(pdMS_TO_TICKS(500));
       continue;
     }
+    if (!g_remote.load()) run_service(house_session, house);   // no order leaves over the public address
     const bool to_outside = chooser.next_is_public(now_ms());
     session = to_outside ? &outside_session : &house_session;
     connection = to_outside ? &outside : &house;
@@ -391,6 +410,13 @@ bool order_execute(const std::string& serial, const std::string& pin) {
   if (!g_running.load() || !g_orders_allowed.load() || g_remote.load()) return false;
   std::lock_guard<std::mutex> guard(g_lock);
   return g_order.execute(serial, pin, now_ms());
+}
+
+bool service_deliver(const std::string& order) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (!g_running.load()) return false;
+  g_service.offer(order);
+  return g_service.done(order);
 }
 
 void order_dismiss() {
