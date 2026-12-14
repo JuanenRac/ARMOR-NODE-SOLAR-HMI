@@ -1,0 +1,2 @@
+# components/fatfs is a copy of the ESP-IDF component, kept as upstream wrote it
+extend-exclude = ["components/fatfs"]

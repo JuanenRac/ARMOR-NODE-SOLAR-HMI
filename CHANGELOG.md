@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The lint of the CI leaves out the copy of the ESP-IDF FAT component.
+
 - The CI workflow follows the shared template again (sibling repositories fetched from the server it runs on).
 
 - The record of parity with Studio lists the battery service mode and the renamed energy file.
