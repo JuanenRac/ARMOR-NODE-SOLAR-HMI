@@ -22,6 +22,7 @@ struct AlarmItem {
   int module = 0;           // 0: the whole device
   int cell = 0;             // 0: not a cell
   std::string detail;       // a number or the text the equipment sent
+  std::string limit{};      // the limit the number passed, "" when there is none
 };
 
 inline std::string format_number(double value, int places) {
@@ -121,12 +122,14 @@ inline void add_module_alarms(std::vector<AlarmItem>& out, const std::string& de
   for (std::size_t c = 0; c < module.cells_v.size(); ++c) {
     const double volts = module.cells_v[c];
     if (is_unread(module.cells_unread, c) || cell_level(volts, limits) != Level::kAlarm) continue;
-    out.push_back({Level::kAlarm, volts >= limits.cell_high_v ? "cell_high" : "cell_low", device, module.n, static_cast<int>(c) + 1, format_number(volts, 3) + " V"});
+    out.push_back({Level::kAlarm, volts >= limits.cell_high_v ? "cell_high" : "cell_low", device, module.n, static_cast<int>(c) + 1, format_number(volts, 3) + " V",
+                   format_number(volts >= limits.cell_high_v ? limits.cell_high_v : limits.cell_low_v, 3) + " V"});
   }
   const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
-  if (stats && stats->delta_mv >= limits.spread_warn_mv) out.push_back({Level::kWarn, "spread_high", device, module.n, 0, format_number(stats->delta_mv, 0) + " mV"});
+  if (stats && stats->delta_mv >= limits.spread_warn_mv) out.push_back({Level::kWarn, "spread_high", device, module.n, 0, format_number(stats->delta_mv, 0) + " mV", format_number(limits.spread_warn_mv, 0) + " mV"});
   if (module.temperature_c && (*module.temperature_c >= limits.temp_high_c || *module.temperature_c <= limits.temp_low_c))
-    out.push_back({Level::kAlarm, "temp_out", device, module.n, 0, format_number(*module.temperature_c, 1) + " °C"});
+    out.push_back({Level::kAlarm, "temp_out", device, module.n, 0, format_number(*module.temperature_c, 1) + " °C",
+                   format_number(*module.temperature_c >= limits.temp_high_c ? limits.temp_high_c : limits.temp_low_c, 0) + " °C"});
 }
 
 }  // namespace detail
@@ -142,7 +145,7 @@ inline std::vector<AlarmItem> alarms_of(const Snapshot& snapshot, const Threshol
     }
     const std::size_t before = out.size();
     for (const Module& module : battery.stack) detail::add_module_alarms(out, device, module, limits);
-    if (battery.soc_percent && *battery.soc_percent <= limits.soc_low_percent) out.push_back({Level::kWarn, "charge_low", device, 0, 0, format_percent(battery.soc_percent)});
+    if (battery.soc_percent && *battery.soc_percent <= limits.soc_low_percent) out.push_back({Level::kWarn, "charge_low", device, 0, 0, format_percent(battery.soc_percent), format_number(limits.soc_low_percent, 0) + " %"});
     // the battery's own alarm is listed when nothing above already says what is wrong
     const bool said = std::any_of(out.begin() + static_cast<std::ptrdiff_t>(before), out.end(), [](const AlarmItem& item) { return item.level >= Level::kAlarm; });
     if ((battery.alarm || battery.protecting) && !said) out.push_back({Level::kAlarm, "battery_alarm", device, 0, 0, ""});

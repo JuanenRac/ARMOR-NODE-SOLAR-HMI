@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "alarm_text.hpp"
 #include "chart_model.hpp"
 #include "lvgl.h"
 #include "screen_layout.hpp"
@@ -2816,22 +2817,23 @@ void page_inverters() {
   if (g_state.snapshot.inverters.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "no_devices"), Size::kNormal, kSoft);
 }
 
+AlarmClock g_alarm_clock;   // since when each alarm has been seen
+
 void page_alarms() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
+  const std::string_view language = text::effective_language(g_state.language);
   int y = 8;
   for (const AlarmItem& item : alarms) {
-    if (y > 40 * 56) break;
-    lv_obj_t* line = box(g_content, 12, y, 1000, 52, kPanel, 8);
-    mark(line, 14, 13, 170, item.level);
-    label(line, 196, 13, 400, word(item.key), Size::kSmall);
-    std::string where = item.device;
-    if (item.module > 0) where += " - " + word("module") + " " + std::to_string(item.module);
-    if (item.cell > 0) where += " (" + std::to_string(item.cell) + ")";
-    label(line, 606, 4, 380, where, Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
-    label(line, 606, 26, 380, item.detail, Size::kSmall, colour_of(item.level), LV_TEXT_ALIGN_RIGHT);
-    y += 58;
+    if (y > 40 * 92) break;
+    // where it is (large), what is wrong with the value and its limit, which node says it and for how long
+    lv_obj_t* line = box(g_content, 12, y, 1000, 88, kPanel, 8);
+    mark(line, 14, 31, 170, item.level);
+    label(line, 196, 4, 790, alarm_where(item, language), Size::kNormal);
+    label(line, 196, 37, 790, alarm_what(item, language), Size::kSmall, colour_of(item.level));
+    label(line, 196, 62, 790, alarm_from(item, g_alarm_clock.age_s(item, lv_tick_get()), language), Size::kSmall, kSoft);
+    y += 94;
   }
   if (alarms.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "all_quiet"), Size::kNormal, kSoft);
 }
@@ -3842,6 +3844,7 @@ void on_mic_test(lv_event_t*) {
 void tick(lv_timer_t*) {
   if (!g_source) return;
   take_state();
+  g_alarm_clock.see(alarms_of(g_state.snapshot, g_state.limits), lv_tick_get());
   sound_tick();
   mic_tick();
   // the radio chip runs another major version: said once after the start (also by the demonstration), with the way to its update

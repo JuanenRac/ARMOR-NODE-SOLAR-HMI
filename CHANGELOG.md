@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.8] - Alarms told in full: equipment, battery, cell, value, limit, node and since when
+
+- **Alarms told in full:** each line of the Alarms page says the equipment, the battery and the cell it is on, what is wrong with the value and the limit it passed, which node sends it and for how long the screen has been seeing it (in the eight languages). The web page of the panel shows the node, the cell and the limit too. Host test `test_screen_model`; not tried on a board.
 - **The passphrase of a settings import travels over HTTPS only:** the web access refuses to see or apply a settings file with a passphrase over plain HTTP, as the export that carries the passwords already does; a file without passwords is taken as before. Host test `test_config_import`; not built for the board nor tried on one.
 - The README files were regenerated: the figures and the descriptions follow the code.
 - **The orders of the battery service mode reach the server:** what the screen kept (a session opened, moved on, answered or cancelled at the screen) is handed to `POST /api/v1/panel/solar/service`, one order at a time and in its order, from the house or the VPN only, and leaves the outbox when the server takes it. With no server, no sign-in, too many orders or the option `solar.service` off it waits; an order the server still refuses after five minutes is let go (said in the log). Host test `test_service_delivery`; not tried on a board.

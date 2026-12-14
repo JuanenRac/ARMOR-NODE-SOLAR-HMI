@@ -3,6 +3,7 @@
 #include <set>
 #include <string>
 
+#include "alarm_text.hpp"
 #include "board_p4_jc1060.h"
 #include "check.hpp"
 #include "plant.hpp"
@@ -34,6 +35,22 @@ int main() {
   CHECK(has(high, "cell_high", Level::kAlarm));
   CHECK(high.front().module == 2 && high.front().cell == 7);
   CHECK(has(high, "spread_high", Level::kWarn));
+  // the alarm says where, what with its limit, which node and for how long
+  const AlarmItem& first = high.front();
+  CHECK(!first.limit.empty() && node_of(first) + "/" + unit_of(first) == first.device);
+  CHECK(alarm_where(first, "en") == unit_of(first) + " \xC2\xB7 Battery 2 \xC2\xB7 Cell 7");
+  CHECK(alarm_what(first, "es").find("(límite 3.550 V)") != std::string::npos);
+  CHECK(alarm_from(first, 720, "es") == "Nodo " + node_of(first) + " \xC2\xB7 desde hace 12 min");
+  CHECK(alarm_from(first, -1, "en") == "Node " + node_of(first));
+  AlarmClock clock;
+  CHECK(clock.age_s(first, 0) == -1);
+  clock.see(high, 1000);
+  clock.see(high, 61000);
+  CHECK(clock.age_s(first, 91000) == 90);
+  clock.see({}, 100000);                   // gone for a while: the time is kept
+  CHECK(clock.age_s(first, 100000) == 99);
+  clock.see({}, 200000);                   // gone for more than a minute: forgotten
+  CHECK(clock.age_s(first, 200000) == -1);
   CHECK(!has(high, "battery_alarm", Level::kAlarm));   // the cell already says what is wrong
 
   CHECK(has(alarms_in(sim::Scenario::kLowCharge), "charge_low", Level::kWarn));

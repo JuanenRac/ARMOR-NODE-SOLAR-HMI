@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "alarm_text.hpp"
 #include "battery_code.hpp"
 #include "json.hpp"
 #include "screen_model.hpp"
@@ -230,10 +231,13 @@ inline void solar_view(json::Writer& w, const Snapshot& snapshot, std::string_vi
   w.end_object();
   w.key("alarms").begin_array();
   for (const AlarmItem& item : alarms_of(snapshot, limits)) {
-    std::string where = item.device;
+    std::string where = unit_of(item);
     if (item.module > 0) where += " - " + word("module") + " " + std::to_string(item.module);
-    if (item.cell > 0) where += " - " + word("cells") + " " + std::to_string(item.cell);
-    w.begin_object().field("level", view::level_name(item.level)).field("text", word(item.key)).field("where", where).field("detail", item.detail).end_object();
+    if (item.cell > 0) where += " - " + word("cell_one") + " " + std::to_string(item.cell);
+    where += " - " + text::fill(word("alarm_node"), node_of(item));
+    std::string detail = item.detail;
+    if (!item.limit.empty()) detail += " (" + text::fill(word("alarm_limit"), item.limit) + ")";
+    w.begin_object().field("level", view::level_name(item.level)).field("text", word(item.key)).field("where", where).field("detail", detail).end_object();
   }
   w.end_array();
   w.field("quiet", word("all_quiet")).field("empty", word("no_devices")).field("cells", word("cells")).field("counters", word("counters")).field("details", word("details"));
