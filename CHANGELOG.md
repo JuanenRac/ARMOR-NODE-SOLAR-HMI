@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- The CI workflow follows the shared template again (sibling repositories fetched from the server it runs on).
+
+- The record of parity with Studio lists the battery service mode and the renamed energy file.
+
 ## [0.2.8] - Alarms told in full: equipment, battery, cell, value, limit, node and since when
 
 - **Alarms told in full:** each line of the Alarms page says the equipment, the battery and the cell it is on, what is wrong with the value and the limit it passed, which node sends it and for how long the screen has been seeing it (in the eight languages). The web page of the panel shows the node, the cell and the limit too. Host test `test_screen_model`; not tried on a board.

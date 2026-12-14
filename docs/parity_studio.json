@@ -9,6 +9,20 @@
   "scope_pattern": "^src/(api/(solar|battery|energy)\\.ts|solarDesign/[^/]+\\.(ts|tsx|json)|(Battery|Energy|Solar)[A-Za-z]*\\.tsx|(battery|energy|solar)[A-Za-z]*\\.tsx?)$",
   "items": [
     {
+      "id": "P40",
+      "what": "Battery service mode: sessions, stickers, moves of a battery and the book of batteries",
+      "status": "PARCIAL",
+      "route": "GET/POST /api/v1/panel/solar/service",
+      "reason": "The screen runs its own service mode at the panel and hands the orders to the server (core/service_session.hpp, core/service_delivery.hpp); the book of batteries and the moves between nodes stay in Studio.",
+      "studio_files": [
+        "src/BatteryServicePanel.tsx",
+        "src/BatteryLog.tsx",
+        "src/batteryMoveText.ts",
+        "src/batteryServiceModel.ts",
+        "src/batteryServiceText.ts"
+      ]
+    },
+    {
       "id": "P16",
       "what": "The inverters' output and panel inputs and where the house is fed from",
       "status": "HECHO",
@@ -162,7 +176,7 @@
       "reason": "Needs a panel route in ARMOR-SERVER and a bars chart.",
       "studio_files": [
         "src/EnergyAccounting.tsx",
-        "src/energyAccounting.ts",
+        "src/energyAccountingModel.ts",
         "src/energyHistoryText.ts",
         "src/energyText.ts"
       ]
