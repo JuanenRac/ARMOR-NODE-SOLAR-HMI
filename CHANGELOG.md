@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ## [0.2.8] - Alarms told in full: equipment, battery, cell, value, limit, node and since when
 
+- The budget of static data in the internal memory of a build is 60 KB (it was 48 KB), so less memory is left free for the network than before.
 - **Alarms told in full:** each line of the Alarms page says the equipment, the battery and the cell it is on, what is wrong with the value and the limit it passed, which node sends it and for how long the screen has been seeing it (in the eight languages). The web page of the panel shows the node, the cell and the limit too. Host test `test_screen_model`; not tried on a board.
 - **The passphrase of a settings import travels over HTTPS only:** the web access refuses to see or apply a settings file with a passphrase over plain HTTP, as the export that carries the passwords already does; a file without passwords is taken as before. Host test `test_config_import`; not built for the board nor tried on one.
 - The README files were regenerated: the figures and the descriptions follow the code.
