@@ -1,5 +1,6 @@
 {
   "repo": "ARMOR-NODE-SOLAR-HMI",
+  "exempt": ["ruff.toml"],
   "ecosystem": "armor",
   "svg": "en",
   "cards": [

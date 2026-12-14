@@ -6,6 +6,8 @@
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "sd_path.hpp"
+#include "sd_remove.hpp"
+#include <map>
 #include "web_api.hpp"
 
 using namespace armor::solarhmi;
@@ -37,5 +39,29 @@ int main() {
   CHECK(console_line(config, "set sdcard on").action == ConsoleAction::kSave && config.sd_on);
   CHECK(read_config(config_json(config)).sd_on && screen_value(config, "sdcard") == "on");
   CHECK(screen_set(config, "sdcard", "off") && !config.sd_on && !read_config("{}").sd_on);
+  // deleting a folder takes everything inside first, and nothing outside it
+  struct Card {
+    std::map<std::string, bool> entries;   // path -> is a folder
+    std::string refuses;
+    bool list(const std::string& folder, std::vector<std::pair<std::string, bool>>& out) {
+      for (const auto& [path, is_folder] : entries) {
+        const std::size_t slash = path.find_last_of('/');
+        if (path.substr(0, slash) == folder) out.emplace_back(path.substr(slash + 1), is_folder);
+      }
+      return true;
+    }
+    bool remove_file(const std::string& path) { return path != refuses && entries.erase(path) == 1; }
+    bool remove_folder(const std::string& path) {
+      for (const auto& entry : entries)
+        if (entry.first.compare(0, path.size() + 1, path + "/") == 0) return false;   // not empty
+      return path != refuses && entries.erase(path) == 1;
+    }
+  };
+  Card card{{{"/a", true}, {"/a/b", true}, {"/a/b/c.bin", false}, {"/a/d.txt", false}, {"/ab", false}}, ""};
+  CHECK(sdremove::remove_tree(card, "/a", true).empty() && card.entries.size() == 1 && card.entries.count("/ab") == 1);
+  CHECK(sdremove::remove_tree(card, "/ab", false).empty() && card.entries.empty());
+  CHECK(sdremove::remove_tree(card, "/", true) == "bad_path" && sdremove::remove_tree(card, "/a/..", true) == "bad_path");
+  Card stuck{{{"/a", true}, {"/a/b.bin", false}}, "/a/b.bin"};
+  CHECK(sdremove::remove_tree(stuck, "/a", true) == "write" && stuck.entries.size() == 2);
   FINISH("test_sd_path");
 }

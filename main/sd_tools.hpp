@@ -42,6 +42,20 @@ constexpr std::size_t kMaxImages = 6;
 // installed (signature, program, board, version) is told by the install itself.
 std::string list_images(std::vector<std::string>& paths);
 
+// Every file and folder of `folder` ("" the card itself), folders first, at most kMaxShown; `more` says that there were others. "" when read.
+struct Entry {
+  std::string name;
+  bool folder = false;
+};
+constexpr std::size_t kMaxShown = 60;
+std::string list_entries(const std::string& folder, std::vector<Entry>& entries, bool& more);
+
+// Deletes the file or folder at `path`, with everything inside, holding the card (core/sd_remove.hpp). "" when gone; otherwise a short reason. For a task that may wait.
+std::string remove_now(const std::string& path);
+// The same in a task of its own, for the screen. "" when started; `remove_result` is "removing", then "done" or the reason it failed.
+std::string remove_begin(const std::string& path);
+std::string remove_result();
+
 // Starts the install of the image at `path` in a task of its own and restarts the screen when it is set to start. "" when started; otherwise a short reason.
 // The progress is the one of every install (ota::progress()); the end is told by install_result().
 std::string install_from_card(const std::string& path);

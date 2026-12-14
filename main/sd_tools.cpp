@@ -25,6 +25,7 @@
 #include "ota.hpp"
 #include "sd_card.hpp"
 #include "sd_path.hpp"
+#include "sd_remove.hpp"
 #include "update_check.hpp"
 
 namespace armor::solarhmi::sdtools {
@@ -210,6 +211,100 @@ hash::Digest derive_key(std::string_view passphrase, const std::uint8_t* salt, s
   if (failed != 0) out = pbkdf2_block(passphrase, salt, salt_size, iterations);   // the same result without the hardware
   vTaskPrioritySet(nullptr, priority);
   return out;
+}
+
+namespace {
+
+std::string g_remove;          // under g_lock: what the task deletes
+std::string g_remove_result;   // under g_lock
+
+struct CardFiles {
+  bool list(const std::string& folder, std::vector<std::pair<std::string, bool>>& entries) {
+    DIR* directory = opendir(full(folder).c_str());
+    if (directory == nullptr) return false;
+    while (const dirent* entry = readdir(directory)) {
+      bool is_folder = entry->d_type == DT_DIR;
+      struct stat info {};
+      if (!is_folder && stat(full(folder + "/" + entry->d_name).c_str(), &info) == 0) is_folder = S_ISDIR(info.st_mode);
+      entries.emplace_back(entry->d_name, is_folder);
+      if (entries.size() > sdremove::kMaxRemoved) break;
+    }
+    closedir(directory);
+    return true;
+  }
+  bool remove_file(const std::string& path) { return unlink(full(path).c_str()) == 0; }
+  bool remove_folder(const std::string& path) { return rmdir(full(path).c_str()) == 0; }
+};
+
+void remove_task(void*) {
+  std::string path;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    path = g_remove;
+  }
+  const std::string error = remove_now(path);
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_remove_result = error.empty() ? "done" : error;
+  }
+  vTaskDelete(nullptr);
+}
+
+}  // namespace
+
+std::string list_entries(const std::string& folder, std::vector<Entry>& entries, bool& more) {
+  entries.clear();
+  more = false;
+  if (!folder.empty() && !sdpath::clean(folder)) return "bad_path";
+  if (sd::status().state == sd::State::kNoCard) sd::ask();   // a person asked: the card is looked for once
+  const std::unique_lock<std::mutex> files = sd::lock();
+  if (!sd::ready()) return "no_card";
+  CardFiles card;
+  std::vector<std::pair<std::string, bool>> all;
+  if (!card.list(folder, all)) return "read";
+  for (const bool folders : {true, false})
+    for (const auto& entry : all) {
+      if (entry.second != folders || !sdpath::name_ok(entry.first)) continue;
+      if (entries.size() == kMaxShown) {
+        more = true;
+        break;
+      }
+      entries.push_back({entry.first, entry.second});
+    }
+  return "";
+}
+
+std::string remove_now(const std::string& path) {
+  if (path == "/" || !sdpath::clean(path)) return "bad_path";
+  const std::unique_lock<std::mutex> files = sd::lock();
+  if (!sd::ready()) return "no_card";
+  struct stat info {};
+  if (stat(full(path).c_str(), &info) != 0) return "not_found";
+  CardFiles card;
+  const std::string error = sdremove::remove_tree(card, path, S_ISDIR(info.st_mode));
+  sd::refresh_space();
+  ESP_LOGI(TAG, "delete from the card: %s", error.empty() ? "done" : error.c_str());
+  return error;
+}
+
+std::string remove_begin(const std::string& path) {
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (g_remove_result == "removing") return "busy";
+    g_remove = path;
+    g_remove_result = "removing";
+  }
+  if (xTaskCreate(remove_task, "sd-remove", 6144, nullptr, 3, nullptr) != pdPASS) {
+    std::lock_guard<std::mutex> guard(g_lock);
+    g_remove_result = "no_memory";
+    return "no_memory";
+  }
+  return "";
+}
+
+std::string remove_result() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_remove_result;
 }
 
 bool installable(const std::string& path) {

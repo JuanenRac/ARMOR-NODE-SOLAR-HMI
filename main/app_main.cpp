@@ -1009,6 +1009,15 @@ void start_screen() {
   actions.card_export = [](std::string& folder) { return export_settings_and_log("", folder); };
   actions.export_begin = export_begin;
   actions.export_take = export_take;
+  actions.card_entries = [](const std::string& folder, std::vector<std::pair<std::string, bool>>& entries, bool& more) {
+    std::vector<armor::solarhmi::sdtools::Entry> found;
+    const std::string error = armor::solarhmi::sdtools::list_entries(folder, found, more);
+    entries.clear();
+    for (const auto& entry : found) entries.emplace_back(entry.name, entry.folder);
+    return error;
+  };
+  actions.card_remove = [](const std::string& path) { return armor::solarhmi::sdtools::remove_begin(path); };
+  actions.card_remove_result = [] { return armor::solarhmi::sdtools::remove_result(); };
   actions.card_installable = [](const std::string& path) { return armor::solarhmi::sdtools::installable(path); };
   actions.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
   actions.card_install_result = [] { return armor::solarhmi::sdtools::install_result(); };

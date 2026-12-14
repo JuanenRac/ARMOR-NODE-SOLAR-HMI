@@ -119,7 +119,7 @@ Page g_page = Page::kSummary;
 // The pages under Settings: its own, the six sections and the pages a section opens (About, the equipment firmware); the navigation bar lights Settings for all of them.
 bool in_settings(Page page) {
   return page == Page::kSettings || page == Page::kNetwork || page == Page::kScreen || page == Page::kEquipment || page == Page::kCard || page == Page::kUpdates || page == Page::kSystem ||
-         page == Page::kAbout || page == Page::kFirmware || page == Page::kImport || page == Page::kOrders;
+         page == Page::kAbout || page == Page::kFirmware || page == Page::kFiles || page == Page::kImport || page == Page::kOrders;
 }
 std::size_t g_battery = 0;
 int g_module = 1;
@@ -1668,6 +1668,108 @@ void export_typed(std::string& typed) {
   }
 }
 
+// ---- the files of the microSD card, to delete them (behind the PIN): a file or a folder with everything inside, after a second touch ----
+std::string g_files_folder;                                 // "" the card itself
+std::vector<std::pair<std::string, bool>> g_files_entries;  // name, is a folder
+std::string g_files_error;
+bool g_files_more = false;
+int g_files_armed = -1;      // the entry whose delete was touched once
+std::string g_files_note;    // how the last delete goes
+
+void read_files() {
+  g_files_armed = -1;
+  g_files_error = g_actions.card_entries ? g_actions.card_entries(g_files_folder, g_files_entries, g_files_more) : std::string("not_available");
+  if (!g_files_error.empty()) g_files_entries.clear();
+}
+void on_open_files(lv_event_t*) {
+  touched();
+  if (!may_set_up()) return;
+  g_files_folder.clear();
+  g_files_note.clear();
+  read_files();
+  g_page = Page::kFiles;
+  later();
+}
+void on_files_back(lv_event_t*) {   // to the folder above, and from the card itself to the microSD section
+  touched();
+  g_files_note.clear();
+  if (g_files_folder.empty()) {
+    g_page = Page::kCard;
+  } else {
+    g_files_folder = fw::parent(g_files_folder);
+    read_files();
+  }
+  later();
+}
+void on_files_folder(lv_event_t* event) {
+  touched();
+  const auto at = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (at < g_files_entries.size() && g_files_entries[at].second) {
+    g_files_folder += "/" + g_files_entries[at].first;
+    g_files_note.clear();
+    read_files();
+    lv_obj_scroll_to_y(g_content, 0, LV_ANIM_OFF);
+  }
+  later();
+}
+void poll_remove(lv_timer_t* timer) {
+  const std::string result = g_actions.card_remove_result();
+  if (result == "removing") return;
+  lv_timer_delete(timer);
+  g_files_note = result == "done" ? word("cf_done") : word("cf_failed") + " " + result;
+  if (g_page == Page::kFiles) read_files();
+  later();
+}
+void on_files_delete(lv_event_t* event) {
+  touched();
+  const int at = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_set_up() || at < 0 || at >= static_cast<int>(g_files_entries.size())) return;
+  if (g_files_armed != at) {
+    g_files_armed = at;
+    g_files_note.clear();
+  } else {
+    g_files_armed = -1;
+    const std::string error = g_actions.card_remove(g_files_folder + "/" + g_files_entries[static_cast<std::size_t>(at)].first);
+    if (error.empty()) {
+      g_files_note = word("cf_working");
+      lv_timer_create(poll_remove, 200, nullptr);
+    } else {
+      g_files_note = word("cf_failed") + " " + error;
+    }
+  }
+  later();
+}
+void page_files() {
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_files_back, 0);
+  label(g_content, 156, 8, 856, word("cf_button"), Size::kNormal);
+  label(g_content, 156, 40, 856, g_files_folder.empty() ? std::string("/") : g_files_folder, Size::kSmall, kSoft);
+  if (!may_set_up()) {
+    locked_card();
+    return;
+  }
+  int row = 76;
+  label(g_content, 12, row, 1000, g_files_note.empty() ? word("cf_folder_warn") : g_files_note, Size::kSmall, g_files_note.empty() ? kWarn : kAccent);
+  row += 34;
+  if (!g_files_error.empty()) {
+    label(g_content, 12, row, 1000, g_files_error == "no_card" ? word("fwp_card_none") : word("cf_failed") + " " + g_files_error, Size::kNormal, kSoft);
+    return;
+  }
+  if (g_files_entries.empty()) label(g_content, 12, row, 1000, word("cf_empty"), Size::kNormal, kSoft);
+  for (std::size_t i = 0; i < g_files_entries.size(); ++i, row += 58) {
+    const auto& [name, folder] = g_files_entries[i];
+    const auto at = static_cast<std::intptr_t>(i);
+    if (folder)
+      button(g_content, 12, row, 780, 52, "[" + name + "]", kPanelHigh, on_files_folder, at, Size::kSmall);
+    else
+      label(g_content, 24, row + 16, 764, name, Size::kSmall);
+    const bool armed = g_files_armed == static_cast<int>(i);
+    button(g_content, 808, row, 204, 52, word(armed ? "cf_again" : "cf_delete"), armed ? kAlarm : kPanel, on_files_delete, at, Size::kSmall);
+  }
+  if (g_files_more) label(g_content, 12, row + 4, 1000, word("cf_more"), Size::kSmall, kSoft);
+}
+
 void page_card() {
   section_head("sec_card", "sec_card_desc");
   if (!may_set_up()) locked_card();
@@ -1680,6 +1782,12 @@ void page_card() {
   }
   group_text(word("sd_shared"), kSoft);
   group_close();
+  if (g_actions.card_entries && g_actions.card_remove && g_actions.card_remove_result && g_state.sd_state != 0 && may_set_up()) {
+    group_open(word("cf_button"));
+    group_button(0, word("cf_button"), kPanelHigh, on_open_files, 0, kAccent);
+    group_row();
+    group_close();
+  }
   // the settings and the log to a folder of the card (no PIN, as before), and an export taken back (with the PIN session)
   const bool may_import = g_actions.import_list && may_set_up();
   if (g_state.sd_state == 2 && (g_actions.card_export || may_import)) {
@@ -3630,6 +3738,7 @@ void rebuild() {
     case Page::kFlow: page_flow(); break;
     case Page::kClock: page_clock(); break;
     case Page::kFirmware: page_firmware(); break;
+    case Page::kFiles: page_files(); break;
     case Page::kImport: page_import(); break;
   }
   // another page comes in softly; the same page drawn again with new readings does not

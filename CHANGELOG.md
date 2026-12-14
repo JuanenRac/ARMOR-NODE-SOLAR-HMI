@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Delete files and folders of the microSD card:** a page of files in the microSD section of the screen (behind the PIN, with a second touch), and the web page of files now deletes a folder with everything inside after its own confirmation. Host test `test_sd_path`; not tried on a board.
+
 - The lint of the CI leaves out the copy of the ESP-IDF FAT component.
 
 - The CI workflow follows the shared template again (sibling repositories fetched from the server it runs on).

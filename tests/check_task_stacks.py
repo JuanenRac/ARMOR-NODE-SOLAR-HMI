@@ -27,6 +27,7 @@ TASKS = {
     "wifi-scan": ("main/app_main.cpp", INTERNAL, "ends itself and sets up the radio"),
     "fw-read": ("main/fw_files.cpp", INTERNAL, "reads the card by DMA once and ends itself"),
     "sd-install": ("main/sd_tools.cpp", INTERNAL, "reads an image of the screen from the card by DMA and writes the flash once, then restarts or ends itself"),
+    "sd-remove": ("main/sd_tools.cpp", INTERNAL, "deletes files of the card for the screen: it takes the lock of the card and ends itself"),
     "radio-update": ("main/radio_ota.cpp", INTERNAL, "reads the image of the radio chip from the card by DMA once, sends it over the link, then restarts or ends itself"),
     "radio-guard": ("main/radio_ota.cpp", INTERNAL, "runs while the chip restarts after the update of the radio chip"),
     "radio-look": ("main/radio_ota.cpp", INTERNAL, "reads the small card of the update of the radio chip from the microSD card once, takes the lock of the card and ends itself"),

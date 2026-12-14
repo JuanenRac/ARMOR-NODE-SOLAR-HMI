@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the file manager over the microSD card (see web_files.hpp). Files are only listed, copied, renamed and deleted: nothing on the card is ever run or served as
-// a page. A folder is deleted only when it is empty, an upload never replaces a file, and a piece is written only where the one before ended. NOT VERIFIED ON A BOARD.
+// a page. A folder with something inside is deleted only with the confirmation that says so, an upload never replaces a file, and a piece is written only where the one before ended. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #include "web_files.hpp"
 
@@ -17,6 +17,7 @@
 #include "json.hpp"
 #include "sd_card.hpp"
 #include "sd_path.hpp"
+#include "sd_tools.hpp"
 
 namespace armor::solarhmi::web::files {
 namespace {
@@ -152,7 +153,14 @@ Answer change(Route route, const std::string& body) {
   if (!json::parse(body, document) || !document.is_object()) return fail(400, "invalid");
   const std::string path = document.string_or("path", ""), to = document.string_or("to", "");
   if (!sdpath::clean(path) || path == "/") return fail(400, "bad_path");
-  if (route == Route::kSdDelete && document.string_or("confirm", "") != "DELETE") return fail(400, "confirm_required");
+  const std::string confirm = document.string_or("confirm", "");
+  if (route == Route::kSdDelete && confirm != "DELETE" && confirm != "DELETE_ALL") return fail(400, "confirm_required");
+  // a folder with everything inside: its own confirmation (core/sd_remove.hpp takes the card itself)
+  if (route == Route::kSdDelete && confirm == "DELETE_ALL") {
+    const std::string error = sdtools::remove_now(path);
+    if (error.empty()) return done();
+    return fail(error == "not_found" ? 404 : error == "no_card" ? 409 : 500, error == "not_found" || error == "no_card" || error == "too_many" ? error.c_str() : "write_failed");
+  }
   if (route == Route::kSdRename && (!sdpath::clean(to) || to == "/" || sdpath::inside(path, to))) return fail(400, "bad_path");
   const auto held = sd::lock();
   if (!sd::ready()) return fail(409, "no_card");

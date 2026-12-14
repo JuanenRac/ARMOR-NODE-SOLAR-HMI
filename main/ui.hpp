@@ -147,6 +147,11 @@ struct Actions {
   // the same export with the passwords, encrypted with the passphrase typed (only with the PIN and `sd.passwords` on; it runs apart: begin starts it, take gives how it went once)
   std::function<bool(const std::string& passphrase)> export_begin;
   std::function<bool(std::string& folder, std::string& error)> export_take;
+  // the files of the card for the page that deletes them: what a folder holds ("" or why not) and deleting one of them, a folder with everything inside (it runs apart:
+  // begin gives "" when started, result is "removing", then "done" or the reason). Absent: no page.
+  std::function<std::string(const std::string& folder, std::vector<std::pair<std::string, bool>>& entries, bool& more)> card_entries;
+  std::function<std::string(const std::string& path)> card_remove;
+  std::function<std::string()> card_remove_result;
   std::function<bool(const std::string& path)> card_installable;
   std::function<std::string(const std::string& path)> card_install;
   std::function<std::string()> card_install_result;
@@ -188,7 +193,7 @@ struct Actions {
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
 // firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kClock, kImport, kOrders };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);

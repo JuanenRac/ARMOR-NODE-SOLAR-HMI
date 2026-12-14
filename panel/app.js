@@ -571,7 +571,9 @@ function filesPage() {
       // an image of this screen with its signature next to it can be installed from the card, with the same checks as an update from GitHub
       !entry.folder && /\.bin$/i.test(entry.name) && names.has(entry.name + '.sig2')
         ? button('sd_install', () => { if (window.confirm(t('sd_confirm_install') + '\n' + path)) install(path); }) : null,
-      button('sd_delete', () => { if (window.confirm(t('sd_confirm_delete') + '\n' + path)) order('delete', { path, confirm: 'DELETE' }); }, 'danger'))));
+      button('sd_delete', () => {
+        if (window.confirm(t(entry.folder ? 'sd_confirm_delete_folder' : 'sd_confirm_delete') + '\n' + path)) order('delete', { path, confirm: entry.folder ? 'DELETE_ALL' : 'DELETE' });
+      }, 'danger'))));
   }
 
   async function install(path) {
