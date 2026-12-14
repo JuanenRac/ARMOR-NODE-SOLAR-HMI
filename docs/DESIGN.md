@@ -254,3 +254,15 @@ What stays, and why:
 | Static variables (`.data` and `.bss`, about 38.6 KB in the build) | `.data` cannot move; putting `.bss` outside needs a setting that makes a board whose external RAM does not answer stop at the start instead of saying so |
 
 `tests/check_task_stacks.py` fails when a task is added without a decision or a setting of the above is lost; `tools/build_firmware.sh` writes the size report of each image and fails above 48 KB of static data. The figures of the board are in its log (`memory after ...`); the gain of the two stacks has not been measured on one.
+
+## Spoken messages
+
+With the sound on and *spoken messages* on (both settings of the screen; spoken messages are off from the factory), an alarm, a question, a cut in the chain of batteries and a low battery play
+`/armor-audio/<language>/<event>.wav` of the microSD card instead of the beeps (16 kHz, one channel, 16 bits, at most 512 KB). `tools/make_voice_messages.py` writes the files:
+
+```
+python tools/make_voice_messages.py --tts "<the text-to-speech command>" --out card
+```
+
+The command reads a sentence from its standard input, takes the language from `ARMOR_VOICE_LANGUAGE` and writes a WAVE file (ARMOR-DEVOPS `scripts/voice_engines/tts.py` is one). There is no
+Japanese voice: the screen beeps. The screen has a microphone but takes no spoken orders: the microphone is only read while its test is on the screen.

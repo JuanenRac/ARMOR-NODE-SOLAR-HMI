@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The spoken messages of the card can be made:** `tools/make_voice_messages.py` writes the four WAV files (alarm, question, cut in the chain, low battery) in the eight languages with a text-to-speech program installed on the computer (the same one the voice gateway uses), checks that the screen can play them and skips a language it has no voice for. Tried with the Piper voices on a computer; not listened to on the screen. The screen does not take spoken orders.
 - **Delete files and folders of the microSD card:** a page of files in the microSD section of the screen (behind the PIN, with a second touch), and the web page of files now deletes a folder with everything inside after its own confirmation. Host test `test_sd_path`; not tried on a board.
 
 - The lint of the CI leaves out the copy of the ESP-IDF FAT component.

@@ -165,6 +165,7 @@ add_test(NAME web_servers_are_the_same COMMAND ${Python3_EXECUTABLE} "${CMAKE_CU
 add_test(NAME can_checker_only_listens COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_can_listen_only.py")
 # the files of a release, from made-up images and a stand-in signer
 add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")
+add_test(NAME spoken_messages_of_the_card COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_voice_messages.py")
 # how full the application slot is: the newest image kept in dist/ must stay under 97 % of its slot (skipped when there is none)
 add_test(NAME image_fits_its_slot COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_image_size.py")
 
