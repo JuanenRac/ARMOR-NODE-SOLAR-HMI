@@ -147,6 +147,10 @@ struct Actions {
   // `history_take` gives what was read, and nothing is copied when the generation it is given is still the current one. Absent: the page offers no charts.
   std::function<void(const std::string& node, const std::string& device, int minutes)> history_ask;
   std::function<HistoryReply(std::uint32_t known_generation)> history_take;
+  // The history of the cells of one battery (a module of a stack) for the page of the cell charts (the same route with `module`): `cell_history_ask` says which battery and how many
+  // minutes, `cell_history_take` gives what was read and copies nothing when the generation it is given is still the current one. Absent: the cells page offers no cell charts.
+  std::function<void(const std::string& node, const std::string& device, int module, int minutes)> cell_history_ask;
+  std::function<CellHistoryReply(std::uint32_t known_generation)> cell_history_take;
   // Preparing a firmware update of a battery or an inverter from the microSD card, with nothing sent (core/fw_prepare.hpp): the files of the card, reading one (size, SHA-256 and
   // its description; it runs apart, `fw_reading` says where it is) and a line of the record on the card. Absent: no page.
   std::function<fw::Listing(const std::string&)> fw_list;
@@ -205,7 +209,7 @@ struct Actions {
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
 // firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kAlarmDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kAlarmDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
