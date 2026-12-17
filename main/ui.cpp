@@ -2853,8 +2853,8 @@ void draw_cell_tile(int x, int y, const CellTile& tile, const CellPlots& plots) 
   if (tile.fault) mark(card, 214, 0, 28, Level::kAlarm, false);
 
   lv_obj_t* chart = lv_chart_create(card);
-  lv_obj_set_pos(chart, 4, 24);
-  lv_obj_set_size(chart, kCellTileW - 8, 38);
+  lv_obj_set_pos(chart, 4, 26);
+  lv_obj_set_size(chart, kCellTileW - 8, 34);
   lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(chart, 0, 0);
   lv_obj_set_style_radius(chart, 0, 0);
@@ -2884,7 +2884,7 @@ void draw_cell_tile(int x, int y, const CellTile& tile, const CellPlots& plots) 
   }
   lv_chart_refresh(chart);
   if (tile.stats.any)
-    label(card, 8, 64, 224, word("min") + " " + format_axis(tile.stats.min, decimals) + "   " + word("max") + " " + format_axis(tile.stats.max, decimals), Size::kSmall, kSoft);
+    label(card, 8, 62, 224, word("min") + " " + format_axis(tile.stats.min, decimals) + "   " + word("max") + " " + format_axis(tile.stats.max, decimals), Size::kSmall, kSoft);
 }
 
 void page_cell_charts() {
