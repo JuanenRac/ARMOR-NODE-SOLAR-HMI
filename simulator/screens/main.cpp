@@ -630,11 +630,15 @@ void take_language(const std::string& directory, const std::string& language) {
   save(directory, language, "cells_alarm");
   ui::show(ui::Page::kAlarms);
   save(directory, language, "alarms");
+  ui::show(ui::Page::kAlarmDetail, 0);   // the worst alarm of the list, told line by line
+  save_checked(directory, language, "alarm_detail");
 
   // the electronics of a battery fail: cells not read, its own words, and a figure left out
   load(sim::Scenario::kBmsFault);
   ui::show(ui::Page::kCells, 0, 3);
   save(directory, language, "bms_fault");
+  ui::show(ui::Page::kAlarmDetail, 0);   // a cell the battery's electronics do not read
+  save_checked(directory, language, "alarm_detail_fault");
 
   // the detail of a battery and the charts of its stack, read from the server
   ui::show(ui::Page::kDetail, 0, 3);
