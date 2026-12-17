@@ -214,6 +214,8 @@ static void the_lite_profile() {
   const Out& o = d.out();
   CHECK(o.system.valid && feed::near(o.system.charge_voltage_v, 54.0) && feed::near(o.system.discharge_voltage_v, 44.0) && feed::near(o.system.charge_current_a, 20.0) && feed::near(o.system.discharge_current_a, 20.0));
   CHECK(feed::near(o.modules[0].max_charge_a, 20.0) && feed::near(o.modules[0].max_discharge_a, 20.0));
+  // the cells the battery sends are its cells in series (16 here, 15 in other packs); nothing it does not know (model, maker, serial number, chip) is made up
+  CHECK(o.modules[0].cells_v.size() == 16 && o.modules[0].cell_count == 16 && o.modules[0].model.empty() && o.modules[0].manufacturer.empty() && o.modules[0].plate.serial.empty() && o.modules[0].plate.chip == nullptr);
   // limits that are out of any sense are not taken
   PylontechRs485Driver silly;
   silly.set_bus({}, true);
