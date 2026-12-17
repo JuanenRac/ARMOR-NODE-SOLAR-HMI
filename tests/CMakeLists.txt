@@ -209,3 +209,7 @@ add_test(NAME test_scan_model COMMAND test_scan_model)
 add_executable(test_order_log test_order_log.cpp)
 target_include_directories(test_order_log PRIVATE "${CORE}")
 add_test(NAME test_order_log COMMAND test_order_log)
+# the Wi-Fi coverage icon and its thresholds, the Wi-Fi lines of About, the waits of the reading link and of the radio after a cut, and the settings that drive them
+add_executable(test_wifi_cover test_wifi_cover.cpp)
+target_include_directories(test_wifi_cover PRIVATE "${CORE}" "${CMAKE_CURRENT_SOURCE_DIR}/../solar_wifi/include")
+add_test(NAME test_wifi_cover COMMAND test_wifi_cover)

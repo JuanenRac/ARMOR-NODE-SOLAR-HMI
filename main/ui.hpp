@@ -25,6 +25,7 @@
 #include "audio_plan.hpp"
 #include "battery_level.hpp"
 #include "update_progress.hpp"
+#include "wifi_cover.hpp"
 #include "write_gate.hpp"
 
 namespace armor::solarhmi::ui {
@@ -59,6 +60,7 @@ struct State {
   battery::State board_battery;                     // the battery of the screen itself (main/battery.hpp)
   std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server (main/server_firmware.hpp)
   std::string wifi_using;                           // "" without a backup network; "main" or "backup"
+  cover::Cover cover;                               // the coverage icon of the header: the state and the bars (core/wifi_cover.hpp)
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
   bool web_running = false;        // a server of the web access is answering
   web::State web_state = web::State::kOff;   // what runs of it and, when not everything, why

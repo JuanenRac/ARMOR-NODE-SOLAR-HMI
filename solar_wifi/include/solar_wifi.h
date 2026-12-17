@@ -52,6 +52,22 @@ void solar_wifi_rescue_close(void);
 // The signal (dBm) and channel of the network that is joined. An error while none is.
 esp_err_t solar_wifi_signal(int* rssi, int* channel);
 
+// How the radio is driven; to be called before solar_wifi_start (it is applied when the radio starts and again at every join). `power_save` 1: the radio sleeps between beacons (the
+// driver's default, which delays and drops packets); 0 (the default of this screen): it never sleeps. `ht20` 1 (default): a 20 MHz channel on 2.4 GHz; 0: the driver chooses.
+void solar_wifi_options(int power_save, int ht20);
+
+// What the radio can say of the link: the network and the signal while joined, and always how many times the network was cut since the start and why the last time (the code of the
+// radio). Takes the radio's answer, so it is called from a task of its own, never from the drawing task. ESP_OK while joined, ESP_ERR_INVALID_STATE otherwise (the counters are filled
+// in both cases).
+typedef struct {
+  int rssi;               // dBm, 0 when not joined
+  int channel;            // 0 when not joined
+  char ssid[33];          // "" when not joined
+  uint32_t reconnects;    // cuts of the network since the start
+  int last_reason;        // the reason code of the last cut, 0 for none yet
+} solar_wifi_status_t;
+esp_err_t solar_wifi_status(solar_wifi_status_t* out);
+
 typedef struct {
   uint32_t host[3];          // the esp_hosted library of this image: major, minor, patch (always filled in)
   uint32_t coprocessor[3];   // the firmware of the ESP32-C6

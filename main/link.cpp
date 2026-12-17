@@ -15,6 +15,7 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "link_backoff.hpp"
 #include "order_log.hpp"
 #include "order_store.hpp"
 #include "ota.hpp"
@@ -37,11 +38,14 @@ constexpr const char* TAG = "solar-link";
 constexpr std::size_t kMaxAnswer = 64 * 1024;   // the most the JSON reader takes
 constexpr int kTimeoutMs = 6000;
 constexpr int kTurnMs = 2000;   // the wait between two turns; a turn itself takes a few seconds
+// a connection kept open for ever: the system sends a probe after this many seconds of silence, every so many, and gives up after so many without an answer
+constexpr int kKeepAliveIdleS = 10, kKeepAliveIntervalS = 5, kKeepAliveCount = 3;
 
 std::mutex g_lock;
 View g_view;                              // under g_lock
 std::int64_t g_last_answer_ms = -1;       // under g_lock
 std::atomic<const char*> g_result{"off"};
+std::atomic<unsigned> g_failed_turns{0};   // turns in a row that got no answer from the server
 // the history the page of charts asked for; all of it under g_lock
 struct HistoryAsk {
   std::string node, device;
@@ -134,17 +138,19 @@ esp_err_t pin_attach(void* configuration) {
   return ESP_OK;
 }
 
-// One connection to one address. The requests of one turn (the list and each battery) go over it, so that the handshake of the TLS is made once and not seven times. It is closed at the
-// end of every turn and whenever a request fails, so that the next one starts clean.
+// One connection to one address. The requests of one turn (the list and each battery) go over it, and so do the ones of the next turns: the handshake of the TLS is made once, not at every
+// turn. It is closed whenever a request fails (so that the next one starts clean), before and after an order, and when the server closed it while it waited (one new try, in http()).
 struct Connection {
   route::Endpoint end;
   esp_http_client_handle_t client = nullptr;
+  bool used = false;   // a request already went over it (and was answered): the server may have closed it since
 
   void close() {
     if (client != nullptr) {
       esp_http_client_cleanup(client);
       client = nullptr;
     }
+    used = false;
   }
   ~Connection() { close(); }
 };
@@ -165,14 +171,18 @@ esp_http_client_config_t client_config(const route::Endpoint& end, const std::st
 
 bool pinned(const route::Endpoint& end) { return server_pin::trust_for(end.tls, end.fingerprint, "") == server_pin::Trust::kFingerprint; }
 
-RawAnswer http(Connection& connection, bool post, const std::string& path, const std::string& body, const std::string& cookie) {
+RawAnswer http_once(Connection& connection, bool post, const std::string& path, const std::string& body, const std::string& cookie, bool& was_kept) {
   RawAnswer answer;
   const std::string url = url_of(connection.end, path);
+  was_kept = connection.client != nullptr && connection.used;
   if (connection.client == nullptr) {
     esp_http_client_config_t config = client_config(connection.end, url);
     config.event_handler = on_event;
     config.user_data = &answer;
-    config.keep_alive_enable = true;
+    config.keep_alive_enable = true;   // one connection that stays open from turn to turn; the system asks the other end now and then whether it is still there
+    config.keep_alive_idle = kKeepAliveIdleS;
+    config.keep_alive_interval = kKeepAliveIntervalS;
+    config.keep_alive_count = kKeepAliveCount;
     connection.client = esp_http_client_init(&config);
     if (connection.client == nullptr) return answer;
   }
@@ -193,8 +203,25 @@ RawAnswer http(Connection& connection, bool post, const std::string& path, const
   }
   if (!cookie.empty()) esp_http_client_set_header(client, "Cookie", cookie.c_str());
   else esp_http_client_delete_header(client, "Cookie");
-  if (esp_http_client_perform(client) == ESP_OK) answer.status = esp_http_client_get_status_code(client);
-  else connection.close();   // a request that failed leaves the connection in an unknown state
+  if (esp_http_client_perform(client) == ESP_OK) {
+    answer.status = esp_http_client_get_status_code(client);
+    connection.used = true;
+  } else {
+    connection.close();   // a request that failed leaves the connection in an unknown state
+  }
+  return answer;
+}
+
+// One request. A connection that stayed open can have been closed by the server while it waited: a request that fails at once on it is made again, once, on a new connection. One that
+// fails after waiting (the network is the matter) is not made again here: the turn ends and the wait before the next one grows.
+RawAnswer http(Connection& connection, bool post, const std::string& path, const std::string& body, const std::string& cookie) {
+  bool was_kept = false;
+  const std::int64_t started = now_ms();
+  RawAnswer answer = http_once(connection, post, path, body, cookie, was_kept);
+  if (answer.status == 0 && was_kept && now_ms() - started < kTimeoutMs / 2) {
+    ESP_LOGD(TAG, "the kept connection was closed: a new one is opened");
+    answer = http_once(connection, post, path, body, cookie, was_kept);
+  }
   return answer;
 }
 
@@ -319,8 +346,15 @@ void task(void*) {
       ++g_view.generation;
       g_last_answer_ms = now_ms();
     }
-    connection->close();   // one connection per turn, closed here
-    vTaskDelay(pdMS_TO_TICKS(kTurnMs));
+    // The connection stays open for the next turn (no new handshake every few seconds); one that got no answer is already closed by the request, and so is one that gave something that
+    // cannot be read, so that the next turn starts clean.
+    if (result == LinkResult::kBadAnswer) connection->close();
+    const unsigned failed = result == LinkResult::kNoServer ? g_failed_turns.load() + 1 : 0;
+    g_failed_turns.store(failed);
+    // after turns with no answer the wait grows up to the limit of the settings, so that a weak network is not asked again and again
+    const std::int64_t wait = backoff::wait_ms(failed, kTurnMs, static_cast<std::int64_t>(g_config.link_backoff_s) * 1000);
+    if (failed > 0) ESP_LOGW(TAG, "no answer, turn %u in a row: the next try in %lld ms", failed, static_cast<long long>(wait));
+    vTaskDelay(pdMS_TO_TICKS(wait));
   }
 }
 
@@ -447,6 +481,13 @@ order::View order_view() {
 }
 
 const char* last_result() { return g_result.load(); }
+
+std::int64_t answer_age_s() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_last_answer_ms < 0 ? -1 : (now_ms() - g_last_answer_ms) / 1000;
+}
+
+unsigned failed_turns() { return g_failed_turns.load(); }
 
 std::string server_firmware(const PanelConfig& config, const std::string& board, const std::string& running, serverupdate::Offer& offer, const Take& take) {
   offer = serverupdate::Offer{};

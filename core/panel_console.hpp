@@ -36,6 +36,9 @@ constexpr const char* kConsoleHelp =
     "set web.edit on|off (a signed-in browser may change settings) | set screen.brightness 10-100 | set screen.animations on|off\n"
     "set web.push on|off (ARMOR Studio may push a signed firmware image to the other slot; off by default)\n"
     "set can.ack on|off (the CAN checker acknowledges the frames it hears, so that a battery alone with the screen is heard; no frame is sent; off by default)\n"
+    "set wifi.powersave on|off (the radio sleeps between beacons; off by default, it delays and drops packets) | set wifi.ht20 on|off (a 20 MHz channel on 2.4 GHz; on by default) | after 'restart'\n"
+    "set wifi.bars DBM,DBM,DBM,DBM (the signal levels of 1 to 4 bars of the coverage icon, each stronger than the last, -100 to -20; default -85,-75,-67,-55)\n"
+    "set link.backoff 2-60 (the longest wait in seconds between two turns of the reading link while the server does not answer; default 10)\n"
     "set sd.passwords on|off (an export to the card may also carry the passwords, encrypted with a passphrase; off by default)\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
     "set sdcard on|off (the microSD card of the board; at once)\n"
@@ -228,6 +231,21 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "web.push") return switch_value(value, config.push_on);
   if (key == "sd.passwords") return switch_value(value, config.export_passwords);
   if (key == "can.ack") return switch_value(value, config.can_ack);
+  // the radio and the reading link (these come before the address of the radio below, which takes every other key that starts with "wifi.")
+  if (key == "wifi.powersave") return switch_value(value, config.wifi_ps);
+  if (key == "wifi.ht20") return switch_value(value, config.wifi_ht20);
+  if (key == "wifi.bars") {
+    cover::Bars bars;
+    if (!cover::read_bars(value, bars)) return false;
+    config.wifi_bars = cover::bars_text(bars);
+    return true;
+  }
+  if (key == "link.backoff") {
+    int seconds = 0;
+    if (!seconds_value(value, seconds) || seconds < backoff::kMinCapS || seconds > backoff::kMaxCapS) return false;
+    config.link_backoff_s = seconds;
+    return true;
+  }
   if (key == "screen.animations") return switch_value(value, config.animations);
   if (key == "screen.brightness") {
     int percent = 0;
@@ -284,6 +302,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "public address " + std::string(on(config.public_on)) + " " + said(config.public_host) + " port " + std::to_string(config.public_port) + " fingerprint " + said(config.public_fingerprint) + " password " + held(config.public_password) + "\n";
   out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
   out += "watchdog " + std::string(on(config.watchdog_guard)) + " after " + std::to_string(config.watchdog_s) + " s (restarts a frozen screen)\n";
+  out += "wifi power save " + std::string(on(config.wifi_ps)) + " 20 MHz channel " + on(config.wifi_ht20) + " bars at " + config.wifi_bars + " dBm, link backoff up to " + std::to_string(config.link_backoff_s) + " s\n";
   out += "rescue network " + std::string(on(config.rescue_on)) + " after " + std::to_string(config.rescue_s) + " s (a fixed address that gets no answer)\n";
   const auto side = [&](const char* name, const IpSettings& s) {
     return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
@@ -346,6 +365,10 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "web.push") return on(config.push_on);
   if (key == "sd.passwords") return on(config.export_passwords);
   if (key == "can.ack") return on(config.can_ack);
+  if (key == "wifi.powersave") return on(config.wifi_ps);
+  if (key == "wifi.ht20") return on(config.wifi_ht20);
+  if (key == "wifi.bars") return config.wifi_bars;
+  if (key == "link.backoff") return std::to_string(config.link_backoff_s);
   if (key == "screen.brightness") return std::to_string(config.screen_brightness);
   if (key == "screen.animations") return on(config.animations);
   if (key == "demo") return on(config.demo);

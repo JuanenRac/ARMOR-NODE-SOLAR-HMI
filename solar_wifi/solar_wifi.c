@@ -15,10 +15,18 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
 #include "esp_wifi_default.h"
 #include "freertos/FreeRTOS.h"
+#include "solar_wifi_backoff.h"
 
 static const char* TAG = "solar-wifi";
+static volatile int s_power_save = 0;   // the radio sleeps between beacons: off by default, it is a screen on the wall
+static volatile int s_ht20 = 1;         // a 20 MHz channel on 2.4 GHz
+static volatile uint32_t s_reconnects = 0;     // cuts of the network since the start (not the ones asked for by a search or a change of network)
+static volatile int s_last_reason = 0;         // the reason code of the last cut
+static volatile uint32_t s_failures = 0;       // cuts in a row since the radio last held an address
+static esp_timer_handle_t s_retry_timer = NULL;
 static char s_address[20];
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool s_radio_ready = false;   // the driver and its handlers exist
@@ -53,22 +61,63 @@ static void set_address(const char* text) {
   portEXIT_CRITICAL(&s_lock);
 }
 
+// The way the radio is driven, which the C6 forgets when it starts again: power save off (or on, as asked) and the 20 MHz channel.
+static void apply_options(void) {
+  const esp_err_t saving = esp_wifi_set_ps(s_power_save ? WIFI_PS_MIN_MODEM : WIFI_PS_NONE);
+  if (saving != ESP_OK) ESP_LOGW(TAG, "the power save of the radio could not be set (%s)", esp_err_to_name(saving));
+  if (s_ht20) {
+    const esp_err_t width = esp_wifi_set_bandwidth(WIFI_IF_STA, WIFI_BW_HT20);
+    if (width != ESP_OK) ESP_LOGW(TAG, "the 20 MHz channel could not be set (%s)", esp_err_to_name(width));
+  }
+}
+
+// The next try to join, after the wait of solar_wifi_backoff.h (the timer task runs it, so that the event task never waits).
+static void retry_join(void* arg) {
+  (void)arg;
+  if (s_join && !s_scanning) esp_wifi_connect();
+}
+
 static void on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
   (void)arg;
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+    apply_options();
     if (s_join) esp_wifi_connect();
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
-    if (s_fixed_address[0] != '\0') set_address(s_fixed_address);   // a fixed address needs no lease to be there
+    apply_options();
+    if (s_fixed_address[0] != '\0') {   // a fixed address needs no lease to be there
+      set_address(s_fixed_address);
+      s_failures = 0;
+    }
+    ESP_LOGI(TAG, "joined (power save %s, %s)", s_power_save ? "on" : "off", s_ht20 ? "20 MHz channel" : "channel width left to the driver");
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     set_address("");
-    if (s_join && !s_scanning) esp_wifi_connect();   // while the networks are searched the radio is left alone
+    const wifi_event_sta_disconnected_t* event = (const wifi_event_sta_disconnected_t*)data;
+    if (s_join && !s_scanning) {   // while the networks are searched the radio is left alone
+      s_reconnects = s_reconnects + 1;
+      if (event != NULL) s_last_reason = event->reason;
+      s_failures = s_failures + 1;
+      const uint32_t wait = solar_wifi_retry_delay_ms(s_failures);
+      ESP_LOGW(TAG, "network cut (reason %d, cut %u since the start): joining again in %u ms", event != NULL ? (int)event->reason : 0, (unsigned)s_reconnects, (unsigned)wait);
+      bool waiting = false;
+      if (s_retry_timer != NULL) {
+        esp_timer_stop(s_retry_timer);   // an earlier wait still running is replaced (the error of a timer that was not running is of no interest)
+        waiting = esp_timer_start_once(s_retry_timer, (uint64_t)wait * 1000u) == ESP_OK;
+      }
+      if (!waiting) esp_wifi_connect();   // no timer: as it was, at once
+    }
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     const ip_event_got_ip_t* event = (const ip_event_got_ip_t*)data;
     char text[20];
     snprintf(text, sizeof text, IPSTR, IP2STR(&event->ip_info.ip));
     set_address(text);
+    s_failures = 0;
     ESP_LOGI(TAG, "address %s", text);
   }
+}
+
+void solar_wifi_options(int power_save, int ht20) {
+  s_power_save = power_save ? 1 : 0;
+  s_ht20 = ht20 ? 1 : 0;
 }
 
 // The driver, once: it is the same for joining a network and for searching them.
@@ -91,6 +140,13 @@ static esp_err_t radio_ready(void) {
   ESP_RETURN_ON_ERROR(esp_wifi_init(&init), TAG, "the ESP32-C6 does not answer");
   ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, NULL), TAG, "the radio events");
   ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, NULL), TAG, "the address events");
+  if (s_retry_timer == NULL) {
+    const esp_timer_create_args_t timer = {.callback = retry_join, .arg = NULL, .dispatch_method = ESP_TIMER_TASK, .name = "wifi-retry"};
+    if (esp_timer_create(&timer, &s_retry_timer) != ESP_OK) {
+      s_retry_timer = NULL;
+      ESP_LOGW(TAG, "no timer for the wait before joining again: the radio joins again at once");
+    }
+  }
   ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "the storage");
   ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "station mode");
   s_radio_ready = true;
@@ -129,6 +185,9 @@ esp_err_t solar_wifi_start(const char* ssid, const char* password, const solar_w
   // the two fields need no final zero when they are full
   memcpy(station.sta.ssid, ssid, strnlen(ssid, sizeof station.sta.ssid));
   if (password != NULL) memcpy(station.sta.password, password, strnlen(password, sizeof station.sta.password));
+  // with several access points of the same name (a repeater, a mesh) the strongest one is joined, not the first one found
+  station.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+  station.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
   ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &station), TAG, "the network");
   s_join = true;
   if (s_started) return esp_wifi_connect();
@@ -281,6 +340,21 @@ esp_err_t solar_wifi_signal(int* rssi, int* channel) {
   if (error != ESP_OK) return error;
   *rssi = record.rssi;
   *channel = record.primary;
+  return ESP_OK;
+}
+
+esp_err_t solar_wifi_status(solar_wifi_status_t* out) {
+  if (out == NULL) return ESP_ERR_INVALID_ARG;
+  memset(out, 0, sizeof *out);
+  out->reconnects = s_reconnects;
+  out->last_reason = s_last_reason;
+  if (!s_started) return ESP_ERR_INVALID_STATE;
+  wifi_ap_record_t record = {0};
+  const esp_err_t error = esp_wifi_sta_get_ap_info(&record);
+  if (error != ESP_OK) return ESP_ERR_INVALID_STATE;
+  out->rssi = record.rssi;
+  out->channel = record.primary;
+  strlcpy(out->ssid, (const char*)record.ssid, sizeof out->ssid);
   return ESP_OK;
 }
 
