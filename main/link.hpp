@@ -56,5 +56,8 @@ using Take = std::function<std::string(std::size_t size, const std::string& sign
 std::string server_firmware(const PanelConfig& config, const std::string& board, const std::string& running, serverupdate::Offer& offer, const Take& take = nullptr);
 // "off", or what the last turn ended with, for the console.
 const char* last_result();
+// How long ago the server last answered a whole turn, in seconds (-1: never), and how many turns in a row got no answer (0 while it answers): the figures of the Wi-Fi diagnostics.
+std::int64_t answer_age_s();
+unsigned failed_turns();
 
 }  // namespace armor::solarhmi::net

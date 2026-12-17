@@ -14,10 +14,12 @@
 #include "battery_level.hpp"
 #include "gateway_rescue.hpp"
 #include "json.hpp"
+#include "link_backoff.hpp"
 #include "pin_gate.hpp"
 #include "screen_watchdog.hpp"
 #include "server_pin.hpp"
 #include "time_zones.hpp"
+#include "wifi_cover.hpp"
 
 namespace armor::solarhmi {
 
@@ -84,6 +86,10 @@ struct PanelConfig {
   int pin_attempts = 3;             // wrong PINs before the first lock (1 to 10); read at the start
   int pin_lock_s = 60;              // the first lock, in seconds (10 to 3600); each following one doubles up to fifteen minutes; read at the start
   bool battery_orders = false;      // send the order that resets the counters of a battery; off by default, turned on only at the screen with the PIN (never from the console or the web)
+  bool wifi_ps = false;             // the radio sleeps between beacons to save power (the power save of the Wi-Fi); off by default, because a screen on the wall is powered and the sleep drops and delays packets; read at the start
+  bool wifi_ht20 = true;            // the radio uses a 20 MHz channel on 2.4 GHz (more robust in a busy band); off: the driver chooses; read at the start
+  int link_backoff_s = backoff::kDefaultCapS;   // the longest wait between two turns of the reading link while the server does not answer (2 to 60 seconds)
+  std::string wifi_bars = cover::kDefaultBars;  // the four signal levels (dBm) that make 1 to 4 bars of the coverage icon, "-85,-75,-67,-55"
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
@@ -234,6 +240,10 @@ inline std::string config_json(const PanelConfig& config) {
       .field("service_voltage_mv", config.service_voltage_mv)
       .field("service_reminder_min", config.service_reminder_min)
       .field("service_default_min", config.service_default_min)
+      .field("wifi_ps", config.wifi_ps)
+      .field("wifi_ht20", config.wifi_ht20)
+      .field("link_backoff_s", config.link_backoff_s)
+      .field("wifi_bars", config.wifi_bars)
       .end_object();
   return w.str();
 }
@@ -317,6 +327,14 @@ inline PanelConfig read_config(std::string_view text) {
   config.service_voltage_mv = static_cast<int>(document.integer_or("service_voltage_mv", 500, 50, 5000));
   config.service_reminder_min = static_cast<int>(document.integer_or("service_reminder_min", 60, 5, 1440));
   config.service_default_min = static_cast<int>(document.integer_or("service_default_min", 60, 5, 1440));
+  // the Wi-Fi and link settings: a document of an older image has none and gets the defaults; a value out of range or not readable is the default too
+  config.wifi_ps = document.bool_or("wifi_ps", false);
+  config.wifi_ht20 = document.bool_or("wifi_ht20", true);
+  config.link_backoff_s = static_cast<int>(document.integer_or("link_backoff_s", backoff::kDefaultCapS, backoff::kMinCapS, backoff::kMaxCapS));
+  config.wifi_bars = bounded("wifi_bars", 40);
+  cover::Bars bars;
+  if (!cover::read_bars(config.wifi_bars, bars)) config.wifi_bars = cover::kDefaultBars;
+  else config.wifi_bars = cover::bars_text(bars);
   if (!adminsrc::valid_list(config.web_sources)) {   // a list that cannot be read never becomes "everybody": the access goes off
     config.web_sources.clear();
     config.web_on = false;

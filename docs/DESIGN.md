@@ -44,6 +44,25 @@ the card through it, and the card task holds it to mount, check and let go. esp_
 version of the component must be checked against them (the build fails if one is gone; nothing tells if one is added). The pins of the card are powered by LDO channel 4, taken
 once at 3.3 V and kept.
 
+### A Wi-Fi link that stays up
+
+The screen hangs on the wall and has mains power, so the radio is driven for a steady link rather than for saving energy. `solar_wifi/solar_wifi.c` turns the power save of the radio off
+(`wifi.powersave`, off by default: with it on the ESP32-C6 sleeps between beacons and delays or drops the packets that arrive meanwhile), asks for a 20 MHz channel on 2.4 GHz
+(`wifi.ht20`, on by default) and joins the strongest access point of the name, not the first one found. Both are applied when the radio starts and again at every join, because the C6
+forgets them when it restarts. After a cut the radio waits 0.25 s, then 1, 2, 4, 8 and at most 15 s before it asks for the network again (`solar_wifi/include/solar_wifi_backoff.h`), and
+the code of the cut is kept.
+
+The reading link keeps one HTTP connection open from turn to turn (with TCP keep-alive probes) instead of opening one, with its TLS handshake, every few seconds. A request that
+fails at once on a connection the server closed meanwhile is made again, once, on a new one; a request that fails after waiting ends the turn. After turns with no answer the wait
+between turns doubles up to `link.backoff` seconds (10 by default, `core/link_backoff.hpp`) and goes back to the usual two seconds with the first answer. The screen keeps showing the
+last reading, marked as old, and offers no order, as before.
+
+`main/wifi_stats.cpp` asks the radio for the network, the signal, the channel and the cuts every three seconds in a task of its own (the drawing task and the web pages only take the
+last figures) and writes a line to the log every half minute. The same figures are on the About page of the screen and of the web access, and drive the coverage icon of the header,
+between the state of the link and the clock (`core/wifi_cover.hpp`): four bars lit by the signal against four levels in dBm (`wifi.bars`, `-85,-75,-67,-55` by default), a cross when
+the radio is off (grey) or not joined (red), a warning triangle when it is joined but the server does not answer, and a LAN plug when the cable carries the traffic. A touch on it opens
+About, and Back returns to the page it was on. None of this is tried on a board.
+
 ### Settings to the card and back
 
 The export (firmware page of the screen, Files page of the web access) writes a new folder `/armor-export/<date-time>` (or `/armor-export/up-<seconds since the start>` while the

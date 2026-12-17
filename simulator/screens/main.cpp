@@ -539,6 +539,7 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.sd_total = 31914983424ULL;
   g_state.sd_free = 29803675648ULL;
   load(sim::Scenario::kNormal);
+  g_state.cover = {cover::Kind::kOk, 4};   // joined to the Wi-Fi with a strong signal, as the first pictures show it
   ui::show(ui::Page::kSummary);
   save(directory, language, "summary");
   ui::show(ui::Page::kFlow);
@@ -741,6 +742,27 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::show(ui::Page::kInverters);
   save(directory, language, "inverter_fault");
 
+  // the coverage icon of the header in its five states (off, not joined, joined with the server answering, joined without an answer, the cable) and the Wi-Fi figures it opens
+  {
+    struct Look {
+      cover::Cover cover;
+      const char* scene;
+    };
+    const Look looks[] = {{{cover::Kind::kOff, 0}, "wifi_cover_off"},
+                          {{cover::Kind::kDisconnected, 0}, "wifi_cover_disconnected"},
+                          {{cover::Kind::kOk, 3}, "wifi_cover_ok"},
+                          {{cover::Kind::kNoServer, 2}, "wifi_cover_no_server"},
+                          {{cover::Kind::kEthernet, 0}, "wifi_cover_cable"}};
+    for (const Look& look : looks) {
+      g_state.cover = look.cover;
+      ui::show(ui::Page::kSummary);
+      save_checked(directory, language, look.scene);
+    }
+    g_state.cover = {cover::Kind::kOk, 4};
+    ui::show(ui::Page::kAbout);
+    save_checked(directory, language, "about_wifi");
+  }
+
   // the demonstration mode: its own made-up installation (core/demo_plant.hpp) and DEMO on every page
   g_state.demo = true;
   if (!demo::snapshot(100, g_state.snapshot)) ++g_failures;   // the moment of the alarm
@@ -818,7 +840,18 @@ ui::Actions setup_actions() {
   actions.service_wall = [] { return std::int64_t{0}; };
   actions.service_entropy = [] { static std::uint64_t n = 0x0123456789abcdefULL; return n += 0x1111; };
   actions.about = [] {
-    return std::vector<std::pair<std::string, std::string>>{{"about_version", "0.0.0 (simulator)"}, {"about_idf", "-"}, {"about_image", "simulator"}, {"about_board", "simulator (no board)"}};
+    std::vector<std::pair<std::string, std::string>> facts{{"about_version", "0.0.0 (simulator)"}, {"about_idf", "-"}, {"about_image", "simulator"}, {"about_board", "simulator (no board)"}};
+    // the Wi-Fi link as a made-up screen would have it, to see that the lines fit in every language
+    cover::Wifi wifi;
+    wifi.joined = true;
+    wifi.ssid = "Casa-solar";
+    wifi.address = "192.168.0.240";
+    wifi.rssi = -67;
+    wifi.channel = 6;
+    wifi.reconnects = 3;
+    wifi.last_reason = 200;
+    for (auto& row : cover::about_rows(wifi, 4)) facts.push_back(std::move(row));
+    return facts;
   };
   actions.radio_about = [] { return radio::about_facts(g_state.radio, g_state.radio.state == "none" ? std::string() : std::string("F4:12:FA:00:00:01"), false); };
   actions.fw_list = [](const std::string& folder) {

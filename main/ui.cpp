@@ -116,6 +116,7 @@ void take_state() {
   g_state = std::move(next);
 }
 Page g_page = Page::kSummary;
+Page g_about_back = Page::kSystem;   // where About goes back to: the System section, or the page the coverage icon was touched on
 // The pages under Settings: its own, the six sections and the pages a section opens (About, the equipment firmware); the navigation bar lights Settings for all of them.
 bool in_settings(Page page) {
   return page == Page::kSettings || page == Page::kNetwork || page == Page::kScreen || page == Page::kEquipment || page == Page::kCard || page == Page::kUpdates || page == Page::kSystem ||
@@ -687,6 +688,7 @@ void on_lock(lv_event_t*) {
 
 void on_about(lv_event_t*) {
   touched();
+  g_about_back = Page::kSystem;
   g_page = Page::kAbout;
   later();
 }
@@ -697,9 +699,10 @@ void on_orders_history(lv_event_t*) {   // the history of the orders opens from 
   later();
 }
 
-void on_about_back(lv_event_t*) {   // About opens from the System section and goes back to it
+void on_about_back(lv_event_t*) {   // About opens from the System section or from the coverage icon, and goes back to where it was opened
   touched();
-  g_page = Page::kSystem;
+  g_page = g_about_back;
+  g_about_back = Page::kSystem;
   later();
 }
 
@@ -2286,6 +2289,14 @@ void on_open_clock(lv_event_t*) {
   later();
 }
 
+// A touch on the coverage icon shows the figures of the Wi-Fi link (the network, the address, the signal, the channel, the cuts and the last answer of the server) on the About page.
+void on_open_wifi(lv_event_t*) {
+  touched();
+  if (g_page != Page::kAbout) g_about_back = g_page;
+  g_page = Page::kAbout;
+  later();
+}
+
 // The energy flow: panels, inverter, batteries, house and grid, each with its W, V, A and Hz as the inverter tells them ("--" for what it does not say). A line moves only for a
 // power the server gave and that is not old; the grid line moves only for a power the inverters measure (never an estimate).
 void page_flow() {
@@ -3644,8 +3655,48 @@ void draw_demo_badge() {
   }
 }
 
+// ---- the coverage icon, left of the clock ----
+// Four bars of growing height; the ones the signal reaches are lit (green from two bars, amber with one or none). Beside the bars a small mark says what the bars alone cannot, so that
+// nothing is told by colour alone: a cross for a radio that is not joined (grey: switched off, red: switched on but not joined) and a warning triangle for a network that is joined
+// while the server does not answer. The cable is a small plug box with LAN, and it replaces the bars. Made of plain LVGL shapes; it is drawn again by itself when the figures change.
+lv_obj_t* g_wifi_icon = nullptr;
+cover::Cover g_wifi_drawn;
+constexpr int kWifiX = 886, kWifiW = 40;
+
+void draw_wifi_icon() {
+  if (g_wifi_icon == nullptr) return;
+  lv_obj_clean(g_wifi_icon);
+  const cover::Cover now = g_state.cover;
+  g_wifi_drawn = now;
+  if (now.kind == cover::Kind::kEthernet) {
+    lv_obj_t* plug = box(g_wifi_icon, 0, 7, kWifiW, 22, kOk, 5);
+    lv_obj_remove_flag(plug, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t* text = lv_label_create(plug);
+    lv_obj_set_style_text_font(text, &lv_font_montserrat_14, 0);
+    lv_obj_set_style_text_color(text, lv_color_hex(kBack), 0);
+    lv_label_set_text(text, "LAN");
+    lv_obj_center(text);
+    return;
+  }
+  const bool joined = now.kind == cover::Kind::kOk || now.kind == cover::Kind::kNoServer;
+  const std::uint32_t lit = now.bars >= 2 ? kOk : kWarn;
+  for (int i = 0; i < cover::kMostBars; ++i) {
+    const int height = 8 + 6 * i;
+    lv_obj_t* bar = box(g_wifi_icon, 7 + 9 * i, 32 - height, 6, height, joined && i < now.bars ? lit : kOutline, 2);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+  }
+  if (now.kind == cover::Kind::kOk) return;
+  lv_obj_t* sign = lv_label_create(g_wifi_icon);
+  lv_obj_set_pos(sign, 0, 2);
+  lv_obj_set_style_text_font(sign, &lv_font_montserrat_14, 0);
+  const bool warning = now.kind == cover::Kind::kNoServer;
+  lv_obj_set_style_text_color(sign, lv_color_hex(warning ? kWarn : now.kind == cover::Kind::kDisconnected ? kAlarm : kSoft), 0);
+  lv_label_set_text(sign, warning ? LV_SYMBOL_WARNING : LV_SYMBOL_CLOSE);
+}
+
 void draw_header() {
   draw_demo_badge();
+  g_wifi_icon = nullptr;   // cleaned away with the rest of the header
   lv_obj_clean(g_header);
   label(g_header, 16, 14, 208, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
   if (g_state.board_battery.present) {   // the battery of the screen: an estimate from its voltage
@@ -3665,11 +3716,17 @@ void draw_header() {
   }
   const Level level = online ? Level::kOk : Level::kWarn;
   mark(g_header, 690, 16, 30, level, false);
-  label(g_header, 726, 17, 170, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
-  g_clock = label(g_header, 880, 12, 132, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
+  label(g_header, 722, 17, 160, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  // the coverage icon sits between the state of the link and the time; a touch on it opens the figures of the Wi-Fi link (About)
+  g_wifi_icon = box(g_header, kWifiX, 10, kWifiW, 36, kBack, 0);
+  lv_obj_add_flag(g_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_ext_click_area(g_wifi_icon, 4);
+  lv_obj_add_event_cb(g_wifi_icon, on_open_wifi, LV_EVENT_CLICKED, nullptr);
+  draw_wifi_icon();
+  g_clock = label(g_header, 932, 12, 80, g_actions.clock ? g_actions.clock() : std::string(), Size::kNormal, kInk, LV_TEXT_ALIGN_RIGHT);
   // a touch on the time opens the clock view
   lv_obj_add_flag(g_clock, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_set_ext_click_area(g_clock, 20);
+  lv_obj_set_ext_click_area(g_clock, 8);
   lv_obj_add_event_cb(g_clock, on_open_clock, LV_EVENT_CLICKED, nullptr);
 }
 
@@ -3975,6 +4032,7 @@ void tick(lv_timer_t*) {
       if (g_page == Page::kClock) later();
     }
   }
+  if (g_wifi_icon != nullptr && g_state.cover != g_wifi_drawn) draw_wifi_icon();   // the bars follow the signal without drawing the page again
   const std::string now = signature(g_state);
   // the page of charts keeps reading the history while it is open, and is drawn again when a new reading or a failure arrives
   if (g_page == Page::kHistory) {

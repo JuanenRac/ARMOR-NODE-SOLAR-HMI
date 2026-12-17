@@ -56,6 +56,8 @@
 #include "server_firmware.hpp"
 #include "audio.hpp"
 #include "battery.hpp"
+#include "wifi_cover.hpp"
+#include "wifi_stats.hpp"
 #include "wifi_watch.hpp"
 #include "serial_console.hpp"
 #include "store.hpp"
@@ -240,7 +242,7 @@ std::vector<std::pair<std::string, std::string>> about_facts() {
 #else
   constexpr bool kWifi = false;
 #endif
-  return {
+  std::vector<std::pair<std::string, std::string>> facts{
       {"about_version", std::string(app->version) + " (" + app->date + ")"},
       {"about_idf", app->idf_ver},
       {"about_image", hash},
@@ -252,6 +254,10 @@ std::vector<std::pair<std::string, std::string>> about_facts() {
       {"about_uptime", uptime_and_end_text()},
       {"about_battery", battery_text()},
   };
+  if (kWifi) {   // the Wi-Fi link as the sampling task last saw it, and when the server last answered (nothing is asked of the radio here)
+    for (auto& row : armor::solarhmi::cover::about_rows(armor::solarhmi::wifistats::now(), armor::solarhmi::net::answer_age_s())) facts.push_back(std::move(row));
+  }
+  return facts;
 }
 
 // The radio chip on the About pages (core/radio_about.hpp): the last answer of the C6 and what the Wi-Fi interface already holds. Nothing is asked of the C6 here, so the drawing
@@ -690,6 +696,15 @@ armor::solarhmi::ui::State screen_state() {
   }
   armor::solarhmi::net::View view = armor::solarhmi::net::view(last_answer);   // only this task asks, so `last_answer` is what the screen holds
   state.link = view.link;
+  {   // the coverage icon: the figures the sampling task of the radio took (the drawing task never asks the radio), the thresholds of the settings and the state of the reading link
+    armor::solarhmi::cover::Bars bars;
+    {
+      std::lock_guard<std::mutex> guard(g_config_lock);
+      armor::solarhmi::cover::read_bars(g_edited.wifi_bars, bars);   // a text that cannot be read leaves the usual levels
+    }
+    const armor::solarhmi::cover::Wifi sampled = armor::solarhmi::wifistats::now();
+    state.cover = armor::solarhmi::cover::cover_of(g_config.wifi_on, sampled.joined, sampled.rssi, address[0] != '\0', state.configured && !state.demo && !g_config.demo, view.link == armor::solarhmi::Link::kOnline, bars);
+  }
   state.server_allows = view.orders_enabled;
   state.account_may = view.orders_may;
   state.account_no_pin = view.orders_no_pin;
@@ -1155,9 +1170,11 @@ extern "C" void app_main(void) {
 #if CONFIG_SOLAR_WIFI
   if (g_config.wifi_on) {
     solar_wifi_fixed_t wifi_fixed{g_config.wifi_net.ip.c_str(), g_config.wifi_net.mask.c_str(), g_config.wifi_net.gateway.c_str(), g_config.wifi_net.dns.c_str()};
+    solar_wifi_options(g_config.wifi_ps ? 1 : 0, g_config.wifi_ht20 ? 1 : 0);   // the radio never sleeps unless the settings say so
     const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str(), armor::solarhmi::fixed_usable(g_config.wifi_net) ? &wifi_fixed : nullptr);
     g_wifi = wifi == ESP_OK ? std::string("joining") : std::string("error: ") + esp_err_to_name(wifi);
     network_layer = network_layer || wifi == ESP_OK;
+    if (wifi == ESP_OK) armor::solarhmi::wifistats::start(true);   // the signal, the channel and the cuts, read by a task of its own for the coverage icon and the About page
   } else {
     g_wifi = "off";
   }
