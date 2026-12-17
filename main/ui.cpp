@@ -3044,7 +3044,7 @@ void page_energy() {
     lv_chart_set_series_value_by_id(chart, series, static_cast<uint32_t>(bar), plot.kwh[bar] ? static_cast<int32_t>(std::lround(*plot.kwh[bar] * 100)) : LV_CHART_POINT_NONE);
   lv_chart_refresh(chart);
   // the scale on the left (kWh), and the time under the bars: how long before now the first and the last period are
-  label(g_content, 2, kEnergyTop, 82, format_axis(plot.scale.high, 1) + " kWh", Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  label(g_content, 2, kEnergyTop, 82, format_axis(plot.scale.high, 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
   label(g_content, 2, kEnergyTop + kEnergyH / 2 - 11, 82, format_axis((plot.scale.high + plot.scale.low) / 2, 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
   label(g_content, 2, kEnergyTop + kEnergyH - 22, 82, format_axis(plot.scale.low, 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
   const std::int64_t span_ms = static_cast<std::int64_t>(def.bucket_hours) * def.buckets * 3600000;
