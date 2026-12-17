@@ -1,0 +1,222 @@
+{
+  "format": 1,
+  "listen": {
+    "enabled": false,
+    "engine": "vosk",
+    "unknown_word": "[unk]",
+    "max_seconds": 6,
+    "note": "Recognition with a CLOSED grammar: the engine may only answer with one of the phrases below (or the unknown word), and the screen accepts only a text that is exactly one of them. Off by default."
+  },
+  "speak": {
+    "repeat": 2,
+    "repeat_every_s": 60,
+    "max_repeat": 5,
+    "min_every_s": 15,
+    "note": "A spoken alarm is said once when it begins and then up to `repeat` times in all, `repeat_every_s` seconds apart, while it lasts. The switch (sound.voice, off by default) and the volume (sound.volume) are settings of the screen."
+  },
+  "languages": ["en", "es", "de", "fr", "it", "ja", "zh", "pt"],
+  "commands": [
+    {
+      "id": "show_summary",
+      "action": "page:Summary",
+      "phrases": {
+        "en": ["show the summary", "go to the summary", "summary"],
+        "es": ["muestra el resumen", "ve al resumen", "resumen"],
+        "de": ["zeige die zusammenfassung", "gehe zur zusammenfassung", "zusammenfassung"],
+        "fr": ["affiche le résumé", "va au résumé", "résumé"],
+        "it": ["mostra il riepilogo", "vai al riepilogo", "riepilogo"],
+        "ja": ["概要 を 表示", "概要 に 移動", "概要"],
+        "zh": ["显示 概览", "转到 概览", "概览"],
+        "pt": ["mostra o resumo", "vai para o resumo", "resumo"]
+      }
+    },
+    {
+      "id": "show_batteries",
+      "action": "page:Batteries",
+      "phrases": {
+        "en": ["show the batteries", "go to the batteries", "batteries"],
+        "es": ["muestra las baterías", "ve a las baterías", "baterías"],
+        "de": ["zeige die batterien", "gehe zu den batterien", "batterien"],
+        "fr": ["affiche les batteries", "va aux batteries", "batteries"],
+        "it": ["mostra le batterie", "vai alle batterie", "batterie"],
+        "ja": ["バッテリー を 表示", "バッテリー に 移動", "バッテリー"],
+        "zh": ["显示 电池", "转到 电池", "电池"],
+        "pt": ["mostra as baterias", "vai para as baterias", "baterias"]
+      }
+    },
+    {
+      "id": "show_inverters",
+      "action": "page:Inverters",
+      "phrases": {
+        "en": ["show the inverters", "go to the inverters", "inverters"],
+        "es": ["muestra los inversores", "ve a los inversores", "inversores"],
+        "de": ["zeige die wechselrichter", "gehe zu den wechselrichtern", "wechselrichter"],
+        "fr": ["affiche les onduleurs", "va aux onduleurs", "onduleurs"],
+        "it": ["mostra gli inverter", "vai agli inverter", "inverter"],
+        "ja": ["インバーター を 表示", "インバーター に 移動", "インバーター"],
+        "zh": ["显示 逆变器", "转到 逆变器", "逆变器"],
+        "pt": ["mostra os inversores", "vai para os inversores", "inversores"]
+      }
+    },
+    {
+      "id": "show_alarms",
+      "action": "page:Alarms",
+      "phrases": {
+        "en": ["show the alarms", "go to the alarms", "alarms"],
+        "es": ["muestra las alarmas", "ve a las alarmas", "alarmas"],
+        "de": ["zeige die alarme", "gehe zu den alarmen", "alarme"],
+        "fr": ["affiche les alarmes", "va aux alarmes", "alarmes"],
+        "it": ["mostra gli allarmi", "vai agli allarmi", "allarmi"],
+        "ja": ["アラーム を 表示", "アラーム に 移動", "アラーム"],
+        "zh": ["显示 报警", "转到 报警", "报警"],
+        "pt": ["mostra os alarmes", "vai para os alarmes", "alarmes"]
+      }
+    },
+    {
+      "id": "show_history",
+      "action": "page:History",
+      "phrases": {
+        "en": ["show the history", "go to the history", "history"],
+        "es": ["muestra el histórico", "ve al histórico", "histórico"],
+        "de": ["zeige den verlauf", "gehe zum verlauf", "verlauf"],
+        "fr": ["affiche l'historique", "va à l'historique", "historique"],
+        "it": ["mostra lo storico", "vai allo storico", "storico"],
+        "ja": ["履歴 を 表示", "履歴 に 移動", "履歴"],
+        "zh": ["显示 历史", "转到 历史", "历史"],
+        "pt": ["mostra o histórico", "vai para o histórico", "histórico"]
+      }
+    },
+    {
+      "id": "show_flow",
+      "action": "page:Flow",
+      "phrases": {
+        "en": ["show the energy flow", "go to the flow", "flow"],
+        "es": ["muestra el flujo de energía", "ve al flujo", "flujo"],
+        "de": ["zeige den energiefluss", "gehe zum fluss", "energiefluss"],
+        "fr": ["affiche le flux d'énergie", "va au flux", "flux"],
+        "it": ["mostra il flusso di energia", "vai al flusso", "flusso"],
+        "ja": ["エネルギー フロー を 表示", "フロー に 移動", "フロー"],
+        "zh": ["显示 能量 流向", "转到 流向", "流向"],
+        "pt": ["mostra o fluxo de energia", "vai para o fluxo", "fluxo"]
+      }
+    },
+    {
+      "id": "show_energy",
+      "action": "page:Energy",
+      "phrases": {
+        "en": ["show the energy", "go to the energy", "energy"],
+        "es": ["muestra la energía", "ve a la energía", "energía"],
+        "de": ["zeige die energie", "gehe zur energie", "energie"],
+        "fr": ["affiche l'énergie", "va à l'énergie", "énergie"],
+        "it": ["mostra l'energia", "vai all'energia", "energia"],
+        "ja": ["電力量 を 表示", "電力量 に 移動", "電力量"],
+        "zh": ["显示 电量", "转到 电量", "电量"],
+        "pt": ["mostra a energia", "vai para a energia", "energia"]
+      }
+    },
+    {
+      "id": "go_back",
+      "action": "back",
+      "phrases": {
+        "en": ["go back", "back"],
+        "es": ["vuelve atrás", "atrás"],
+        "de": ["geh zurück", "zurück"],
+        "fr": ["reviens en arrière", "retour"],
+        "it": ["torna indietro", "indietro"],
+        "ja": ["戻る", "前 に 戻る"],
+        "zh": ["返回", "回到 上一页"],
+        "pt": ["volta atrás", "voltar"]
+      }
+    },
+    {
+      "id": "read_alarms",
+      "action": "speak:alarms",
+      "phrases": {
+        "en": ["read the alarms", "what are the alarms"],
+        "es": ["lee las alarmas", "cuáles son las alarmas"],
+        "de": ["lies die alarme vor", "welche alarme gibt es"],
+        "fr": ["lis les alarmes", "quelles sont les alarmes"],
+        "it": ["leggi gli allarmi", "quali sono gli allarmi"],
+        "ja": ["アラーム を 読み上げ", "アラーム は 何"],
+        "zh": ["朗读 报警", "有 哪些 报警"],
+        "pt": ["lê os alarmes", "quais são os alarmes"]
+      }
+    },
+    {
+      "id": "stop_speaking",
+      "action": "speak:stop",
+      "phrases": {
+        "en": ["be quiet", "stop talking"],
+        "es": ["cállate", "deja de hablar"],
+        "de": ["sei still", "hör auf zu sprechen"],
+        "fr": ["tais-toi", "arrête de parler"],
+        "it": ["stai zitto", "smetti di parlare"],
+        "ja": ["静か に", "話す の を やめて"],
+        "zh": ["安静", "别 说话"],
+        "pt": ["cala-te", "para de falar"]
+      }
+    }
+  ],
+  "spoken": {
+    "alarm": {
+      "en": "Attention. There is an alarm in the solar installation.",
+      "es": "Atención. Hay una alarma en la instalación solar.",
+      "de": "Achtung. In der Solaranlage liegt ein Alarm an.",
+      "fr": "Attention. Il y a une alarme dans l'installation solaire.",
+      "it": "Attenzione. C'è un allarme nell'impianto solare.",
+      "ja": "注意してください。太陽光発電システムにアラームがあります。",
+      "zh": "请注意。太阳能系统有报警。",
+      "pt": "Atenção. Há um alarme na instalação solar."
+    },
+    "question": {
+      "en": "A question is waiting for your answer on the screen.",
+      "es": "Hay una pregunta esperando tu respuesta en la pantalla.",
+      "de": "Eine Frage auf dem Bildschirm wartet auf Ihre Antwort.",
+      "fr": "Une question attend votre réponse à l'écran.",
+      "it": "Una domanda aspetta la tua risposta sullo schermo.",
+      "ja": "画面の質問が回答を待っています。",
+      "zh": "屏幕上有一个问题等待您回答。",
+      "pt": "Há uma pergunta à espera da sua resposta no ecrã."
+    },
+    "chain_cut": {
+      "en": "Warning. The chain of batteries would be cut.",
+      "es": "Aviso. Se cortaría la cadena de baterías.",
+      "de": "Warnung. Die Batteriekette würde unterbrochen.",
+      "fr": "Attention. La chaîne de batteries serait coupée.",
+      "it": "Avviso. La catena delle batterie verrebbe interrotta.",
+      "ja": "警告。バッテリーの接続が切れます。",
+      "zh": "警告。电池链路将被切断。",
+      "pt": "Aviso. A cadeia de baterias seria cortada."
+    },
+    "battery_low": {
+      "en": "The battery of the screen is low.",
+      "es": "La batería de la pantalla está baja.",
+      "de": "Der Akku des Bildschirms ist schwach.",
+      "fr": "La batterie de l'écran est faible.",
+      "it": "La batteria dello schermo è scarica.",
+      "ja": "画面のバッテリー残量が少なくなっています。",
+      "zh": "屏幕电池电量低。",
+      "pt": "A bateria do ecrã está fraca."
+    },
+    "battery_alarm": {
+      "en": "Attention. A battery of the solar installation has an alarm.",
+      "es": "Atención. Una batería de la instalación solar tiene una alarma.",
+      "de": "Achtung. Eine Batterie der Solaranlage hat einen Alarm.",
+      "fr": "Attention. Une batterie de l'installation solaire a une alarme.",
+      "it": "Attenzione. Una batteria dell'impianto solare ha un allarme.",
+      "ja": "注意してください。太陽光発電システムのバッテリーにアラームがあります。",
+      "zh": "请注意。太阳能系统的电池有报警。",
+      "pt": "Atenção. Uma bateria da instalação solar tem um alarme."
+    },
+    "inverter_alarm": {
+      "en": "Attention. An inverter of the solar installation has an alarm.",
+      "es": "Atención. Un inversor de la instalación solar tiene una alarma.",
+      "de": "Achtung. Ein Wechselrichter der Solaranlage hat einen Alarm.",
+      "fr": "Attention. Un onduleur de l'installation solaire a une alarme.",
+      "it": "Attenzione. Un inverter dell'impianto solare ha un allarme.",
+      "ja": "注意してください。太陽光発電システムのインバーターにアラームがあります。",
+      "zh": "请注意。太阳能系统的逆变器有报警。",
+      "pt": "Atenção. Um inversor da instalação solar tem um alarme."
+    }
+  }
+}

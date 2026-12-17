@@ -343,4 +343,22 @@ python tools/make_voice_messages.py --tts "<the text-to-speech command>" --out c
 ```
 
 The command reads a sentence from its standard input, takes the language from `ARMOR_VOICE_LANGUAGE` and writes a WAVE file (ARMOR-DEVOPS `scripts/voice_engines/tts.py` is one). There is no
-Japanese voice: the screen beeps. The screen has a microphone but takes no spoken orders: the microphone is only read while its test is on the screen.
+Japanese voice: the screen beeps.
+
+### Spoken alarms and spoken orders (`main/voice_config.json`)
+
+The sentences of the spoken messages are not in code: they are in `main/voice_config.json`, in the eight languages, for six events: an alarm, a battery alarm, an inverter alarm, a question,
+a cut in the chain of batteries and a low battery. A battery alarm (an alarm of a module or a cell) and an inverter alarm (any other alarm of the level of an alarm) say which one it is; any
+other new alarm says only that there is one. The switch is the existing *spoken messages* (off from the factory) and the volume is the volume of the screen. The file holds how often a spoken
+alarm is said while it lasts: `speak.repeat` times in all (2 by default, at most 5), `speak.repeat_every_s` seconds apart (60 by default, 15 to 3600); the order "be quiet" holds it until it ends.
+
+The same file lists the orders the screen understands by voice, with their phrases in each language: show the summary, the batteries, the inverters, the alarms, the history, the flow or the
+energy; go back; read the alarms; be quiet. The recogniser (Vosk, on the voice engine of the server) runs with a CLOSED grammar: `python tools/make_voice_grammar.py --out grammars` writes
+`grammar_<language>.json` from that list, and the engine can only answer with one of those phrases or `[unk]`. What comes back is matched again on the screen (`core/voice_orders.hpp`):
+only a text that is exactly one phrase of the list is an order; a close phrase, a phrase of another language or a partial phrase is nothing. No order changes the state of an alarm or a
+setting. Recognition is off from the factory (`listen.enabled`). `tests/check_voice_config.py` checks that the list is whole (every order has phrases in the eight languages, none is written
+twice, every action is a page the screen has, every spoken event exists in the eight languages and is an event of `core/audio_plan.hpp`) and `tests/test_voice_orders.cpp` runs the grammar, the
+match and the repeats against the real file.
+
+Not verified on a board: the screen does not yet read the file from the card, record, send the recording or act on the order; those steps need the board and a recogniser to be tried. The
+phrases of Japanese and Chinese are written as the words a recogniser of those languages separates with blanks; they have not been tried with a real model.

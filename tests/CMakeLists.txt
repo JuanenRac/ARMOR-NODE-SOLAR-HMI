@@ -36,6 +36,11 @@ add_test(NAME test_remote_and_backup COMMAND test_remote_and_backup)
 add_executable(test_board_extras test_board_extras.cpp)
 target_include_directories(test_board_extras PRIVATE "${CORE}")
 add_test(NAME test_board_extras COMMAND test_board_extras)
+# the spoken orders and spoken alarms: the closed grammar, the match and the repeats, against the real main/voice_config.json
+add_executable(test_voice_orders test_voice_orders.cpp)
+target_include_directories(test_voice_orders PRIVATE "${CORE}")
+target_compile_definitions(test_voice_orders PRIVATE VOICE_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/../main/voice_config.json")
+add_test(NAME test_voice_orders COMMAND test_voice_orders)
 # the battery service mode of the screen: the phases against ARMOR-COMMON's table, the cases, the questions, the QR a new battery needs and what survives a restart
 add_executable(test_service_session test_service_session.cpp)
 target_include_directories(test_service_session PRIVATE "${CORE}")
@@ -176,6 +181,8 @@ add_test(NAME can_checker_only_listens COMMAND ${Python3_EXECUTABLE} "${CMAKE_CU
 # the files of a release, from made-up images and a stand-in signer
 add_test(NAME release_files_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_release_screen.py")
 add_test(NAME spoken_messages_of_the_card COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_voice_messages.py")
+# the list of spoken orders and spoken alarms: the grammar covers every order, every phrase exists in the eight languages, the events are those of the screen
+add_test(NAME spoken_orders_list COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_voice_config.py")
 # how full the application slot is: the newest image kept in dist/ must stay under 97 % of its slot (skipped when there is none)
 add_test(NAME image_fits_its_slot COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_image_size.py")
 

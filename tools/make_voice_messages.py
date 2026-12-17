@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
 import os
 import shlex
 import subprocess
@@ -24,23 +25,19 @@ import sys
 import wave
 from pathlib import Path
 
-EVENTS = ("alarm", "question", "chain_cut", "battery_low")
 MAX_BYTES = 512 * 1024
-SENTENCES: dict[str, tuple[str, str, str, str]] = {
-    "en": ("Attention. There is an alarm in the solar installation.", "A question is waiting for your answer on the screen.",
-           "Warning. The chain of batteries would be cut.", "The battery of the screen is low."),
-    "es": ("Atención. Hay una alarma en la instalación solar.", "Hay una pregunta esperando tu respuesta en la pantalla.",
-           "Aviso. Se cortaría la cadena de baterías.", "La batería de la pantalla está baja."),
-    "de": ("Achtung. In der Solaranlage liegt ein Alarm an.", "Eine Frage auf dem Bildschirm wartet auf Ihre Antwort.",
-           "Warnung. Die Batteriekette würde unterbrochen.", "Der Akku des Bildschirms ist schwach."),
-    "fr": ("Attention. Il y a une alarme dans l'installation solaire.", "Une question attend votre réponse à l'écran.",
-           "Attention. La chaîne de batteries serait coupée.", "La batterie de l'écran est faible."),
-    "it": ("Attenzione. C'è un allarme nell'impianto solare.", "Una domanda aspetta la tua risposta sullo schermo.",
-           "Avviso. La catena delle batterie verrebbe interrotta.", "La batteria dello schermo è scarica."),
-    "ja": ("注意してください。太陽光発電システムにアラームがあります。", "画面の質問が回答を待っています。", "警告。バッテリーの接続が切れます。", "画面のバッテリー残量が少なくなっています。"),
-    "zh": ("请注意。太阳能系统有报警。", "屏幕上有一个问题等待您回答。", "警告。电池链路将被切断。", "屏幕电池电量低。"),
-    "pt": ("Atenção. Há um alarme na instalação solar.", "Há uma pergunta à espera da sua resposta no ecrã.",
-           "Aviso. A cadeia de baterias seria cortada.", "A bateria do ecrã está fraca."),
+CONFIG = Path(__file__).resolve().parent.parent / "main" / "voice_config.json"
+
+
+def load_config(path: Path = CONFIG) -> dict:
+    """The file of the spoken orders and alarms (main/voice_config.json): the sentences live there, not in this program."""
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+# the events and, for each language, the sentence of each event in the order of EVENTS: all of it read from the file
+EVENTS = tuple(load_config()["spoken"])
+SENTENCES: dict[str, tuple[str, ...]] = {
+    language: tuple(load_config()["spoken"][event][language] for event in EVENTS) for language in load_config()["languages"]
 }
 
 
