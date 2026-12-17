@@ -38,10 +38,20 @@ int main() {
     using sound::Event;
     sound::Watch watch;
     CHECK(watch.look({}).empty());
-    CHECK(watch.look({1, false, false, false}) == std::vector<Event>{Event::kAlarm});
-    CHECK(watch.look({1, false, false, false}).empty());
-    CHECK(watch.look({2, true, true, true}).size() == 4);
-    CHECK(watch.look({1, true, true, true}).empty());
+    CHECK(watch.look({1, false, false, false, 0, 0}) == std::vector<Event>{Event::kAlarm});
+    CHECK(watch.look({1, false, false, false, 0, 0}).empty());
+    CHECK(watch.look({2, true, true, true, 0, 0}).size() == 4);
+    CHECK(watch.look({1, true, true, true, 0, 0}).empty());
+    {   // an alarm about a battery or an inverter says which, and not twice
+      sound::Watch kinds;
+      CHECK(kinds.look({1, false, false, false, 1, 0}) == std::vector<Event>{Event::kBatteryAlarm});
+      CHECK(kinds.look({2, false, false, false, 1, 1}) == std::vector<Event>{Event::kInverterAlarm});
+      CHECK(kinds.look({2, false, false, false, 1, 1}).empty());
+      CHECK(kinds.look({3, false, false, false, 2, 1}) == std::vector<Event>{Event::kBatteryAlarm});
+      CHECK(kinds.look({4, false, false, false, 2, 1}) == std::vector<Event>{Event::kAlarm});
+      CHECK(std::string(sound::name_of(Event::kBatteryAlarm)) == "battery_alarm" && std::string(sound::name_of(Event::kInverterAlarm)) == "inverter_alarm");
+      CHECK(!sound::tones_of(Event::kBatteryAlarm).empty() && !sound::tones_of(Event::kInverterAlarm).empty());
+    }
     CHECK(sound::clip_path("es", Event::kChainCut) == "/armor-audio/es/chain_cut.wav");
     CHECK(sound::samples_of(sound::tones_of(Event::kQuestion)).size() == 16u * 280u);
     std::vector<std::uint8_t> wav = {'R', 'I', 'F', 'F', 40, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0, 0x80, 0x3E, 0, 0, 0, 0x7D, 0, 0, 2, 0, 16, 0,

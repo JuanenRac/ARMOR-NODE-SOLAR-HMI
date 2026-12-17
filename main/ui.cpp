@@ -4434,7 +4434,11 @@ sound::Watch g_sounds;
 void sound_tick() {
   if (!g_actions.sound) return;
   sound::Now now;
-  for (const AlarmItem& alarm : alarms_of(g_state.snapshot, g_state.limits)) now.alarms += alarm.level >= Level::kAlarm ? 1 : 0;
+  for (const AlarmItem& alarm : alarms_of(g_state.snapshot, g_state.limits)) {
+    if (alarm.level < Level::kAlarm) continue;
+    ++now.alarms;
+    (alarm.module > 0 || alarm.cell > 0 ? now.battery_alarms : now.inverter_alarms) += 1;   // a module or a cell is a battery; anything else is the equipment around it
+  }
   for (const service::Session& session : service_ui::machine().sessions()) {
     now.question = now.question || session.question != service::Question::kNone;
     if (service_ui::is_open())

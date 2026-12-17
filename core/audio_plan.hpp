@@ -15,7 +15,7 @@ constexpr int kRate = 16000;
 constexpr int kDefaultVolume = 60;
 constexpr std::size_t kMaxClipBytes = 512 * 1024;   // sixteen seconds
 
-enum class Event { kAlarm, kQuestion, kChainCut, kBatteryLow };
+enum class Event { kAlarm, kQuestion, kChainCut, kBatteryLow, kBatteryAlarm, kInverterAlarm };
 
 // The name of the file of an event's spoken message.
 inline const char* name_of(Event event) {
@@ -24,6 +24,8 @@ inline const char* name_of(Event event) {
     case Event::kQuestion: return "question";
     case Event::kChainCut: return "chain_cut";
     case Event::kBatteryLow: return "battery_low";
+    case Event::kBatteryAlarm: return "battery_alarm";
+    case Event::kInverterAlarm: return "inverter_alarm";
   }
   return "alarm";
 }
@@ -42,6 +44,8 @@ inline std::vector<Tone> tones_of(Event event) {
     case Event::kQuestion: return {{660, 100}, {0, 40}, {990, 140}};
     case Event::kChainCut: return {{988, 220}, {0, 80}, {523, 300}};
     case Event::kBatteryLow: return {{523, 160}, {0, 60}, {392, 260}};
+    case Event::kBatteryAlarm: return {{740, 140}, {988, 140}, {740, 140}, {988, 140}};
+    case Event::kInverterAlarm: return {{988, 140}, {740, 140}, {988, 140}, {740, 140}};
   }
   return {};
 }
@@ -93,6 +97,8 @@ struct Now {
   bool question = false;   // a question waits for an answer
   bool chain_cut = false;  // the warning of a cut in the chain of batteries is on the screen
   bool battery_low = false;
+  int battery_alarms = 0;  // of `alarms`, those about a battery (a module or a cell)
+  int inverter_alarms = 0; // of `alarms`, those about anything else (an inverter, a charger); the rest of `alarms` is only counted as an alarm
 };
 
 // A sound once when something begins (or when there are more alarms than before), never again while it lasts.
@@ -100,7 +106,11 @@ class Watch {
  public:
   std::vector<Event> look(const Now& now) {
     std::vector<Event> out;
-    if (now.alarms > before_.alarms) out.push_back(Event::kAlarm);
+    // an alarm about a battery or an inverter says which; any other new alarm says only that there is one
+    const bool battery = now.battery_alarms > before_.battery_alarms, inverter = now.inverter_alarms > before_.inverter_alarms;
+    if (battery) out.push_back(Event::kBatteryAlarm);
+    if (inverter) out.push_back(Event::kInverterAlarm);
+    if (!battery && !inverter && now.alarms > before_.alarms) out.push_back(Event::kAlarm);
     if (now.question && !before_.question) out.push_back(Event::kQuestion);
     if (now.chain_cut && !before_.chain_cut) out.push_back(Event::kChainCut);
     if (now.battery_low && !before_.battery_low) out.push_back(Event::kBatteryLow);

@@ -41,7 +41,7 @@ class VoiceMessages(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             written, skipped = tool.make([sys.executable, "-c", FAKE, "16000"], Path(folder), ["es", "ja", "pt"])
             self.assertEqual(skipped, ["ja"])
-            self.assertEqual(len(written), 8)
+            self.assertEqual(len(written), 2 * len(tool.EVENTS))
             self.assertFalse((Path(folder) / "armor-audio" / "ja").exists())
             self.assertTrue(tool.usable((Path(folder) / "armor-audio" / "es" / "chain_cut.wav").read_bytes()))
 
