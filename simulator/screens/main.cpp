@@ -72,6 +72,19 @@ void load_history(sim::Scenario scenario, int minutes) {
   ++g_sim_history_generation;
 }
 
+// The same for the cells of one battery of the stack (the page of the cell charts).
+CellHistory g_sim_cells;
+std::uint32_t g_sim_cells_generation = 0;
+
+void load_cells(sim::Scenario scenario, int module, int minutes) {
+  if (read_cell_history(sim::cell_history_answer(scenario, module, minutes), g_sim_cells) != CellHistoryError::kNone) {
+    std::fprintf(stderr, "the simulator's history of the cells could not be read\n");
+    ++g_failures;
+  }
+  g_sim_cells.minutes = minutes;
+  ++g_sim_cells_generation;
+}
+
 void save(const std::string& directory, const std::string& language, const char* scene) {
   // at the start of the lit half of a blink, so that the picture is taken with the marks of an alarm lit
   advance(100);
@@ -674,6 +687,17 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::choose_chart(2, 2);
   ui::show(ui::Page::kHistory, 0, 1);
   save(directory, language, "history_gap");
+  // the cells of one battery, one small chart each on the same scale; and the cell that gives way, with its own red mark
+  load(sim::Scenario::kNormal);
+  load_cells(sim::Scenario::kNormal, 1, 360);
+  ui::choose_chart(0, 1);
+  ui::show(ui::Page::kCellCharts, 0, 1);
+  save_checked(directory, language, "cell_charts");
+  load(sim::Scenario::kLowCharge);
+  load_cells(sim::Scenario::kLowCharge, 1, 1440);
+  ui::choose_chart(0, 2);
+  ui::show(ui::Page::kCellCharts, 0, 1);
+  save_checked(directory, language, "cell_charts_fault");
 
   // the operations: offered here as a server that allows them would
   load(sim::Scenario::kNormal);
@@ -936,6 +960,14 @@ ui::Actions setup_actions() {
     reply.generation = g_sim_history_generation;
     if (known == g_sim_history_generation) reply.kept = true;
     else reply.history = g_sim_history;
+    return reply;
+  };
+  actions.cell_history_ask = [](const std::string&, const std::string&, int, int) {};
+  actions.cell_history_take = [](std::uint32_t known) {
+    CellHistoryReply reply;
+    reply.generation = g_sim_cells_generation;
+    if (known == g_sim_cells_generation) reply.kept = true;
+    else reply.history = g_sim_cells;
     return reply;
   };
   return actions;

@@ -61,6 +61,19 @@ History g_history;
 std::uint32_t g_history_generation = 0;
 LinkResult g_history_result = LinkResult::kOk;
 bool g_history_loading = false;
+// the history of the cells of one battery that the page of the cell charts asked for (the same route with `module`); all of it under g_lock too. Its points live in the external RAM
+// (the lists are far bigger than the limit under which an allocation stays in the internal one).
+struct CellAsk {
+  std::string node, device;
+  int module = 0;
+  int minutes = 0;
+  bool pending = false;
+};
+CellAsk g_cell_ask;
+CellHistory g_cell_history;
+std::uint32_t g_cell_generation = 0;
+LinkResult g_cell_result = LinkResult::kOk;
+bool g_cell_loading = false;
 order::BatteryOrder g_order;              // under g_lock
 order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
@@ -334,6 +347,28 @@ void task(void*) {
       }
       if (read != LinkResult::kOk) ESP_LOGW(TAG, "history of %s/%s: %s", ask.node.c_str(), ask.device.c_str(), name_of(read));
     }
+    // the page of the cell charts asked for the cells of a battery: read the same way, right after the history of the stack
+    CellAsk cells;
+    {
+      std::lock_guard<std::mutex> guard(g_lock);
+      if (g_cell_ask.pending) {
+        cells = g_cell_ask;
+        g_cell_ask.pending = false;
+        g_cell_loading = true;
+      }
+    }
+    if (cells.pending) {
+      CellHistory fetched;
+      const LinkResult read = fetch_cell_history([&session](const std::string& path) { return session->get(path, now_ms()); }, cells.node, cells.device, cells.module, cells.minutes, fetched);
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_cell_loading = g_cell_ask.pending;   // a newer ask arrived meanwhile: it is still waiting
+      g_cell_result = read;
+      if (read == LinkResult::kOk) {
+        g_cell_history = std::move(fetched);
+        ++g_cell_generation;
+      }
+      if (read != LinkResult::kOk) ESP_LOGW(TAG, "cells of %s/%s/%d: %s", cells.node.c_str(), cells.device.c_str(), cells.module, name_of(read));
+    }
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
     chooser.ended(now_ms(), result != LinkResult::kNoServer);
@@ -462,6 +497,37 @@ HistoryReply history_reply(std::uint32_t known_generation) {
   // the screen asks twice a second: the points are copied only when a new reading came
   if (known_generation == g_history_generation) out.kept = true;
   else out.history = g_history;
+  return out;
+}
+
+void ask_cell_history(const std::string& node, const std::string& device, int module, int minutes) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_cell_ask = CellAsk{node, device, module, minutes, true};
+  g_cell_loading = true;
+}
+
+CellHistoryReply cell_history_reply(std::uint32_t known_generation) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  CellHistoryReply out;
+  if (g_demo.load()) {
+    if (g_cell_ask.pending) {
+      g_cell_ask.pending = false;
+      read_cell_history(armor::solarhmi::demo::cell_history_answer(g_cell_ask.device, g_cell_ask.module, g_cell_ask.minutes, static_cast<std::int64_t>(std::time(nullptr)) * 1000), g_cell_history);
+      g_cell_history.node = g_cell_ask.node;
+      g_cell_history.device = g_cell_ask.device;
+      g_cell_history.module = g_cell_ask.module;
+      g_cell_history.minutes = g_cell_ask.minutes;
+      ++g_cell_generation;
+      g_cell_loading = false;
+    }
+  }
+  out.generation = g_cell_generation;
+  out.loading = g_cell_loading;
+  out.result = g_cell_result;
+  out.failed = g_cell_result != LinkResult::kOk;
+  // the screen asks twice a second: the points are copied only when a new reading came
+  if (known_generation == g_cell_generation) out.kept = true;
+  else out.history = g_cell_history;
   return out;
 }
 

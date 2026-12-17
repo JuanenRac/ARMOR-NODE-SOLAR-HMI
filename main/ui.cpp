@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "alarm_text.hpp"
+#include "cell_chart_model.hpp"
 #include "chart_model.hpp"
 #include "lvgl.h"
 #include "screen_layout.hpp"
@@ -456,6 +457,77 @@ void on_open_inverter_charts(lv_event_t*) {
 void on_back_inverter_charts(lv_event_t*) {
   touched();
   g_page = Page::kInverterDetail;
+  later();
+}
+
+// ---- the charts of the cells: one small chart for each cell of one battery, read from the server (GET /api/v1/panel/solar/history with `module`) ----
+constexpr int kCellTileW = 244, kCellTileH = 94, kCellTileGap = 8;   // four tiles side by side on the 1024 px screen; a fifth row and more scroll
+
+CellHistory g_cells_history;            // the last history of the cells read, for the battery and range it says
+std::uint32_t g_cells_known = 0;        // its generation, as the link numbered it
+bool g_cells_loading = false, g_cells_failed = false;
+LinkResult g_cells_result = LinkResult::kOk;
+std::uint32_t g_cells_asked_ms = 0;
+
+// The battery the cells page was opened for: the stack at g_battery and its module g_module.
+bool cells_subject(std::string& node, std::string& device, int& module) {
+  if (g_battery >= g_state.snapshot.batteries.size()) return false;
+  node = g_state.snapshot.batteries[g_battery].node;
+  device = g_state.snapshot.batteries[g_battery].device;
+  module = g_module;
+  return true;
+}
+
+void ask_cells_now() {
+  std::string node, device;
+  int module = 0;
+  if (!g_actions.cell_history_ask || !cells_subject(node, device, module)) return;
+  g_actions.cell_history_ask(node, device, module, range_minutes());
+  g_cells_asked_ms = lv_tick_get();
+  g_cells_loading = true;
+}
+
+// Whether what is held is the history of the battery and range on the page: another battery or range is not shown under this title.
+bool cells_are_current() {
+  std::string node, device;
+  int module = 0;
+  return cells_subject(node, device, module) && g_cells_history.node == node && g_cells_history.device == device && g_cells_history.module == module && g_cells_history.minutes == range_minutes();
+}
+
+// Takes what the link has read since the last time; true when the page has to be drawn again.
+bool take_cells() {
+  if (!g_actions.cell_history_take) return false;
+  CellHistoryReply reply = g_actions.cell_history_take(g_cells_known);
+  bool changed = reply.loading != g_cells_loading || reply.failed != g_cells_failed || reply.result != g_cells_result;
+  g_cells_loading = reply.loading;
+  g_cells_failed = reply.failed;
+  g_cells_result = reply.result;
+  if (!reply.kept && reply.generation != g_cells_known) {
+    g_cells_history = std::move(reply.history);
+    g_cells_known = reply.generation;
+    changed = true;
+  }
+  return changed;
+}
+
+void on_open_cell_charts(lv_event_t*) {   // from the cells page: the cells of that battery
+  touched();
+  g_page = Page::kCellCharts;
+  ask_cells_now();
+  later();
+}
+
+void on_cells_range(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_range = index < kRangeMinutes.size() ? index : 0;
+  ask_cells_now();
+  later();
+}
+
+void on_back_cell_charts(lv_event_t*) {
+  touched();
+  g_page = Page::kCells;
   later();
 }
 
@@ -2613,8 +2685,10 @@ void page_cells() {
   button(g_content, 756, 374, 256, 70, word("charts"), kPanelHigh, on_open_history_of_module, 0);
   // clearing the stored errors goes through the same switch, PIN and server as resetting the counters, so one line explains both
   button(g_content, 12, 454, 240, 52, word("clear_faults"), kPanelHigh, on_operation, static_cast<std::intptr_t>(Operation::kClearFaults), Size::kSmall);
+  // the history of the cells of this battery, one small chart for each (it needs the server's history, so the button is there only when the screen can ask for it)
+  if (g_actions.cell_history_ask && g_actions.cell_history_take) button(g_content, 260, 454, 240, 52, word("cell_charts"), kPanelHigh, on_open_cell_charts, 0, Size::kSmall);
   const WriteBlock block = first_block(write_context(Operation::kResetCounters));
-  if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 264, 458, 448, word(block_key(block)), Size::kSmall, kSoft);
+  if (block != WriteBlock::kNotConfirmed) paragraph(g_content, 16, 514, 990, word(block_key(block)), Size::kSmall, kSoft);
   // Lock and the camera share the end of the row; each keeps its place whether the other is there or not
   if (g_state.pin_session) button(g_content, 724, 454, 140, 52, word("lock_now"), kPanelHigh, on_lock, 0, Size::kSmall);
   if (g_actions.camera_start) button(g_content, 872, 454, 140, 52, word("scan_button"), kAccent, on_scan, 0, Size::kSmall, kBack);
@@ -2761,6 +2835,90 @@ void page_history() {
     lv_obj_set_style_text_color(g_cursor_label, lv_color_hex(kInk), 0);
     show_cursor();
   }
+}
+
+// One small chart of the cells page: the name and the latest value above, the line of the history on the shared scale, and the lowest and highest value under it. A cell whose
+// latest voltage is outside the limits of the screen has a red name and value, a border of its own colour and an icon (it is never told by colour alone).
+void draw_cell_tile(int x, int y, const CellTile& tile, const CellPlots& plots) {
+  const bool heat = tile.temperature;
+  const int decimals = heat ? 1 : 3;
+  const char* unit = heat ? " \xC2\xB0" "C" : " V";
+  lv_obj_t* card = box(g_content, x, y, kCellTileW, kCellTileH, kPanel, 8);
+  if (tile.fault) {
+    lv_obj_set_style_border_width(card, 2, 0);
+    lv_obj_set_style_border_color(card, lv_color_hex(kAlarm), 0);
+  }
+  label(card, 8, 3, 124, heat ? word("temperature") : word("cell_one") + " " + std::to_string(tile.cell + 1), Size::kSmall, tile.fault ? kAlarm : kSoft);
+  label(card, 132, 3, 82, tile.stats.any ? format_axis(tile.stats.last, decimals) + unit : std::string("--"), Size::kSmall, tile.fault ? kAlarm : kInk, LV_TEXT_ALIGN_RIGHT);
+  if (tile.fault) mark(card, 214, 0, 28, Level::kAlarm, false);
+
+  lv_obj_t* chart = lv_chart_create(card);
+  lv_obj_set_pos(chart, 4, 26);
+  lv_obj_set_size(chart, kCellTileW - 8, 42);
+  lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_border_width(chart, 0, 0);
+  lv_obj_set_style_radius(chart, 0, 0);
+  lv_obj_set_style_pad_all(chart, 0, 0);
+  lv_obj_set_style_line_color(chart, lv_color_hex(kOutline), LV_PART_MAIN);
+  lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
+  lv_obj_set_style_line_width(chart, 2, LV_PART_ITEMS);
+  lv_obj_set_style_width(chart, 0, LV_PART_INDICATOR);   // a line without a dot at each point
+  lv_obj_set_style_height(chart, 0, LV_PART_INDICATOR);
+  lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
+  lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
+  lv_chart_set_point_count(chart, static_cast<uint32_t>(kBins));
+  lv_chart_set_div_line_count(chart, 3, 0);
+  const Scale& scale = heat ? plots.temperature : plots.volts;
+  const int factor = heat ? 10 : 1000;
+  lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, static_cast<int32_t>(std::lround(scale.low * factor)), static_cast<int32_t>(std::lround(scale.high * factor)));
+  if (!heat) {   // the limits of a cell first, so that the line is drawn over them
+    for (const LevelLine& line : plots.lines) {
+      lv_chart_series_t* flat = lv_chart_add_series(chart, lv_color_hex(line.bad ? 0xB91C1C : 0xB7791F), LV_CHART_AXIS_PRIMARY_Y);
+      lv_chart_set_all_values(chart, flat, static_cast<int32_t>(std::lround(line.value * factor)));
+    }
+  }
+  lv_chart_series_t* series = lv_chart_add_series(chart, lv_color_hex(heat ? kColourBad : tile.fault ? kAlarm : kAccent), LV_CHART_AXIS_PRIMARY_Y);
+  for (std::size_t bin = 0; bin < tile.bins.size(); ++bin) {
+    const Reading& value = tile.bins[bin];
+    lv_chart_set_series_value_by_id(chart, series, static_cast<uint32_t>(bin), value ? static_cast<int32_t>(std::lround(*value * factor)) : LV_CHART_POINT_NONE);
+  }
+  lv_chart_refresh(chart);
+  if (tile.stats.any)
+    label(card, 8, 70, 228, word("min") + " " + format_axis(tile.stats.min, decimals) + "   " + word("max") + " " + format_axis(tile.stats.max, decimals), Size::kSmall, kSoft);
+}
+
+void page_cell_charts() {
+  if (g_battery >= g_state.snapshot.batteries.size()) return page_batteries();
+  const Battery& battery = g_state.snapshot.batteries[g_battery];
+  const Module* module = nullptr;
+  for (const Module& candidate : battery.stack)
+    if (candidate.n == g_module) module = &candidate;
+  if (module == nullptr) return page_batteries();
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+
+  const bool have = cells_are_current() && !g_cells_history.empty();
+  const CellPlots plots = have ? make_cell_plots(g_cells_history, range_minutes(), g_state.limits) : CellPlots{};
+  button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, on_back_cell_charts, 0);
+  label(g_content, 156, 6, 520, word("cell_charts") + " - " + word("module") + " " + std::to_string(module->n), Size::kSmall, kInk);
+  const bool old_picture = g_cells_failed && have;   // the old picture says why it is old; otherwise the line says what the charts are
+  label(g_content, 156, 30, 520, word(old_picture ? history_error_key(g_cells_result) : "cell_charts_help"), Size::kSmall, old_picture ? kWarn : kSoft);
+  for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {   // the same five ranges as the charts of the stack, the last ending 8 px from the right edge
+    const bool here = i == g_range;
+    const int minutes = kRangeMinutes[i];
+    const std::string shown = range_in_days(minutes) ? text::fill(word("range_days"), std::to_string(minutes / 1440)) : text::fill(word("range_hours"), std::to_string(minutes / 60));
+    button(g_content, 690 + static_cast<int>(i) * 66, 6, 62, 48, shown, here ? kAccent : kPanel, on_cells_range, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  }
+  if (!have || !plots.any) {
+    // nothing to draw: say why, in the place of the charts
+    box(g_content, 12, 62, 1000, 300, kPanel, 8);
+    const bool waiting = g_cells_loading && !g_cells_failed;
+    const char* key = !g_actions.cell_history_take ? "history_refused" : g_cells_failed ? history_error_key(g_cells_result) : waiting || !cells_are_current() ? "history_loading" : "history_empty";
+    paragraph(g_content, 52, 150, 920, word(key), Size::kNormal, g_cells_failed ? kWarn : kSoft);
+    return;
+  }
+  for (std::size_t i = 0; i < plots.tiles.size(); ++i)
+    draw_cell_tile(12 + static_cast<int>(i % 4) * (kCellTileW + kCellTileGap), 62 + static_cast<int>(i / 4) * (kCellTileH + 4), plots.tiles[i], plots);
 }
 
 void page_detail() {
@@ -3818,7 +3976,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -3872,6 +4030,7 @@ void rebuild() {
     case Page::kAbout: page_about(); break;
     case Page::kOrders: page_orders(); break;
     case Page::kHistory: page_history(); break;
+    case Page::kCellCharts: page_cell_charts(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
@@ -4122,6 +4281,11 @@ void tick(lv_timer_t*) {
     if (take_history()) g_history_dirty = true;   // kept until the page is drawn: a finger on the screen delays the drawing, not the news
     if (lv_tick_elaps(g_history_asked_ms) >= kPollHistoryMs) ask_history_now();
   }
+  // so does the page of the cell charts, for the cells of its battery
+  if (g_page == Page::kCellCharts) {
+    if (take_cells()) g_history_dirty = true;
+    if (lv_tick_elaps(g_cells_asked_ms) >= kPollHistoryMs) ask_cells_now();
+  }
   // the firmware page follows the card and the reading of the file
   if (g_page == Page::kFirmware && g_actions.fw_list && g_actions.fw_reading) {
     const fw::Phase phase = g_actions.fw_reading().phase;
@@ -4277,6 +4441,7 @@ void refresh() {
   if (!g_source) return;
   take_state();
   if (g_page == Page::kHistory) take_history();
+  if (g_page == Page::kCellCharts) take_cells();
   g_drawn_signature = signature(g_state);
   g_drawn_generation = g_state.generation;
   rebuild();

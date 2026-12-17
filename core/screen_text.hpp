@@ -777,6 +777,8 @@ constexpr Row kRows[] = {
     {"ft_other", {"Other fault (see the code)", "Otro fallo (vea el código)", "Anderer Fehler (siehe Code)", "Autre défaut (voir le code)", "Altro guasto (vedere il codice)", "その他の故障（コード参照）", "其他故障（见代码）", "Outra falha (veja o código)"}},
     {"rp_faults", {"Faults the unit lists", "Fallos que lista la unidad", "Vom Gerät gemeldete Fehler", "Défauts listés par l'appareil", "Guasti elencati dall'unità", "機器が報告する故障", "设备列出的故障", "Falhas que a unidade lista"}},
     {"charts", {"Charts", "Gráficas", "Diagramme", "Graphiques", "Grafici", "グラフ", "统计", "Gráficos"}},
+    {"cell_charts", {"Cell charts", "Gráficas de celdas", "Zellendiagramme", "Courbes des cellules", "Grafici delle celle", "セルグラフ", "电芯统计", "Gráficos das células"}},
+    {"cell_charts_help", {"Same scale for every cell; red: out of limits", "Misma escala en todas; rojo: fuera de límites", "Gleiche Skala; rot: außerhalb der Grenzen", "Même échelle ; rouge : hors limites", "Stessa scala; rosso: fuori dai limiti", "全セル同じ範囲、赤は制限外", "同一比例；红色为超出限值", "Mesma escala; vermelho: fora dos limites"}},
     {"chart_power", {"Power", "Potencia", "Leistung", "Puissance", "Potenza", "電力", "功率", "Potência"}},
     {"chart_now", {"now", "ahora", "jetzt", "maintenant", "ora", "今", "现在", "agora"}},
     {"range_hours", {"{} h", "{} h", "{} h", "{} h", "{} h", "{}時間", "{}小时", "{} h"}},

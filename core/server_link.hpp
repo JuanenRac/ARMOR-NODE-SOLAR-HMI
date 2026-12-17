@@ -10,6 +10,7 @@
 #include <string>
 #include <utility>
 
+#include "cell_history.hpp"
 #include "history_data.hpp"
 #include "solar_view.hpp"
 
@@ -82,6 +83,40 @@ inline LinkResult fetch_history(const Transport& transport, const std::string& n
   out = std::move(read);
   return LinkResult::kOk;
 }
+
+// The path of the history of ONE battery of a stack and its cells (the same route, with `module`). Empty when a name or the number cannot be asked.
+inline std::string cell_history_path(const std::string& node, const std::string& device, int module, int minutes) {
+  const std::string stack = history_path(node, device, minutes);
+  if (stack.empty() || module < 1 || module > kMaxModuleNumber) return "";
+  return stack + "&module=" + std::to_string(module);
+}
+
+// One reading of the history of the cells of a battery. `out` is only filled when the result is kOk; an answer about another device or another battery, or one that cannot be read,
+// is never taken for this one.
+inline LinkResult fetch_cell_history(const Transport& transport, const std::string& node, const std::string& device, int module, int minutes, CellHistory& out) {
+  out = CellHistory{};
+  const std::string path = cell_history_path(node, device, module, minutes);
+  if (path.empty()) return LinkResult::kRefused;
+  const HttpAnswer answer = transport(path);
+  const LinkResult result = result_of(answer.status);
+  if (result != LinkResult::kOk) return result;
+  CellHistory read;
+  if (read_cell_history(answer.body, read) != CellHistoryError::kNone) return LinkResult::kBadAnswer;
+  if (read.node != node || read.device != device || read.module != module) return LinkResult::kBadAnswer;
+  read.minutes = minutes < 1 ? 1 : minutes > kMaxHistoryMinutes ? kMaxHistoryMinutes : minutes;
+  out = std::move(read);
+  return LinkResult::kOk;
+}
+
+// What the page of the charts of the cells is given, as the page of charts is given its history.
+struct CellHistoryReply {
+  CellHistory history;
+  std::uint32_t generation = 0;
+  bool kept = false;
+  bool loading = false;
+  bool failed = false;
+  LinkResult result = LinkResult::kOk;
+};
 
 // What the page of charts is given: the last history read for the stack it asked for, and how the last attempt went. The page keeps what it was given, so while the same generation is
 // still current `history` is left empty (`kept`) and nothing is copied.

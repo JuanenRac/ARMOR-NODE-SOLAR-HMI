@@ -9,7 +9,9 @@
 #include <new>
 #include <string>
 
+#include "cell_chart_model.hpp"
 #include "check.hpp"
+#include "plant.hpp"
 #include "solar_data.hpp"
 #include "web_api.hpp"
 
@@ -87,6 +89,20 @@ int main() {
     // the HTTPS server only starts when, after its stack, at least as much as the data of the screen stays free
     CHECK(web::kStartFloor >= web::kStackBytes + 32 * 1024);
     CHECK(web::kPlainFloor >= web::kPlainStackBytes + 16 * 1024);
+  }
+  {   // the history of the cells of one battery: fifteen cells over ninety-six samples, read and charted. Its lists and its charts are far bigger than the limit, so they live in the external RAM
+    const std::string answer = armor::solarhmi::sim::cell_history_answer(armor::solarhmi::sim::Scenario::kNormal, 1, 360);
+    const std::size_t start = g_internal_live;
+    {
+      CellHistory cells;
+      CHECK(read_cell_history(answer, cells) == CellHistoryError::kNone && cells.cells == 15 && cells.points() == 96);
+      const CellPlots plots = make_cell_plots(cells, 360, Thresholds{});
+      CHECK(plots.tiles.size() == 16);
+      const std::size_t held = g_internal_live - start;
+      std::printf("internal bytes held by the history of 15 cells and their 16 charts (allocations up to %d bytes): %zu\n", static_cast<int>(SOLAR_ALWAYSINTERNAL), held);
+      CHECK(held <= 1024);
+    }
+    CHECK(g_internal_live == start);
   }
   CHECK(g_internal_live == before);   // and nothing is left behind
 

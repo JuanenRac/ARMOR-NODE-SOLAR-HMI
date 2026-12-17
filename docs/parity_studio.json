@@ -60,7 +60,7 @@
       "what": "History charts of a stack: voltage, current, power, charge, temperature, cells high and low, spread, with levels, legend, ranges and zoom",
       "status": "PARCIAL",
       "route": "GET /api/v1/panel/solar/history",
-      "reason": "Done for a stack with 1 h, 6 h and 24 h, touch readout and zoom. Pending: the bank and the battery and cell scopes (the server gives a wall screen only the stack history), 7 and 30 days, CSV.",
+      "reason": "Done for a stack and an inverter with 1 h, 6 h, 24 h, 7 d and 30 d, touch readout and zoom; the cells of a battery have their own page (P04). Pending: the bank scope and the seven charts for one battery (the server now gives them with `module`; the screen draws only its cells and its temperature), CSV.",
       "studio_files": [
         "src/BatteryCharts.tsx",
         "src/solarCharts.tsx",
@@ -71,9 +71,9 @@
     {
       "id": "P04",
       "what": "One small chart per cell",
-      "status": "PENDIENTE",
-      "route": "GET /api/v1/solar/history?module=",
-      "reason": "Needs the per-module history on a panel route of ARMOR-SERVER (the panel account cannot read the route Studio uses).",
+      "status": "HECHO",
+      "route": "GET /api/v1/panel/solar/history?module=",
+      "reason": "Cell charts page: one small chart per cell on one scale with its latest, lowest and highest voltage and a mark for a cell outside the limits, plus the temperature of the battery (the server records none per cell), over 1 h to 30 d. Not tried on the board.",
       "studio_files": [
         "src/solarCellMultiples.tsx"
       ]

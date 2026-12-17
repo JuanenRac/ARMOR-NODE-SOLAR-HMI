@@ -2,6 +2,7 @@
 // The same scenario and step give the same text on every computer. No real equipment is behind any of these figures.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -193,6 +194,39 @@ inline std::string history_answer(Scenario scenario, int minutes, std::uint32_t 
     out.key("soc_percent").number(soc, 0).key("voltage_v").number(volts, 2).key("current_a").number(current, 1);
     out.key("temperature_max_c").number(23.0 + 3.0 * std::sin(pi * frac), 1);
     out.key("cell_min_v").number(low, 3).key("cell_max_v").number(high, 3);
+    out.end_object();
+  }
+  out.end_array().end_object();
+  return out.str();
+}
+
+// The answer of GET /api/v1/panel/solar/history with `module` for one battery of the stack of the made-up installation: the voltage of each of its fifteen cells ("cell1" ...), the
+// temperature of the battery and what the server derives from them, `points` samples over the last `minutes`. In the scenario "low-charge" the seventh cell sags below the limit in
+// the last fifth of the window, so that the chart of a cell with a fault is drawn; "node-silent" leaves a stretch of the middle without samples.
+inline std::string cell_history_answer(Scenario scenario, int module, int minutes, std::uint32_t points = 96, std::int64_t end_ms = kHistoryEndMs) {
+  const double pi = 3.14159265358979323846;
+  json::Writer out;
+  out.begin_object().field("node_id", "solar-sim").field("device", "stack-1").field("kind", "battery").field("minutes", minutes).field("module", module).key("samples").begin_array();
+  for (std::uint32_t i = 0; i < points; ++i) {
+    if (scenario == Scenario::kNodeSilent && i >= points * 4 / 10 && i < points * 6 / 10) continue;
+    const double frac = points > 1 ? static_cast<double>(i) / static_cast<double>(points - 1) : 1.0;
+    const double soc = scenario == Scenario::kLowCharge ? 12.0 + 6.0 * std::sin(pi * frac) : 40.0 + 45.0 * std::sin(pi * frac);
+    const double current = 28.0 * std::cos(2.0 * pi * frac) - (scenario == Scenario::kLowCharge ? 14.0 : 0.0);
+    const double average = (49.4 + soc * 0.04 + current * 0.01) / kCells;
+    const long long t = end_ms - static_cast<long long>((1.0 - frac) * minutes * 60000.0);
+    out.begin_object().field("t", t);
+    double low = 10, high = 0;
+    double volts[kCells];
+    for (int c = 1; c <= kCells; ++c) {
+      double value = average + 0.0008 * jitter(i * 31u + static_cast<std::uint32_t>(c * 13 + module)) + 0.002 * ((c * 5 + module) % 4 - 1);
+      if (scenario == Scenario::kLowCharge && c == 7 && frac > 0.8) value -= 0.50 * (frac - 0.8) / 0.2;   // the cell that gives way
+      volts[c - 1] = value;
+      low = std::min(low, value);
+      high = std::max(high, value);
+    }
+    out.key("voltage_v").number(average * kCells, 2).key("current_a").number(current, 1).key("soc_percent").number(soc, 0).key("temperature_c").number(23.0 + 3.0 * std::sin(pi * frac) + 0.2 * module, 1);
+    out.key("cell_min_v").number(low, 3).key("cell_max_v").number(high, 3).key("delta_mv").number(std::round((high - low) * 1000.0), 0);
+    for (int c = 1; c <= kCells; ++c) out.key("cell" + std::to_string(c)).number(volts[c - 1], 3);
     out.end_object();
   }
   out.end_array().end_object();

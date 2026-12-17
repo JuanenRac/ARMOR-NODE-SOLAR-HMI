@@ -308,4 +308,26 @@ inline std::string history_answer(const std::string& device, int minutes, std::i
   return out.str();
 }
 
+// The text of the history of the cells of one battery (module) over the last `minutes`, ending now: the voltage of each cell as "cell1", "cell2" ... and the temperature of the battery.
+inline std::string cell_history_answer(const std::string& device, int module, int minutes, std::int64_t end_ms) {
+  constexpr int kPoints = 96;
+  json::Writer out;
+  out.begin_object().field("node_id", kNode).field("device", device).field("kind", "battery").field("minutes", minutes).field("module", module).key("samples").begin_array();
+  for (int i = 0; i < kPoints; ++i) {
+    const double share = static_cast<double>(i) / (kPoints - 1);
+    const double sun = std::sin(3.14159265358979 * share);
+    const double current = 26.0 * std::cos(6.283185307179586 * share);
+    out.begin_object().field("t", static_cast<long long>(end_ms - static_cast<std::int64_t>((1.0 - share) * minutes * 60000.0)));
+    out.key("voltage_v").number(49.4 + 1.8 * sun + current * 0.01, 2).key("current_a").number(current, 1).key("temperature_c").number(23.0 + 3.0 * sun, 1);
+    for (int cell = 1; cell <= kCells; ++cell) {
+      // every cell follows the charge and each keeps its own small offset, so that the charts of the cells are not all the same line
+      const double offset = 0.004 * ((cell * 7 + module) % 5 - 2);
+      out.key("cell" + std::to_string(cell)).number(3.300 + 0.06 * sun + current * 0.0004 + offset, 3);
+    }
+    out.end_object();
+  }
+  out.end_array().end_object();
+  return out.str();
+}
+
 }  // namespace armor::solarhmi::demo
