@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The RS-485 reading of the tester tells how many cells the battery has (`cell_count`):** it is the number of cell voltages the battery sends (15 or 16 alike), the same as in the node's copy of the driver; the host test of the Dyness profile now also checks that nothing the battery does not say (model, maker, serial number, chip) is made up.
+
 ## [0.3.0] - Why an update fails is told: four reasons of the network, tries again and a log line for each step
 
 - **In short:** updates (the faults of the network told as four reasons in the eight languages, a busy server tried again, a log line for each step of a download, a download that waits for free memory between its steps and a redirect address accepted up to 3072 characters). To see the cause of a failed update, open the serial port and look for the lines `update: step N, host: ...`.
