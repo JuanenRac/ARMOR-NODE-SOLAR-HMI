@@ -113,7 +113,10 @@ std::vector<std::pair<lv_obj_t*, int>> g_lists;
 // The next state from the source; an answer the source did not copy again (snapshot_kept) is the one the screen already holds.
 void take_state() {
   State next = g_source();
-  if (next.snapshot_kept) next.snapshot = std::move(g_state.snapshot);
+  if (next.snapshot_kept) {
+    next.snapshot = std::move(g_state.snapshot);
+    next.notices = std::move(g_state.notices);
+  }
   next.snapshot_kept = false;
   g_state = std::move(next);
 }
@@ -3281,6 +3284,25 @@ void page_alarms() {
     y += 94;
   }
   if (alarms.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "all_quiet"), Size::kNormal, kSoft);
+  // The battery notices the server keeps (read only: nothing is acknowledged or silenced from here): the title tells how many there are, and a line each, quiet when the server says the
+  // problem is known or silenced. Only when the server answered them; one that did not (an older server, the option off) is not "no notices", so nothing is said.
+  const Notices& noticed = g_state.notices;
+  if (noticed.known) {
+    if (alarms.empty()) y = 250;
+    y += 8;
+    label(g_content, 12, y, 1000, notices_title(noticed, language), Size::kNormal, notices_new(noticed) > 0 ? kWarn : kSoft);
+    y += 44;
+    if (noticed.list.empty()) paragraph(g_content, 112, y + 10, 800, word("notices_none", language), Size::kSmall, kSoft);
+    for (const Notice& notice : noticed.list) {
+      if (y > 40 * 92) break;
+      const bool loud = notice.quiet == NoticeQuiet::kNew && !notice.acknowledged;
+      lv_obj_t* line = box(g_content, 12, y, 1000, 66, kPanel, 8);
+      label(line, 16, 18, 160, notice_mark(notice, language), Size::kSmall, loud ? kWarn : kSoft);
+      label(line, 196, 2, 790, notice_where(notice, language), Size::kNormal, loud ? kInk : kSoft);
+      label(line, 196, 36, 790, notice_what(notice, language), Size::kSmall, loud ? kWarn : kSoft);
+      y += 72;
+    }
+  }
 }
 
 // The detail of one alarm: how serious it is, the node, the equipment, the battery, the cell, what is wrong, the value, the limit and for how long the screen has seen it.
