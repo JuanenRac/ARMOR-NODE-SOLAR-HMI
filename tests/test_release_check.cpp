@@ -39,16 +39,42 @@ int main() {
   CHECK(!release_check::redirect_allowed("https://github.com:8443/a"));
   CHECK(!release_check::redirect_allowed("https://githubusercontent.com/a"));
   CHECK(!release_check::redirect_allowed(""));
+  // the signed address GitHub redirects a release file to is about 1100 characters long: it is followed and it fits the request buffer
+  const std::string signed_url = "https://release-assets.githubusercontent.com/github-production-release-asset/1234567/abcdef01-2345-6789-abcd-ef0123456789?sp=r&sv=2018-11-09&sr=b&spr=https&se=EXPIRY&rscd=attachment%3B+filename%3Darmor_solar_hmi-jc1060-rev3-newpanel-wifi.bin&rsct=application%2Foctet-stream&skoid=" + std::string(750, 'a');
+  CHECK(signed_url.size() > 1000 && signed_url.size() < 1200);
+  CHECK(release_check::redirect_allowed(signed_url));
+  CHECK(static_cast<std::size_t>(release_check::kRequestBuffer) >= signed_url.size() + 512);
+  // an address longer than the request buffer holds is not followed, at the limit it is
+  const std::string base = "https://release-assets.githubusercontent.com/x?";
+  CHECK(release_check::redirect_allowed(base + std::string(release_check::kMaxRedirectUrl - base.size(), 'q')));
+  CHECK(!release_check::redirect_allowed(base + std::string(release_check::kMaxRedirectUrl - base.size() + 1, 'q')));
+  CHECK(release_check::host_of(signed_url) == "release-assets.githubusercontent.com" && release_check::host_of("https://github.com") == "github.com");
+  CHECK(release_check::host_of("http://github.com/a").empty() && release_check::host_of("").empty());
+  CHECK(release_check::host_of("https://github.com?x=1") == "github.com" && release_check::host_of("https://github.com#a") == "github.com");
+  CHECK(release_check::host_of(signed_url).find("sp=") == std::string_view::npos);   // never the query: it carries a token
+  CHECK(release_check::is_redirect(302) && release_check::is_redirect(308) && !release_check::is_redirect(200) && !release_check::is_redirect(304) && !release_check::is_redirect(404));
+  CHECK(release_check::kMaxRedirects == 3);
 
   // a file that could not be read is told as what it was: no answer, little memory, or not there; never as "no hash"
   CHECK(release_check::fetch_failure(false, false, 0, true) == "low_memory");     // no client made, memory short
-  CHECK(release_check::fetch_failure(false, false, 0, false) == "no_answer");
+  CHECK(release_check::fetch_failure(false, false, 0, false) == "no_connect");
   CHECK(release_check::fetch_failure(true, false, 0, true) == "low_memory");      // the connection did not open, memory short
-  CHECK(release_check::fetch_failure(true, false, 0, false) == "no_answer");      // the connection did not open: no answer from GitHub
+  CHECK(release_check::fetch_failure(true, false, 0, false) == "no_connect");      // the connection did not open: could not connect
   CHECK(release_check::fetch_failure(true, true, 404, false) == "missing");
   CHECK(release_check::fetch_failure(true, true, 410, false) == "missing");
-  CHECK(release_check::fetch_failure(true, true, 500, false) == "no_answer");
-  CHECK(release_check::fetch_failure(true, true, 302, true) == "no_answer");      // a redirect that was refused
+  CHECK(release_check::fetch_failure(true, true, 500, false) == "http_500");
+  CHECK(release_check::fetch_failure(true, true, 403, false) == "http_403");
+  CHECK(release_check::fetch_failure(true, true, 0, false) == "no_answer");       // it connected and nothing readable came back
+  CHECK(release_check::fetch_failure(true, true, -1, false) == "no_answer");
+  for (const int status : {301, 302, 303, 307, 308}) CHECK(release_check::fetch_failure(true, true, status, false) == "redirect_refused");   // a redirect that was not followed
+  CHECK(release_check::fetch_failure(true, true, 304, false) == "http_304");
+  CHECK(release_check::fetch_failure(true, true, 200, false) == "http_200");   // never asked in practice: 200 is the file
+  // the three faults that were all "no answer" are three different codes
+  CHECK(release_check::fetch_failure(true, false, 0, false) != release_check::fetch_failure(true, true, 0, false));
+  CHECK(release_check::fetch_failure(true, true, 302, false) != release_check::fetch_failure(true, true, 500, false));
+  CHECK(release_check::http_status_of("http_403") == 403 && release_check::http_status_of("http_500") == 500 && release_check::http_status_of("http_") == 0);
+  CHECK(release_check::http_status_of("http_4x3") == 0 && release_check::http_status_of("no_answer") == 0 && release_check::http_status_of("http_1234") == 0 && release_check::http_status_of("http_99") == 0);
+  CHECK(release_check::http_status_of("http_600") == 0 && release_check::http_status_of("") == 0);
   CHECK(release_check::asset_reason("missing", "hash") == "hash_missing");
   CHECK(release_check::asset_reason("missing", "sig") == "sig_missing");
   CHECK(release_check::asset_reason("missing", "image") == "image_missing");
@@ -56,7 +82,9 @@ int main() {
   CHECK(release_check::asset_reason("low_memory", "sig") == "low_memory");
   CHECK(release_check::http_reason(403) == "http_403");
   // only a fault of the connection is tried again
-  CHECK(release_check::worth_retrying("no_answer") && release_check::worth_retrying("low_memory"));
+  CHECK(release_check::worth_retrying("no_answer") && release_check::worth_retrying("low_memory") && release_check::worth_retrying("no_connect"));
+  CHECK(release_check::worth_retrying("http_500") && release_check::worth_retrying("http_503"));   // a server that is busy for a moment
+  CHECK(!release_check::worth_retrying("http_403") && !release_check::worth_retrying("http_429x") && !release_check::worth_retrying("redirect_refused"));
   CHECK(!release_check::worth_retrying("missing") && !release_check::worth_retrying("hash_missing") && !release_check::worth_retrying(""));
   CHECK(release_check::kFetchAttempts >= 2);
   for (int attempt = 0; attempt < 6; ++attempt) CHECK(release_check::retry_wait_ms(attempt) > 0 && release_check::retry_wait_ms(attempt) <= 15000);

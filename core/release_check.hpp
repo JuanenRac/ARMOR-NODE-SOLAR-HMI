@@ -47,16 +47,33 @@ inline std::string image_url(std::string_view tag, std::string_view board) {
   return std::string(kDownloadBase) + std::string(tag) + "/armor_solar_hmi-" + std::string(board) + ".bin";
 }
 
-// A redirect of a download may only go to https and to the hosts GitHub serves its release files from.
-inline bool redirect_allowed(std::string_view url) {
+// The longest address a redirect may carry. The signed address of a release file (release-assets.githubusercontent.com) is about 1100 characters; the request buffer below holds the
+// request line and the headers around it with room to spare.
+constexpr std::size_t kMaxRedirectUrl = 3072;
+
+// How many redirects a download follows (the first address, then at most three more).
+inline constexpr int kMaxRedirects = 3;
+
+// The part of an address between "https://" and the first "/", "?" or "#": the host, as it is written ("" when it is not an https address). Never the path or the query: the query of a
+// release file carries a signed token that has no place in a log.
+inline std::string_view host_of(std::string_view url) {
   const std::string_view prefix = "https://";
-  if (url.substr(0, prefix.size()) != prefix) return false;
+  if (url.substr(0, prefix.size()) != prefix) return {};
   url.remove_prefix(prefix.size());
-  const std::size_t end = url.find_first_of("/?#");
-  const std::string_view host = url.substr(0, end);
+  return url.substr(0, url.find_first_of("/?#"));
+}
+
+// A redirect of a download may only go to https and to the hosts GitHub serves its release files from, with an address that fits the request buffer.
+inline bool redirect_allowed(std::string_view url) {
+  if (url.size() > kMaxRedirectUrl) return false;
+  const std::string_view host = host_of(url);
+  if (host.empty()) return false;
   if (host.find('@') != std::string_view::npos || host.find(':') != std::string_view::npos) return false;   // no credentials, no odd port
   return host == "github.com" || host == "objects.githubusercontent.com" || host == "release-assets.githubusercontent.com";
 }
+
+// The statuses that say "ask there instead".
+inline bool is_redirect(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
 
 // ---- why a look or a download fails -------------------------------------------------------------------------------------------------
 // A file that could not be read must never be told as a file that is wrong: "no answer", "low memory" and "the file is not there" are three different faults with three different
@@ -78,6 +95,7 @@ inline constexpr int kRequestBuffer = 4096;
 inline constexpr int kHeaderBufferExternal = 20480;
 inline constexpr int kHeaderBufferInternal = 6144;
 static_assert(kRequestBuffer >= 2048, "the request buffer must hold the long address GitHub redirects a download to");
+static_assert(kRequestBuffer >= static_cast<int>(kMaxRedirectUrl) + 512, "the request buffer must hold the longest redirect address plus the request line and the headers");
 inline int header_buffer_size(std::size_t free_external_bytes) {
   return free_external_bytes >= 2u * static_cast<std::size_t>(kHeaderBufferExternal) ? kHeaderBufferExternal : kHeaderBufferInternal;
 }
@@ -86,12 +104,21 @@ inline int header_buffer_size(std::size_t free_external_bytes) {
 inline constexpr int kMemoryWaitMs = 5000;
 inline constexpr int kMemoryWaits = 6;
 
-// The reason a small file could not be read: "low_memory" or "no_answer" when there was no connection, "missing" when the server says there is no such file, "no_answer" for what
-// else (a redirect that is not allowed, an error of the server).
+// The reason a small file could not be read, each one a different fault with a different remedy:
+//   "low_memory"        there was no connection and the internal memory was short;
+//   "no_connect"        there was no connection (no client, or the connection did not open: the network, the name, the certificate);
+//   "no_answer"         the connection opened and nothing readable came back (no status);
+//   "redirect_refused"  the server said "ask there" and that address is not one a download may follow (or none was given);
+//   "missing"           the server says there is no such file (404, 410);
+//   "http_NNN"          any other status of the server.
+// The answer of GitHub that is not what was asked for: "http_403" and so on.
+inline std::string http_reason(int status) { return "http_" + std::to_string(status); }
 inline std::string fetch_failure(bool client_made, bool opened, int status, bool memory_is_low) {
-  if (!client_made || !opened) return memory_is_low ? "low_memory" : "no_answer";
+  if (!client_made || !opened) return memory_is_low ? "low_memory" : "no_connect";
   if (status == 404 || status == 410) return "missing";
-  return "no_answer";
+  if (status <= 0) return "no_answer";
+  if (is_redirect(status)) return "redirect_refused";
+  return http_reason(status);
 }
 
 // The reason an image, its hash or its signature is told as: "hash_missing", "sig_missing", "image_missing" when the file is not there; the other reasons as they are.
@@ -100,13 +127,26 @@ inline std::string asset_reason(std::string_view failure, std::string_view kind)
   return std::string(failure);
 }
 
-// Only a fault of the connection can pass by itself.
-inline bool worth_retrying(std::string_view failure) { return failure == "no_answer" || failure == "low_memory"; }
+// The status a reason of the form "http_NNN" carries, 0 for any other text.
+inline int http_status_of(std::string_view reason) {
+  const std::string_view prefix = "http_";
+  if (reason.substr(0, prefix.size()) != prefix || reason.size() == prefix.size() || reason.size() > prefix.size() + 3) return 0;
+  int status = 0;
+  for (const char c : reason.substr(prefix.size())) {
+    if (c < '0' || c > '9') return 0;
+    status = status * 10 + (c - '0');
+  }
+  return status >= 100 && status <= 599 ? status : 0;
+}
+
+// Only a fault of the connection or of the server's side can pass by itself; a refused redirect or an answer such as 403 does not.
+inline bool worth_retrying(std::string_view failure) {
+  if (failure == "no_answer" || failure == "no_connect" || failure == "low_memory") return true;
+  const int status = http_status_of(failure);
+  return status >= 500 && status <= 599;
+}
 inline constexpr int kFetchAttempts = 3;
 inline int retry_wait_ms(int attempt) { return attempt <= 0 ? 3000 : attempt == 1 ? 8000 : 15000; }
-
-// The answer of the API of GitHub that is not a release: "http_403" and so on.
-inline std::string http_reason(int status) { return "http_" + std::to_string(status); }
 
 // How long a look that failed waits before the next one: 30 s, 1 min, 2 min, 5 min, then 10 min.
 inline constexpr int kEveryMs = 24 * 60 * 60 * 1000;

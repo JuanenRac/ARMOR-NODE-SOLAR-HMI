@@ -356,6 +356,9 @@ constexpr Row kRows[] = {
     {"update_failed", {"The update was not installed:", "La actualización no se instaló:", "Das Update wurde nicht installiert:", "La mise à jour n'a pas été installée :", "L'aggiornamento non è stato installato:", "アップデートをインストールできませんでした：", "更新未能安装：", "A atualização não foi instalada:"}},
     {"reason_http_404", {"GitHub answered 404: the releases cannot be read (repository or account not reachable); the screen is fine", "GitHub respondió 404: no se pueden leer las versiones (repositorio o cuenta no accesibles); la pantalla está bien", "GitHub antwortete 404: Versionen nicht lesbar (Repository oder Konto nicht erreichbar); der Bildschirm ist in Ordnung", "GitHub a répondu 404 : versions illisibles (dépôt ou compte inaccessible) ; l'écran va bien", "GitHub ha risposto 404: versioni non leggibili (repository o account non raggiungibili); lo schermo va bene", "GitHub が 404 を返しました: リリースを読めません（リポジトリかアカウントに接続できません）。画面は正常です", "GitHub 返回 404：无法读取版本（账户无法访问）；屏幕正常", "O GitHub respondeu 404: não é possível ler as versões (repositório ou conta inacessíveis); o ecrã está bem"}},
     {"reason_no_answer", {"no answer from GitHub", "GitHub no responde", "keine Antwort von GitHub", "pas de réponse de GitHub", "nessuna risposta da GitHub", "GitHub から応答がありません", "GitHub 无应答", "sem resposta do GitHub"}},
+    {"reason_no_connect", {"could not connect to GitHub", "no se pudo conectar con GitHub", "keine Verbindung zu GitHub möglich", "connexion à GitHub impossible", "impossibile connettersi a GitHub", "GitHub に接続できません", "无法连接到 GitHub", "não foi possível ligar ao GitHub"}},
+    {"reason_redirect_refused", {"redirect not allowed", "redirección no permitida", "Weiterleitung nicht erlaubt", "redirection non autorisée", "reindirizzamento non consentito", "リダイレクトは許可されていません", "不允许的重定向", "redirecionamento não permitido"}},
+    {"reason_http", {"GitHub answered HTTP {}", "GitHub respondió HTTP {}", "GitHub antwortete mit HTTP {}", "GitHub a répondu HTTP {}", "GitHub ha risposto HTTP {}", "GitHub が HTTP {} を返しました", "GitHub 返回 HTTP {}", "O GitHub respondeu HTTP {}"}},
     {"reason_low_memory", {"not enough free memory", "falta memoria libre", "zu wenig freier Speicher", "mémoire libre insuffisante", "memoria libera insufficiente", "メモリ残量が低すぎます", "可用内存过低", "pouca memória livre"}},
     {"reason_hash_missing", {"hash file missing", "falta el archivo del hash", "Hash-Datei fehlt", "fichier du hash absent", "file dell'hash mancante", "ハッシュがありません", "哈希不可用", "falta o ficheiro do hash"}},
     {"reason_sig_missing", {"signature file missing", "falta el archivo de la firma", "Signaturdatei fehlt", "fichier de signature absent", "file della firma mancante", "署名がありません", "签名不可用", "falta o ficheiro da assinatura"}},
@@ -1001,10 +1004,12 @@ inline std::string fill(std::string_view text, std::string_view first, std::stri
   return out;
 }
 
-// The words for a reason an update did not go through ("no_answer"): its text when it has one, else the code as it is (a code a person can still search for).
+// The words for a reason an update did not go through ("no_answer"): its text when it has one, "HTTP nnn" for a status of the server, else the code as it is (a code a person can still search for).
 inline std::string reason_text(std::string_view code, std::string_view language) {
   const std::string key = "reason_" + std::string(code);
   if (known_key(key)) return std::string(word(key, language));
+  const int status = release_check::http_status_of(code);   // any other answer of the server: "HTTP 403"
+  if (status > 0) return fill(word("reason_http", language), std::to_string(status));
   return std::string(code);
 }
 

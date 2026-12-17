@@ -34,12 +34,17 @@ int main() {
   for (const char* key : {"bms_fault", "bms_protect", "bms_notice", "left_out", "deduced"}) CHECK(text::known_key(key));
 
   // the reasons an update or a look failed are told in every language, and a code with no text is still shown as the code
-  for (const char* code : {"no_answer", "low_memory", "hash_missing", "sig_missing", "image_missing", "no_published_hash", "bad_answer"}) {
+  for (const char* code : {"no_answer", "no_connect", "redirect_refused", "low_memory", "hash_missing", "sig_missing", "image_missing", "no_published_hash", "bad_answer"}) {
     CHECK(text::known_key(std::string("reason_") + code));
     for (const std::string_view language : text::kLanguages) CHECK(text::reason_text(code, language) != code);
   }
   CHECK(text::reason_text("hash_differs", "es") == "hash_differs");
-  CHECK(text::reason_text("http_403", "de") == "http_403");
+  CHECK(text::reason_text("http_403", "de") == "GitHub antwortete mit HTTP 403");   // a status with no words of its own is told as such, in every language
+  CHECK(text::reason_text("http_500", "en") == "GitHub answered HTTP 500" && text::reason_text("http_502", "es") == "GitHub respondió HTTP 502");
+  for (const std::string_view language : text::kLanguages) CHECK(text::reason_text("http_503", language).find("503") != std::string::npos && text::reason_text("http_503", language) != "http_503");
+  CHECK(text::reason_text("http_9", "en") == "http_9" && text::reason_text("http_x", "en") == "http_x");
+  CHECK(text::reason_text("no_connect", "es") == "no se pudo conectar con GitHub" && text::reason_text("redirect_refused", "es") == "redirección no permitida");
+  CHECK(text::reason_text("no_connect", "en") != text::reason_text("no_answer", "en") && text::reason_text("redirect_refused", "en") != text::reason_text("no_answer", "en"));
   CHECK(text::reason_text("no_answer", "es") == "GitHub no responde");
   CHECK(text::reason_text("hash_missing", "en") == "hash file missing");
   CHECK(text::reason_text("low_memory", "en") != text::reason_text("no_answer", "en"));   // not told as one another
@@ -59,7 +64,7 @@ int main() {
   CHECK(text::look_sentence(720, "", "en") == "Looked at GitHub 12 min ago");
   CHECK(text::look_sentence(720, "no_answer", "en") == "Look at GitHub failed 12 min ago: no answer from GitHub");
   CHECK(text::look_sentence(45, "low_memory", "es") == "La consulta a GitHub falló hace 45 s: falta memoria libre");
-  CHECK(text::look_sentence(7200, "http_403", "en") == "Look at GitHub failed 2 h ago: http_403");
+  CHECK(text::look_sentence(7200, "http_403", "en") == "Look at GitHub failed 2 h ago: GitHub answered HTTP 403");
   for (const std::string_view language : text::kLanguages) {
     for (const long age : {0L, 100L, 5000L, 200000L}) {
       const std::string ok = text::look_sentence(age, "", language), bad = text::look_sentence(age, "low_memory", language);

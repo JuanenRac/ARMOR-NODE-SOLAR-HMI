@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <mutex>
 
@@ -214,12 +215,15 @@ std::string accept(const esp_partition_t* target, esp_ota_handle_t handle, const
   return "";
 }
 
-// Opens an address and follows the redirects GitHub makes when a release file is asked for (to objects.githubusercontent.com and the like): at most three, https only, and only to
-// the hosts core/release_check.hpp allows. Anything else is an answer that is not taken. `failure` says why nothing was opened ("no_answer", "low_memory", "missing").
+// Opens an address and follows the redirects GitHub makes when a release file is asked for (to release-assets.githubusercontent.com and the like): at most three, https only, and only to
+// the hosts core/release_check.hpp allows. Anything else is an answer that is not taken. `failure` says why nothing was opened ("no_connect", "no_answer", "low_memory", "missing",
+// "redirect_refused", "http_NNN"). The log names the host of each step, never the whole address: the one of a release file carries a signed token.
 esp_http_client_handle_t open(const std::string& first, std::int64_t& length, std::string& failure) {
   failure.clear();
   std::string url = first;
-  for (int hop = 0; hop < 4; ++hop) {
+  for (int hop = 0; hop <= release_check::kMaxRedirects; ++hop) {
+    const std::string host(release_check::host_of(url));
+    if (hop > 0) wait_for_memory();   // the connection of the step before was closed a moment ago: its memory is back before the next handshake
     esp_http_client_config_t config{};
     config.url = url.c_str();
     config.timeout_ms = 15000;
@@ -230,13 +234,15 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length, st
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client == nullptr) {
       failure = release_check::fetch_failure(false, false, 0, memory_low());
-      ESP_LOGW(TAG, "update: no client for the connection (%s)", failure.c_str());
+      ESP_LOGW(TAG, "update: step %d, %s: no client for the connection (%s)", hop, host.c_str(), failure.c_str());
       return nullptr;
     }
+    esp_http_client_set_header(client, "User-Agent", "ARMOR-NODE-SOLAR-HMI");   // the same bare name as the look at GitHub
     const esp_err_t opened = esp_http_client_open(client, 0);
     if (opened != ESP_OK) {
       failure = release_check::fetch_failure(true, false, 0, memory_low());
-      ESP_LOGW(TAG, "update: the connection did not open (%s, %s)", esp_err_to_name(opened), failure.c_str());
+      ESP_LOGW(TAG, "update: step %d, %s: the connection did not open (%s, errno %d, %s; internal free %u, largest %u)", hop, host.c_str(), esp_err_to_name(opened), esp_http_client_get_errno(client),
+               failure.c_str(), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
       esp_http_client_cleanup(client);
       return nullptr;
     }
@@ -244,19 +250,26 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length, st
     moved();   // each answer of a redirect counts as moving
     const int status = esp_http_client_get_status_code(client);
     if (status == 200) return client;
-    char* location = nullptr;
-    const bool redirect = status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
-    if (redirect && esp_http_client_get_header(client, "Location", &location) == ESP_OK && location != nullptr && release_check::redirect_allowed(location)) {
-      url = location;
-      esp_http_client_cleanup(client);
-      continue;
+    if (release_check::is_redirect(status)) {
+      char* location = nullptr;
+      const bool given = esp_http_client_get_header(client, "Location", &location) == ESP_OK && location != nullptr;
+      if (given && release_check::redirect_allowed(location)) {
+        ESP_LOGI(TAG, "update: step %d, %s: sent to %s (%u characters)", hop, host.c_str(), std::string(release_check::host_of(location)).c_str(), static_cast<unsigned>(std::strlen(location)));
+        url = location;
+        esp_http_client_cleanup(client);
+        continue;
+      }
+      // refused: no address, not https, a host that is not GitHub's, or longer than the request buffer holds
+      ESP_LOGW(TAG, "update: step %d, %s: answered %d and sent to a place that is not followed (%s, %u characters)", hop, host.c_str(), status, given ? std::string(release_check::host_of(location)).c_str() : "no address",
+               given ? static_cast<unsigned>(std::strlen(location)) : 0u);
     }
     failure = release_check::fetch_failure(true, true, status, false);
-    ESP_LOGW(TAG, "update: the server answered %d (%s)", status, failure.c_str());
+    ESP_LOGW(TAG, "update: step %d, %s: answered %d (headers %d, %s)", hop, host.c_str(), status, static_cast<int>(length), failure.c_str());
     esp_http_client_cleanup(client);
     return nullptr;
   }
-  failure = "no_answer";
+  failure = "redirect_refused";   // more steps than a download may take
+  ESP_LOGW(TAG, "update: more than %d redirects", release_check::kMaxRedirects);
   return nullptr;
 }
 
