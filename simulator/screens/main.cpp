@@ -203,6 +203,8 @@ struct SimCamera {
   std::vector<std::uint8_t> picture;
 } g_camera;
 
+retry::Phase g_sim_retry = retry::Phase::kIdle;   // the state of the try the refresh icon shows; the scenes set it
+
 const std::vector<std::uint8_t>& made_up_picture() {
   if (!g_camera.picture.empty()) return g_camera.picture;
   g_camera.picture.resize(scan::kGreyBytes);
@@ -540,6 +542,7 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.sd_free = 29803675648ULL;
   load(sim::Scenario::kNormal);
   g_state.cover = {cover::Kind::kOk, 4};   // joined to the Wi-Fi with a strong signal, as the first pictures show it
+  g_state.refresh_ok = true;               // the link runs: the refresh icon is in the header of every picture
   ui::show(ui::Page::kSummary);
   save(directory, language, "summary");
   ui::show(ui::Page::kFlow);
@@ -760,7 +763,34 @@ void take_language(const std::string& directory, const std::string& language) {
     }
     g_state.cover = {cover::Kind::kOk, 4};
     ui::show(ui::Page::kAbout);
-    save_checked(directory, language, "about_wifi");
+    save_checked(directory, language, "about_wifi");   // no backup network set: the block says so and the button is dimmed
+    // the choice of the network by hand: on the main one by itself, and on the backup one chosen by touch
+    g_state.wifi_using = "main";
+    g_state.wifi_prefer = "auto";
+    ui::show(ui::Page::kAbout);
+    save_checked(directory, language, "about_wifi_main");
+    g_state.wifi_using = "backup";
+    g_state.wifi_prefer = "backup";
+    ui::show(ui::Page::kAbout);
+    save_checked(directory, language, "about_wifi_backup");
+    g_state.wifi_using.clear();
+    g_state.wifi_prefer = "auto";
+    // the refresh icon of the header: a try under way, its result (answered, not answered) and the header with the banner of old data, which gets narrower to leave room for it
+    struct Try {
+      retry::Phase phase;
+      const char* scene;
+    };
+    const Try tries[] = {{retry::Phase::kBusy, "refresh_busy"}, {retry::Phase::kOk, "refresh_ok"}, {retry::Phase::kFailed, "refresh_failed"}};
+    for (const Try& attempt : tries) {
+      g_sim_retry = attempt.phase;
+      ui::show(ui::Page::kSummary);
+      save(directory, language, attempt.scene);
+    }
+    g_sim_retry = retry::Phase::kIdle;
+    g_state.link = Link::kStale;
+    ui::show(ui::Page::kSummary);
+    save(directory, language, "refresh_old_data");
+    g_state.link = Link::kOnline;
   }
 
   // the demonstration mode: its own made-up installation (core/demo_plant.hpp) and DEMO on every page
@@ -806,6 +836,8 @@ void take_language(const std::string& directory, const std::string& language) {
 // The setup page with made-up values; nothing is kept.
 ui::Actions setup_actions() {
   ui::Actions actions;
+  actions.refresh = [] {};
+  actions.refresh_state = [] { return g_sim_retry; };
   actions.value = [](const std::string& key) {
     // screen.off is a value set by hand, which its list shows as it is
     return std::string(key == "server.host" ? "192.168.1.10" : key == "server.port" ? "18080" : key == "screen.brightness" ? "80" : key == "screen.animations" ? "on" : key == "screen.off" ? "90" : key == "time.zone" ? "Europe/Madrid"

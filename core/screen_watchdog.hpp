@@ -66,6 +66,13 @@ class ScanHandoff {
     done_ = false;
     return true;
   }
+  // The page stopped waiting: the search is let go, so that the next one can start. An answer that comes later is dropped.
+  void give_up() {
+    std::lock_guard<std::mutex> guard(lock_);
+    running_ = false;
+    done_ = false;
+    answer_ = Result{};
+  }
   bool busy() const {
     std::lock_guard<std::mutex> guard(lock_);
     return running_;

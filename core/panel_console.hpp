@@ -27,6 +27,7 @@ constexpr const char* kConsoleHelp =
     "set server.user NAME | set server.password TEXT | set language en|es|de|fr|it|ja|zh|pt\n"
     "set link on|off | set wifi on|off | set wifi.ssid NAME | set wifi.password TEXT | set update on|off\n"
     "set wifi2.ssid NAME|- | set wifi2.password TEXT (a backup network, used while the main one cannot be joined)\n"
+    "set wifi.prefer auto|main|backup (the network to stay on while it can be joined: auto is the main one first; backup keeps the backup network even with a weak signal and falls back to the main one only while it cannot be joined; used at once)\n"
     "set server.public on|off | set server.public.host NAME|- | set server.public.port N | set server.public.fingerprint HEX|- | set server.public.password TEXT|- (HTTPS, when the house address does not answer)\n"
     "set screen.off SECONDS (0: never) | set update.check on|off | set watchdog on|off | set watchdog.seconds 10-120\n"
     "set rescue on|off (a temporary Wi-Fi network when a fixed address gets no answer) | set rescue.seconds 120-3600\n"
@@ -37,6 +38,7 @@ constexpr const char* kConsoleHelp =
     "set web.push on|off (ARMOR Studio may push a signed firmware image to the other slot; off by default)\n"
     "set can.ack on|off (the CAN checker acknowledges the frames it hears, so that a battery alone with the screen is heard; no frame is sent; off by default)\n"
     "set wifi.powersave on|off (the radio sleeps between beacons; off by default, it delays and drops packets) | set wifi.ht20 on|off (a 20 MHz channel on 2.4 GHz; on by default) | after 'restart'\n"
+    "set diag.heap on|off (diagnostic: walks the whole heap every half minute and logs the first corrupt block; off by default; it costs CPU and stops the other tasks a moment; after 'restart')\n"
     "set wifi.bars DBM,DBM,DBM,DBM (the signal levels of 1 to 4 bars of the coverage icon, each stronger than the last, -100 to -20; default -85,-75,-67,-55)\n"
     "set link.backoff 2-60 (the longest wait in seconds between two turns of the reading link while the server does not answer; default 10)\n"
     "set sd.passwords on|off (an export to the card may also carry the passwords, encrypted with a passphrase; off by default)\n"
@@ -208,6 +210,11 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "wifi.password") return text(config.wifi_password, kMaxWifiPassword);
   if (key == "wifi2.ssid") return text(config.ssid2, kMaxSsid);
   if (key == "wifi2.password") return text(config.wifi_password2, kMaxWifiPassword);
+  if (key == "wifi.prefer") {   // the network the screen stays on while it can join it; used at once
+    if (value != "auto" && value != "main" && value != "backup" && value != "-") return false;
+    config.wifi_prefer = value == "-" ? std::string("auto") : std::string(value);
+    return true;
+  }
   if (key == "update") return switch_value(value, config.update_on);
   if (key == "screen.off") return seconds_value(value, config.screen_off_s);
   if (key == "update.check") return switch_value(value, config.update_check);
@@ -234,6 +241,7 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   // the radio and the reading link (these come before the address of the radio below, which takes every other key that starts with "wifi.")
   if (key == "wifi.powersave") return switch_value(value, config.wifi_ps);
   if (key == "wifi.ht20") return switch_value(value, config.wifi_ht20);
+  if (key == "diag.heap") return switch_value(value, config.diag_heap);
   if (key == "wifi.bars") {
     cover::Bars bars;
     if (!cover::read_bars(value, bars)) return false;
@@ -298,11 +306,11 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "user " + said(config.user) + " password " + held(config.password) + "\n";
   out += "language " + config.language + " link " + on(config.link_on) + " update " + on(config.update_on) + "\n";
   out += "wifi " + std::string(on(config.wifi_on)) + " ssid " + said(config.ssid) + " password " + held(config.wifi_password) + "\n";
-  out += "backup wifi " + said(config.ssid2) + " password " + held(config.wifi_password2) + "\n";
+  out += "backup wifi " + said(config.ssid2) + " password " + held(config.wifi_password2) + " use " + config.wifi_prefer + "\n";
   out += "public address " + std::string(on(config.public_on)) + " " + said(config.public_host) + " port " + std::to_string(config.public_port) + " fingerprint " + said(config.public_fingerprint) + " password " + held(config.public_password) + "\n";
   out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
   out += "watchdog " + std::string(on(config.watchdog_guard)) + " after " + std::to_string(config.watchdog_s) + " s (restarts a frozen screen)\n";
-  out += "wifi power save " + std::string(on(config.wifi_ps)) + " 20 MHz channel " + on(config.wifi_ht20) + " bars at " + config.wifi_bars + " dBm, link backoff up to " + std::to_string(config.link_backoff_s) + " s\n";
+  out += "wifi power save " + std::string(on(config.wifi_ps)) + " 20 MHz channel " + on(config.wifi_ht20) + " bars at " + config.wifi_bars + " dBm, heap check " + on(config.diag_heap) + ", link backoff up to " + std::to_string(config.link_backoff_s) + " s\n";
   out += "rescue network " + std::string(on(config.rescue_on)) + " after " + std::to_string(config.rescue_s) + " s (a fixed address that gets no answer)\n";
   const auto side = [&](const char* name, const IpSettings& s) {
     return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
@@ -343,6 +351,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "wifi.password") return config.wifi_password.empty() ? "" : "*";
   if (key == "wifi2.ssid") return config.ssid2;
   if (key == "wifi2.password") return config.wifi_password2.empty() ? "" : "*";
+  if (key == "wifi.prefer") return config.wifi_prefer;
   if (key == "server.public") return on(config.public_on);
   if (key == "server.public.host") return config.public_host;
   if (key == "server.public.port") return std::to_string(config.public_port);
@@ -367,6 +376,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "can.ack") return on(config.can_ack);
   if (key == "wifi.powersave") return on(config.wifi_ps);
   if (key == "wifi.ht20") return on(config.wifi_ht20);
+  if (key == "diag.heap") return on(config.diag_heap);
   if (key == "wifi.bars") return config.wifi_bars;
   if (key == "link.backoff") return std::to_string(config.link_backoff_s);
   if (key == "screen.brightness") return std::to_string(config.screen_brightness);

@@ -8,7 +8,7 @@
 namespace armor::solarhmi::wifistats {
 
 // Starts the sampling when the radio is on.
-void start(bool wifi_on);
+void start(bool wifi_on, bool heap_check = false);   // heap_check: also walks the whole heap with every memory line (settings: diag.heap)
 
 // A copy of the figures of the last round (empty before the first one).
 cover::Wifi now();

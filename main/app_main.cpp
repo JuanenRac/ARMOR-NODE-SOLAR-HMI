@@ -459,6 +459,7 @@ std::string import_apply(const armor::solarhmi::restore::Preview& preview, std::
   g_edited = preview.next;
   armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   apply_time_zone(g_edited.time_zone);
+  armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // the choice of the network follows at once
   ESP_LOGW(TAG, "settings taken from a file: %u changed, %u passwords replaced%s", static_cast<unsigned>(preview.lines.size()), static_cast<unsigned>(preview.secrets.size()),
            preview.restart ? ", restarting" : "");
   return "";
@@ -609,6 +610,7 @@ armor::solarhmi::web::Sources web_sources() {
     g_edited = next;
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
     apply_time_zone(g_edited.time_zone);
+    armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // the choice of the network follows at once
     return change;
   };
   sources.install = [] { return armor::solarhmi::update_check::install(); };
@@ -662,10 +664,12 @@ armor::solarhmi::ui::State screen_state() {
     std::lock_guard<std::mutex> guard(g_config_lock);
     state.language = g_edited.language;
     state.orders_on = g_edited.battery_orders;
+    state.wifi_prefer = g_edited.wifi_prefer;
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   }
   state.demo = g_config.demo;
   state.configured = state.demo || g_config.server_ready();
+  state.refresh_ok = !state.demo && g_config.link_on && g_config.server_ready();   // the link runs, so a try can be asked for
   state.update_available = armor::solarhmi::update_check::available();
   state.update_state = armor::solarhmi::update_check::state();
   {
@@ -703,7 +707,9 @@ armor::solarhmi::ui::State screen_state() {
       armor::solarhmi::cover::read_bars(g_edited.wifi_bars, bars);   // a text that cannot be read leaves the usual levels
     }
     const armor::solarhmi::cover::Wifi sampled = armor::solarhmi::wifistats::now();
-    state.cover = armor::solarhmi::cover::cover_of(g_config.wifi_on, sampled.joined, sampled.rssi, address[0] != '\0', state.configured && !state.demo && !g_config.demo, view.link == armor::solarhmi::Link::kOnline, bars);
+    static int shown_bars = 0;   // what the icon showed last (the drawing task is the only one here): a bar is lost only when the signal is a few dB under its level
+    state.cover = armor::solarhmi::cover::cover_of(g_config.wifi_on, sampled.joined, sampled.rssi, address[0] != '\0', state.configured && !state.demo && !g_config.demo, view.link == armor::solarhmi::Link::kOnline, bars, shown_bars);
+    shown_bars = state.cover.kind == armor::solarhmi::cover::Kind::kOk || state.cover.kind == armor::solarhmi::cover::Kind::kNoServer ? state.cover.bars : 0;
   }
   state.server_allows = view.orders_enabled;
   state.account_may = view.orders_may;
@@ -712,7 +718,7 @@ armor::solarhmi::ui::State screen_state() {
   if (state.demo) state.orders_on = false;
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
-  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked") + state.update_latest + (state.update_checking ? "|asking" : "") + "|" + state.server_fw_state + state.server_fw_version + "|" + state.wifi_using;
+  const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked") + state.update_latest + (state.update_checking ? "|asking" : "") + "|" + state.server_fw_state + state.server_fw_version + "|" + state.wifi_using + "|" + state.wifi_prefer;
   if (state.address != last_address || view.generation != last_answer || update_now != last_update) {
     last_address = state.address;
     last_answer = view.generation;
@@ -776,6 +782,7 @@ void on_console(const std::string& line) {
     case ConsoleAction::kSave:
       if (!store::save_config(g_edited)) std::printf("could not be saved\n");
       apply_time_zone(g_edited.time_zone);   // the clock follows a change of the zone at once
+      armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // and the choice of the network
       break;
     case ConsoleAction::kShow: {
       std::lock_guard<std::mutex> guard(g_pin_lock);
@@ -941,6 +948,7 @@ void start_screen() {
     }
     const bool saved = armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
     if (saved && key == "time.zone") apply_time_zone(g_edited.time_zone);   // the clock follows at once
+    if (saved && key == "wifi.prefer") armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // so does the network the screen stays on
     if (saved && key == "pin.unlock") {   // the time the settings stay open follows at once, for the open session too
       std::lock_guard<std::mutex> pin(g_pin_lock);
       g_pin.set_policy(armor::solarhmi::pin_policy(g_edited));
@@ -1054,6 +1062,11 @@ void start_screen() {
   // the charts page reads the history of a stack from the server through the same link (and the same session) as the lists
   actions.history_ask = [](const std::string& node, const std::string& device, int minutes) { armor::solarhmi::net::ask_history(node, device, minutes); };
   actions.history_take = [](std::uint32_t known) { return armor::solarhmi::net::history_reply(known); };
+  // the refresh icon: the link tries the server now (no pause) and a radio with no network asks for it again; the state of the try is read from the link
+  actions.refresh = [] {
+    if (armor::solarhmi::net::retry_now()) armor::solarhmi::wifiwatch::rejoin();
+  };
+  actions.refresh_state = [] { return armor::solarhmi::net::retry_phase(); };
 #if CONFIG_SOLAR_WIFI
   actions.wifi_scan = [] { return search_networks(); };
   if (g_config.watchdog_guard) {   // the radio never holds the drawing task: the search runs in a task of its own
@@ -1066,6 +1079,10 @@ void start_screen() {
       return true;
     };
     actions.wifi_scan_take = [](std::vector<armor::solarhmi::ui::WifiNetwork>& out) { return g_scan.take(out); };
+    actions.wifi_scan_cancel = [] {
+      ESP_LOGW(TAG, "the search of Wi-Fi networks gave no answer in 15 s: it is let go (%s)", armor::solarhmi::crash::memory_line().c_str());
+      g_scan.give_up();
+    };
   }
 #endif
   if (g_camera) {   // reading the QR of a battery label: the camera runs in a task of its own only while its view is open
@@ -1174,7 +1191,7 @@ extern "C" void app_main(void) {
     const esp_err_t wifi = solar_wifi_start(g_config.ssid.c_str(), g_config.wifi_password.c_str(), armor::solarhmi::fixed_usable(g_config.wifi_net) ? &wifi_fixed : nullptr);
     g_wifi = wifi == ESP_OK ? std::string("joining") : std::string("error: ") + esp_err_to_name(wifi);
     network_layer = network_layer || wifi == ESP_OK;
-    if (wifi == ESP_OK) armor::solarhmi::wifistats::start(true);   // the signal, the channel and the cuts, read by a task of its own for the coverage icon and the About page
+    if (wifi == ESP_OK) armor::solarhmi::wifistats::start(true, g_config.diag_heap);   // the signal, the channel and the cuts, read by a task of its own for the coverage icon and the About page
   } else {
     g_wifi = "off";
   }

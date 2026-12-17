@@ -168,7 +168,14 @@ void test_the_settings() {
   CHECK(read_config("{\"link_backoff_s\":1}").link_backoff_s == 10 && read_config("{\"link_backoff_s\":999}").link_backoff_s == 10);
   CHECK(read_config("{\"wifi_bars\":\"-50,-60,-70,-80\"}").wifi_bars == cover::kDefaultBars);
   CHECK(read_config("{\"wifi_bars\":\"-90, -80, -70, -60\"}").wifi_bars == "-90,-80,-70,-60");
-  CHECK(config_summary(config, false).find("wifi power save on 20 MHz channel off bars at -88,-78,-68,-58 dBm, link backoff up to 30 s") != std::string::npos);
+  CHECK(config_summary(config, false).find("wifi power save on 20 MHz channel off bars at -88,-78,-68,-58 dBm, heap check off, link backoff up to 30 s") != std::string::npos);
+  // the diagnostic heap check: off by default, kept in the file, set from the console, never from the web
+  CHECK(!defaults.diag_heap && !empty.diag_heap);
+  CHECK(console_line(config, "set diag.heap on").action == ConsoleAction::kSave && config.diag_heap && screen_value(config, "diag.heap") == "on");
+  CHECK(read_config(config_json(config)).diag_heap);
+  CHECK(console_line(config, "set diag.heap maybe").action != ConsoleAction::kSave && config.diag_heap);
+  CHECK(console_line(config, "set diag.heap off").action == ConsoleAction::kSave && !config.diag_heap);
+  CHECK(std::string(kConsoleHelp).find("set diag.heap") != std::string::npos);
   CHECK(std::string(kConsoleHelp).find("set wifi.powersave") != std::string::npos && std::string(kConsoleHelp).find("set link.backoff") != std::string::npos);
 }
 

@@ -46,6 +46,10 @@ View g_view;                              // under g_lock
 std::int64_t g_last_answer_ms = -1;       // under g_lock
 std::atomic<const char*> g_result{"off"};
 std::atomic<unsigned> g_failed_turns{0};   // turns in a row that got no answer from the server
+// the refresh icon: the touch is in the drawing task, the turns are in the link task, so the state of the try is under its own lock and the wake-up is a task notification
+std::mutex g_retry_lock;
+retry::Retry g_retry;                      // under g_retry_lock
+std::atomic<TaskHandle_t> g_task{nullptr}; // the link task, set by itself when it starts
 // the history the page of charts asked for; all of it under g_lock
 struct HistoryAsk {
   std::string node, device;
@@ -281,6 +285,7 @@ void run_service(PanelSession& session, Connection& connection) {
 }
 
 void task(void*) {
+  g_task.store(xTaskGetCurrentTaskHandle());
   // a session and a connection of its own for each address: a cookie or a password of one never goes to the other
   const bool outside_usable = route::public_usable(g_config);
   if (g_config.public_on && !outside_usable) ESP_LOGW(TAG, "the public address is not used: %s", route::public_refusal(g_config));
@@ -332,6 +337,10 @@ void task(void*) {
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
     chooser.ended(now_ms(), result != LinkResult::kNoServer);
+    {
+      std::lock_guard<std::mutex> guard(g_retry_lock);
+      g_retry.ended(started, now_ms(), result == LinkResult::kOk);   // the try a person asked for comes out with the first turn that began after the touch
+    }
     g_remote.store(chooser.on_public());
     const char* said = to_outside && result == LinkResult::kOk ? "reading (public address)" : name_of(result);
     if (said != g_result.load()) ESP_LOGI(TAG, "%s", said);
@@ -354,7 +363,7 @@ void task(void*) {
     // after turns with no answer the wait grows up to the limit of the settings, so that a weak network is not asked again and again
     const std::int64_t wait = backoff::wait_ms(failed, kTurnMs, static_cast<std::int64_t>(g_config.link_backoff_s) * 1000);
     if (failed > 0) ESP_LOGW(TAG, "no answer, turn %u in a row: the next try in %lld ms", failed, static_cast<long long>(wait));
-    vTaskDelay(pdMS_TO_TICKS(wait));
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait));   // the pause, cut short by the refresh icon
   }
 }
 
@@ -375,6 +384,30 @@ bool start(const PanelConfig& config, bool (*online)()) {
   const bool made = psram::start_task(task, "solar-link", 12288, nullptr, 4);   // no flash in this task: its stack is in the external RAM
   g_running.store(made);
   return made;
+}
+
+bool retry_now() {
+  const TaskHandle_t task_handle = g_task.load();
+  if (g_demo.load() || !g_running.load() || task_handle == nullptr) return false;
+  {
+    std::lock_guard<std::mutex> guard(g_retry_lock);
+    if (!g_retry.begin(now_ms())) return false;   // one is already under way
+  }
+  g_failed_turns.store(0);   // the pause grows again from its start
+  xTaskNotifyGive(task_handle);
+  return true;
+}
+
+void wake() {
+  const TaskHandle_t task_handle = g_task.load();
+  if (g_demo.load() || !g_running.load() || task_handle == nullptr) return;
+  g_failed_turns.store(0);
+  xTaskNotifyGive(task_handle);
+}
+
+retry::Phase retry_phase() {
+  std::lock_guard<std::mutex> guard(g_retry_lock);
+  return g_retry.phase(now_ms());
 }
 
 View view(std::uint32_t known_generation) {

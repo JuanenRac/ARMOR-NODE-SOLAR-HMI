@@ -43,6 +43,7 @@ struct PanelConfig {
   std::string wifi_password;
   std::string ssid2;                // the backup network (core/wifi_fallback.hpp); "" : none
   std::string wifi_password2;
+  std::string wifi_prefer = "auto"; // which of the two networks the screen stays on while it can join it: "auto" (the main one first), "main" or "backup" (core/wifi_fallback.hpp); used at once
   bool public_on = false;           // a public address of the server, used when the house one does not answer (core/server_route.hpp); off by default
   std::string public_host;
   int public_port = 443;            // always HTTPS
@@ -87,7 +88,8 @@ struct PanelConfig {
   int pin_lock_s = 60;              // the first lock, in seconds (10 to 3600); each following one doubles up to fifteen minutes; read at the start
   bool battery_orders = false;      // send the order that resets the counters of a battery; off by default, turned on only at the screen with the PIN (never from the console or the web)
   bool wifi_ps = false;             // the radio sleeps between beacons to save power (the power save of the Wi-Fi); off by default, because a screen on the wall is powered and the sleep drops and delays packets; read at the start
-  bool wifi_ht20 = true;            // the radio uses a 20 MHz channel on 2.4 GHz (more robust in a busy band); off: the driver chooses; read at the start
+  bool diag_heap = false;           // diagnostic: every half minute the whole heap is walked and the first corrupt block is logged; read at the start; costs CPU and stops the other tasks a moment
+  bool wifi_ht20 = true;           // the radio uses a 20 MHz channel on 2.4 GHz (more robust in a busy band); off: the driver chooses; read at the start
   int link_backoff_s = backoff::kDefaultCapS;   // the longest wait between two turns of the reading link while the server does not answer (2 to 60 seconds)
   std::string wifi_bars = cover::kDefaultBars;  // the four signal levels (dBm) that make 1 to 4 bars of the coverage icon, "-85,-75,-67,-55"
 
@@ -189,6 +191,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("wifi_password", config.wifi_password)
       .field("ssid2", config.ssid2)
       .field("wifi_password2", config.wifi_password2)
+      .field("wifi_prefer", config.wifi_prefer)
       .field("public_on", config.public_on)
       .field("public_host", config.public_host)
       .field("public_port", config.public_port)
@@ -242,6 +245,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("service_default_min", config.service_default_min)
       .field("wifi_ps", config.wifi_ps)
       .field("wifi_ht20", config.wifi_ht20)
+      .field("diag_heap", config.diag_heap)
       .field("link_backoff_s", config.link_backoff_s)
       .field("wifi_bars", config.wifi_bars)
       .end_object();
@@ -272,6 +276,8 @@ inline PanelConfig read_config(std::string_view text) {
   config.wifi_password = bounded("wifi_password", kMaxWifiPassword);
   config.ssid2 = bounded("ssid2", kMaxSsid);
   config.wifi_password2 = bounded("wifi_password2", kMaxWifiPassword);
+  config.wifi_prefer = document.string_or("wifi_prefer", "auto");   // a document of an older image has none; anything but main or backup is "auto"
+  if (config.wifi_prefer != "main" && config.wifi_prefer != "backup") config.wifi_prefer = "auto";
   config.public_on = document.bool_or("public_on", false);
   config.public_host = bounded("public_host", kMaxHost);
   if (!config.public_host.empty() && !valid_host(config.public_host)) config.public_host.clear();
@@ -330,6 +336,7 @@ inline PanelConfig read_config(std::string_view text) {
   // the Wi-Fi and link settings: a document of an older image has none and gets the defaults; a value out of range or not readable is the default too
   config.wifi_ps = document.bool_or("wifi_ps", false);
   config.wifi_ht20 = document.bool_or("wifi_ht20", true);
+  config.diag_heap = document.bool_or("diag_heap", false);
   config.link_backoff_s = static_cast<int>(document.integer_or("link_backoff_s", backoff::kDefaultCapS, backoff::kMinCapS, backoff::kMaxCapS));
   config.wifi_bars = bounded("wifi_bars", 40);
   cover::Bars bars;

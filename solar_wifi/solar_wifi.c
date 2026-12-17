@@ -104,7 +104,13 @@ static void on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
         waiting = esp_timer_start_once(s_retry_timer, (uint64_t)wait * 1000u) == ESP_OK;
       }
       if (!waiting) esp_wifi_connect();   // no timer: as it was, at once
+    } else {
+      ESP_LOGW(TAG, "radio event: disconnected (reason %d) %s, not counted as a cut (up %lld s)", event != NULL ? (int)event->reason : 0, s_scanning ? "during a search" : "while no network is asked for", (long long)(esp_timer_get_time() / 1000000));
     }
+  } else if (base == WIFI_EVENT && id != WIFI_EVENT_STA_START && id != WIFI_EVENT_STA_CONNECTED && id != WIFI_EVENT_STA_DISCONNECTED) {
+    // every other event of the radio stack that the esp_hosted library of the C6 passes on (the low signal, the lost beacons, the end of a search...): its number and when it came, to tell a
+    // short loss of the signal from a cut in the log of a board
+    ESP_LOGI(TAG, "radio event %d (up %lld s)", (int)id, (long long)(esp_timer_get_time() / 1000000));
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     const ip_event_got_ip_t* event = (const ip_event_got_ip_t*)data;
     char text[20];
@@ -351,7 +357,16 @@ esp_err_t solar_wifi_status(solar_wifi_status_t* out) {
   if (!s_started) return ESP_ERR_INVALID_STATE;
   wifi_ap_record_t record = {0};
   const esp_err_t error = esp_wifi_sta_get_ap_info(&record);
+  // The answer of the radio chip across the SDIO link can fail for a moment while the network is still joined: the reason is written once for each change, so that the log of a board
+  // tells a failed question (here) from a real cut ("network cut" above). The coverage icon holds the last good signal meanwhile (core/wifi_smooth.hpp).
+  static esp_err_t s_last_info_error = ESP_OK;
+  if (error != s_last_info_error) {
+    s_last_info_error = error;
+    if (error != ESP_OK) ESP_LOGW(TAG, "the radio could not tell the network and the signal: %s (up %lld s)", esp_err_to_name(error), (long long)(esp_timer_get_time() / 1000000));
+    else ESP_LOGI(TAG, "the radio tells the network and the signal again");
+  }
   if (error != ESP_OK) return ESP_ERR_INVALID_STATE;
+  if (record.rssi >= 0) ESP_LOGW(TAG, "the radio gave a signal of %d dBm for a joined network: not a reading", (int)record.rssi);
   out->rssi = record.rssi;
   out->channel = record.primary;
   strlcpy(out->ssid, (const char*)record.ssid, sizeof out->ssid);

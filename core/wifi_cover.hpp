@@ -64,6 +64,15 @@ inline int bars_of(int rssi_dbm, const Bars& bars) {
   return count;
 }
 
+// The bars with a margin so that a signal on the line between two levels does not flicker: a bar is lost only when the signal is more than `kHysteresisDb` below its level, and
+// gained as soon as it reaches it. `previous` is what the icon showed before. A signal not measured (0 or above) is no bars at once.
+constexpr int kHysteresisDb = 3;
+inline int steady_bars(int rssi_dbm, const Bars& bars, int previous) {
+  const int now = bars_of(rssi_dbm, bars);
+  if (rssi_dbm >= 0 || now >= previous) return now;
+  return bars_of(rssi_dbm + kHysteresisDb, bars) >= previous ? previous : now;
+}
+
 // What the icon says.
 enum class Kind {
   kOff,            // the Wi-Fi is switched off (or this image has no radio): empty bars, struck out in grey
@@ -82,7 +91,8 @@ struct Cover {
 
 // `ethernet_up`: the cable has an address (it keeps the default route while it has one). `server_expected`: a server is set up and being read; `server_answers`: its last turn was
 // answered recently (the link is not old).
-inline Cover cover_of(bool wifi_on, bool joined, int rssi_dbm, bool ethernet_up, bool server_expected, bool server_answers, const Bars& bars) {
+// `previous_bars`: what the icon showed before (-1: nothing, the bars are the signal as it is), for the margin of steady_bars.
+inline Cover cover_of(bool wifi_on, bool joined, int rssi_dbm, bool ethernet_up, bool server_expected, bool server_answers, const Bars& bars, int previous_bars = -1) {
   Cover out;
   if (ethernet_up) {
     out.kind = Kind::kEthernet;
@@ -93,7 +103,7 @@ inline Cover cover_of(bool wifi_on, bool joined, int rssi_dbm, bool ethernet_up,
     out.kind = Kind::kDisconnected;
     return out;
   }
-  out.bars = bars_of(rssi_dbm, bars);
+  out.bars = previous_bars < 0 ? bars_of(rssi_dbm, bars) : steady_bars(rssi_dbm, bars, previous_bars);
   out.kind = server_expected && !server_answers ? Kind::kNoServer : Kind::kOk;
   return out;
 }

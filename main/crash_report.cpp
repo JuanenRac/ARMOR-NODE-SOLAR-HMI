@@ -15,6 +15,9 @@
 #include "esp_core_dump.h"
 #include "esp_log.h"
 #include "esp_partition.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
@@ -32,9 +35,30 @@ std::atomic<std::uint32_t> g_failed{0}, g_failed_bytes{0}, g_failed_caps{0};
 std::atomic<const char*> g_failed_where{nullptr};
 std::string g_last_end;
 
+// The first failure is kept whole (who asked, how much, from where, how long after the start): it says what began the shortage, the later ones only count.
+struct FirstFailure {
+  std::atomic<bool> ready{false};
+  std::uint32_t bytes = 0, caps = 0, free_dma = 0, largest_dma = 0, uptime_s = 0;
+  const char* where = nullptr;
+  char task[16] = {0};
+};
+FirstFailure g_first;
+
 // Called by the allocator itself: it only counts, the log line is written later.
 void on_failed(std::size_t size, std::uint32_t caps, const char* where) {
-  g_failed.fetch_add(1);
+  if (g_failed.fetch_add(1) == 0) {
+    g_first.bytes = static_cast<std::uint32_t>(size);
+    g_first.caps = caps;
+    g_first.where = where;
+    g_first.uptime_s = static_cast<std::uint32_t>(esp_timer_get_time() / 1000000);
+    g_first.free_dma = static_cast<std::uint32_t>(heap_caps_get_free_size(MALLOC_CAP_DMA));
+    g_first.largest_dma = static_cast<std::uint32_t>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA));
+    if (xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+      const char* name = pcTaskGetName(nullptr);
+      if (name != nullptr) std::snprintf(g_first.task, sizeof g_first.task, "%s", name);
+    }
+    g_first.ready.store(true);
+  }
   g_failed_bytes.store(static_cast<std::uint32_t>(size));
   g_failed_caps.store(caps);
   g_failed_where.store(where);
@@ -88,6 +112,13 @@ void watch(unsigned uptime_s) {
   now.failed_bytes = g_failed_bytes.load();
   seal(now);
   g_kept = now;
+  static bool first_told = false;
+  if (!first_told && g_first.ready.load()) {
+    first_told = true;
+    ESP_LOGW(TAG, "memory: the FIRST failed allocation, %u s after the start: %u bytes, caps 0x%x, asked in task '%s', by %s; the DMA memory then had %u KB free, largest block %u KB",
+             static_cast<unsigned>(g_first.uptime_s), static_cast<unsigned>(g_first.bytes), static_cast<unsigned>(g_first.caps), g_first.task[0] != '\0' ? g_first.task : "?",
+             g_first.where != nullptr ? g_first.where : "?", static_cast<unsigned>(g_first.free_dma >> 10), static_cast<unsigned>(g_first.largest_dma >> 10));
+  }
   if (now.failed != told) {
     const char* where = g_failed_where.load();
     ESP_LOGW(TAG, "memory: %u allocations failed since the start (%u new), the last of %u bytes, caps 0x%x, in %s", static_cast<unsigned>(now.failed), static_cast<unsigned>(now.failed - told),
@@ -102,6 +133,23 @@ std::string memory_line() {
                 static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA) >> 10), static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) >> 10),
                 static_cast<unsigned>(g_failed.load()));
   return text;
+}
+
+std::string memory_detail() {
+  char text[200];
+  std::snprintf(text, sizeof text, "internal free %u KB (largest %u KB), DMA free %u KB (largest %u KB), external free %u KB (largest %u KB), least internal %u KB, failed %u",
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) >> 10), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) >> 10),
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_DMA) >> 10), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_DMA) >> 10),
+                static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) >> 10), static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) >> 10),
+                static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) >> 10), static_cast<unsigned>(g_failed.load()));
+  return text;
+}
+
+bool heap_check() {
+  // true = print the first corrupt block (its address, size and the check that failed) to the console
+  const bool whole = heap_caps_check_integrity_all(true);
+  if (!whole) ESP_LOGE(TAG, "heap: a heap block is CORRUPT (see the lines above for its address and size); %s", memory_detail().c_str());
+  return whole;
 }
 
 std::string last_end() { return g_last_end; }

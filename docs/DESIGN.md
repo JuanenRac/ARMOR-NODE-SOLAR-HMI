@@ -63,6 +63,31 @@ between the state of the link and the clock (`core/wifi_cover.hpp`): four bars l
 the radio is off (grey) or not joined (red), a warning triangle when it is joined but the server does not answer, and a LAN plug when the cable carries the traffic. A touch on it opens
 About, and Back returns to the page it was on. None of this is tried on a board.
 
+The signal the icon is drawn from is steadied (`core/wifi_smooth.hpp`, `steady_bars` in `core/wifi_cover.hpp`): the radio chip is asked across the SDIO link and a question can fail or
+answer 0 for a moment while the network is still joined, which showed the icon with no bars and back. The signal is the mean of the last four readings; a reading that fails while the
+network still has its address is replaced by the last good one for 15 seconds; a bar is lost only when the signal is 3 dB under its level. A real cut takes the address away at once
+(`solar_wifi.c`) and is shown at once as not joined, with nothing held. The log of a board says why a reading failed (once for each change), writes every radio event with its number
+and the uptime, and a disconnection that is not counted as a cut, to tell a failed question from a cut. None of this is tried on a board.
+
+### Choosing the Wi-Fi network by hand
+
+The rules are in `core/wifi_fallback.hpp` and applied by `main/wifi_watch.cpp`. By default (`wifi.prefer` = `auto`) the main network is the home one: the backup network is taken only
+when the main one has not been joined for 30 seconds, and the screen goes back when the main one is on the air. A main network that is joined with a very weak signal never lets
+go, so the backup one is never tried. `wifi.prefer` = `backup` makes the backup network the home one: it is asked for at once, kept while it can be joined whatever its signal, and
+the main network is only the rescue (taken after 30 seconds without a join, the backup one looked for every minute, less and less often while it is seen and cannot be joined). `main`
+asks for the main network at once and behaves as `auto` after it. A choice never leaves the screen without a network. The setting is used at once (no restart), is saved with the others
+(file, export to the card, web access, console `set wifi.prefer auto|main|backup`) and read by the watch at the start. The About page, opened by the coverage icon, shows the network
+asked for, its name and signal and how it was chosen, and has one button for the other one; there is no PIN for it, because it only picks between two networks already set up. With no
+backup network the page says so and the button does nothing. Not tried on a board.
+
+### The refresh icon
+
+Left of the coverage icon (and only while the screen reads a server) a refresh icon asks for a try now. The state of the try is `core/manual_retry.hpp` (idle, under way, answered, not
+answered; one at a time; a turn that began before the touch does not count; a try with no turn is told as failed after 25 seconds; the result stays four seconds). The link task
+(`main/link.cpp`) waits between turns on a task notification, so the touch cuts the growing pause short; the drawing task only takes the state under a lock of its own. When the radio has
+no address the Wi-Fi watch task (`main/wifi_watch.cpp`, now also started on a screen with no backup network) asks it to join its network again and starts its wait over. Only the icon is
+drawn again while it tries (blue arrows and a small bar that runs under them), then a tick or a cross. Not tried on a board.
+
 ### Settings to the card and back
 
 The export (firmware page of the screen, Files page of the web access) writes a new folder `/armor-export/<date-time>` (or `/armor-export/up-<seconds since the start>` while the
@@ -273,6 +298,14 @@ What stays, and why:
 | Static variables (`.data` and `.bss`, about 38.6 KB in the build) | `.data` cannot move; putting `.bss` outside needs a setting that makes a board whose external RAM does not answer stop at the start instead of saying so |
 
 `tests/check_task_stacks.py` fails when a task is added without a decision or a setting of the above is lost; `tools/build_firmware.sh` writes the size report of each image and fails above 48 KB of static data. The figures of the board are in its log (`memory after ...`); the gain of the two stacks has not been measured on one.
+
+### The memory of the radio transfers
+
+The log of a screen whose Wi-Fi stopped showed the largest free block of internal DMA memory at 1 KB and thousands of failed allocations, with esp-hosted reporting that the radio chip granted no credits. esp-hosted takes the buffers of its SDIO transfers (the aggregate written to the radio and each read from it) with `eh_host_port_dma_alloc_aligned`; with `CONFIG_EH_HOST_PORT_DMA_PREFER_SPIRAM=y` (in `sdkconfig.defaults`) it asks for DMA-capable external RAM first, aligned to a whole cache line as the SDMMC driver needs for a buffer there, and falls back to the internal DMA memory. Not verified on a board; setting it back to `n` restores the old behaviour. Stacks, the buffers of the Ethernet and the display, and everything that asks for internal memory by name stay where they were.
+
+What to read in the log: the Wi-Fi sampling task writes `memory: internal free ..., DMA free ... (largest ...), external free ...` every half minute; `solar-crash` writes once the first allocation that failed (size, flags, task, caller, uptime, and the DMA memory left at that moment), which says what began the shortage. The setting `diag.heap` (console and settings file, off by default, read at the start) also walks the whole heap every half minute and logs the first corrupt block; for a diagnostic build a commented `CONFIG_HEAP_POISONING_COMPREHENSIVE` line of `sdkconfig.defaults` adds guard bytes to every allocation, at the price of internal RAM and CPU. A search of Wi-Fi networks that gets no answer is let go after 15 s (`ScanHandoff::give_up`), so a stalled radio never leaves the page on "searching".
+
+The Wi-Fi sampling task also writes the times of a start (`timeline:` lines: the address, the first answer of the server) and, when the address appears, asks the reading link for a turn at once (`net::wake`).
 
 ## Spoken messages
 
