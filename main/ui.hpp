@@ -40,6 +40,7 @@ struct State {
   std::uint32_t generation = 0;   // goes up with every new answer, so that the screen knows when to draw again
   Link link = Link::kNever;
   Thresholds limits;
+  int alarm_forget_s = 60;        // how long an alarm may be away before its "seen for" time starts again (setting alarm.forget)
   bool server_allows = false;     // the server's switch for battery operations from a screen
   bool account_may = false;       // the server says this account may ask
   bool account_no_pin = false;    // and if not, that only its PIN on the server is missing
@@ -212,7 +213,7 @@ struct Actions {
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
 // firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts, kEnergy };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kAlarmDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts, kEnergy };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
