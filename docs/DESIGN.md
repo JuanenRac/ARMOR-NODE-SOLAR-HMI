@@ -34,6 +34,10 @@ The server does not keep a list of alarms: the screen works them out from each a
 - **Sound:** the beeps and the spoken message of an alarm are the ones of `core/audio_plan.hpp`, played once when an alarm begins or when there are more of them than before, and the sign of the level is the same icon and word everywhere (list, detail, batteries, cells).
 - **Not tried on a board:** the touch on the list and the detail page are drawn and checked by the simulator and the host tests only.
 
+## The levels of the alarms are settings
+
+What was fixed in the code is read from the settings file (`core/panel_config.hpp`, `thresholds_of`): the cell levels (`alarm_cell_high_mv`, `alarm_cell_low_mv`), the gap between cells (`alarm_spread_mv`), the temperatures (`alarm_temp_high_c`, `alarm_temp_low_c`), the low charge (`alarm_soc_low_percent`) and the margin of the coverage icon (`wifi_hysteresis_db`). The starting values are the old ones (3550 and 2900 mV, 100 mV, 55 and 0 degrees, 20 %, 3 dB); a value out of its range, or a low level that is not under its high one, is read as the starting values. They are set at the serial console (`set alarm.cell_high 3600`, `help` lists them, `config` shows them) and apply to the pages and to the alarm list of the screen (the server's own alarm levels are its business, in Studio). The timing of the Wi-Fi watcher (how long a network may fail to join) stays in the code for now.
+
 ## Reading a battery label with the camera
 
 The board has a front camera (OV02C10 on MIPI-CSI, its SCCB on the I2C bus of the touch panel, no reset or power-down pin). At the start the screen only asks the sensor for its id (`main/camera.cpp`, sharing the handle of the bus the touch uses, at 100 kHz); when it does not answer, or answers as another sensor, the reason goes to the log and to the board check (row Camera) and no Scan button is shown. `SOLAR_CAMERA` (on by default) turns the look off.
