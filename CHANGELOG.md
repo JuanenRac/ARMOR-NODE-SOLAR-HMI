@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.2.9] - Alarm detail, energy page, cell charts, a steadier Wi-Fi link with a hand-picked network, battery notices and spoken alarms
+
+- **In short:** alarms (a detail page, the battery notices of the server, spoken alarms, levels that are settings); energy (an energy page and charts of the cells); Wi-Fi (a network chosen by hand, a refresh icon, a steadier link and radio memory); the microSD card (delete files, spoken messages); tests and CI (a coverage floor and host tests for the protocol drivers).
+- The README files were regenerated: the version and the number of host test programs follow the code.
 - **Host tests for the protocol drivers and the readers that had the least coverage:** seven new test programs run frames and texts made in the test through the Modbus driver (the three register maps, the layout guard, refusals, wrong CRC and wrong length), the VE.Direct drivers (text blocks of a monitor, a charger and an inverter, and the hexadecimal monitor), the RS485 Pylontech driver (a master and batteries at their own addresses, limits, parameters, maker, serial numbers, alarms, questions given up on), the PI18 and PI17 dialects, the book of replies, the console texts of a battery (cells table, `stat` counters, event log, `pwr` with the transistor column) and the rows of a device's detail page. The fuzz runs use a fixed seed. The floor of `docs/coverage_threshold.json` was raised to 96.6 % of the lines and 82.0 % of the branches (the run of the workflow measures 96.7 % and 82.1 %).
 
 - **A floor for the test coverage of `core/` and `simulator/`:** the workflow `coverage-floor.yml` builds the host tests with gcov counters, runs them and fails when the lines or the branches they execute fall below the floor in `docs/coverage_threshold.json` (92.2 % of the lines and 76.0 % of the branches, measured by a run of the workflow). A new test program, `test_battery_info`, tries the serial number, the chip and the bootloader text of a battery, which no test reached before.
