@@ -2853,8 +2853,8 @@ void draw_cell_tile(int x, int y, const CellTile& tile, const CellPlots& plots) 
   if (tile.fault) mark(card, 214, 0, 28, Level::kAlarm, false);
 
   lv_obj_t* chart = lv_chart_create(card);
-  lv_obj_set_pos(chart, 4, 26);
-  lv_obj_set_size(chart, kCellTileW - 8, 42);
+  lv_obj_set_pos(chart, 4, 24);
+  lv_obj_set_size(chart, kCellTileW - 8, 38);
   lv_obj_set_style_bg_opa(chart, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(chart, 0, 0);
   lv_obj_set_style_radius(chart, 0, 0);
@@ -2884,7 +2884,7 @@ void draw_cell_tile(int x, int y, const CellTile& tile, const CellPlots& plots) 
   }
   lv_chart_refresh(chart);
   if (tile.stats.any)
-    label(card, 8, 70, 228, word("min") + " " + format_axis(tile.stats.min, decimals) + "   " + word("max") + " " + format_axis(tile.stats.max, decimals), Size::kSmall, kSoft);
+    label(card, 8, 64, 224, word("min") + " " + format_axis(tile.stats.min, decimals) + "   " + word("max") + " " + format_axis(tile.stats.max, decimals), Size::kSmall, kSoft);
 }
 
 void page_cell_charts() {
@@ -2900,14 +2900,14 @@ void page_cell_charts() {
   const bool have = cells_are_current() && !g_cells_history.empty();
   const CellPlots plots = have ? make_cell_plots(g_cells_history, range_minutes(), g_state.limits) : CellPlots{};
   button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, on_back_cell_charts, 0);
-  label(g_content, 156, 6, 520, word("cell_charts") + " - " + word("module") + " " + std::to_string(module->n), Size::kSmall, kInk);
+  label(g_content, 156, 6, 464, word("cell_charts") + " - " + word("module") + " " + std::to_string(module->n), Size::kSmall, kInk);
   const bool old_picture = g_cells_failed && have;   // the old picture says why it is old; otherwise the line says what the charts are
-  label(g_content, 156, 30, 520, word(old_picture ? history_error_key(g_cells_result) : "cell_charts_help"), Size::kSmall, old_picture ? kWarn : kSoft);
+  label(g_content, 156, 30, 464, word(old_picture ? history_error_key(g_cells_result) : "cell_charts_help"), Size::kSmall, old_picture ? kWarn : kSoft);
   for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {   // the same five ranges as the charts of the stack, the last ending 8 px from the right edge
     const bool here = i == g_range;
     const int minutes = kRangeMinutes[i];
     const std::string shown = range_in_days(minutes) ? text::fill(word("range_days"), std::to_string(minutes / 1440)) : text::fill(word("range_hours"), std::to_string(minutes / 60));
-    button(g_content, 690 + static_cast<int>(i) * 66, 6, 62, 48, shown, here ? kAccent : kPanel, on_cells_range, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+    button(g_content, 630 + static_cast<int>(i) * 76, 6, 74, 48, shown, here ? kAccent : kPanel, on_cells_range, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
   }
   if (!have || !plots.any) {
     // nothing to draw: say why, in the place of the charts
