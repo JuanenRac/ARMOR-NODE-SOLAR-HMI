@@ -3521,7 +3521,7 @@ void wifi_choice(const std::vector<std::pair<std::string, std::string>>& about) 
 
 // The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.
 void page_about() {
-  brand::emblem(g_content, 170, 104, 280, animations_on());   // smaller than before and higher: the left column also holds the choice of the Wi-Fi network
+  brand::emblem(g_content, 170, 96, 240, animations_on());   // smaller than before and higher: the left column also holds the choice of the Wi-Fi network
   const std::vector<std::pair<std::string, std::string>> about = g_actions.about ? g_actions.about() : std::vector<std::pair<std::string, std::string>>{};
   wifi_choice(about);
   button(g_content, 12, 340, 316, 56, word("back"), kPanelHigh, on_about_back, 0, Size::kSmall);
