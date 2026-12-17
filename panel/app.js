@@ -731,6 +731,7 @@ function settingsForm(title, data, fields) {
     let view;
     if (kind === 'switch') control = choice([['on', t('on')], ['off', t('off')]], before);
     else if (kind === 'language') control = choice(LANGUAGES.map((code) => [code, LANGUAGE_NAMES[code]]), before);
+    else if (kind === 'prefer') control = choice([['auto', t('wifi_prefer_auto')], ['main', t('wifi_prefer_main')], ['backup', t('wifi_prefer_backup')]], before);
     else if (kind === 'zone') control = choice(data.zones.map((z) => [z.id, z.label]), before);
     else if (NUMBERS[kind]) control = numberChoice(kind, before);
     else if (kind === 'secret') {
@@ -772,7 +773,7 @@ function networkPage(data, addresses) {
     card(t('address'), list([['Ethernet', addresses.ethernet.address], ['Wi-Fi', addresses.wifi.address],
       ...(addresses.wifi_using ? [[t('backup_wifi'), t(addresses.wifi_using === 'backup' ? 'wifi_on_backup' : 'wifi_on_main')]] : [])])),
     settingsForm('Wi-Fi', data, [['wifi', 'enabled', 'switch'], ['wifi.ssid', 'network_name'], ['wifi.password', 'password', 'secret']]),
-    settingsForm(t('backup_wifi'), data, [['wifi2.ssid', 'network_name'], ['wifi2.password', 'password', 'secret']]),
+    settingsForm(t('backup_wifi'), data, [['wifi2.ssid', 'network_name'], ['wifi2.password', 'password', 'secret'], ['wifi.prefer', 'wifi_prefer', 'prefer']]),
     settingsForm('Ethernet', data, addressFields('eth')),
     settingsForm('Wi-Fi IP', data, addressFields('wifi')),
     settingsForm(t('rescue_network'), data, [['rescue', 'enabled', 'switch'], ['rescue.seconds', 'seconds', 'rescue']]),

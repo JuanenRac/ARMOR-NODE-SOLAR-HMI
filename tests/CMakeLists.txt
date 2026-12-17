@@ -213,3 +213,7 @@ add_test(NAME test_order_log COMMAND test_order_log)
 add_executable(test_wifi_cover test_wifi_cover.cpp)
 target_include_directories(test_wifi_cover PRIVATE "${CORE}" "${CMAKE_CURRENT_SOURCE_DIR}/../solar_wifi/include")
 add_test(NAME test_wifi_cover COMMAND test_wifi_cover)
+# the choice of the Wi-Fi network by hand (wifi.prefer: the rules of the watch, the settings, the console and the web), the state of the refresh icon, the steady signal of the coverage icon and their words
+add_executable(test_wifi_prefer test_wifi_prefer.cpp)
+target_include_directories(test_wifi_prefer PRIVATE "${CORE}")
+add_test(NAME test_wifi_prefer COMMAND test_wifi_prefer)

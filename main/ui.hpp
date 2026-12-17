@@ -13,6 +13,7 @@
 #include "battery_order.hpp"
 #include "config_import.hpp"
 #include "fw_prepare.hpp"
+#include "manual_retry.hpp"
 #include "web_api.hpp"
 #include "web_board.hpp"
 #include "pin_gate.hpp"
@@ -60,6 +61,8 @@ struct State {
   battery::State board_battery;                     // the battery of the screen itself (main/battery.hpp)
   std::string server_fw_state, server_fw_version;   // the newer firmware of the ARMOR server (main/server_firmware.hpp)
   std::string wifi_using;                           // "" without a backup network; "main" or "backup"
+  std::string wifi_prefer = "auto";                 // the choice of a person (setting wifi.prefer): "auto", "main" or "backup"
+  bool refresh_ok = false;                          // the reading link runs (a server is set up and read), so the refresh icon of the header is offered
   cover::Cover cover;                               // the coverage icon of the header: the state and the bars (core/wifi_cover.hpp)
   update_progress::Progress update_progress_now;   // of an install under way, asked from the screen or from the console
   bool web_running = false;        // a server of the web access is answering
@@ -111,6 +114,8 @@ struct Actions {
   // asks every 200 ms for the answer; absent: the screen calls wifi_scan itself, as it always did. begin returns false while a search is running.
   std::function<bool()> wifi_scan_begin;
   std::function<bool(std::vector<WifiNetwork>& out)> wifi_scan_take;
+  // The page waited too long (kScanGiveUpPolls): the search is let go so that the next one can start.
+  std::function<void()> wifi_scan_cancel;
   // The light of the glass, 0 to 100. Absent (the simulator): the screen never goes dark.
   std::function<void(int percent)> backlight;
   // The facts of the About page as (word of the label, value). Absent: the page shows only the name, the author and the licences.
@@ -131,6 +136,10 @@ struct Actions {
   std::function<std::size_t()> dump_size;
   std::function<bool()> dump_erase;
   std::function<bool()> factory_reset;
+  // The refresh icon of the header (core/manual_retry.hpp): `refresh` asks the link to try the server again now, without the pause between turns, and the radio to join its network again
+  // when it has none; `refresh_state` says how that try stands (under way, answered, not answered). Both present and State::refresh_ok: the icon is drawn; absent: no icon.
+  std::function<void()> refresh;
+  std::function<retry::Phase()> refresh_state;
   // The time for the header as "14:05", or "--:--" while the clock has not been set. Absent: no clock.
   std::function<std::string()> clock;
   // The history of one battery stack for the charts page (GET /api/v1/panel/solar/history): `history_ask` says which stack and how many minutes (the link reads it with its next turn);

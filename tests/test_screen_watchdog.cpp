@@ -59,6 +59,20 @@ static void test_scan_handoff() {
   CHECK(scan.take(out) && out.empty());
 }
 
+static void test_scan_handoff_given_up() {
+  ScanHandoff<std::vector<int>> scan;
+  std::vector<int> out;
+  CHECK(scan.begin());
+  CHECK(!scan.begin());                        // the first search never answers
+  scan.give_up();
+  CHECK(!scan.busy());
+  CHECK(!scan.take(out));
+  CHECK(scan.begin());                         // the next search can start
+  scan.give_up();
+  scan.finish({4});                            // a late answer of the one let go is dropped
+  CHECK(!scan.take(out));
+}
+
 static void test_scan_handoff_between_threads() {
   ScanHandoff<std::string> scan;
   CHECK(scan.begin());
@@ -74,6 +88,7 @@ int main() {
   test_join_then_report();
   test_a_stopped_screen_restarts_only_past_the_limit();
   test_scan_handoff();
+  test_scan_handoff_given_up();
   test_scan_handoff_between_threads();
   FINISH("screen_watchdog");
 }

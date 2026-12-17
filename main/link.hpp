@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "battery_order.hpp"
+#include "manual_retry.hpp"
 #include "order_log.hpp"
 #include "panel_config.hpp"
 #include "server_link.hpp"
@@ -59,5 +60,11 @@ const char* last_result();
 // How long ago the server last answered a whole turn, in seconds (-1: never), and how many turns in a row got no answer (0 while it answers): the figures of the Wi-Fi diagnostics.
 std::int64_t answer_age_s();
 unsigned failed_turns();
+// The refresh icon (core/manual_retry.hpp): asks the link for a turn now, without the growing pause between turns, and starts counting the failed turns again. False when the link is not
+// running (no server set up, or a demonstration) or a try is already under way. `retry_phase` says how the try stands: under way, answered, or not answered (shown for a few seconds).
+bool retry_now();
+retry::Phase retry_phase();
+// The network has just got its address: asks for a turn now and starts the pause again from its short start, without showing anything on the refresh icon. Does nothing while the link is not running.
+void wake();
 
 }  // namespace armor::solarhmi::net

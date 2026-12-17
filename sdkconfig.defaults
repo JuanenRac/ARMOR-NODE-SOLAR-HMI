@@ -60,6 +60,13 @@ CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
 # and are not moved by this. tests/test_memory_budget.cpp holds the budget.
 CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=128
 CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=65536
+# The transfer buffers of esp-hosted (the aggregate of the SDIO writes and every read from the ESP32-C6) are taken from the DMA-capable external RAM first and only then from the
+# internal one. The driver aligns them to a whole cache line, as the SDMMC driver asks of a buffer in the external RAM; with this off they all came out of the internal DMA memory,
+# which the log showed down to a largest free block of 1 KB. NOT VERIFIED ON A BOARD: if the transfers fail, set it back to n.
+CONFIG_EH_HOST_PORT_DMA_PREFER_SPIRAM=y
+# Diagnostic build for a suspected heap overflow (a build option, so it cannot be a setting): take out the '#' of the next line and also set `diag.heap on` in the console. Every allocation
+# then carries guard bytes that heap_caps_check_integrity_all() checks, at the price of some internal RAM and CPU; leave it off in a firmware that is used.
+# CONFIG_HEAP_POISONING_COMPREHENSIVE=y
 CONFIG_LV_FONT_MONTSERRAT_14=y
 CONFIG_LV_FONT_MONTSERRAT_24=y
 # the line chart of the charts page (history of a stack)

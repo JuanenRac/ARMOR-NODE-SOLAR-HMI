@@ -22,7 +22,8 @@ constexpr const char* kPlainKeys[] = {
     "web", "web.http", "web.sources",
     // added later, at the end: the first tables stay the start of this one
     "server.public", "server.public.host", "server.public.port", "server.public.fingerprint", "wifi2.ssid",
-    "battery", "battery.capacity", "battery.low", "battery.calibration", "battery.curve", "sound", "sound.voice", "sound.volume", "can.ack"};
+    "battery", "battery.capacity", "battery.low", "battery.calibration", "battery.curve", "sound", "sound.voice", "sound.volume", "can.ack",
+    "wifi.prefer"};
 constexpr const char* kSecretKeys[] = {"server.password", "wifi.password", "wifi2.password", "server.public.password"};
 
 // The secret itself (screen_value only says whether one is set).
@@ -65,7 +66,7 @@ struct Change {
 
 // Whether a setting is used at once (the rest at the next start).
 inline bool applies_at_once(std::string_view key) {
-  return key.substr(0, 7) == "battery" || key.substr(0, 5) == "sound" || key == "language" || key == "screen.off" || key == "screen.brightness" || key == "screen.animations" || key == "time.zone" || key == "web" || key == "web.http" || key == "web.sources";
+  return key.substr(0, 7) == "battery" || key.substr(0, 5) == "sound" || key == "language" || key == "screen.off" || key == "screen.brightness" || key == "screen.animations" || key == "time.zone" || key == "web" || key == "web.http" || key == "web.sources" || key == "wifi.prefer";
 }
 
 // `body` is {"values":{key:text, ...}}. For a text setting "" clears it; for a secret "" leaves it as it was and "-" clears it. `source` is the address of the browser, so that a list

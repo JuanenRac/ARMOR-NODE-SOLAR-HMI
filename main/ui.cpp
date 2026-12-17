@@ -27,6 +27,7 @@
 #include "setup_choices.hpp"
 #include "web_api.hpp"
 #include "time_zones.hpp"
+#include "wifi_fallback.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
 LV_FONT_DECLARE(solar_font_latin_m)
@@ -834,13 +835,18 @@ void scan_now(lv_timer_t*) {
   if (g_overlay == Overlay::kNetworks) rebuild();
 }
 
-// The search made by another task: ask every 200 ms whether it has answered; give up after 40 s so that the page never waits for ever.
+// The search made by another task: ask every 200 ms whether it has answered; give up after 15 s so that the page never waits for ever (the page then shows no networks and a new search can be made).
+constexpr int kScanGiveUpPolls = 75;
 int g_scan_waited = 0;
 void poll_scan(lv_timer_t* timer) {
   std::vector<WifiNetwork> found;
   const bool done = g_actions.wifi_scan_take && g_actions.wifi_scan_take(found);
-  if (!done && ++g_scan_waited < 200) return;
-  if (done) g_networks = std::move(found);
+  if (!done && ++g_scan_waited < kScanGiveUpPolls) return;
+  if (done) {
+    g_networks = std::move(found);
+  } else if (g_actions.wifi_scan_cancel) {
+    g_actions.wifi_scan_cancel();
+  }
   g_searching = false;
   lv_timer_delete(timer);
   if (g_overlay == Overlay::kNetworks) rebuild();
@@ -3482,9 +3488,42 @@ void page_orders() {
   section_end();
 }
 
+// The choice of the Wi-Fi network by hand (the setting wifi.prefer): a touch asks for the network the screen is not on, and it stays on it while it can be joined. With no backup
+// network set there is nothing to choose: the button is dimmed and does nothing. No PIN: it only picks between two networks that are already set up.
+void on_wifi_switch(lv_event_t*) {
+  touched();
+  if (g_actions.apply && !g_state.wifi_using.empty()) {
+    const bool backup = g_state.wifi_using == "backup";
+    g_actions.apply("wifi.prefer", wififallback::prefer_text(wififallback::other_choice(backup ? wififallback::Network::kBackup : wififallback::Network::kMain)));
+  }
+  later();
+}
+
+// The block of the left column of About: which network the screen asks for, its name and signal (the lines of the page), how it was chosen and the button for the other one.
+void wifi_choice(const std::vector<std::pair<std::string, std::string>>& about) {
+  const bool has_backup = !g_state.wifi_using.empty();
+  const bool backup = g_state.wifi_using == "backup";
+  constexpr int kTop = 200, kLeft = 12, kWide = 316;
+  if (!has_backup) {
+    label(g_content, kLeft, kTop, kWide, word("wifi_no_backup"), Size::kSmall, kWarn, LV_TEXT_ALIGN_CENTER);
+  } else {
+    label(g_content, kLeft, kTop, kWide, word(backup ? "wifi_on_backup" : "wifi_on_main"), Size::kSmall, backup ? kWarn : kSoft, LV_TEXT_ALIGN_CENTER);
+    std::string network, signal;
+    for (const auto& fact : about) {
+      if (fact.first == "about_wifi_net") network = fact.second;
+      else if (fact.first == "about_wifi_signal") signal = fact.second;
+    }
+    if (!network.empty()) label(g_content, kLeft, kTop + 24, kWide, signal.empty() || signal == cover::kUnknown ? network : network + "  " + signal, Size::kSmall, kInk, LV_TEXT_ALIGN_CENTER);
+    label(g_content, kLeft, kTop + 48, kWide, word(g_state.wifi_prefer == "auto" ? "wifi_mode_auto" : "wifi_mode_hand"), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  }
+  button(g_content, kLeft, 276, kWide, 56, word(backup ? "wifi_use_main" : "wifi_use_backup"), has_backup ? kPanelHigh : kPanel, on_wifi_switch, 0, Size::kSmall, has_backup ? kAccent : kSoft);
+}
+
 // The About page: the family, who made it, the licences and the facts that tell what image this is and whether it can be trusted.
 void page_about() {
-  brand::emblem(g_content, 170, 166, 424, animations_on());
+  brand::emblem(g_content, 170, 104, 280, animations_on());   // smaller than before and higher: the left column also holds the choice of the Wi-Fi network
+  const std::vector<std::pair<std::string, std::string>> about = g_actions.about ? g_actions.about() : std::vector<std::pair<std::string, std::string>>{};
+  wifi_choice(about);
   button(g_content, 12, 340, 316, 56, word("back"), kPanelHigh, on_about_back, 0, Size::kSmall);
   lv_obj_t* name = label(g_content, 360, 4, 640, "A.R.M.O.R.", Size::kLarge, kInk);
   lv_obj_set_style_text_letter_space(name, 6, 0);
@@ -3501,7 +3540,7 @@ void page_about() {
   // more facts than fit are reached by scrolling the page
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
-  for (const auto& fact : g_actions.about()) {
+  for (const auto& fact : about) {
     label(g_content, 360, y, 190, word(fact.first), Size::kSmall, kSoft);
     label(g_content, 560, y, 450, fact.second, Size::kSmall, kInk);
     y += 26;
@@ -3694,9 +3733,43 @@ void draw_wifi_icon() {
   lv_label_set_text(sign, warning ? LV_SYMBOL_WARNING : LV_SYMBOL_CLOSE);
 }
 
+// ---- the refresh icon, left of the coverage icon ----
+// A touch asks the link to try the server again now (and the radio to join again when it has no network). While it tries the arrows are blue with a small bar that runs under them; the
+// result stays a few seconds as a tick (the server answered) or a cross (it did not), and the icon goes back to rest. Only this icon is drawn again, never the page.
+lv_obj_t* g_refresh_icon = nullptr;
+retry::Phase g_refresh_drawn = retry::Phase::kIdle;
+constexpr int kRefreshX = 842, kRefreshW = 40;
+void set_x(void* object, int32_t value);
+void animate(void* object, lv_anim_exec_xcb_t exec, int from, int to, int milliseconds, bool forever);
+
+void draw_refresh_icon() {
+  if (g_refresh_icon == nullptr) return;
+  lv_obj_clean(g_refresh_icon);
+  const retry::Phase now = g_actions.refresh_state ? g_actions.refresh_state() : retry::Phase::kIdle;
+  g_refresh_drawn = now;
+  lv_obj_t* sign = lv_label_create(g_refresh_icon);
+  lv_obj_set_pos(sign, 8, 8);
+  lv_obj_set_style_text_font(sign, &lv_font_montserrat_24, 0);
+  const std::uint32_t colour = now == retry::Phase::kBusy ? kAccent : now == retry::Phase::kOk ? kOk : now == retry::Phase::kFailed ? kAlarm : kSoft;
+  lv_obj_set_style_text_color(sign, lv_color_hex(colour), 0);
+  lv_label_set_text(sign, now == retry::Phase::kOk ? LV_SYMBOL_OK : now == retry::Phase::kFailed ? LV_SYMBOL_CLOSE : LV_SYMBOL_REFRESH);
+  if (now == retry::Phase::kBusy && animations_on()) {   // a small bar runs under the arrows while it tries
+    lv_obj_t* bar = box(g_refresh_icon, 4, 40, 12, 4, kAccent, 2);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    animate(bar, set_x, 4, 24, 700, true);
+  }
+}
+
+void on_refresh(lv_event_t*) {
+  touched();
+  if (g_actions.refresh) g_actions.refresh();
+  draw_refresh_icon();   // the arrows turn blue at once, without waiting for the next look
+}
+
 void draw_header() {
   draw_demo_badge();
   g_wifi_icon = nullptr;   // cleaned away with the rest of the header
+  g_refresh_icon = nullptr;
   lv_obj_clean(g_header);
   label(g_header, 16, 14, 208, "A.R.M.O.R. Solar", Size::kNormal, kAccent);
   if (g_state.board_battery.present) {   // the battery of the screen: an estimate from its voltage
@@ -3710,13 +3783,22 @@ void draw_header() {
     label(g_header, 262, 17, 46, std::to_string(g_state.board_battery.percent) + "%", Size::kSmall, colour);
   }
   const bool online = g_state.link == Link::kOnline;
+  // with the refresh icon the state of the link moves 44 pixels to the left, and the banner of old data gets that much narrower, so that nothing overlaps the coverage icon or the time
+  const bool refresh = g_actions.refresh && g_state.refresh_ok && !g_state.demo;
+  const int shift = refresh ? 44 : 0;
   if (g_state.link == Link::kStale) {
-    lv_obj_t* banner = box(g_header, g_state.demo ? 366 : 310, 10, g_state.demo ? 316 : 360, 36, kWarn, 8);
-    label(banner, 8, 6, g_state.demo ? 300 : 344, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t* banner = box(g_header, g_state.demo ? 366 : 310, 10, g_state.demo ? 316 : 360 - shift, 36, kWarn, 8);
+    label(banner, 8, 6, g_state.demo ? 300 : 344 - shift, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
   }
   const Level level = online ? Level::kOk : Level::kWarn;
-  mark(g_header, 690, 16, 30, level, false);
-  label(g_header, 722, 17, 160, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  mark(g_header, 690 - shift, 16, 30, level, false);
+  label(g_header, 722 - shift, 17, 160, word(g_state.demo ? "link_demo" : online ? "link_online" : g_state.link == Link::kStale ? "link_stale" : "link_never"), Size::kSmall, colour_of(level));
+  if (refresh) {
+    g_refresh_icon = box(g_header, kRefreshX, 4, kRefreshW, 48, kBack, 0);
+    lv_obj_add_flag(g_refresh_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(g_refresh_icon, on_refresh, LV_EVENT_CLICKED, nullptr);
+    draw_refresh_icon();
+  }
   // the coverage icon sits between the state of the link and the time; a touch on it opens the figures of the Wi-Fi link (About)
   g_wifi_icon = box(g_header, kWifiX, 10, kWifiW, 36, kBack, 0);
   lv_obj_add_flag(g_wifi_icon, LV_OBJ_FLAG_CLICKABLE);
@@ -4033,6 +4115,7 @@ void tick(lv_timer_t*) {
     }
   }
   if (g_wifi_icon != nullptr && g_state.cover != g_wifi_drawn) draw_wifi_icon();   // the bars follow the signal without drawing the page again
+  if (g_refresh_icon != nullptr && g_actions.refresh_state && g_actions.refresh_state() != g_refresh_drawn) draw_refresh_icon();   // so does the refresh icon: busy, result, rest
   const std::string now = signature(g_state);
   // the page of charts keeps reading the history while it is open, and is drawn again when a new reading or a failure arrives
   if (g_page == Page::kHistory) {
