@@ -40,6 +40,7 @@ constexpr const char* kConsoleHelp =
     "set wifi.powersave on|off (the radio sleeps between beacons; off by default, it delays and drops packets) | set wifi.ht20 on|off (a 20 MHz channel on 2.4 GHz; on by default) | after 'restart'\n"
     "set diag.heap on|off (diagnostic: walks the whole heap every half minute and logs the first corrupt block; off by default; it costs CPU and stops the other tasks a moment; after 'restart')\n"
     "set wifi.bars DBM,DBM,DBM,DBM (the signal levels of 1 to 4 bars of the coverage icon, each stronger than the last, -100 to -20; default -85,-75,-67,-55)\n"
+    "set alarm.forget 10-3600 (the seconds an alarm may be away before its 'seen for' time starts again; default 60)\n"
     "set link.backoff 2-60 (the longest wait in seconds between two turns of the reading link while the server does not answer; default 10)\n"
     "set sd.passwords on|off (an export to the card may also carry the passwords, encrypted with a passphrase; off by default)\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
@@ -248,6 +249,12 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
     config.wifi_bars = cover::bars_text(bars);
     return true;
   }
+  if (key == "alarm.forget") {
+    int seconds = 0;
+    if (!seconds_value(value, seconds) || seconds < 10 || seconds > 3600) return false;
+    config.alarm_forget_s = seconds;
+    return true;
+  }
   if (key == "link.backoff") {
     int seconds = 0;
     if (!seconds_value(value, seconds) || seconds < backoff::kMinCapS || seconds > backoff::kMaxCapS) return false;
@@ -378,6 +385,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "wifi.ht20") return on(config.wifi_ht20);
   if (key == "diag.heap") return on(config.diag_heap);
   if (key == "wifi.bars") return config.wifi_bars;
+  if (key == "alarm.forget") return std::to_string(config.alarm_forget_s);
   if (key == "link.backoff") return std::to_string(config.link_backoff_s);
   if (key == "screen.brightness") return std::to_string(config.screen_brightness);
   if (key == "screen.animations") return on(config.animations);

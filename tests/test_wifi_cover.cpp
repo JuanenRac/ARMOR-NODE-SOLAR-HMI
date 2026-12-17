@@ -176,6 +176,15 @@ void test_the_settings() {
   CHECK(console_line(config, "set diag.heap maybe").action != ConsoleAction::kSave && config.diag_heap);
   CHECK(console_line(config, "set diag.heap off").action == ConsoleAction::kSave && !config.diag_heap);
   CHECK(std::string(kConsoleHelp).find("set diag.heap") != std::string::npos);
+  // how long an alarm may be away before its "seen for" time starts again (10 to 3600 seconds, 60 by default)
+  CHECK(defaults.alarm_forget_s == 60 && empty.alarm_forget_s == 60);
+  CHECK(console_line(config, "set alarm.forget 300").action == ConsoleAction::kSave && config.alarm_forget_s == 300 && screen_value(config, "alarm.forget") == "300");
+  CHECK(read_config(config_json(config)).alarm_forget_s == 300);
+  CHECK(console_line(config, "set alarm.forget 9").action != ConsoleAction::kSave && config.alarm_forget_s == 300);
+  CHECK(console_line(config, "set alarm.forget 3601").action != ConsoleAction::kSave && config.alarm_forget_s == 300);
+  CHECK(console_line(config, "set alarm.forget abc").action != ConsoleAction::kSave && config.alarm_forget_s == 300);
+  CHECK(read_config("{\"alarm_forget_s\":1}").alarm_forget_s == 60 && read_config("{\"alarm_forget_s\":99999}").alarm_forget_s == 60);
+  CHECK(std::string(kConsoleHelp).find("set alarm.forget") != std::string::npos);
   CHECK(std::string(kConsoleHelp).find("set wifi.powersave") != std::string::npos && std::string(kConsoleHelp).find("set link.backoff") != std::string::npos);
 }
 
