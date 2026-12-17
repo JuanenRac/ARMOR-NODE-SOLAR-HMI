@@ -55,8 +55,8 @@ jobs:
 
       - name: Report the coverage of core/ and simulator/
         run: |
-          gcovr -r . --object-directory build-cov --filter '.*/(core|simulator)/' --gcov-ignore-errors=all --exclude-throw-branches --exclude-unreachable-branches --txt --txt-metric line -o -
-          gcovr -r . --object-directory build-cov --filter '.*/(core|simulator)/' --gcov-ignore-errors=all --exclude-throw-branches --exclude-unreachable-branches --json-summary -o coverage.json
+          gcovr -r . --object-directory build-cov --filter '.*(core|simulator)/' --gcov-ignore-errors=all --exclude-throw-branches --exclude-unreachable-branches --txt --txt-metric line -o -
+          gcovr -r . --object-directory build-cov --filter '.*(core|simulator)/' --gcov-ignore-errors=all --exclude-throw-branches --exclude-unreachable-branches --json-summary -o coverage.json
 
       - name: Hold the floor
         run: |
