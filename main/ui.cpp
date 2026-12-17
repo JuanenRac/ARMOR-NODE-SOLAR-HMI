@@ -3101,6 +3101,24 @@ void page_inverters() {
 }
 
 AlarmClock g_alarm_clock;   // since when each alarm has been seen
+AlarmItem g_alarm_pick;     // the alarm whose detail is open (page kAlarmDetail); kept whole, so that its detail stays when the alarm clears
+
+// A line of the list touched: the detail of that alarm.
+void on_open_alarm(lv_event_t* event) {
+  touched();
+  const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
+  const std::size_t index = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (index >= alarms.size()) return;
+  g_alarm_pick = alarms[index];
+  g_page = Page::kAlarmDetail;
+  later();
+}
+
+void on_back_alarm(lv_event_t*) {
+  touched();
+  g_page = Page::kAlarms;
+  later();
+}
 
 void page_alarms() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
@@ -3108,17 +3126,57 @@ void page_alarms() {
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   const std::string_view language = text::effective_language(g_state.language);
   int y = 8;
+  std::intptr_t index = 0;
   for (const AlarmItem& item : alarms) {
     if (y > 40 * 92) break;
-    // where it is (large), what is wrong with the value and its limit, which node says it and for how long
+    // where it is (large), what is wrong with the value and its limit, which node says it and for how long; a touch opens all of it
     lv_obj_t* line = box(g_content, 12, y, 1000, 88, kPanel, 8);
+    lv_obj_add_flag(line, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(line, on_open_alarm, LV_EVENT_CLICKED, reinterpret_cast<void*>(index++));
+    lv_obj_set_style_bg_color(line, lv_color_hex(kPanelHigh), LV_STATE_PRESSED);
     mark(line, 14, 31, 170, item.level);
-    label(line, 196, 4, 790, alarm_where(item, language), Size::kNormal);
+    label(line, 196, 4, 740, alarm_where(item, language), Size::kNormal);
     label(line, 196, 37, 790, alarm_what(item, language), Size::kSmall, colour_of(item.level));
     label(line, 196, 62, 790, alarm_from(item, g_alarm_clock.age_s(item, lv_tick_get()), language), Size::kSmall, kSoft);
+    lv_obj_t* more = lv_label_create(line);   // the sign that a touch opens the detail, beside the first line only
+    lv_obj_set_pos(more, 962, 4);
+    lv_obj_set_style_text_font(more, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(more, lv_color_hex(kSoft), 0);
+    lv_label_set_text(more, LV_SYMBOL_RIGHT);
     y += 94;
   }
   if (alarms.empty()) paragraph(g_content, 112, 180, 800, word(g_state.link == Link::kNever ? "waiting" : "all_quiet"), Size::kNormal, kSoft);
+}
+
+// The detail of one alarm: how serious it is, the node, the equipment, the battery, the cell, what is wrong, the value, the limit and for how long the screen has seen it.
+void page_alarm_detail() {
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  const std::string_view language = text::effective_language(g_state.language);
+  const std::vector<AlarmItem> now = alarms_of(g_state.snapshot, g_state.limits);
+  const auto found = std::find_if(now.begin(), now.end(), [](const AlarmItem& item) { return same_alarm(item, g_alarm_pick); });
+  const bool gone = found == now.end();
+  if (!gone) g_alarm_pick = *found;   // the figures follow the readings while the alarm lasts
+  const AlarmItem& item = g_alarm_pick;
+  button(g_content, 12, 8, 130, 52, word("back"), kPanelHigh, on_back_alarm, 0);
+  label(g_content, 160, 16, 640, word("alarm_detail"), Size::kNormal);
+  mark(g_content, 820, 18, 190, item.level);
+  const std::vector<AlarmRow> rows = alarm_rows(item, g_alarm_clock.age_s(item, lv_tick_get()), language);
+  constexpr int kRow = 36;
+  lv_obj_t* panel = box(g_content, 12, 72, 1000, 16 + static_cast<int>(rows.size()) * kRow, kPanel, 8);
+  int y = 8;
+  for (const AlarmRow& row : rows) {
+    const bool strong = std::string_view(row.label) == "alarm_what" || std::string_view(row.label) == "alarm_level";
+    label(panel, 20, y + 2, 290, word(row.label), Size::kSmall, kSoft);
+    label(panel, 320, y, 660, row.value, Size::kNormal, strong ? colour_of(item.level) : kInk);
+    y += kRow;
+  }
+  y = 72 + 16 + static_cast<int>(rows.size()) * kRow + 10;
+  if (gone) {
+    label(g_content, 12, y, 1000, word("alarm_gone"), Size::kSmall, kWarn);
+    y += 30;
+  }
+  paragraph(g_content, 12, y, 1000, word("alarm_help"), Size::kSmall, kSoft);
 }
 
 void on_open_firmware(lv_event_t*);   // the page of the equipment firmware, below
@@ -3976,7 +4034,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || (g_page == Page::kAlarmDetail && pages[i] == Page::kAlarms) || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -4031,6 +4089,7 @@ void rebuild() {
     case Page::kOrders: page_orders(); break;
     case Page::kHistory: page_history(); break;
     case Page::kCellCharts: page_cell_charts(); break;
+    case Page::kAlarmDetail: page_alarm_detail(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
@@ -4251,7 +4310,7 @@ void on_mic_test(lv_event_t*) {
 void tick(lv_timer_t*) {
   if (!g_source) return;
   take_state();
-  g_alarm_clock.see(alarms_of(g_state.snapshot, g_state.limits), lv_tick_get());
+  g_alarm_clock.see(alarms_of(g_state.snapshot, g_state.limits), lv_tick_get(), static_cast<std::uint32_t>(g_state.alarm_forget_s) * 1000u);
   sound_tick();
   mic_tick();
   // the radio chip runs another major version: said once after the start (also by the demonstration), with the way to its update
@@ -4461,6 +4520,10 @@ void show(Page page, std::size_t battery, int module) {
   }
   g_battery = battery;
   g_module = module;
+  if (page == Page::kAlarmDetail) {   // the pictures of the simulator: `battery` is the place of the alarm in the list
+    const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
+    if (battery < alarms.size()) g_alarm_pick = alarms[battery];
+  }
   g_overlay = Overlay::kNone;
   refresh();
 }

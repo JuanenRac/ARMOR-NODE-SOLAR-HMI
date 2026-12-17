@@ -90,6 +90,7 @@ struct PanelConfig {
   bool wifi_ps = false;             // the radio sleeps between beacons to save power (the power save of the Wi-Fi); off by default, because a screen on the wall is powered and the sleep drops and delays packets; read at the start
   bool diag_heap = false;           // diagnostic: every half minute the whole heap is walked and the first corrupt block is logged; read at the start; costs CPU and stops the other tasks a moment
   bool wifi_ht20 = true;           // the radio uses a 20 MHz channel on 2.4 GHz (more robust in a busy band); off: the driver chooses; read at the start
+  int alarm_forget_s = 60;          // how long an alarm may be away before its "seen for" time starts again (10 to 3600 seconds); a reading that was missed is not a new alarm
   int link_backoff_s = backoff::kDefaultCapS;   // the longest wait between two turns of the reading link while the server does not answer (2 to 60 seconds)
   std::string wifi_bars = cover::kDefaultBars;  // the four signal levels (dBm) that make 1 to 4 bars of the coverage icon, "-85,-75,-67,-55"
 
@@ -246,6 +247,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("wifi_ps", config.wifi_ps)
       .field("wifi_ht20", config.wifi_ht20)
       .field("diag_heap", config.diag_heap)
+      .field("alarm_forget_s", config.alarm_forget_s)
       .field("link_backoff_s", config.link_backoff_s)
       .field("wifi_bars", config.wifi_bars)
       .end_object();
@@ -337,6 +339,7 @@ inline PanelConfig read_config(std::string_view text) {
   config.wifi_ps = document.bool_or("wifi_ps", false);
   config.wifi_ht20 = document.bool_or("wifi_ht20", true);
   config.diag_heap = document.bool_or("diag_heap", false);
+  config.alarm_forget_s = static_cast<int>(document.integer_or("alarm_forget_s", 60, 10, 3600));
   config.link_backoff_s = static_cast<int>(document.integer_or("link_backoff_s", backoff::kDefaultCapS, backoff::kMinCapS, backoff::kMaxCapS));
   config.wifi_bars = bounded("wifi_bars", 40);
   cover::Bars bars;

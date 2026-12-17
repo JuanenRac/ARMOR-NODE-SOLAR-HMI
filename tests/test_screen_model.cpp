@@ -53,6 +53,49 @@ int main() {
   CHECK(clock.age_s(first, 200000) == -1);
   CHECK(!has(high, "battery_alarm", Level::kAlarm));   // the cell already says what is wrong
 
+  // the forget time is a setting: with ten minutes an alarm that is away for two keeps its time, with ten seconds it does not
+  AlarmClock slow, quick;
+  slow.see(high, 1000, 600000);
+  quick.see(high, 1000, 10000);
+  slow.see({}, 120000, 600000);
+  quick.see({}, 120000, 10000);
+  CHECK(slow.age_s(first, 120000) == 119 && quick.age_s(first, 120000) == -1);
+
+  // the detail of an alarm, line by line: severity, node, equipment, battery, cell, problem, value, limit and time
+  const std::vector<AlarmRow> rows = alarm_rows(first, 720, "en");
+  const auto row_of = [&rows](const std::string& label) -> const AlarmRow* {
+    for (const AlarmRow& row : rows)
+      if (label == row.label) return &row;
+    return nullptr;
+  };
+  CHECK(rows.size() == 9);
+  CHECK(row_of("alarm_level") != nullptr && row_of("alarm_level")->value == "Alarm");
+  CHECK(row_of("alarm_node_name") != nullptr && row_of("alarm_node_name")->value == node_of(first));
+  CHECK(row_of("alarm_equipment") != nullptr && row_of("alarm_equipment")->value == unit_of(first));
+  CHECK(row_of("module") != nullptr && row_of("module")->value == "2");
+  CHECK(row_of("cell_one") != nullptr && row_of("cell_one")->value == "7");
+  CHECK(row_of("alarm_what") != nullptr && row_of("alarm_what")->value == "Cell voltage too high");
+  CHECK(row_of("alarm_value") != nullptr && row_of("alarm_value")->value == first.detail);
+  CHECK(row_of("alarm_limit_name") != nullptr && row_of("alarm_limit_name")->value == "3.550 V");
+  CHECK(row_of("alarm_seen_for") != nullptr && row_of("alarm_seen_for")->value == "12 min");
+  CHECK(alarm_rows(first, -1, "es").back().value == "--");   // not known for how long
+  CHECK(alarm_rows(first, 5, "ja").front().value == "警報");
+  for (const AlarmRow& row : rows) CHECK(text::known_key(row.label));
+  // an alarm of a whole device has no battery, cell, value or limit line
+  const AlarmItem whole{Level::kAlarm, "inverter_fault", "solar-1/inv", 0, 0, ""};
+  const std::vector<AlarmRow> whole_rows = alarm_rows(whole, 30, "en");
+  CHECK(whole_rows.size() == 5 && whole_rows[1].value == "solar-1" && whole_rows[2].value == "inv");
+  CHECK(alarm_rows({Level::kWarn, "device_old", "solar-1", 0, 0, ""}, 0, "en")[2].value == "--");   // a device without a unit name
+  // the same alarm is told by its kind, equipment, battery and cell, never by its value
+  AlarmItem later = first;
+  later.detail = "9.999 V";
+  CHECK(same_alarm(first, later));
+  later.cell = first.cell + 1;
+  CHECK(!same_alarm(first, later));
+  later = first;
+  later.key = "cell_low";
+  CHECK(!same_alarm(first, later));
+
   CHECK(has(alarms_in(sim::Scenario::kLowCharge), "charge_low", Level::kWarn));
 
   const std::vector<AlarmItem> fault = alarms_in(sim::Scenario::kInverterFault);

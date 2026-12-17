@@ -665,6 +665,7 @@ armor::solarhmi::ui::State screen_state() {
     state.language = g_edited.language;
     state.orders_on = g_edited.battery_orders;
     state.wifi_prefer = g_edited.wifi_prefer;
+    state.alarm_forget_s = g_edited.alarm_forget_s;
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   }
   state.demo = g_config.demo;
