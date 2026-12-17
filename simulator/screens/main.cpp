@@ -756,7 +756,7 @@ void take_language(const std::string& directory, const std::string& language) {
     for (const Look& look : looks) {
       g_state.cover = look.cover;
       ui::show(ui::Page::kSummary);
-      save_checked(directory, language, look.scene);
+      save(directory, language, look.scene);   // the summary page is not checked for fit (its figures overlap by design); the icon is in the header
     }
     g_state.cover = {cover::Kind::kOk, 4};
     ui::show(ui::Page::kAbout);
