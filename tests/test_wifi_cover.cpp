@@ -168,7 +168,7 @@ void test_the_settings() {
   CHECK(read_config("{\"link_backoff_s\":1}").link_backoff_s == 10 && read_config("{\"link_backoff_s\":999}").link_backoff_s == 10);
   CHECK(read_config("{\"wifi_bars\":\"-50,-60,-70,-80\"}").wifi_bars == cover::kDefaultBars);
   CHECK(read_config("{\"wifi_bars\":\"-90, -80, -70, -60\"}").wifi_bars == "-90,-80,-70,-60");
-  CHECK(config_summary(config, false).find("wifi power save on 20 MHz channel off bars at -88,-78,-68,-58 dBm, heap check off, link backoff up to 30 s") != std::string::npos);
+  CHECK(config_summary(config, false).find("wifi power save on 20 MHz channel off bars at -88,-78,-68,-58 dBm (margin 3 dB), heap check off, link backoff up to 30 s") != std::string::npos);
   // the diagnostic heap check: off by default, kept in the file, set from the console, never from the web
   CHECK(!defaults.diag_heap && !empty.diag_heap);
   CHECK(console_line(config, "set diag.heap on").action == ConsoleAction::kSave && config.diag_heap && screen_value(config, "diag.heap") == "on");
@@ -185,6 +185,57 @@ void test_the_settings() {
   CHECK(console_line(config, "set alarm.forget abc").action != ConsoleAction::kSave && config.alarm_forget_s == 300);
   CHECK(read_config("{\"alarm_forget_s\":1}").alarm_forget_s == 60 && read_config("{\"alarm_forget_s\":99999}").alarm_forget_s == 60);
   CHECK(std::string(kConsoleHelp).find("set alarm.forget") != std::string::npos);
+  // the levels of the alarms and the margin of the coverage icon: the starting values are the ones that were fixed in the code
+  {
+    const Thresholds fixed;   // what the pages used before the settings
+    const Thresholds starting = thresholds_of(PanelConfig{});
+    CHECK(starting.cell_high_v == fixed.cell_high_v && starting.cell_low_v == fixed.cell_low_v && starting.spread_warn_mv == fixed.spread_warn_mv);
+    CHECK(starting.temp_high_c == fixed.temp_high_c && starting.temp_low_c == fixed.temp_low_c && starting.soc_low_percent == fixed.soc_low_percent);
+    const Thresholds from_empty = thresholds_of(read_config("{}"));
+    CHECK(from_empty.cell_high_v == fixed.cell_high_v && from_empty.temp_low_c == fixed.temp_low_c && read_config("{}").wifi_hysteresis_db == cover::kHysteresisDb);
+    PanelConfig levels;
+    CHECK(console_line(levels, "set alarm.cell_high 3600").action == ConsoleAction::kSave && levels.alarm_cell_high_mv == 3600 && screen_value(levels, "alarm.cell_high") == "3600");
+    CHECK(console_line(levels, "set alarm.cell_low 2800").action == ConsoleAction::kSave && levels.alarm_cell_low_mv == 2800);
+    CHECK(console_line(levels, "set alarm.spread 150").action == ConsoleAction::kSave && levels.alarm_spread_mv == 150);
+    CHECK(console_line(levels, "set alarm.temp_high 60").action == ConsoleAction::kSave && levels.alarm_temp_high_c == 60);
+    CHECK(console_line(levels, "set alarm.temp_low -5").action == ConsoleAction::kSave && levels.alarm_temp_low_c == -5 && screen_value(levels, "alarm.temp_low") == "-5");
+    CHECK(console_line(levels, "set alarm.soc_low 30").action == ConsoleAction::kSave && levels.alarm_soc_low_percent == 30);
+    CHECK(console_line(levels, "set wifi.hysteresis 5").action == ConsoleAction::kSave && levels.wifi_hysteresis_db == 5 && screen_value(levels, "wifi.hysteresis") == "5");
+    const Thresholds set = thresholds_of(levels);
+    CHECK(set.cell_high_v == 3.6 && set.cell_low_v == 2.8 && set.spread_warn_mv == 150 && set.temp_high_c == 60 && set.temp_low_c == -5 && set.soc_low_percent == 30);
+    // written and read back
+    const PanelConfig kept = read_config(config_json(levels));
+    CHECK(kept.alarm_cell_high_mv == 3600 && kept.alarm_cell_low_mv == 2800 && kept.alarm_spread_mv == 150 && kept.alarm_temp_high_c == 60 && kept.alarm_temp_low_c == -5);
+    CHECK(kept.alarm_soc_low_percent == 30 && kept.wifi_hysteresis_db == 5);
+    // out of range, not a number, or a low level that would not be under its high one: refused, and nothing changes
+    for (const char* bad : {"set alarm.cell_high 2999", "set alarm.cell_high 4501", "set alarm.cell_high 3.6", "set alarm.cell_high abc", "set alarm.cell_high 2800", "set alarm.cell_low 3600",
+                            "set alarm.cell_low 1999", "set alarm.spread 9", "set alarm.spread 1001", "set alarm.temp_high 19", "set alarm.temp_high 101", "set alarm.temp_high -5",
+                            "set alarm.temp_low 21", "set alarm.temp_low -41", "set alarm.temp_low 60", "set alarm.soc_low 51", "set alarm.soc_low -1", "set wifi.hysteresis 11", "set wifi.hysteresis -1",
+                            "set alarm.temp_low -", "set alarm.temp_low 1234567"})
+      CHECK(console_line(levels, bad).action != ConsoleAction::kSave);
+    CHECK(levels.alarm_cell_high_mv == 3600 && levels.alarm_cell_low_mv == 2800 && levels.alarm_temp_high_c == 60 && levels.alarm_temp_low_c == -5 && levels.wifi_hysteresis_db == 5);
+    // a low level is never put at or over its high one, and a high one never under its low one
+    PanelConfig pair;
+    CHECK(console_line(pair, "set alarm.cell_low 3400").action == ConsoleAction::kSave);
+    CHECK(console_line(pair, "set alarm.cell_high 3300").action != ConsoleAction::kSave && pair.alarm_cell_high_mv == 3550);
+    CHECK(console_line(pair, "set alarm.cell_high 3500").action == ConsoleAction::kSave && console_line(pair, "set alarm.cell_low 3500").action != ConsoleAction::kSave && pair.alarm_cell_low_mv == 3400);
+    CHECK(console_line(pair, "set alarm.temp_high 20").action == ConsoleAction::kSave && console_line(pair, "set alarm.temp_low 20").action != ConsoleAction::kSave && pair.alarm_temp_low_c == 0);
+    CHECK(console_line(pair, "set alarm.temp_low 10").action == ConsoleAction::kSave && console_line(pair, "set alarm.temp_high 20").action == ConsoleAction::kSave);
+    // a file with a value out of its range has the starting one; a pair that is turned round has both starting values
+    const PanelConfig odd = read_config("{\"alarm_cell_high_mv\":9999,\"alarm_spread_mv\":5,\"alarm_soc_low_percent\":99,\"wifi_hysteresis_db\":50}");
+    CHECK(odd.alarm_cell_high_mv == 3550 && odd.alarm_spread_mv == 100 && odd.alarm_soc_low_percent == 20 && odd.wifi_hysteresis_db == cover::kHysteresisDb);
+    const PanelConfig turned = read_config("{\"alarm_cell_high_mv\":3100,\"alarm_cell_low_mv\":3400,\"alarm_temp_high_c\":20,\"alarm_temp_low_c\":20}");
+    CHECK(turned.alarm_cell_high_mv == 3550 && turned.alarm_cell_low_mv == 2900 && turned.alarm_temp_high_c == 55 && turned.alarm_temp_low_c == 0);
+    const PanelConfig apart = read_config("{\"alarm_cell_high_mv\":3200,\"alarm_cell_low_mv\":3100,\"alarm_temp_high_c\":25,\"alarm_temp_low_c\":-10}");
+    CHECK(apart.alarm_cell_high_mv == 3200 && apart.alarm_cell_low_mv == 3100 && apart.alarm_temp_high_c == 25 && apart.alarm_temp_low_c == -10);
+    CHECK(config_summary(levels, false).find("alarm levels: cell 2800 to 3600 mV, spread 150 mV, temperature -5 to 60 C, low charge 30 %") != std::string::npos);
+    for (const char* word : {"set alarm.cell_high", "set alarm.cell_low", "set alarm.spread", "set alarm.temp_high", "set alarm.temp_low", "set alarm.soc_low", "set wifi.hysteresis"})
+      CHECK(std::string(kConsoleHelp).find(word) != std::string::npos);
+    // the margin of the coverage icon follows the setting: a bar held 3 dB by default, none at 0, more at 6
+    const cover::Bars bars;   // the starting levels, -85,-75,-67,-55
+    CHECK(cover::steady_bars(-69, bars, 3, 0) == 2 && cover::steady_bars(-69, bars, 3) == 3 && cover::steady_bars(-72, bars, 3, 6) == 3 && cover::steady_bars(-72, bars, 3) == 2);
+    CHECK(cover::cover_of(true, true, -69, false, false, false, bars, 3, 0).bars == 2 && cover::cover_of(true, true, -69, false, false, false, bars, 3, 6).bars == 3);
+  }
   CHECK(std::string(kConsoleHelp).find("set wifi.powersave") != std::string::npos && std::string(kConsoleHelp).find("set link.backoff") != std::string::npos);
 }
 

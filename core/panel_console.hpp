@@ -41,6 +41,9 @@ constexpr const char* kConsoleHelp =
     "set diag.heap on|off (diagnostic: walks the whole heap every half minute and logs the first corrupt block; off by default; it costs CPU and stops the other tasks a moment; after 'restart')\n"
     "set wifi.bars DBM,DBM,DBM,DBM (the signal levels of 1 to 4 bars of the coverage icon, each stronger than the last, -100 to -20; default -85,-75,-67,-55)\n"
     "set alarm.forget 10-3600 (the seconds an alarm may be away before its 'seen for' time starts again; default 60)\n"
+    "set alarm.cell_high 3000-4500 | set alarm.cell_low 2000-3500 (mV: a cell above the first or under the second is told; the low one stays under the high one; default 3550 and 2900) | set alarm.spread 10-1000 (mV between the highest and the lowest cell; default 100)\n"
+    "set alarm.temp_high 20-100 | set alarm.temp_low -40-20 (degrees C of a battery; the low one stays under the high one; default 55 and 0) | set alarm.soc_low 0-50 (percent: a charge at or under it is low; default 20)\n"
+    "set wifi.hysteresis 0-10 (dB a signal has to fall under the level of a bar before the icon drops it; default 3)\n"
     "set link.backoff 2-60 (the longest wait in seconds between two turns of the reading link while the server does not answer; default 10)\n"
     "set sd.passwords on|off (an export to the card may also carry the passwords, encrypted with a passphrase; off by default)\n"
     "set demo on|off (demonstration mode: made-up readings marked DEMO, the server is not read; after restart)\n"
@@ -102,6 +105,22 @@ inline bool seconds_value(std::string_view value, int& out) {
     number = number * 10 + (c - '0');
   }
   if (number > kMaxScreenOff) return false;
+  out = number;
+  return true;
+}
+
+// A whole number from `lowest` to `highest`, with an optional minus sign and digits only.
+inline bool whole_value(std::string_view value, int lowest, int highest, int& out) {
+  const bool negative = !value.empty() && value.front() == '-';
+  const std::string_view digits = negative ? value.substr(1) : value;
+  if (digits.empty() || digits.size() > 5) return false;
+  int number = 0;
+  for (const char c : digits) {
+    if (c < '0' || c > '9') return false;
+    number = number * 10 + (c - '0');
+  }
+  if (negative) number = -number;
+  if (number < lowest || number > highest) return false;
   out = number;
   return true;
 }
@@ -249,6 +268,34 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
     config.wifi_bars = cover::bars_text(bars);
     return true;
   }
+  // the levels of the alarms; a low level has to stay under its high one
+  if (key == "alarm.cell_high") {
+    int mv = 0;
+    if (!whole_value(value, 3000, 4500, mv) || mv <= config.alarm_cell_low_mv) return false;
+    config.alarm_cell_high_mv = mv;
+    return true;
+  }
+  if (key == "alarm.cell_low") {
+    int mv = 0;
+    if (!whole_value(value, 2000, 3500, mv) || mv >= config.alarm_cell_high_mv) return false;
+    config.alarm_cell_low_mv = mv;
+    return true;
+  }
+  if (key == "alarm.spread") return whole_value(value, 10, 1000, config.alarm_spread_mv);
+  if (key == "alarm.temp_high") {
+    int degrees = 0;
+    if (!whole_value(value, 20, 100, degrees) || degrees <= config.alarm_temp_low_c) return false;
+    config.alarm_temp_high_c = degrees;
+    return true;
+  }
+  if (key == "alarm.temp_low") {
+    int degrees = 0;
+    if (!whole_value(value, -40, 20, degrees) || degrees >= config.alarm_temp_high_c) return false;
+    config.alarm_temp_low_c = degrees;
+    return true;
+  }
+  if (key == "alarm.soc_low") return whole_value(value, 0, 50, config.alarm_soc_low_percent);
+  if (key == "wifi.hysteresis") return whole_value(value, 0, 10, config.wifi_hysteresis_db);
   if (key == "alarm.forget") {
     int seconds = 0;
     if (!seconds_value(value, seconds) || seconds < 10 || seconds > 3600) return false;
@@ -317,7 +364,8 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "public address " + std::string(on(config.public_on)) + " " + said(config.public_host) + " port " + std::to_string(config.public_port) + " fingerprint " + said(config.public_fingerprint) + " password " + held(config.public_password) + "\n";
   out += "screen off after " + std::to_string(config.screen_off_s) + " s (0: never) update check " + on(config.update_check) + "\n";
   out += "watchdog " + std::string(on(config.watchdog_guard)) + " after " + std::to_string(config.watchdog_s) + " s (restarts a frozen screen)\n";
-  out += "wifi power save " + std::string(on(config.wifi_ps)) + " 20 MHz channel " + on(config.wifi_ht20) + " bars at " + config.wifi_bars + " dBm, heap check " + on(config.diag_heap) + ", link backoff up to " + std::to_string(config.link_backoff_s) + " s\n";
+  out += "wifi power save " + std::string(on(config.wifi_ps)) + " 20 MHz channel " + on(config.wifi_ht20) + " bars at " + config.wifi_bars + " dBm (margin " + std::to_string(config.wifi_hysteresis_db) + " dB), heap check " + on(config.diag_heap) + ", link backoff up to " + std::to_string(config.link_backoff_s) + " s\n";
+  out += "alarm levels: cell " + std::to_string(config.alarm_cell_low_mv) + " to " + std::to_string(config.alarm_cell_high_mv) + " mV, spread " + std::to_string(config.alarm_spread_mv) + " mV, temperature " + std::to_string(config.alarm_temp_low_c) + " to " + std::to_string(config.alarm_temp_high_c) + " C, low charge " + std::to_string(config.alarm_soc_low_percent) + " %\n";
   out += "rescue network " + std::string(on(config.rescue_on)) + " after " + std::to_string(config.rescue_s) + " s (a fixed address that gets no answer)\n";
   const auto side = [&](const char* name, const IpSettings& s) {
     return std::string(name) + " dhcp " + on(s.dhcp) + " ip " + said(s.ip) + " mask " + said(s.mask) + " gateway " + said(s.gateway) + " dns " + said(s.dns) + (s.dhcp || fixed_usable(s) ? "" : " (not usable: DHCP is used)") + "\n";
@@ -386,6 +434,13 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "diag.heap") return on(config.diag_heap);
   if (key == "wifi.bars") return config.wifi_bars;
   if (key == "alarm.forget") return std::to_string(config.alarm_forget_s);
+  if (key == "alarm.cell_high") return std::to_string(config.alarm_cell_high_mv);
+  if (key == "alarm.cell_low") return std::to_string(config.alarm_cell_low_mv);
+  if (key == "alarm.spread") return std::to_string(config.alarm_spread_mv);
+  if (key == "alarm.temp_high") return std::to_string(config.alarm_temp_high_c);
+  if (key == "alarm.temp_low") return std::to_string(config.alarm_temp_low_c);
+  if (key == "alarm.soc_low") return std::to_string(config.alarm_soc_low_percent);
+  if (key == "wifi.hysteresis") return std::to_string(config.wifi_hysteresis_db);
   if (key == "link.backoff") return std::to_string(config.link_backoff_s);
   if (key == "screen.brightness") return std::to_string(config.screen_brightness);
   if (key == "screen.animations") return on(config.animations);

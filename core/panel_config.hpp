@@ -18,6 +18,7 @@
 #include "pin_gate.hpp"
 #include "screen_watchdog.hpp"
 #include "server_pin.hpp"
+#include "solar_view.hpp"
 #include "time_zones.hpp"
 #include "wifi_cover.hpp"
 
@@ -93,9 +94,30 @@ struct PanelConfig {
   int alarm_forget_s = 60;          // how long an alarm may be away before its "seen for" time starts again (10 to 3600 seconds); a reading that was missed is not a new alarm
   int link_backoff_s = backoff::kDefaultCapS;   // the longest wait between two turns of the reading link while the server does not answer (2 to 60 seconds)
   std::string wifi_bars = cover::kDefaultBars;  // the four signal levels (dBm) that make 1 to 4 bars of the coverage icon, "-85,-75,-67,-55"
+  int wifi_hysteresis_db = cover::kHysteresisDb;   // a bar of the coverage icon is lost only when the signal is this many dB under its level (0 to 10); gained as soon as it reaches it
+  // The levels at which the screen tells a cell, a temperature or a charge as a warning or an alarm (whole units, so that the file and the console read the same); the starting values are the
+  // ones the screen had fixed in its code (core/solar_view.hpp, Thresholds).
+  int alarm_cell_high_mv = 3550;    // a cell above this is too high (3000 to 4500 mV; lithium iron phosphate)
+  int alarm_cell_low_mv = 2900;     // a cell below this is too low (2000 to 3500 mV; under the high one)
+  int alarm_spread_mv = 100;        // the gap between the highest and the lowest cell above which the cells are out of balance (10 to 1000 mV)
+  int alarm_temp_high_c = 55;       // a battery hotter than this is out of range (20 to 100 degrees C)
+  int alarm_temp_low_c = 0;         // a battery colder than this is out of range (-40 to 20 degrees C; under the high one)
+  int alarm_soc_low_percent = 20;   // a charge at or below this is low (0 to 50 percent)
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
+
+// The levels the pages colour and the alarms use, from the settings (the starting values are the ones of a Thresholds made without arguments).
+inline Thresholds thresholds_of(const PanelConfig& config) {
+  Thresholds out;
+  out.cell_high_v = config.alarm_cell_high_mv / 1000.0;
+  out.cell_low_v = config.alarm_cell_low_mv / 1000.0;
+  out.spread_warn_mv = config.alarm_spread_mv;
+  out.temp_high_c = config.alarm_temp_high_c;
+  out.temp_low_c = config.alarm_temp_low_c;
+  out.soc_low_percent = config.alarm_soc_low_percent;
+  return out;
+}
 
 // The times the settings can stay open after the PIN.
 inline bool valid_unlock_minutes(int minutes) { return minutes == 1 || minutes == 5 || minutes == 60; }
@@ -250,6 +272,13 @@ inline std::string config_json(const PanelConfig& config) {
       .field("alarm_forget_s", config.alarm_forget_s)
       .field("link_backoff_s", config.link_backoff_s)
       .field("wifi_bars", config.wifi_bars)
+      .field("wifi_hysteresis_db", config.wifi_hysteresis_db)
+      .field("alarm_cell_high_mv", config.alarm_cell_high_mv)
+      .field("alarm_cell_low_mv", config.alarm_cell_low_mv)
+      .field("alarm_spread_mv", config.alarm_spread_mv)
+      .field("alarm_temp_high_c", config.alarm_temp_high_c)
+      .field("alarm_temp_low_c", config.alarm_temp_low_c)
+      .field("alarm_soc_low_percent", config.alarm_soc_low_percent)
       .end_object();
   return w.str();
 }
@@ -345,6 +374,16 @@ inline PanelConfig read_config(std::string_view text) {
   cover::Bars bars;
   if (!cover::read_bars(config.wifi_bars, bars)) config.wifi_bars = cover::kDefaultBars;
   else config.wifi_bars = cover::bars_text(bars);
+  // the levels of the alarms: a value out of its range or not a whole number is its starting value; a low level that is not under its high one puts that pair back to the starting values
+  config.wifi_hysteresis_db = static_cast<int>(document.integer_or("wifi_hysteresis_db", cover::kHysteresisDb, 0, 10));
+  config.alarm_cell_high_mv = static_cast<int>(document.integer_or("alarm_cell_high_mv", 3550, 3000, 4500));
+  config.alarm_cell_low_mv = static_cast<int>(document.integer_or("alarm_cell_low_mv", 2900, 2000, 3500));
+  config.alarm_spread_mv = static_cast<int>(document.integer_or("alarm_spread_mv", 100, 10, 1000));
+  config.alarm_temp_high_c = static_cast<int>(document.integer_or("alarm_temp_high_c", 55, 20, 100));
+  config.alarm_temp_low_c = static_cast<int>(document.integer_or("alarm_temp_low_c", 0, -40, 20));
+  config.alarm_soc_low_percent = static_cast<int>(document.integer_or("alarm_soc_low_percent", 20, 0, 50));
+  if (config.alarm_cell_low_mv >= config.alarm_cell_high_mv) { config.alarm_cell_high_mv = 3550; config.alarm_cell_low_mv = 2900; }
+  if (config.alarm_temp_low_c >= config.alarm_temp_high_c) { config.alarm_temp_high_c = 55; config.alarm_temp_low_c = 0; }
   if (!adminsrc::valid_list(config.web_sources)) {   // a list that cannot be read never becomes "everybody": the access goes off
     config.web_sources.clear();
     config.web_on = false;

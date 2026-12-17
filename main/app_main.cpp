@@ -666,6 +666,7 @@ armor::solarhmi::ui::State screen_state() {
     state.orders_on = g_edited.battery_orders;
     state.wifi_prefer = g_edited.wifi_prefer;
     state.alarm_forget_s = g_edited.alarm_forget_s;
+    state.limits = armor::solarhmi::thresholds_of(g_edited);   // the levels of the alarms come from the settings
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   }
   state.demo = g_config.demo;
@@ -703,13 +704,15 @@ armor::solarhmi::ui::State screen_state() {
   state.link = view.link;
   {   // the coverage icon: the figures the sampling task of the radio took (the drawing task never asks the radio), the thresholds of the settings and the state of the reading link
     armor::solarhmi::cover::Bars bars;
+    int margin_db = armor::solarhmi::cover::kHysteresisDb;
     {
       std::lock_guard<std::mutex> guard(g_config_lock);
       armor::solarhmi::cover::read_bars(g_edited.wifi_bars, bars);   // a text that cannot be read leaves the usual levels
+      margin_db = g_edited.wifi_hysteresis_db;
     }
     const armor::solarhmi::cover::Wifi sampled = armor::solarhmi::wifistats::now();
     static int shown_bars = 0;   // what the icon showed last (the drawing task is the only one here): a bar is lost only when the signal is a few dB under its level
-    state.cover = armor::solarhmi::cover::cover_of(g_config.wifi_on, sampled.joined, sampled.rssi, address[0] != '\0', state.configured && !state.demo && !g_config.demo, view.link == armor::solarhmi::Link::kOnline, bars, shown_bars);
+    state.cover = armor::solarhmi::cover::cover_of(g_config.wifi_on, sampled.joined, sampled.rssi, address[0] != '\0', state.configured && !state.demo && !g_config.demo, view.link == armor::solarhmi::Link::kOnline, bars, shown_bars, margin_db);
     shown_bars = state.cover.kind == armor::solarhmi::cover::Kind::kOk || state.cover.kind == armor::solarhmi::cover::Kind::kNoServer ? state.cover.bars : 0;
   }
   state.server_allows = view.orders_enabled;
