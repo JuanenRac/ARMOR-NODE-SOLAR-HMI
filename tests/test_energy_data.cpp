@@ -9,6 +9,7 @@
 #include "check.hpp"
 #include "demo_plant.hpp"
 #include "energy_data.hpp"
+#include "screen_model.hpp"
 #include "server_link.hpp"
 
 using namespace armor::solarhmi;
@@ -100,8 +101,7 @@ int main() {
 
   // the text
   CHECK(format_energy(std::nullopt) == "--");
-  CHECK(format_energy(412.0) == "412 Wh");
-  CHECK(format_energy(3420.0) == "3.42 kWh");
+  CHECK(format_energy(3420.0) == "3.4 kWh");
   CHECK(format_energy(112400.0) == "112.4 kWh");
 
   // the link

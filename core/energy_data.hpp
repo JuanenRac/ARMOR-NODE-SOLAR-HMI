@@ -162,14 +162,4 @@ inline EnergyPlot make_energy_plot(const EnergyHistory& history, std::size_t tab
   return plot;
 }
 
-// "412 Wh", "3.42 kWh", "112.4 kWh"; "--" for what nobody reported.
-inline std::string format_energy(const Reading& wh) {
-  if (!wh) return "--";
-  char text[32];
-  if (*wh < 1000.0) std::snprintf(text, sizeof text, "%.0f Wh", *wh);
-  else if (*wh < 100000.0) std::snprintf(text, sizeof text, "%.2f kWh", *wh / 1000.0);
-  else std::snprintf(text, sizeof text, "%.1f kWh", *wh / 1000.0);
-  return text;
-}
-
 }  // namespace armor::solarhmi
