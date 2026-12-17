@@ -85,6 +85,19 @@ void load_cells(sim::Scenario scenario, int module, int minutes) {
   ++g_sim_cells_generation;
 }
 
+// The same for the energy the server counted (the energy page): the made-up answer of the demonstration, read the way the link reads a server's.
+EnergyHistory g_sim_energy;
+std::uint32_t g_sim_energy_generation = 0;
+
+void load_energy(int view) {
+  if (read_energy(demo::energy_answer(static_cast<std::size_t>(view)), g_sim_energy) != EnergyError::kNone) {
+    std::fprintf(stderr, "the simulator's energy could not be read\n");
+    ++g_failures;
+  }
+  g_sim_energy.range = view;
+  ++g_sim_energy_generation;
+}
+
 void save(const std::string& directory, const std::string& language, const char* scene) {
   // at the start of the lit half of a blink, so that the picture is taken with the marks of an alarm lit
   advance(100);
@@ -698,6 +711,20 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::choose_chart(0, 2);
   ui::show(ui::Page::kCellCharts, 0, 1);
   save_checked(directory, language, "cell_charts_fault");
+  // the energy the server counted: a week by six hours, the estimated grid of a day, and a month by days
+  load(sim::Scenario::kNormal);
+  load_energy(1);
+  ui::choose_energy(1, 0);
+  ui::show(ui::Page::kEnergy, 0, 0);
+  save_checked(directory, language, "energy");
+  load_energy(0);
+  ui::choose_energy(0, 4);
+  ui::show(ui::Page::kEnergy, 0, 0);
+  save_checked(directory, language, "energy_grid_day");
+  load_energy(2);
+  ui::choose_energy(2, 1);
+  ui::show(ui::Page::kEnergy, 0, 0);
+  save_checked(directory, language, "energy_month");
 
   // the operations: offered here as a server that allows them would
   load(sim::Scenario::kNormal);
@@ -968,6 +995,14 @@ ui::Actions setup_actions() {
     reply.generation = g_sim_cells_generation;
     if (known == g_sim_cells_generation) reply.kept = true;
     else reply.history = g_sim_cells;
+    return reply;
+  };
+  actions.energy_ask = [](int) {};
+  actions.energy_take = [](std::uint32_t known) {
+    EnergyReply reply;
+    reply.generation = g_sim_energy_generation;
+    if (known == g_sim_energy_generation) reply.kept = true;
+    else reply.history = g_sim_energy;
     return reply;
   };
   return actions;

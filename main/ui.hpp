@@ -150,6 +150,10 @@ struct Actions {
   // minutes, `cell_history_take` gives what was read and copies nothing when the generation it is given is still the current one. Absent: the cells page offers no cell charts.
   std::function<void(const std::string& node, const std::string& device, int module, int minutes)> cell_history_ask;
   std::function<CellHistoryReply(std::uint32_t known_generation)> cell_history_take;
+  // The energy the server counted for the inverters (the energy page): `energy_ask` says which view (an index of energy_ranges()), `energy_take` gives what was read and copies nothing when
+  // the generation it is given is still the current one. Absent: the flow page offers no energy page.
+  std::function<void(int range)> energy_ask;
+  std::function<EnergyReply(std::uint32_t known_generation)> energy_take;
   // Preparing a firmware update of a battery or an inverter from the microSD card, with nothing sent (core/fw_prepare.hpp): the files of the card, reading one (size, SHA-256 and
   // its description; it runs apart, `fw_reading` says where it is) and a line of the record on the card. Absent: no page.
   std::function<fw::Listing(const std::string&)> fw_list;
@@ -208,7 +212,7 @@ struct Actions {
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
 // firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts, kEnergy };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
@@ -220,6 +224,7 @@ bool start(std::function<State()> state, Actions actions);
 void show(Page page, std::size_t battery = 0, int module = 1);
 // Picks the chart of the charts page (0: voltage ... 6: spread, the order of its tabs), the range (0: 1 h, 1: 6 h, 2: 24 h) and how far it is zoomed in (0 to 3); call before `show(Page::kHistory, battery)`.
 void choose_chart(int chart, int range, int zoom_level = 0);
+void choose_energy(int view, int tab);   // the view (0 a day, 1 a week, 2 a month) and the figure the energy page shows
 void open_pin();
 void open_new_pin();                         // the pad of the first PIN, as a screen with a server set up and no PIN opens it
 void open_scan();                            // the view that reads a battery label with the camera, as its button does (nothing without Actions::camera_start)

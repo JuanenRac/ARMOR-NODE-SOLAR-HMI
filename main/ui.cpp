@@ -531,6 +531,70 @@ void on_back_cell_charts(lv_event_t*) {
   later();
 }
 
+// ---- the energy page: what the server counted for the inverters (GET /api/v1/energy/history), by hour, by six hours or by day, as bars ----
+constexpr int kEnergyLeft = 88, kEnergyTop = 246, kEnergyW = 920, kEnergyH = 160;
+
+EnergyHistory g_energy_history;          // the last energy read, for the view it says
+std::uint32_t g_energy_known = 0;        // its generation, as the link numbered it
+bool g_energy_loading = false, g_energy_failed = false;
+LinkResult g_energy_result = LinkResult::kOk;
+std::uint32_t g_energy_asked_ms = 0;
+std::size_t g_energy_view = 0;           // 0: the last day, 1: the last week, 2: the last month
+std::size_t g_energy_tab = 0;            // the figure the bars show
+
+void ask_energy_now() {
+  if (!g_actions.energy_ask) return;
+  g_actions.energy_ask(static_cast<int>(g_energy_view));
+  g_energy_asked_ms = lv_tick_get();
+  g_energy_loading = true;
+}
+
+bool energy_is_current() { return g_energy_history.range == static_cast<int>(g_energy_view); }
+
+// Takes what the link has read since the last time; true when the page has to be drawn again.
+bool take_energy() {
+  if (!g_actions.energy_take) return false;
+  EnergyReply reply = g_actions.energy_take(g_energy_known);
+  bool changed = reply.loading != g_energy_loading || reply.failed != g_energy_failed || reply.result != g_energy_result;
+  g_energy_loading = reply.loading;
+  g_energy_failed = reply.failed;
+  g_energy_result = reply.result;
+  if (!reply.kept && reply.generation != g_energy_known) {
+    g_energy_history = std::move(reply.history);
+    g_energy_known = reply.generation;
+    changed = true;
+  }
+  return changed;
+}
+
+void on_open_energy(lv_event_t*) {
+  touched();
+  g_page = Page::kEnergy;
+  ask_energy_now();
+  later();
+}
+
+void on_energy_view(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_energy_view = index < kEnergyRangeCount ? index : 0;
+  ask_energy_now();
+  later();
+}
+
+void on_energy_tab(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  g_energy_tab = index < kEnergyTabCount ? index : 0;
+  later();
+}
+
+void on_back_energy(lv_event_t*) {
+  touched();
+  g_page = Page::kFlow;
+  later();
+}
+
 WriteContext write_context(Operation operation) {
   WriteContext context;
   context.operation = operation;
@@ -2449,6 +2513,7 @@ void page_flow() {
   const motion::Spot to_bank[] = {{512, 242}, {512, 320}};
   motion::line(g_content, to_bank, 2, plant.battery, plant.battery.direction == flow::Direction::kBackward ? motion::kDischargeColour : motion::kChargeColour);
   button(g_content, 742, 390, 270, 62, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
+  if (g_actions.energy_take) button(g_content, 12, 390, 270, 62, word("energy_page"), kPanelHigh, on_open_energy, 0, Size::kSmall);
 }
 
 // A small figure inside a card: its name over its value.
@@ -2919,6 +2984,76 @@ void page_cell_charts() {
   }
   for (std::size_t i = 0; i < plots.tiles.size(); ++i)
     draw_cell_tile(12 + static_cast<int>(i % 4) * (kCellTileW + kCellTileGap), 62 + static_cast<int>(i / 4) * (kCellTileH + 4), plots.tiles[i], plots);
+}
+
+// The energy page: the totals the server counted over the view, and one figure at a time as bars (kWh, from zero). Nothing is worked out here: the sums, the estimate of the grid and the
+// self-sufficiency are the server's.
+void page_energy() {
+  const bool have = energy_is_current() && !g_energy_history.empty();
+  const EnergyRangeDef& def = energy_ranges()[g_energy_view];
+  button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, on_back_energy, 0);
+  label(g_content, 156, 6, 610, word("energy_page"), Size::kSmall, kInk);
+  const bool old_picture = g_energy_failed && have;
+  const std::string second = old_picture ? word(history_error_key(g_energy_result)) : have ? word("energy_counted") + " " + std::to_string(g_energy_history.coverage_pct) + " %" : std::string();
+  label(g_content, 156, 30, 610, second, Size::kSmall, old_picture ? kWarn : kSoft);
+  for (std::size_t i = 0; i < kEnergyRangeCount; ++i) {
+    const bool here = i == g_energy_view;
+    const int minutes = energy_range_minutes(i);
+    const std::string shown = minutes > 1440 ? text::fill(word("range_days"), std::to_string(minutes / 1440)) : text::fill(word("range_hours"), std::to_string(minutes / 60));
+    button(g_content, 782 + static_cast<int>(i) * 76, 6, 74, 48, shown, here ? kAccent : kPanel, on_energy_view, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  }
+  if (!have) {
+    box(g_content, 12, 62, 1000, 300, kPanel, 8);
+    const bool waiting = g_energy_loading && !g_energy_failed;
+    const char* key = !g_actions.energy_take ? "history_refused" : g_energy_failed ? history_error_key(g_energy_result) : waiting || !energy_is_current() ? "history_loading" : "energy_empty";
+    paragraph(g_content, 52, 150, 920, word(key), Size::kNormal, g_energy_failed ? kWarn : kSoft);
+    return;
+  }
+  const EnergyHistory& history = g_energy_history;
+  const auto total = [&history](EnergyField field) { return format_energy(history.totals[static_cast<std::size_t>(field)]); };
+  stat(g_content, 12, 60, 328, word("solar_power"), total(EnergyField::kPv), kSun);
+  stat(g_content, 348, 60, 328, word("load_power"), total(EnergyField::kLoad));
+  stat(g_content, 684, 60, 328, word("self_sufficiency"), format_percent(history.self_sufficiency_pct), kOk);
+  stat(g_content, 12, 128, 328, word("energy_in"), total(EnergyField::kCharge));
+  stat(g_content, 348, 128, 328, word("energy_out"), total(EnergyField::kDischarge));
+  stat(g_content, 684, 128, 328, word("grid") + " (" + word("energy_estimated") + ")", total(EnergyField::kGridImport));
+  for (std::size_t i = 0; i < kEnergyTabCount; ++i) {
+    const bool here = i == g_energy_tab;
+    button(g_content, 12 + static_cast<int>(i) * 201, 198, 193, 40, word(energy_tabs()[i].word), here ? kAccent : kPanel, on_energy_tab, static_cast<std::intptr_t>(i), Size::kSmall, here ? kBack : kInk);
+  }
+  const EnergyTab& tab = energy_tabs()[g_energy_tab];
+  const EnergyPlot plot = make_energy_plot(history, g_energy_tab);
+  lv_obj_t* chart = lv_chart_create(g_content);
+  lv_obj_set_pos(chart, kEnergyLeft, kEnergyTop);
+  lv_obj_set_size(chart, kEnergyW, kEnergyH);
+  lv_obj_set_style_bg_color(chart, lv_color_hex(kPanel), 0);
+  lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(chart, 0, 0);
+  lv_obj_set_style_radius(chart, 6, 0);
+  lv_obj_set_style_pad_all(chart, 4, 0);
+  lv_obj_set_style_line_color(chart, lv_color_hex(kOutline), LV_PART_MAIN);
+  lv_obj_set_style_line_width(chart, 1, LV_PART_MAIN);
+  lv_obj_set_style_pad_column(chart, 2, LV_PART_ITEMS);
+  lv_obj_remove_flag(chart, LV_OBJ_FLAG_CLICKABLE);
+  lv_chart_set_type(chart, LV_CHART_TYPE_BAR);
+  lv_chart_set_point_count(chart, static_cast<uint32_t>(plot.kwh.size()));
+  lv_chart_set_div_line_count(chart, 3, 0);
+  lv_chart_set_axis_range(chart, LV_CHART_AXIS_PRIMARY_Y, static_cast<int32_t>(std::lround(plot.scale.low * 100)), static_cast<int32_t>(std::lround(plot.scale.high * 100)));
+  lv_chart_series_t* series = lv_chart_add_series(chart, lv_color_hex(tab.colour), LV_CHART_AXIS_PRIMARY_Y);
+  for (std::size_t bar = 0; bar < plot.kwh.size(); ++bar)
+    lv_chart_set_series_value_by_id(chart, series, static_cast<uint32_t>(bar), plot.kwh[bar] ? static_cast<int32_t>(std::lround(*plot.kwh[bar] * 100)) : LV_CHART_POINT_NONE);
+  lv_chart_refresh(chart);
+  // the scale on the left (kWh), and the time under the bars: how long before now the first and the last period are
+  label(g_content, 2, kEnergyTop, 82, format_axis(plot.scale.high, 1) + " kWh", Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  label(g_content, 2, kEnergyTop + kEnergyH / 2 - 11, 82, format_axis((plot.scale.high + plot.scale.low) / 2, 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  label(g_content, 2, kEnergyTop + kEnergyH - 22, 82, format_axis(plot.scale.low, 1), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  const std::int64_t span_ms = static_cast<std::int64_t>(def.bucket_hours) * def.buckets * 3600000;
+  label(g_content, kEnergyLeft, kEnergyTop + kEnergyH + 4, 220, age_text(span_ms, word("chart_now")), Size::kSmall, kSoft);
+  label(g_content, kEnergyLeft + kEnergyW / 2 - 110, kEnergyTop + kEnergyH + 4, 220, age_text(span_ms / 2, word("chart_now")), Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+  label(g_content, kEnergyLeft + kEnergyW - 220, kEnergyTop + kEnergyH + 4, 220, word("chart_now"), Size::kSmall, kSoft, LV_TEXT_ALIGN_RIGHT);
+  std::string caption = word(tab.word) + ": " + format_energy(history.totals[static_cast<std::size_t>(tab.field)]);
+  if (tab.estimated) caption += "  (" + word("energy_estimated") + ")";
+  label(g_content, 12, kEnergyTop + kEnergyH + 30, 1000, caption, Size::kSmall, kInk);
 }
 
 void page_detail() {
@@ -3976,7 +4111,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock || g_page == Page::kEnergy) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -4031,6 +4166,7 @@ void rebuild() {
     case Page::kOrders: page_orders(); break;
     case Page::kHistory: page_history(); break;
     case Page::kCellCharts: page_cell_charts(); break;
+    case Page::kEnergy: page_energy(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
     case Page::kFlow: page_flow(); break;
@@ -4286,6 +4422,11 @@ void tick(lv_timer_t*) {
     if (take_cells()) g_history_dirty = true;
     if (lv_tick_elaps(g_cells_asked_ms) >= kPollHistoryMs) ask_cells_now();
   }
+  // and the energy page, for the view it shows
+  if (g_page == Page::kEnergy) {
+    if (take_energy()) g_history_dirty = true;
+    if (lv_tick_elaps(g_energy_asked_ms) >= kPollHistoryMs) ask_energy_now();
+  }
   // the firmware page follows the card and the reading of the file
   if (g_page == Page::kFirmware && g_actions.fw_list && g_actions.fw_reading) {
     const fw::Phase phase = g_actions.fw_reading().phase;
@@ -4437,11 +4578,17 @@ void choose_chart(int chart, int range, int zoom_level) {
   g_cursor_fraction = -1;
 }
 
+void choose_energy(int view, int tab) {
+  g_energy_view = static_cast<std::size_t>(view < 0 ? 0 : view >= static_cast<int>(kEnergyRangeCount) ? static_cast<int>(kEnergyRangeCount) - 1 : view);
+  g_energy_tab = static_cast<std::size_t>(tab < 0 ? 0 : tab >= static_cast<int>(kEnergyTabCount) ? static_cast<int>(kEnergyTabCount) - 1 : tab);
+}
+
 void refresh() {
   if (!g_source) return;
   take_state();
   if (g_page == Page::kHistory) take_history();
   if (g_page == Page::kCellCharts) take_cells();
+  if (g_page == Page::kEnergy) take_energy();
   g_drawn_signature = signature(g_state);
   g_drawn_generation = g_state.generation;
   rebuild();
