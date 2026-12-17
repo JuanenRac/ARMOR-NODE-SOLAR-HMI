@@ -79,7 +79,7 @@ int main() {
   CHECK(notice_where(read.list[1], "en") == "bank1 \xC2\xB7 Battery 3");
   CHECK(notice_where(read.list[0], "en") == "bank1");
   CHECK(notice_what(read.list[0], "en") == "Battery electronics fault (BMS)");
-  CHECK(notice_what(read.list[3], "es") == "Aviso de bater\xC3\xADa");
+  CHECK(notice_what(read.list[3], "es") == "Aviso de bater\xC3\xAD" "a");
   CHECK(notice_mark(read.list[0], "en") == "New" && notice_mark(read.list[1], "en") == "Silenced" && notice_mark(read.list[2], "de") == "Bekannt");
   CHECK(notices_title(read, "en") == "Battery notices from the server: 6 \xC2\xB7 2 not shown");
   CHECK(notices_title(none, "en") == "Battery notices from the server: 0");

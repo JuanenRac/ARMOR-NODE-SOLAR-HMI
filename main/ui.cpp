@@ -3292,7 +3292,7 @@ void page_alarms() {
     y += 8;
     label(g_content, 12, y, 1000, notices_title(noticed, language), Size::kNormal, notices_new(noticed) > 0 ? kWarn : kSoft);
     y += 44;
-    if (noticed.list.empty()) paragraph(g_content, 112, y + 10, 800, word("notices_none", language), Size::kSmall, kSoft);
+    if (noticed.list.empty()) paragraph(g_content, 112, y + 10, 800, word("notices_none"), Size::kSmall, kSoft);
     for (const Notice& notice : noticed.list) {
       if (y > 40 * 92) break;
       const bool loud = notice.quiet == NoticeQuiet::kNew && !notice.acknowledged;
