@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "cell_history.hpp"
+#include "energy_data.hpp"
 #include "history_data.hpp"
 #include "solar_view.hpp"
 
@@ -111,6 +112,40 @@ inline LinkResult fetch_cell_history(const Transport& transport, const std::stri
 // What the page of the charts of the cells is given, as the page of charts is given its history.
 struct CellHistoryReply {
   CellHistory history;
+  std::uint32_t generation = 0;
+  bool kept = false;
+  bool loading = false;
+  bool failed = false;
+  LinkResult result = LinkResult::kOk;
+};
+
+// The energy the server has counted for the inverters of the installation (the same answer ARMOR-STUDIO's energy page reads; the panel account may read it while panel.solar is on). The
+// route answers the usual span of the step when it is not told one, so nothing of the date is sent.
+constexpr const char* kEnergyHistoryPath = "/api/v1/energy/history";
+inline std::string energy_path(std::size_t range) {
+  if (range >= kEnergyRangeCount) return "";
+  return std::string(kEnergyHistoryPath) + "?kind=inverter&subject=total&step=" + energy_ranges()[range].step;
+}
+
+// One reading of the energy of a view of the page. `out` is only filled when the result is kOk; an answer for another step, or one that cannot be read, is never taken for this one.
+inline LinkResult fetch_energy(const Transport& transport, std::size_t range, EnergyHistory& out) {
+  out = EnergyHistory{};
+  const std::string path = energy_path(range);
+  if (path.empty()) return LinkResult::kRefused;
+  const HttpAnswer answer = transport(path);
+  const LinkResult result = result_of(answer.status);
+  if (result != LinkResult::kOk) return result;
+  EnergyHistory read;
+  if (read_energy(answer.body, read) != EnergyError::kNone) return LinkResult::kBadAnswer;
+  if (read.step != energy_ranges()[range].step) return LinkResult::kBadAnswer;
+  read.range = static_cast<int>(range);
+  out = std::move(read);
+  return LinkResult::kOk;
+}
+
+// What the energy page is given, as the page of charts is given its history.
+struct EnergyReply {
+  EnergyHistory history;
   std::uint32_t generation = 0;
   bool kept = false;
   bool loading = false;

@@ -3,11 +3,14 @@
 // server is not started, so it never mixes with real readings. The screen and the web pages say DEMO all the time.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "energy_data.hpp"
 #include "history_data.hpp"
 #include "json.hpp"
 #include "solar_data.hpp"
@@ -327,6 +330,54 @@ inline std::string cell_history_answer(const std::string& device, int module, in
     out.end_object();
   }
   out.end_array().end_object();
+  return out.str();
+}
+
+// The text of the energy the server would have counted for a view of the energy page (an hour, six hours or a day at a time), shaped as GET /api/v1/energy/history answers for the inverters:
+// the panels follow the sun, the house takes a little all day and more in the evening, the batteries take the surplus and give back at night, and the grid is the rest. The grid of the
+// first period is left unreported, as a node that was off would leave it.
+inline std::string energy_answer(std::size_t range) {
+  const EnergyRangeDef def = energy_ranges()[range < kEnergyRangeCount ? range : 0];
+  const auto sun = [](int hour) { return hour >= 6 && hour <= 18 ? std::sin(3.14159265358979 * (hour - 6) / 12.0) : 0.0; };
+  struct Period { double pv, load, charge, discharge, grid; };
+  std::vector<Period> periods;
+  Period total{0, 0, 0, 0, 0};
+  for (int i = 0; i < def.buckets; ++i) {
+    const double weather = def.bucket_hours == 24 ? 0.55 + 0.4 * std::sin(i * 1.3) : 1.0;
+    double pv = 0, load = 0;
+    for (int h = 0; h < def.bucket_hours; ++h) {
+      const int hour = def.bucket_hours == 24 ? 12 : (i * def.bucket_hours + h) % 24;
+      pv += def.bucket_hours == 24 ? 0.0 : 4200.0 * sun(hour) * weather;
+      load += 350.0 + (hour >= 18 && hour <= 22 ? 380.0 : 0.0);
+    }
+    if (def.bucket_hours == 24) { pv = 27000.0 * weather; load = 11500.0 + 600.0 * std::sin(i * 0.7); }
+    Period period;
+    period.pv = pv;
+    period.load = load;
+    period.charge = 0.85 * std::max(0.0, pv - load) * 0.7;
+    period.discharge = std::max(0.0, load - pv) * 0.6;
+    period.grid = std::max(0.0, load - pv - period.discharge);
+    total.pv += period.pv; total.load += period.load; total.charge += period.charge; total.discharge += period.discharge; total.grid += period.grid;
+    periods.push_back(period);
+  }
+  json::Writer out;
+  out.begin_object().field("kind", "inverter").field("subject", "total").field("step", def.step).field("coverage_pct", 100).field("partial", false);
+  out.key("totals").begin_object().key("pv_wh").number(total.pv, 0).key("load_wh").number(total.load, 0).key("battery_charge_wh").number(total.charge, 0);
+  out.key("battery_discharge_wh").number(total.discharge, 0).key("grid_import_est_wh").number(total.grid, 0).end_object();
+  out.key("buckets").begin_array();
+  for (std::size_t i = 0; i < periods.size(); ++i) {
+    const Period& p = periods[i];
+    out.begin_object().field("start", "2030-01-01T00:00:00.000Z").field("end", "2030-01-01T01:00:00.000Z").field("coverage_pct", i + 1 == periods.size() ? 60 : 100);
+    out.field("sources", 1).field("sources_expected", 1).field("partial", i + 1 == periods.size());
+    out.key("values").begin_object().key("pv_wh").number(p.pv, 0).key("load_wh").number(p.load, 0).key("battery_charge_wh").number(p.charge, 0).key("battery_discharge_wh").number(p.discharge, 0);
+    out.key("grid_import_est_wh");
+    if (i == 0) out.null();
+    else out.number(p.grid, 0);
+    out.end_object().end_object();
+  }
+  out.end_array();
+  out.key("extras").begin_object().key("self_sufficiency_pct").number(total.load > 0 ? std::clamp(100.0 * (1.0 - total.grid / total.load), 0.0, 100.0) : 0.0, 0).end_object();
+  out.end_object();
   return out.str();
 }
 

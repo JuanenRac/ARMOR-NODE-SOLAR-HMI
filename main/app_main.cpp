@@ -1066,6 +1066,9 @@ void start_screen() {
   // the cell charts read the history of the cells of one battery the same way
   actions.cell_history_ask = [](const std::string& node, const std::string& device, int module, int minutes) { armor::solarhmi::net::ask_cell_history(node, device, module, minutes); };
   actions.cell_history_take = [](std::uint32_t known) { return armor::solarhmi::net::cell_history_reply(known); };
+  // the energy page reads what the server counted, the same way
+  actions.energy_ask = [](int range) { armor::solarhmi::net::ask_energy(range); };
+  actions.energy_take = [](std::uint32_t known) { return armor::solarhmi::net::energy_reply(known); };
   // the refresh icon: the link tries the server now (no pause) and a radio with no network asks for it again; the state of the try is read from the link
   actions.refresh = [] {
     if (armor::solarhmi::net::retry_now()) armor::solarhmi::wifiwatch::rejoin();

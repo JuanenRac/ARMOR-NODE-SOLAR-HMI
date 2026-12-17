@@ -39,6 +39,9 @@ HistoryReply history_reply(std::uint32_t known_generation = UINT32_MAX);
 // The history of the cells of one battery (module) of a stack for the page of the cell charts: the same way, over the same session.
 void ask_cell_history(const std::string& node, const std::string& device, int module, int minutes);
 CellHistoryReply cell_history_reply(std::uint32_t known_generation = UINT32_MAX);
+// The energy of the inverters counted by the server (the page of the energy): the same way; `range` is an index of energy_ranges().
+void ask_energy(int range);
+EnergyReply energy_reply(std::uint32_t known_generation = UINT32_MAX);
 View view(std::uint32_t known_generation = UINT32_MAX);   // a caller that already holds `known_generation` is not given the data again
 // The order to a battery (core/battery_order.hpp). The two steps are queued here and sent by the link task; both answer false when nothing can be sent (the link is not running, the
 // switch is off, one is on its way or a value is wrong). `allow_orders` is the switch of the screen, asked again before each step leaves.

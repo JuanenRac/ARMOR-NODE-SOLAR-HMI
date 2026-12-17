@@ -74,6 +74,12 @@ CellHistory g_cell_history;
 std::uint32_t g_cell_generation = 0;
 LinkResult g_cell_result = LinkResult::kOk;
 bool g_cell_loading = false;
+// the energy the server counted for the page of the energy: which view was asked for (-1: none waiting) and what was read, under g_lock like the rest
+int g_energy_ask = -1;
+EnergyHistory g_energy;
+std::uint32_t g_energy_generation = 0;
+LinkResult g_energy_result = LinkResult::kOk;
+bool g_energy_loading = false;
 order::BatteryOrder g_order;              // under g_lock
 order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
@@ -369,6 +375,28 @@ void task(void*) {
       }
       if (read != LinkResult::kOk) ESP_LOGW(TAG, "cells of %s/%s/%d: %s", cells.node.c_str(), cells.device.c_str(), cells.module, name_of(read));
     }
+    // the page of the energy asked for a view: read the same way
+    int energy_range = -1;
+    {
+      std::lock_guard<std::mutex> guard(g_lock);
+      if (g_energy_ask >= 0) {
+        energy_range = g_energy_ask;
+        g_energy_ask = -1;
+        g_energy_loading = true;
+      }
+    }
+    if (energy_range >= 0) {
+      EnergyHistory fetched;
+      const LinkResult read = fetch_energy([&session](const std::string& path) { return session->get(path, now_ms()); }, static_cast<std::size_t>(energy_range), fetched);
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_energy_loading = g_energy_ask >= 0;   // a newer ask arrived meanwhile: it is still waiting
+      g_energy_result = read;
+      if (read == LinkResult::kOk) {
+        g_energy = std::move(fetched);
+        ++g_energy_generation;
+      }
+      if (read != LinkResult::kOk) ESP_LOGW(TAG, "energy view %d: %s", energy_range, name_of(read));
+    }
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
     chooser.ended(now_ms(), result != LinkResult::kNoServer);
@@ -528,6 +556,35 @@ CellHistoryReply cell_history_reply(std::uint32_t known_generation) {
   // the screen asks twice a second: the points are copied only when a new reading came
   if (known_generation == g_cell_generation) out.kept = true;
   else out.history = g_cell_history;
+  return out;
+}
+
+void ask_energy(int range) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_energy_ask = range < 0 ? 0 : range;
+  g_energy_loading = true;
+}
+
+EnergyReply energy_reply(std::uint32_t known_generation) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  EnergyReply out;
+  if (g_demo.load()) {
+    if (g_energy_ask >= 0) {
+      const auto range = static_cast<std::size_t>(g_energy_ask);
+      g_energy_ask = -1;
+      read_energy(armor::solarhmi::demo::energy_answer(range), g_energy);
+      g_energy.range = static_cast<int>(range);
+      ++g_energy_generation;
+      g_energy_loading = false;
+    }
+  }
+  out.generation = g_energy_generation;
+  out.loading = g_energy_loading;
+  out.result = g_energy_result;
+  out.failed = g_energy_result != LinkResult::kOk;
+  // the screen asks twice a second: the periods are copied only when a new reading came
+  if (known_generation == g_energy_generation) out.kept = true;
+  else out.history = g_energy;
   return out;
 }
 

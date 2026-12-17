@@ -11,6 +11,8 @@
 
 #include "cell_chart_model.hpp"
 #include "check.hpp"
+#include "demo_plant.hpp"
+#include "energy_data.hpp"
 #include "plant.hpp"
 #include "solar_data.hpp"
 #include "web_api.hpp"
@@ -100,6 +102,20 @@ int main() {
       CHECK(plots.tiles.size() == 16);
       const std::size_t held = g_internal_live - start;
       std::printf("internal bytes held by the history of 15 cells and their 16 charts (allocations up to %d bytes): %zu\n", static_cast<int>(SOLAR_ALWAYSINTERNAL), held);
+      CHECK(held <= 1024);
+    }
+    CHECK(g_internal_live == start);
+  }
+  {   // the energy the server counted: twenty-eight periods of six hours, read and charted
+    const std::string answer = armor::solarhmi::demo::energy_answer(1);
+    const std::size_t start = g_internal_live;
+    {
+      EnergyHistory energy;
+      CHECK(read_energy(answer, energy) == EnergyError::kNone && energy.buckets.size() == 28);
+      const EnergyPlot plot = make_energy_plot(energy, 0);
+      CHECK(plot.kwh.size() == 28);
+      const std::size_t held = g_internal_live - start;
+      std::printf("internal bytes held by the energy of 28 periods and its bars (allocations up to %d bytes): %zu\n", static_cast<int>(SOLAR_ALWAYSINTERNAL), held);
       CHECK(held <= 1024);
     }
     CHECK(g_internal_live == start);

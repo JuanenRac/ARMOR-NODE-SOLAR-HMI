@@ -171,9 +171,9 @@
     {
       "id": "P12",
       "what": "Energy accounting: what each module, stack, inverter or meter took and gave, per day or hour",
-      "status": "PENDIENTE",
+      "status": "PARCIAL",
       "route": "GET /api/v1/energy/history",
-      "reason": "Needs a panel route in ARMOR-SERVER and a bars chart.",
+      "reason": "Energy page (from the energy flow page): the totals the server counted for the inverters, as bars by hour, by six hours or by day over 24 h, 7 d and 30 d (solar, consumption, into and out of the battery, estimated grid import, self-sufficiency). Pending: the per-battery, per-stack and meter subjects, the comparison with the previous period, the date picker and the CSV export; not tried on the board.",
       "studio_files": [
         "src/EnergyAccounting.tsx",
         "src/energyAccountingModel.ts",
