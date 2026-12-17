@@ -654,8 +654,13 @@ void take_language(const std::string& directory, const std::string& language) {
   load(sim::Scenario::kCellHigh);
   ui::show(ui::Page::kCells, 0, 2);
   save(directory, language, "cells_alarm");
+  // the battery notices the made-up server keeps are listed under the alarms the screen works out itself (a known one and a new one on a module)
+  if (read_notices(demo::notices_answer(100), g_state.notices) != NoticesError::kNone) ++g_failures;
+  ++g_state.generation;
   ui::show(ui::Page::kAlarms);
   save(directory, language, "alarms");
+  g_state.notices = Notices{};
+  ++g_state.generation;
   ui::show(ui::Page::kAlarmDetail, 0);   // the worst alarm of the list, told line by line
   save_checked(directory, language, "alarm_detail");
 

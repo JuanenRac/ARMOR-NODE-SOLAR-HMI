@@ -36,6 +36,7 @@ struct State {
   std::string version;
   std::string address;            // "" until the screen has one
   Snapshot snapshot;              // the last answer of the server
+  Notices notices;                // the battery notices of the server (core/notices_data.hpp); kept with the snapshot while it is not copied again
   bool snapshot_kept = false;     // the source did not copy it again because the screen already holds this answer
   std::uint32_t generation = 0;   // goes up with every new answer, so that the screen knows when to draw again
   Link link = Link::kNever;

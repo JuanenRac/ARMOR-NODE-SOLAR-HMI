@@ -722,6 +722,7 @@ armor::solarhmi::ui::State screen_state() {
   if (state.demo) state.orders_on = false;
   state.snapshot_kept = view.snapshot_kept;
   state.snapshot = std::move(view.snapshot);
+  state.notices = std::move(view.notices);
   const std::string update_now = state.update_available + "|" + state.update_state + "|" + state.update_look_reason + (state.update_look_age_s < 0 ? "|never" : "|looked") + state.update_latest + (state.update_checking ? "|asking" : "") + "|" + state.server_fw_state + state.server_fw_version + "|" + state.wifi_using + "|" + state.wifi_prefer;
   if (state.address != last_address || view.generation != last_answer || update_now != last_update) {
     last_address = state.address;

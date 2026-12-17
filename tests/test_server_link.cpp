@@ -34,7 +34,8 @@ int main() {
   ServerLink link(server.transport());
   CHECK(link.link(0) == Link::kNever);
   CHECK(link.poll(1000) == LinkResult::kOk);
-  CHECK(server.asked.size() == 3 && server.asked[0] == kPanelSolarPath && server.asked[1] == battery);   // then the inverter on its own
+  CHECK(server.asked.size() == 4 && server.asked[0] == kPanelSolarPath && server.asked[1] == battery && server.asked[3] == kPanelNoticesPath);   // then the inverter on its own, then the notices
+  CHECK(!link.notices().known);   // this server has no route for them: not known, which is not "none"
   CHECK(link.link(1000) == Link::kOnline);
   CHECK(link.link(16000) == Link::kOnline);   // a turn with many batteries takes its time: not old yet
   CHECK(link.link(31000) == Link::kStale);
@@ -91,6 +92,32 @@ int main() {
   server.asked.clear();
   server.answers[kPanelSolarPath] = {200, "{\"devices\":[{\"node_id\":\"../admin\",\"device\":\"x\",\"kind\":\"battery\",\"stale\":false,\"reading\":{}}],\"totals\":{}}"};
   CHECK(link.poll(7000) == LinkResult::kOk);
-  CHECK(server.asked.size() == 1);
+  CHECK(server.asked.size() == 2);
+  // the battery notices of the server are read after the equipment; they are never kept from an earlier turn, and never cost the equipment
+  {
+    FakeServer noted;
+    noted.answers[kPanelSolarPath] = {200, whole};
+    noted.answers[battery] = {200, whole};
+    const std::string list = "{\"notices\":[{\"code\":\"solar_battery_low\",\"severity\":\"warning\",\"source\":{\"type\":\"solar\",\"id\":\"solar-sim/stack-1\"},\"quiet\":\"known\"}],\"count\":1,\"omitted\":0}";
+    noted.answers[kPanelNoticesPath] = {200, list};
+    ServerLink with(noted.transport());
+    CHECK(with.poll(1000) == LinkResult::kOk);
+    CHECK(with.notices().known && with.notices().list.size() == 1 && with.notices().list[0].quiet == NoticeQuiet::kKnown);
+    CHECK(std::string(kPanelNoticesPath) == "/api/v1/panel/solar/notices");
+    // an answer that cannot be read, or a server that does not have the route: the equipment is still read and the notices are not known (the old ones are not kept)
+    noted.answers[kPanelNoticesPath] = {200, "{not json"};
+    CHECK(with.poll(2000) == LinkResult::kOk && !with.notices().known && with.notices().list.empty());
+    noted.answers[kPanelNoticesPath] = {200, list};
+    CHECK(with.poll(3000) == LinkResult::kOk && with.notices().known);
+    noted.answers[kPanelNoticesPath] = {403, ""};
+    CHECK(with.poll(4000) == LinkResult::kOk && !with.notices().known);
+    noted.answers[kPanelNoticesPath] = {200, list};
+    CHECK(with.poll(5000) == LinkResult::kOk && with.notices().known);
+    noted.answers[kPanelNoticesPath] = {0, ""};
+    CHECK(with.poll(6000) == LinkResult::kOk && !with.notices().known);
+    // a session that ended in the middle of a turn is a sign-in, as for the equipment
+    noted.answers[kPanelNoticesPath] = {401, ""};
+    CHECK(with.poll(7000) == LinkResult::kSignIn);
+  }
   FINISH("test_server_link");
 }

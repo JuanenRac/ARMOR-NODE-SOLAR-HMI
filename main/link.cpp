@@ -411,6 +411,7 @@ void task(void*) {
     if (result == LinkResult::kOk) {
       std::lock_guard<std::mutex> guard(g_lock);
       g_view.snapshot = link.snapshot();
+      g_view.notices = link.notices();
       g_view.orders_enabled = g_view.snapshot.orders_enabled;
       g_view.orders_may = g_view.snapshot.orders_may;
       g_view.orders_no_pin = g_view.snapshot.orders_no_pin;
@@ -480,7 +481,10 @@ View view(std::uint32_t known_generation) {
     made.generation = seconds / armor::solarhmi::demo::kStepS + 1;
     made.link = armor::solarhmi::demo::link_at(seconds);
     if (known_generation == made.generation) made.snapshot_kept = true;
-    else armor::solarhmi::demo::snapshot(seconds, made.snapshot);
+    else {
+      armor::solarhmi::demo::snapshot(seconds, made.snapshot);
+      armor::solarhmi::read_notices(armor::solarhmi::demo::notices_answer(seconds), made.notices);
+    }
     return made;
   }
   std::lock_guard<std::mutex> guard(g_lock);

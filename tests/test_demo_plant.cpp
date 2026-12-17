@@ -75,6 +75,15 @@ int main() {
   CHECK(labels.batteries[2].stack[0].chip == "STM32F107" && labels.batteries[2].stack[0].console_port == 3);
   CHECK(labels.batteries[3].stack[0].serial.empty() && labels.batteries[3].stack[0].chip.empty());
 
+  // the battery notices of the made-up server: none while all is well, a known one in the warning phase, a new one on a module as well in the alarm phase
+  {
+    Notices quiet, warning, alarm;
+    CHECK(read_notices(demo::notices_answer(10), quiet) == NoticesError::kNone && quiet.known && quiet.list.empty() && quiet.count == 0);
+    CHECK(read_notices(demo::notices_answer(80), warning) == NoticesError::kNone && warning.list.size() == 1 && warning.list[0].quiet == NoticeQuiet::kKnown && notices_new(warning) == 0);
+    CHECK(read_notices(demo::notices_answer(100), alarm) == NoticesError::kNone && alarm.list.size() == 2 && alarm.count == 2);
+    CHECK(alarm.list[0].quiet == NoticeQuiet::kNew && alarm.list[0].module == 2 && alarm.list[0].equipment == std::string(demo::kNode) + "/battery-1" && notices_new(alarm) == 1);
+  }
+
   PanelConfig config;
   CHECK(!config.demo);   // off by default
   CHECK(console_line(config, "set demo on").action == ConsoleAction::kSave && config.demo);
