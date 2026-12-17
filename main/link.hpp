@@ -22,6 +22,7 @@ namespace armor::solarhmi::net {
 
 struct View {
   Snapshot snapshot;
+  Notices notices;                // the battery notices of the server, read with the same turn (core/notices_data.hpp)
   Link link = Link::kNever;
   std::uint32_t generation = 0;   // goes up with every answer
   bool orders_enabled = false, orders_may = false, orders_no_pin = false;   // `battery_ops` of the last list, given with every view

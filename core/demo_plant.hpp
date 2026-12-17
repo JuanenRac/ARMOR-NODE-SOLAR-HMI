@@ -13,6 +13,7 @@
 #include "energy_data.hpp"
 #include "history_data.hpp"
 #include "json.hpp"
+#include "notices_data.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
 #include "web_board.hpp"
@@ -267,6 +268,17 @@ inline std::string answer(std::uint32_t seconds) {
 }
 
 inline bool snapshot(std::uint32_t seconds, Snapshot& out) { return read_snapshot(answer(seconds), out) == ReadError::kNone; }
+
+// The battery notices the made-up server would keep (the answer of GET /api/v1/panel/solar/notices): none while all is well, a known one in the warning phase and, in the alarm phase, a new
+// one on a module as well. Made up, like the rest of the demonstration.
+inline std::string notices_answer(std::uint32_t seconds) {
+  const Phase phase = phase_at(seconds);
+  const std::string unbalanced = std::string("{\"id\":\"demo-1\",\"code\":\"solar_cells_unbalanced\",\"severity\":\"warning\",\"source\":{\"type\":\"solar\",\"id\":\"") + kNode + "/battery-2\"},\"raised_at\":\"2030-01-01T00:00:00.000Z\",\"acknowledged\":false,\"quiet\":\"known\"}";
+  const std::string hot = std::string("{\"id\":\"demo-2\",\"code\":\"solar_battery_hot\",\"severity\":\"high\",\"source\":{\"type\":\"solar\",\"id\":\"") + kNode + "/battery-1\"},\"module\":2,\"raised_at\":\"2030-01-01T00:00:00.000Z\",\"acknowledged\":false,\"quiet\":\"new\"}";
+  if (phase == Phase::kWarning) return "{\"notices\":[" + unbalanced + "],\"count\":1,\"omitted\":0}";
+  if (phase == Phase::kAlarm) return "{\"notices\":[" + hot + "," + unbalanced + "],\"count\":2,\"omitted\":0}";
+  return "{\"notices\":[],\"count\":0,\"omitted\":0}";
+}
 
 // In the last part of the turn the server itself seems silent, so that the banner of old data can be seen.
 inline Link link_at(std::uint32_t seconds) { return seconds % kCycleS >= 128 ? Link::kStale : Link::kOnline; }

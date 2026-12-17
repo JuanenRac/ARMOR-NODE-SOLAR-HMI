@@ -34,6 +34,10 @@ The server does not keep a list of alarms: the screen works them out from each a
 - **Sound:** the beeps and the spoken message of an alarm are the ones of `core/audio_plan.hpp`, played once when an alarm begins or when there are more of them than before, and the sign of the level is the same icon and word everywhere (list, detail, batteries, cells).
 - **Not tried on a board:** the touch on the list and the detail page are drawn and checked by the simulator and the host tests only.
 
+## Battery notices of the server
+
+Under the alarms the screen works out itself, the Alarms page lists the battery alarms the server keeps (`GET /api/v1/panel/solar/notices`, read only, `core/notices_data.hpp`): a title with how many there are (the server's own count, also when not all are listed) and one quiet line for each (the battery and its module, what is wrong, and whether the server calls it new, known or silenced). The notices are read after the equipment in every turn of the link, with the same session; the screen cannot acknowledge or silence them (silencing from the screen, with a PIN, is not there yet). A server that does not answer the route (an older one, or the option `panel.solar` off) leaves the notices "not known": nothing is said and the list of an earlier turn is never kept as current. Not tried on a board: the page is drawn and checked by the simulator and the host tests only.
+
 ## Reading a battery label with the camera
 
 The board has a front camera (OV02C10 on MIPI-CSI, its SCCB on the I2C bus of the touch panel, no reset or power-down pin). At the start the screen only asks the sensor for its id (`main/camera.cpp`, sharing the handle of the bus the touch uses, at 100 kHz); when it does not answer, or answers as another sensor, the reason goes to the log and to the board check (row Camera) and no Scan button is shown. `SOLAR_CAMERA` (on by default) turns the look off.

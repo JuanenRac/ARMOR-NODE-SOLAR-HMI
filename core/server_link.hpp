@@ -13,6 +13,7 @@
 #include "cell_history.hpp"
 #include "energy_data.hpp"
 #include "history_data.hpp"
+#include "notices_data.hpp"
 #include "solar_view.hpp"
 
 namespace armor::solarhmi {
@@ -47,6 +48,8 @@ inline bool safe_name(const std::string& name) {
 inline std::string device_path(const std::string& node, const std::string& device) { return std::string(kPanelSolarPath) + "/devices/" + node + "/" + device; }
 
 constexpr const char* kPanelHistoryPath = "/api/v1/panel/solar/history";
+// The battery alarms the server keeps (read only; the screen cannot acknowledge or silence them from here).
+constexpr const char* kPanelNoticesPath = "/api/v1/panel/solar/notices";
 
 // The names the server's route for a history takes: a letter or a digit first, then letters, digits, "_" and "-" (the device at most 32 long, the node 64), so a bad name is never asked.
 inline bool history_name_ok(const std::string& name, std::size_t longest) {
@@ -211,18 +214,29 @@ class ServerLink {
         break;
       }
     }
+    // the battery notices of the server: asked after the equipment, so that a server without the route (an older one) or a notice list that cannot be read never costs the equipment. What
+    // is not read is "not known" and never "no notices": the old list is not kept.
+    Notices notices;
+    const HttpAnswer noted = transport_(kPanelNoticesPath);
+    if (noted.status == 401) return LinkResult::kSignIn;
+    if (noted.status == 200) {
+      if (read_notices(noted.body, notices) != NoticesError::kNone) notices = Notices{};
+    }
     snapshot_ = std::move(next);
+    notices_ = std::move(notices);
     last_answer_ms_ = now_ms;
     return LinkResult::kOk;
   }
 
   const Snapshot& snapshot() const { return snapshot_; }
+  const Notices& notices() const { return notices_; }
   Link link(std::int64_t now_ms) const { return link_of(last_answer_ms_, now_ms, policy_); }
 
  private:
   Transport transport_;
   LinkPolicy policy_;
   Snapshot snapshot_;
+  Notices notices_;
   std::optional<std::int64_t> last_answer_ms_;
 };
 
