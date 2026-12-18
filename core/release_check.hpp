@@ -72,6 +72,30 @@ inline bool redirect_allowed(std::string_view url) {
   return host == "github.com" || host == "objects.githubusercontent.com" || host == "release-assets.githubusercontent.com";
 }
 
+// The "Location" header of an answer, collected one header at a time as the HTTP client reports them (the client gives the headers of a RESPONSE only through its event handler, never through
+// a getter). The name is compared without regard to case; the first "Location" decides and a repeated one is ignored; a value longer than kMaxRedirectUrl is dropped (never cut, a cut
+// address would lead somewhere else) and counts as given but empty.
+struct LocationCatcher {
+  std::string location;   // the address, "" when none came or it was too long
+  bool seen = false;      // a "Location" header came (even a refused one)
+  bool too_long = false;  // it came and was longer than kMaxRedirectUrl
+
+  void offer(std::string_view key, std::string_view value) {
+    constexpr std::string_view name = "location";
+    if (seen || key.size() != name.size()) return;
+    for (std::size_t i = 0; i < name.size(); ++i) {
+      const char c = key[i];
+      if ((c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c) != name[i]) return;
+    }
+    seen = true;
+    if (value.size() > kMaxRedirectUrl) {
+      too_long = true;
+      return;
+    }
+    location.assign(value);
+  }
+};
+
 // The statuses that say "ask there instead".
 inline bool is_redirect(int status) { return status == 301 || status == 302 || status == 303 || status == 307 || status == 308; }
 

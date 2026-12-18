@@ -55,6 +55,45 @@ int main() {
   CHECK(release_check::is_redirect(302) && release_check::is_redirect(308) && !release_check::is_redirect(200) && !release_check::is_redirect(304) && !release_check::is_redirect(404));
   CHECK(release_check::kMaxRedirects == 3);
 
+  // the "Location" header is collected from the headers of the answer, one at a time
+  {
+    release_check::LocationCatcher c;
+    c.offer("Content-Type", "text/html");
+    CHECK(!c.seen && c.location.empty());   // other headers say nothing
+    c.offer("Location", signed_url);
+    CHECK(c.seen && !c.too_long && c.location == signed_url && release_check::redirect_allowed(c.location));
+  }
+  for (const char* name : {"location", "LOCATION", "LoCaTiOn"}) {   // the name has any case
+    release_check::LocationCatcher c;
+    c.offer(name, "https://github.com/a");
+    CHECK(c.seen && c.location == "https://github.com/a");
+  }
+  {
+    release_check::LocationCatcher c;   // longer than any redirect may be: dropped, never cut
+    c.offer("Location", base + std::string(release_check::kMaxRedirectUrl, 'q'));
+    CHECK(c.seen && c.too_long && c.location.empty());
+    c.offer("Location", "https://github.com/a");   // a later one does not take its place
+    CHECK(c.location.empty());
+    release_check::LocationCatcher edge;   // exactly at the limit it is kept
+    edge.offer("Location", base + std::string(release_check::kMaxRedirectUrl - base.size(), 'q'));
+    CHECK(!edge.too_long && edge.location.size() == release_check::kMaxRedirectUrl);
+  }
+  {
+    release_check::LocationCatcher c;   // repeated: the first one decides
+    c.offer("Location", "https://github.com/first");
+    c.offer("Location", "https://release-assets.githubusercontent.com/second");
+    CHECK(c.location == "https://github.com/first");
+  }
+  {
+    release_check::LocationCatcher c;   // names that only look like it
+    c.offer("Locations", "https://github.com/a");
+    c.offer("Content-Location", "https://github.com/a");
+    c.offer("", "https://github.com/a");
+    CHECK(!c.seen && c.location.empty());
+    c.offer("Location", "");   // present but empty
+    CHECK(c.seen && c.location.empty() && !release_check::redirect_allowed(c.location));
+  }
+
   // a file that could not be read is told as what it was: no answer, little memory, or not there; never as "no hash"
   CHECK(release_check::fetch_failure(false, false, 0, true) == "low_memory");     // no client made, memory short
   CHECK(release_check::fetch_failure(false, false, 0, false) == "no_connect");
