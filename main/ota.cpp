@@ -215,6 +215,13 @@ std::string accept(const esp_partition_t* target, esp_ota_handle_t handle, const
   return "";
 }
 
+// The HTTP client gives the headers of an ANSWER only to its event handler (esp_http_client_get_header reads the headers of the request): the "Location" of a redirect is caught here.
+esp_err_t on_answer_header(esp_http_client_event_t* event) {
+  auto* catcher = static_cast<release_check::LocationCatcher*>(event->user_data);
+  if (catcher != nullptr && event->event_id == HTTP_EVENT_ON_HEADER && event->header_key != nullptr && event->header_value != nullptr) catcher->offer(event->header_key, event->header_value);
+  return ESP_OK;
+}
+
 // Opens an address and follows the redirects GitHub makes when a release file is asked for (to release-assets.githubusercontent.com and the like): at most three, https only, and only to
 // the hosts core/release_check.hpp allows. Anything else is an answer that is not taken. `failure` says why nothing was opened ("no_connect", "no_answer", "low_memory", "missing",
 // "redirect_refused", "http_NNN"). The log names the host of each step, never the whole address: the one of a release file carries a signed token.
@@ -224,8 +231,11 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length, st
   for (int hop = 0; hop <= release_check::kMaxRedirects; ++hop) {
     const std::string host(release_check::host_of(url));
     if (hop > 0) wait_for_memory();   // the connection of the step before was closed a moment ago: its memory is back before the next handshake
+    release_check::LocationCatcher answer;   // the "Location" of this step's answer, filled while the headers are read
     esp_http_client_config_t config{};
     config.url = url.c_str();
+    config.event_handler = on_answer_header;
+    config.user_data = &answer;
     config.timeout_ms = 15000;
     config.crt_bundle_attach = esp_crt_bundle_attach;
     config.disable_auto_redirect = true;
@@ -249,19 +259,22 @@ esp_http_client_handle_t open(const std::string& first, std::int64_t& length, st
     length = esp_http_client_fetch_headers(client);
     moved();   // each answer of a redirect counts as moving
     const int status = esp_http_client_get_status_code(client);
-    if (status == 200) return client;
+    if (status == 200) {
+      esp_http_client_set_user_data(client, nullptr);   // `answer` ends with this step; the later events of the client (data, finish) must not see it
+      return client;
+    }
     if (release_check::is_redirect(status)) {
-      char* location = nullptr;
-      const bool given = esp_http_client_get_header(client, "Location", &location) == ESP_OK && location != nullptr;
+      const std::string location = answer.location;   // a copy: the client is cleaned up before the next step
+      const bool given = !location.empty();
       if (given && release_check::redirect_allowed(location)) {
-        ESP_LOGI(TAG, "update: step %d, %s: sent to %s (%u characters)", hop, host.c_str(), std::string(release_check::host_of(location)).c_str(), static_cast<unsigned>(std::strlen(location)));
+        ESP_LOGI(TAG, "update: step %d, %s: sent to %s (%u characters)", hop, host.c_str(), std::string(release_check::host_of(location)).c_str(), static_cast<unsigned>(location.size()));
         url = location;
         esp_http_client_cleanup(client);
         continue;
       }
       // refused: no address, not https, a host that is not GitHub's, or longer than the request buffer holds
-      ESP_LOGW(TAG, "update: step %d, %s: answered %d and sent to a place that is not followed (%s, %u characters)", hop, host.c_str(), status, given ? std::string(release_check::host_of(location)).c_str() : "no address",
-               given ? static_cast<unsigned>(std::strlen(location)) : 0u);
+      ESP_LOGW(TAG, "update: step %d, %s: answered %d and sent to a place that is not followed (%s, %u characters%s)", hop, host.c_str(), status,
+               given ? std::string(release_check::host_of(location)).c_str() : "no address", static_cast<unsigned>(location.size()), answer.too_long ? ", too long" : "");
     }
     failure = release_check::fetch_failure(true, true, status, false);
     ESP_LOGW(TAG, "update: step %d, %s: answered %d (headers %d, %s)", hop, host.c_str(), status, static_cast<int>(length), failure.c_str());

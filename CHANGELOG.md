@@ -5,6 +5,7 @@ All notable changes to this project are documented here.
 ## [Unreleased]
 
 - **The front camera is not looked for unless a build asks for it:** `SOLAR_CAMERA` is now off by default, so the screen never asks the sensor for its id and shows no Scan button until the camera is proven on a board; a build that wants the scan sets it to `y`. The spoken orders were already off from the factory (`listen.enabled`), and a test now keeps both defaults. Not tried on a board.
+- **An update through GitHub can start:** the redirect of a download was never read, so an update through GitHub could not start and always ended in `redirect_refused`. The download asked the HTTP client for the `Location` header with the getter that gives the headers of the request; the headers of the answer come only through the event handler of the client. The download now collects `Location` there (`release_check::LocationCatcher`: the name in any case, the first one decides, a value longer than 3072 characters is dropped, never cut), for the hash file, the signature file and the image alike. The log still names only the host of each step, never the whole address. Host tests for a header in lower and upper case, too long, missing, repeated and only alike in name. Not tried on a board.
 
 ## [0.3.1] - Clock view, moving marks and firmware preparation on the web access
 
