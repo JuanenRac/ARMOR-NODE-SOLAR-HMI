@@ -2063,6 +2063,7 @@ void page_updates() {
     group_text(word(state == "installing" ? "update_installing" : "update_restarting"), kAccent);
   } else {
     if (!g_state.update_available.empty() && g_actions.update_install) group_text(word("update_available") + " " + g_state.update_available + " (" + g_state.version + ")", kAccent);
+    if (!g_state.update_available.empty() && g_actions.update_install) group_text(word("update_restart_note"), kSoft);
     if (state.rfind("failed:", 0) == 0) group_text(word("update_failed") + " " + reason_word(state.substr(7)), kWarn);
     group_text(word("about_version") + " " + (g_state.version.empty() ? std::string("--") : g_state.version) + "   " + word("update_latest") + " " + (g_state.update_latest.empty() ? std::string("--") : g_state.update_latest), kInk);
     const std::string language(text::effective_language(g_state.language));
@@ -2630,8 +2631,20 @@ void page_batteries() {
     if (battery.stack_health_percent) line += (line.empty() ? "" : "   ") + word("stack_health") + ": " + format_percent(battery.stack_health_percent);
     line += (line.empty() ? "" : "   ") + word("modules") + ": " + std::to_string(present > 0 ? present : static_cast<int>(battery.stack.size()));
     label(head, 18, 182, 964, line, Size::kSmall, kSoft);
-    if (battery.stale) label(head, 18, 212, 780, word("device_old"), Size::kSmall, kWarn);
-    else if (battery.alarm || battery.protecting) label(head, 18, 212, 780, word(battery.alarm ? "battery_alarm" : "bms_protect"), Size::kSmall, battery.alarm ? kAlarm : kWarn);
+    // the line under the figures: what is wrong, how long the bank lasts and, when the cells are far apart, which ones are the extremes
+    if (battery.stale) {
+      label(head, 18, 212, 780, word("device_old"), Size::kSmall, kWarn);
+    } else {
+      std::string extra;
+      if (battery.alarm || battery.protecting) extra = word(battery.alarm ? "battery_alarm" : "bms_protect");
+      if (const std::optional<TimeLeft> left = time_left(battery))
+        extra += (extra.empty() ? "" : "   ") + text::fill(word(left->to_full ? "time_full" : "time_empty"), hours_text(left->hours));
+      if (const std::optional<BankEnds> ends = bank_ends(battery); ends && spread >= g_state.limits.spread_warn_mv) {
+        extra += (extra.empty() ? "" : "   ") + text::fill(word("cell_min_at"), std::to_string(ends->lowest.module), std::to_string(ends->lowest.cell + 1));
+        extra += "   " + text::fill(word("cell_max_at"), std::to_string(ends->highest.module), std::to_string(ends->highest.cell + 1));
+      }
+      if (!extra.empty()) label(head, 18, 212, 780, extra, Size::kSmall, battery.alarm ? kAlarm : battery.protecting ? kWarn : kSoft);
+    }
     button(head, 812, 206, 170, 40, word("charts"), kPanelHigh, on_open_history, static_cast<std::intptr_t>(b), Size::kSmall);
     y += 264;
 

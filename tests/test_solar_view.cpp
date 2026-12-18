@@ -1,5 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - old data, the levels of cells, modules and batteries, and the blinking.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+#include <cmath>
 #include <cstring>
 #include <optional>
 
@@ -96,6 +97,40 @@ int main() {
   said.temperature_c = 80.0;
   said.states = {{"base", "SysError", -1}};
   CHECK(module_level(said, limits) == Level::kFault);   // a hot module does not lower a fault to an alarm
+
+  // how long the bank lasts: the rule of Studio
+  Battery bank;
+  bank.capacity_ah = 100.0;
+  bank.full_capacity_ah = 280.0;
+  CHECK(!time_left(bank).has_value());   // no current said
+  bank.current_a = 0.4;
+  CHECK(!time_left(bank).has_value());   // resting
+  bank.current_a = -25.0;
+  CHECK(time_left(bank) && !time_left(bank)->to_full && std::fabs(time_left(bank)->hours - 4.0) < 1e-9);
+  bank.current_a = 60.0;
+  CHECK(time_left(bank) && time_left(bank)->to_full && std::fabs(time_left(bank)->hours - 3.0) < 1e-9);
+  bank.stale = true;
+  CHECK(!time_left(bank).has_value());   // old data says no time
+  bank.stale = false;
+  bank.full_capacity_ah = 100.0;
+  CHECK(!time_left(bank).has_value());   // already full
+  bank.capacity_ah = 0.0;
+  bank.current_a = -10.0;
+  CHECK(!time_left(bank).has_value());   // already empty
+  CHECK(hours_text(0.75) == "45 min" && hours_text(3.0 + 20.0 / 60) == "3 h 20 min" && hours_text(2.0) == "2 h 0 min" && hours_text(120) == "> 99 h");
+
+  // where the lowest and the highest cell of the bank are
+  CHECK(!bank_ends(bank).has_value());
+  Module first, second;
+  first.n = 1;
+  first.cells_v = {3.30, 3.45, 3.31};
+  second.n = 2;
+  second.cells_v = {3.29, 3.10, 0.0};
+  second.cells_unread = {2};
+  bank.stack = {first, second};
+  const auto ends = bank_ends(bank);
+  CHECK(ends && ends->lowest.module == 2 && ends->lowest.cell == 1);
+  CHECK(ends && ends->highest.module == 1 && ends->highest.cell == 1);
 
   FINISH("solar_view");
 }
