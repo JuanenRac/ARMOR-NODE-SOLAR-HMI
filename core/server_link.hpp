@@ -9,12 +9,15 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
+#include "bank_history.hpp"
 #include "cell_history.hpp"
 #include "energy_data.hpp"
 #include "history_data.hpp"
 #include "notices_data.hpp"
 #include "solar_view.hpp"
+#include "topology_data.hpp"
 
 namespace armor::solarhmi {
 
@@ -149,6 +152,41 @@ inline LinkResult fetch_energy(const Transport& transport, std::size_t range, En
 // What the energy page is given, as the page of charts is given its history.
 struct EnergyReply {
   EnergyHistory history;
+  std::uint32_t generation = 0;
+  bool kept = false;
+  bool loading = false;
+  bool failed = false;
+  LinkResult result = LinkResult::kOk;
+};
+
+// The history of the whole bank: the history of each stack of the installation, merged (core/bank_history.hpp). One stack that does not answer fails the whole reading: a bank with a
+// stack missing would look like a drop.
+inline LinkResult fetch_bank(const Transport& transport, const std::vector<std::pair<std::string, std::string>>& stacks, int minutes, History& out) {
+  out = History{};
+  if (stacks.empty() || stacks.size() > kMaxBankStacks) return LinkResult::kRefused;
+  std::vector<History> read;
+  for (const auto& stack : stacks) {
+    History one;
+    const LinkResult result = fetch_history(transport, stack.first, stack.second, minutes, one);
+    if (result != LinkResult::kOk) return result;
+    read.push_back(std::move(one));
+  }
+  out = merge_bank(read, minutes < 1 ? 1 : minutes > kMaxHistoryMinutes ? kMaxHistoryMinutes : minutes);
+  return LinkResult::kOk;
+}
+
+// One reading of the installation of the energy accounting (read only).
+inline LinkResult fetch_topology(const Transport& transport, Topology& out) {
+  out = Topology{};
+  const HttpAnswer answer = transport(kEnergyTopologyPath);
+  const LinkResult result = result_of(answer.status);
+  if (result != LinkResult::kOk) return result;
+  return read_topology(answer.body, out) == TopologyError::kNone ? LinkResult::kOk : LinkResult::kBadAnswer;
+}
+
+// What the installation page is given.
+struct TopologyReply {
+  Topology topology;
   std::uint32_t generation = 0;
   bool kept = false;
   bool loading = false;

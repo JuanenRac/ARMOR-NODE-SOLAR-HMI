@@ -735,6 +735,57 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::show(ui::Page::kEnergy, 0, 0);
   save_checked(directory, language, "energy_month");
 
+  // the options that are off by default, shown switched on: the spoken order button and what it says, the bank, the installation, silencing a notice
+  load(sim::Scenario::kNormal);
+  g_state.voice_orders = true;
+  g_state.view_bank = true;
+  g_state.view_topology = true;
+  g_state.alert_silence = true;
+  ++g_state.generation;
+  ui::show(ui::Page::kSummary);
+  save_checked(directory, language, "voice_button");
+  g_state.voice.stage = voice::Stage::kRecording;
+  ++g_state.voice.generation;
+  advance(600);
+  save(directory, language, "voice_listening");
+  g_state.voice.stage = voice::Stage::kOff;
+  ++g_state.voice.generation;
+  advance(600);
+  save(directory, language, "voice_off");
+  advance(6000);
+  g_state.voice = voice::Turn{};
+  ui::show(ui::Page::kBatteries);
+  save_checked(directory, language, "batteries_bank");
+  load_history(sim::Scenario::kNormal, 360);
+  g_sim_history.node.clear();
+  g_sim_history.device = kBankDevice;
+  ++g_sim_history_generation;
+  ui::choose_chart(0, 1);
+  ui::show_bank();
+  save(directory, language, "history_bank");
+  ui::show(ui::Page::kFlow);
+  save_checked(directory, language, "energy_flow_installation");
+  ui::show(ui::Page::kTopology);
+  save(directory, language, "topology");
+  if (read_notices(demo::notices_answer(100), g_state.notices) != NoticesError::kNone) ++g_failures;
+  ++g_state.generation;
+  ui::show(ui::Page::kAlarms);
+  save(directory, language, "alarms_silence");
+  ui::ask_silence(0);
+  save_checked(directory, language, "silence_ask");
+  ui::answer_silence(true);
+  save_checked(directory, language, "silence_pin");
+  ui::close_overlay();
+  g_state.silence.stage = silence::Stage::kFailed;
+  g_state.silence.code = "wrong_pin";
+  ++g_state.generation;
+  ui::show(ui::Page::kAlarms);
+  save(directory, language, "silence_wrong_pin");
+  g_state.silence = silence::View{};
+  g_state.notices = Notices{};
+  g_state.voice_orders = g_state.view_bank = g_state.view_topology = g_state.alert_silence = false;
+  ++g_state.generation;
+
   // the operations: offered here as a server that allows them would
   load(sim::Scenario::kNormal);
   g_state.orders_on = true;
@@ -1004,6 +1055,17 @@ ui::Actions setup_actions() {
     reply.generation = g_sim_cells_generation;
     if (known == g_sim_cells_generation) reply.kept = true;
     else reply.history = g_sim_cells;
+    return reply;
+  };
+  actions.voice_touch = [] {};
+  actions.voice_config = [] { return std::string(); };
+  actions.notice_silence = [](const std::string&, bool, const std::string&) { return true; };
+  actions.topology_ask = [] {};
+  actions.topology_take = [](std::uint32_t known) {
+    TopologyReply reply;
+    reply.generation = 1;
+    if (known == 1) reply.kept = true;
+    else read_topology(demo::topology_answer(), reply.topology);
     return reply;
   };
   actions.energy_ask = [](int) {};

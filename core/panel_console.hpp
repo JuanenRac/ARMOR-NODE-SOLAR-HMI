@@ -50,6 +50,8 @@ constexpr const char* kConsoleHelp =
     "set sdcard on|off (the microSD card of the board; at once)\n"
     "set battery on|off | set battery.capacity 500-100000 (mAh) | set battery.low 0-50 (percent; 0: no warning) | set battery.calibration 800-1200 | set battery.curve mV:percent,...|-\n"
     "set sound on|off | set sound.voice on|off (spoken messages of the card) | set sound.volume 0-100\n"
+    "set sound.repeat on|off (a spoken alarm is said again while it lasts) | set voice.orders on|off (a button that records one spoken order; all off by default)\n"
+    "set view.bank on|off | set view.topology on|off | set alerts.silence on|off (silence battery notices from the screen, with the PIN; off by default)\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
     "set service.voltage 50-5000 (mV a returning battery may differ from its group before it is told) | set service.reminder 5-1440 | set service.minutes 5-1440 (minutes)\n"
     "set pin.unlock 1|5|60 (minutes the settings stay open after the PIN) | set pin.attempts 1-10 (wrong PINs before a lock) | set pin.lock 10-3600 (first lock, seconds; used after 'restart')\n"
@@ -183,6 +185,11 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "battery") return switch_value(value, config.battery_on);
   if (key == "sound") return switch_value(value, config.sound_on);
   if (key == "sound.voice") return switch_value(value, config.voice_on);
+  if (key == "sound.repeat") return switch_value(value, config.sound_repeat);
+  if (key == "voice.orders") return switch_value(value, config.voice_orders);
+  if (key == "view.bank") return switch_value(value, config.view_bank);
+  if (key == "view.topology") return switch_value(value, config.view_topology);
+  if (key == "alerts.silence") return switch_value(value, config.alert_silence);
   if (key == "battery.capacity" || key == "battery.low" || key == "battery.calibration" || key == "sound.volume") {
     int number = 0;
     bool digits = !value.empty() && value.size() <= 6;
@@ -377,6 +384,8 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + " export passwords " + on(config.export_passwords) + " can ack " + on(config.can_ack) + "\n";
   out += std::string("battery ") + on(config.battery_on) + " capacity " + std::to_string(config.battery_capacity_mah) + " mAh low " + std::to_string(config.battery_low) + " % calibration " + std::to_string(config.battery_calibration) + "\n";
   out += std::string("sound ") + on(config.sound_on) + " voice " + on(config.voice_on) + " volume " + std::to_string(config.volume) + "\n";
+  out += std::string("voice orders ") + on(config.voice_orders) + " spoken repeat " + on(config.sound_repeat) + " bank view " + on(config.view_bank) + " topology view " + on(config.view_topology) +
+         " silence from the screen " + on(config.alert_silence) + "\n";
   out += std::string("battery orders ") + on(config.battery_orders) + " (turned on only at the screen, with the PIN)\n";
   out += std::string("pin ") + (pin_set ? "set" : "not set");
   return out;
@@ -454,6 +463,11 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "battery.curve") return config.battery_curve;
   if (key == "sound") return on(config.sound_on);
   if (key == "sound.voice") return on(config.voice_on);
+  if (key == "sound.repeat") return on(config.sound_repeat);
+  if (key == "voice.orders") return on(config.voice_orders);
+  if (key == "view.bank") return on(config.view_bank);
+  if (key == "view.topology") return on(config.view_topology);
+  if (key == "alerts.silence") return on(config.alert_silence);
   if (key == "sound.volume") return std::to_string(config.volume);
   if (key == "service.voltage") return std::to_string(config.service_voltage_mv);
   if (key == "service.reminder") return std::to_string(config.service_reminder_min);

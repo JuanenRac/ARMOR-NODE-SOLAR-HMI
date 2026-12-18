@@ -44,7 +44,7 @@ What was fixed in the code is read from the settings file (`core/panel_config.hp
 
 ## Battery notices of the server
 
-Under the alarms the screen works out itself, the Alarms page lists the battery alarms the server keeps (`GET /api/v1/panel/solar/notices`, read only, `core/notices_data.hpp`): a title with how many there are (the server's own count, also when not all are listed) and one quiet line for each (the battery and its module, what is wrong, and whether the server calls it new, known or silenced). The notices are read after the equipment in every turn of the link, with the same session; the screen cannot acknowledge or silence them (silencing from the screen, with a PIN, is not there yet). A server that does not answer the route (an older one, or the option `panel.solar` off) leaves the notices "not known": nothing is said and the list of an earlier turn is never kept as current. Not tried on a board: the page is drawn and checked by the simulator and the host tests only.
+Under the alarms the screen works out itself, the Alarms page lists the battery alarms the server keeps (`GET /api/v1/panel/solar/notices`, read only, `core/notices_data.hpp`): a title with how many there are (the server's own count, also when not all are listed) and one quiet line for each (the battery and its module, what is wrong, and whether the server calls it new, known or silenced). The notices are read after the equipment in every turn of the link, with the same session; the screen cannot acknowledge them. With the setting `alerts.silence` on (off by default) each notice has a button to silence it or to let it alert again: the screen asks first, then takes the PIN of the panel account (typed each time, never kept), and the link sends the order once to the house address (`POST /api/v1/panel/solar/notices/silence`, `core/notice_silence.hpp`). The server checks its own switch (`ARMOR_PANEL_SILENCE`, off by default), the account, where it comes from and the PIN, with the same lockout as disarming. Only the announcements change: the alarm stays raised and shown. A server that does not answer the route (an older one, or the option `panel.solar` off) leaves the notices "not known": nothing is said and the list of an earlier turn is never kept as current. Not tried on a board: the page is drawn and checked by the simulator and the host tests only.
 
 ## Reading a battery label with the camera
 
@@ -366,9 +366,23 @@ The same file lists the orders the screen understands by voice, with their phras
 energy; go back; read the alarms; be quiet. The recogniser (Vosk, on the voice engine of the server) runs with a CLOSED grammar: `python tools/make_voice_grammar.py --out grammars` writes
 `grammar_<language>.json` from that list, and the engine can only answer with one of those phrases or `[unk]`. What comes back is matched again on the screen (`core/voice_orders.hpp`):
 only a text that is exactly one phrase of the list is an order; a close phrase, a phrase of another language or a partial phrase is nothing. No order changes the state of an alarm or a
-setting. Recognition is off from the factory (`listen.enabled`). `tests/check_voice_config.py` checks that the list is whole (every order has phrases in the eight languages, none is written
+setting, so none asks for a confirmation or a PIN. `tests/check_voice_config.py` checks that the list is whole (every order has phrases in the eight languages, none is written
 twice, every action is a page the screen has, every spoken event exists in the eight languages and is an event of `core/audio_plan.hpp`) and `tests/test_voice_orders.cpp` runs the grammar, the
 match and the repeats against the real file.
 
-Not verified on a board: the screen does not yet read the file from the card, record, send the recording or act on the order; those steps need the board and a recogniser to be tried. The
+On the screen the spoken order is off until a person turns on `voice.orders` (Screen section, behind the PIN). A button then appears in the header: a touch records, a second touch or
+`listen.max_seconds` ends it (there is no wake word and the microphone is never left open). The recording and the closed list of the language go once to
+`POST /api/v1/panel/solar/voice` of the house address (`core/voice_link.hpp`), where `ARMOR_PANEL_VOICE` (off by default) must allow it; the voice gateway writes down which phrase it
+heard and the screen decides. An order said while a question or a PIN pad is shown is not taken. With `sound.repeat` on (off by default) a spoken alarm is said again as `speak` sets
+it. The file is the one built into the firmware; a copy on the card is not read.
+
+Not verified on a board: recording, sending and playing have not been tried with the codec, a server or a recogniser.
 phrases of Japanese and Chinese are written as the words a recogniser of those languages separates with blanks; they have not been tried with a real model.
+
+## The bank and the installation
+
+Both are off by default. With `view.bank` on, the batteries page has a button for the charts of the whole bank: the screen reads the history of every stack and merges them with the rule of
+ARMOR-STUDIO (`core/bank_history.hpp`): a step is shown only when every stack said something in it, currents and powers add up, voltage and charge are the mean, temperature and cells the
+extremes. With `view.topology` on, the energy flow has a button for the installation of the energy accounting, as `GET /api/v1/energy/topology` tells it (`core/topology_data.hpp`):
+inverters with their principal and backup paths, battery groups and the inverters they work with, what is heard and belongs to nothing, and the warnings. It is read only, and the serial
+numbers of the answer are not kept. Tried with host tests and the simulator only.

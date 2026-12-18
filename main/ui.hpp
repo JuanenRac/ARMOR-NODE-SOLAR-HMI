@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "notice_silence.hpp"
+#include "voice_link.hpp"
 #include "battery_order.hpp"
 #include "config_import.hpp"
 #include "fw_prepare.hpp"
@@ -46,6 +48,14 @@ struct State {
   bool account_may = false;       // the server says this account may ask
   bool account_no_pin = false;    // and if not, that only its PIN on the server is missing
   bool orders_on = false;         // the switch of this screen for sending orders to a battery
+  // The options of the screen, all off by default, and what runs behind them.
+  bool voice_orders = false;      // the spoken order button (setting voice.orders)
+  bool spoken_repeat = false;     // spoken alarms are said again (sound.repeat with sound.voice)
+  bool view_bank = false;         // the charts of the whole bank (view.bank)
+  bool view_topology = false;     // the installation page (view.topology)
+  bool alert_silence = false;     // notices may be silenced here (alerts.silence)
+  voice::Turn voice;              // the spoken order on its way (core/voice_link.hpp)
+  silence::View silence;          // the notice being silenced (core/notice_silence.hpp)
   order::View battery_order;      // the order on its way, or how the last one ended
   bool pin_set = false;
   bool pin_session = false;
@@ -181,6 +191,17 @@ struct Actions {
   std::function<bool()> server_fw_install;   // downloads and installs it
   std::function<void(sound::Event)> sound;   // the sound of an event, with the settings of now; absent: no speaker
   std::function<int()> microphone;           // the level of the microphone test, 0 to 100, -1 while there is none; absent: no test
+  // Spoken orders: a touch of the button starts the recording, or ends it; `voice_config` is main/voice_config.json as it is; `sound_stop` cuts what plays. Absent: no button.
+  std::function<void()> voice_touch;
+  std::function<void()> voice_dismiss;
+  std::function<std::string()> voice_config;
+  std::function<void()> sound_stop;
+  // Silencing a battery notice, or letting it alert again, with the PIN of the panel account (core/notice_silence.hpp). Absent: no button on the notices.
+  std::function<bool(const std::string& id, bool silenced, const std::string& pin)> notice_silence;
+  std::function<void()> silence_dismiss;
+  // The installation of the energy accounting, read only, as the history of the energy is asked and taken. Absent: no page.
+  std::function<void()> topology_ask;
+  std::function<TopologyReply(std::uint32_t known_generation)> topology_take;
   // Starts the update of the radio chip from the image of the card (main/radio_ota.hpp): "" when it started, or why not. Absent (a build without the radio): no button.
   std::function<std::string()> radio_update;
   std::function<void()> radio_look;   // reads the card of the update on the microSD card (in a task of its own); absent: no button
@@ -214,7 +235,7 @@ struct Actions {
 
 // The settings: a page of their own (a card of state and the six sections) and one page per section, so that nothing is more than two touches away. About, the
 // firmware of the equipment, the import of settings (microSD) and the clock view open from a section and go back to it.
-enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kAlarmDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts, kEnergy };
+enum class Page { kSummary, kBatteries, kCells, kInverters, kAlarms, kSettings, kNetwork, kScreen, kEquipment, kCard, kUpdates, kSystem, kAbout, kHistory, kDetail, kInverterDetail, kAlarmDetail, kFlow, kFirmware, kFiles, kClock, kImport, kOrders, kCellCharts, kEnergy, kTopology };
 
 // The start-up picture: the emblem of the family, the type of node and the version. It goes away by itself after `milliseconds` or at a touch.
 void splash(int milliseconds = 3200);
@@ -234,6 +255,9 @@ void open_service();                         // the battery service view, as its
 void type_pin(const std::string& digits);   // as if the keys were touched, without pressing OK
 void ask(Operation operation);              // the question before an operation on the battery shown by the cells page
 void close_overlay();
+void show_bank();                            // the charts of the whole bank (setting view.bank)
+void ask_silence(std::size_t notice);        // the question before silencing the notice at that place of the list
+void answer_silence(bool yes);               // and its answer: the PIN pad, or nothing
 void show_order(int step);                   // 0 the port, 1 the serial number, 2 the PIN of the account, 3 where the order stands
 void edit(const std::string& key);           // the keyboard, for one field of the settings
 void open_choice(const std::string& key);    // opens the drop-down list of a field, when the page shown has it

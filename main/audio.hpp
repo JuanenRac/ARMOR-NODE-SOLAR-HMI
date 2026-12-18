@@ -3,7 +3,10 @@
 // NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 #pragma once
+#include <cstdint>
+#include <functional>
 #include <string>
+#include <vector>
 
 #include "audio_plan.hpp"
 #include "panel_config.hpp"
@@ -16,5 +19,13 @@ void play(sound::Event event, const PanelConfig& config);
 
 // Reads the microphone for some seconds more (the test on the screen asks again while it is shown) and gives the last level, 0 to 100; -1 while there is none (the codec does not answer).
 int microphone_level();
+
+// Records the microphone (16 kHz, one channel) until `record_stop` or for `max_seconds` at most, and gives the samples to `done` on the sound task; empty when the codec does not
+// answer. False while one is already being recorded. Only a touch of a person starts it (the spoken order button).
+bool record_start(int max_seconds, std::function<void(std::vector<std::int16_t>)> done);
+void record_stop();
+bool recording();
+// Cuts what is playing and drops what waits to be played.
+void hush();
 
 }  // namespace armor::solarhmi::audio

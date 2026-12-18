@@ -36,6 +36,9 @@ constexpr std::size_t kWaiting = 4;
 TaskHandle_t g_task = nullptr;   // under g_lock
 std::atomic<int> g_level{-1};
 std::atomic<std::int64_t> g_meter_until{0};
+std::function<void(std::vector<std::int16_t>)> g_record_done;   // under g_lock: a recording asked for
+int g_record_seconds = 0;                                       // under g_lock
+std::atomic<bool> g_recording{false}, g_record_stop{false}, g_hush{false};
 
 esp_codec_dev_handle_t g_codec = nullptr;   // only the task, like what follows
 bool g_tried = false;
@@ -139,7 +142,8 @@ void sound_out(sound::Event event, const PanelConfig& config) {
   gpio_set_level(static_cast<gpio_num_t>(SOLAR_PIN_AUDIO_AMPLIFIER), 1);
   vTaskDelay(pdMS_TO_TICKS(20));
   std::vector<std::int16_t> stereo(kChunk * 2);
-  for (std::size_t done = 0; done < samples.size(); done += kChunk) {
+  g_hush.store(false);
+  for (std::size_t done = 0; done < samples.size() && !g_hush.load(); done += kChunk) {
     const std::size_t n = std::min(kChunk, samples.size() - done);
     for (std::size_t i = 0; i < n; ++i) stereo[2 * i] = stereo[2 * i + 1] = samples[done + i];
     if (esp_codec_dev_write(g_codec, stereo.data(), static_cast<int>(n * 2 * sizeof(std::int16_t))) != ESP_CODEC_DEV_OK) break;
@@ -157,10 +161,35 @@ void meter() {
   g_level.store(sound::level_of(mono, 800));
 }
 
+// The recording of one spoken order, in steps of 50 ms.
+void record() {
+  std::function<void(std::vector<std::int16_t>)> done;
+  int seconds = 0;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    done.swap(g_record_done);
+    seconds = g_record_seconds;
+  }
+  if (!done) return;
+  std::vector<std::int16_t> out;
+  if (open_codec()) {
+    static std::int16_t frame[2 * 800];
+    const std::size_t most = static_cast<std::size_t>(sound::kRate) * static_cast<std::size_t>(seconds);
+    out.reserve(most);
+    while (out.size() + 800 <= most && !g_record_stop.load()) {
+      if (esp_codec_dev_read(g_codec, frame, sizeof frame) != ESP_CODEC_DEV_OK) break;
+      for (int i = 0; i < 800; ++i) out.push_back(frame[2 * i]);
+    }
+  }
+  g_recording.store(false);
+  done(std::move(out));
+}
+
 void task(void*) {
   for (;;) {
     const bool metering = esp_timer_get_time() / 1000 < g_meter_until.load();
     ulTaskNotifyTake(pdTRUE, metering ? pdMS_TO_TICKS(20) : portMAX_DELAY);
+    record();
     for (;;) {
       std::pair<sound::Event, PanelConfig> next;
       {
@@ -194,6 +223,33 @@ void play(sound::Event event, const PanelConfig& config) {
   if (g_waiting.size() >= kWaiting) return;
   g_waiting.emplace_back(event, config);
   wake();
+}
+
+bool record_start(int max_seconds, std::function<void(std::vector<std::int16_t>)> done) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (g_recording.load() || !done) return false;
+  g_record_done = std::move(done);
+  g_record_seconds = max_seconds < 1 ? 1 : max_seconds > 10 ? 10 : max_seconds;
+  g_record_stop.store(false);
+  g_recording.store(true);
+  g_waiting.clear();   // the speaker would be heard by the microphone
+  g_hush.store(true);
+  if (!wake()) {
+    g_record_done = nullptr;
+    g_recording.store(false);
+    return false;
+  }
+  return true;
+}
+
+void record_stop() { g_record_stop.store(true); }
+
+bool recording() { return g_recording.load(); }
+
+void hush() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_waiting.clear();
+  g_hush.store(true);
 }
 
 int microphone_level() {

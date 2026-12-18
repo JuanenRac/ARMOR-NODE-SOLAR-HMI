@@ -80,6 +80,17 @@ EnergyHistory g_energy;
 std::uint32_t g_energy_generation = 0;
 LinkResult g_energy_result = LinkResult::kOk;
 bool g_energy_loading = false;
+bool g_topology_ask = false;              // under g_lock, like the other asks
+Topology g_topology;
+std::uint32_t g_topology_generation = 0;
+LinkResult g_topology_result = LinkResult::kOk;
+bool g_topology_loading = false;
+// the spoken order on its way and the notice to silence, under g_lock
+voice::Turn g_voice;
+std::vector<std::int16_t> g_voice_audio;
+std::string g_voice_language, g_voice_grammar;
+silence::Queue g_silence;
+std::atomic<bool> g_silence_allowed{false};
 order::BatteryOrder g_order;              // under g_lock
 order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
@@ -287,6 +298,71 @@ void run_order(PanelSession& session, Connection& connection) {
   save_log();
 }
 
+// With g_lock held: the stage of the spoken order, and a new generation so that the screen acts once.
+void voice_stage(voice::Stage stage, std::string heard = std::string()) {
+  g_voice.stage = stage;
+  g_voice.heard = std::move(heard);
+  ++g_voice.generation;
+}
+
+// The recording of a spoken order: its own connection, its own headers, sent once (never again, whatever happens to it) and forgotten.
+void run_voice(PanelSession& session, const route::Endpoint& end) {
+  std::vector<std::int16_t> audio;
+  std::string language, grammar;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (g_voice_audio.empty()) return;
+    audio.swap(g_voice_audio);
+    language = g_voice_language;
+    grammar = g_voice_grammar;
+  }
+  RawAnswer answer;
+  if (session.ensure(now_ms())) {
+    const std::string url = url_of(end, voice::kPath);
+    esp_http_client_config_t config = client_config(end, url);
+    config.timeout_ms = 30000;   // the server writes it down before it answers
+    config.buffer_size_tx = 10240;   // the list of phrases travels in a header
+    config.event_handler = on_event;
+    config.user_data = &answer;
+    esp_http_client_handle_t client = esp_http_client_init(&config);
+    if (client != nullptr) {
+      std::optional<server_pin::PinContext::Scope> scope;
+      if (pinned(end)) scope.emplace(g_pin, end.fingerprint, false);
+      esp_http_client_set_method(client, HTTP_METHOD_POST);
+      esp_http_client_set_header(client, "Content-Type", "audio/L16;rate=16000");
+      esp_http_client_set_header(client, "X-Requested-With", "armor");
+      esp_http_client_set_header(client, "X-Armor-Language", language.c_str());
+      esp_http_client_set_header(client, "X-Armor-Grammar", grammar.c_str());
+      esp_http_client_set_header(client, "Cookie", session.cookie().c_str());
+      esp_http_client_set_post_field(client, reinterpret_cast<const char*>(audio.data()), static_cast<int>(audio.size() * sizeof(std::int16_t)));
+      if (esp_http_client_perform(client) == ESP_OK) answer.status = esp_http_client_get_status_code(client);
+      esp_http_client_cleanup(client);
+    }
+  }
+  if (answer.status == 401) session.forget();
+  std::string heard;
+  const voice::Stage stage = voice::answer_of(answer.status, answer.body, heard);
+  ESP_LOGI(TAG, "spoken order: %d", answer.status);   // neither the audio nor the words
+  std::lock_guard<std::mutex> guard(g_lock);
+  voice_stage(stage, std::move(heard));
+}
+
+void run_silence(PanelSession& session, Connection& connection) {
+  silence::Job job;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    job = g_silence.take(g_silence_allowed.load() && !g_remote.load());
+  }
+  if (job.body.empty()) return;
+  connection.close();
+  const HttpAnswer answer = session.post(silence::kPath, job.body, now_ms());
+  connection.close();
+  order::wipe(job.body);
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_silence.answered(answer);
+  ESP_LOGI(TAG, "notice silencing: %d", answer.status);
+}
+
 // The oldest kept order of the service mode, when it is its turn: on a connection of its own, and without the lock while the server is waited for.
 void run_service(PanelSession& session, Connection& connection) {
   std::string order;
@@ -317,6 +393,8 @@ void task(void*) {
   ServerLink link([&session](const std::string& path) { return session->get(path, now_ms()); });
   while (true) {
     run_order(house_session, house);
+    run_silence(house_session, house);
+    run_voice(house_session, house.end);
     // while an update is installed the server is not read: its connection would take memory the download needs
     if (ota::progress().phase != update_progress::Phase::kIdle) {
       vTaskDelay(pdMS_TO_TICKS(kTurnMs));
@@ -343,7 +421,18 @@ void task(void*) {
     }
     if (ask.pending) {
       History fetched;
-      const LinkResult read = fetch_history([&session](const std::string& path) { return session->get(path, now_ms()); }, ask.node, ask.device, ask.minutes, fetched);
+      const Transport get = [&session](const std::string& path) { return session->get(path, now_ms()); };
+      LinkResult read;
+      if (ask.node.empty() && ask.device == kBankDevice) {
+        std::vector<std::pair<std::string, std::string>> stacks;
+        {
+          std::lock_guard<std::mutex> guard(g_lock);
+          for (const Battery& battery : g_view.snapshot.batteries) stacks.emplace_back(battery.node, battery.device);
+        }
+        read = fetch_bank(get, stacks, ask.minutes, fetched);
+      } else {
+        read = fetch_history(get, ask.node, ask.device, ask.minutes, fetched);
+      }
       std::lock_guard<std::mutex> guard(g_lock);
       g_history_loading = g_ask.pending;   // a newer ask arrived meanwhile: it is still waiting
       g_history_result = read;
@@ -396,6 +485,26 @@ void task(void*) {
         ++g_energy_generation;
       }
       if (read != LinkResult::kOk) ESP_LOGW(TAG, "energy view %d: %s", energy_range, name_of(read));
+    }
+    bool topology = false;
+    {
+      std::lock_guard<std::mutex> guard(g_lock);
+      if (g_topology_ask) {
+        topology = true;
+        g_topology_ask = false;
+      }
+    }
+    if (topology) {
+      Topology fetched;
+      const LinkResult read = fetch_topology([&session](const std::string& path) { return session->get(path, now_ms()); }, fetched);
+      std::lock_guard<std::mutex> guard(g_lock);
+      g_topology_loading = g_topology_ask;
+      g_topology_result = read;
+      if (read == LinkResult::kOk) {
+        g_topology = std::move(fetched);
+        ++g_topology_generation;
+      }
+      if (read != LinkResult::kOk) ESP_LOGW(TAG, "installation: %s", name_of(read));
     }
     const std::int64_t started = now_ms();
     const LinkResult result = link.poll(started);
@@ -514,7 +623,20 @@ HistoryReply history_reply(std::uint32_t known_generation) {
   if (g_demo.load()) {
     if (g_ask.pending) {
       g_ask.pending = false;
-      read_history(armor::solarhmi::demo::history_answer(g_ask.device, g_ask.minutes, static_cast<std::int64_t>(std::time(nullptr)) * 1000), g_history);
+      const std::int64_t end_ms = static_cast<std::int64_t>(std::time(nullptr)) * 1000;
+      if (g_ask.node.empty() && g_ask.device == kBankDevice) {
+        Snapshot made;
+        armor::solarhmi::demo::snapshot(static_cast<std::uint32_t>(now_ms() / 1000), made);
+        std::vector<History> stacks;
+        for (const Battery& battery : made.batteries) {
+          History one;
+          read_history(armor::solarhmi::demo::history_answer(battery.device, g_ask.minutes, end_ms), one);
+          stacks.push_back(std::move(one));
+        }
+        g_history = merge_bank(stacks, g_ask.minutes);
+      } else {
+        read_history(armor::solarhmi::demo::history_answer(g_ask.device, g_ask.minutes, end_ms), g_history);
+      }
       g_history.node = g_ask.node;
       g_history.device = g_ask.device;
       g_history.minutes = g_ask.minutes;
@@ -590,6 +712,89 @@ EnergyReply energy_reply(std::uint32_t known_generation) {
   if (known_generation == g_energy_generation) out.kept = true;
   else out.history = g_energy;
   return out;
+}
+
+void ask_topology() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_topology_ask = true;
+  g_topology_loading = true;
+}
+
+TopologyReply topology_reply(std::uint32_t known_generation) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (g_demo.load() && g_topology_ask) {
+    g_topology_ask = false;
+    read_topology(armor::solarhmi::demo::topology_answer(), g_topology);
+    ++g_topology_generation;
+    g_topology_loading = false;
+  }
+  TopologyReply out;
+  out.generation = g_topology_generation;
+  out.loading = g_topology_loading;
+  out.result = g_topology_result;
+  out.failed = g_topology_result != LinkResult::kOk;
+  if (known_generation == g_topology_generation) out.kept = true;
+  else out.topology = g_topology;
+  return out;
+}
+
+bool voice_recording() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (g_voice.stage == voice::Stage::kRecording || g_voice.stage == voice::Stage::kSending) return false;
+  if (g_demo.load() || !g_running.load() || g_remote.load()) {
+    voice_stage(voice::Stage::kFailed);
+    return false;
+  }
+  voice_stage(voice::Stage::kRecording);
+  return true;
+}
+
+void voice_send(std::vector<std::int16_t> samples, const std::string& language, const std::string& grammar_header) {
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (g_voice.stage != voice::Stage::kRecording) return;
+    if (samples.empty() || samples.size() * sizeof(std::int16_t) > voice::kMaxAudioBytes || grammar_header.empty()) {
+      voice_stage(voice::Stage::kFailed);
+      return;
+    }
+    g_voice_audio = std::move(samples);
+    g_voice_language = language;
+    g_voice_grammar = grammar_header;
+    voice_stage(voice::Stage::kSending);
+  }
+  wake();
+}
+
+voice::Turn voice_turn() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_voice;
+}
+
+void voice_dismiss() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  if (g_voice.stage != voice::Stage::kRecording && g_voice.stage != voice::Stage::kSending && g_voice.stage != voice::Stage::kIdle) voice_stage(voice::Stage::kIdle);
+}
+
+void allow_silence(bool allowed) { g_silence_allowed.store(allowed); }
+
+bool silence_start(const std::string& id, bool silenced, const std::string& pin) {
+  if (!g_running.load() || g_remote.load()) return false;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    if (!g_silence.start(id, silenced, pin, g_silence_allowed.load())) return false;
+  }
+  wake();
+  return true;
+}
+
+silence::View silence_view() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  return g_silence.view();
+}
+
+void silence_dismiss() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_silence.dismiss();
 }
 
 void allow_orders(bool allowed) { g_orders_allowed.store(allowed); }

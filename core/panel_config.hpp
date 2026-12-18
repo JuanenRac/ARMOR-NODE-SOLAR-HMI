@@ -57,6 +57,11 @@ struct PanelConfig {
   std::string battery_curve = battery::kDefaultCurve;      // "mV:percent,..."
   bool sound_on = true;             // the beeps of an alarm, a question and a cut in the chain (core/audio_plan.hpp); off: mute
   bool voice_on = false;            // also the recorded messages of the microSD card; off by default
+  bool voice_orders = false;        // a button on the screen records one spoken order and asks the server to write it down (core/voice_link.hpp); off by default
+  bool sound_repeat = false;        // a spoken alarm is said again while it lasts, as main/voice_config.json sets it (only with sound and voice_on); off by default
+  bool view_bank = false;           // the charts of the whole battery bank (core/bank_history.hpp); off by default
+  bool view_topology = false;       // the page that shows what belongs to what in the energy installation (core/topology_data.hpp); off by default
+  bool alert_silence = false;       // battery notices may be silenced from the screen, with a question and the PIN (core/notice_silence.hpp); off by default
   int volume = sound::kDefaultVolume;
   bool update_on = false;           // accept the "update" command of the serial console
   int screen_off_s = 300;           // seconds without a touch before the picture is switched off; 0: never
@@ -227,6 +232,11 @@ inline std::string config_json(const PanelConfig& config) {
       .field("battery_curve", config.battery_curve)
       .field("sound_on", config.sound_on)
       .field("voice_on", config.voice_on)
+      .field("voice_orders", config.voice_orders)
+      .field("sound_repeat", config.sound_repeat)
+      .field("view_bank", config.view_bank)
+      .field("view_topology", config.view_topology)
+      .field("alert_silence", config.alert_silence)
       .field("volume", config.volume)
       .field("update_on", config.update_on)
       .field("screen_off_s", config.screen_off_s)
@@ -324,6 +334,11 @@ inline PanelConfig read_config(std::string_view text) {
   if (!battery::read_curve(config.battery_curve, curve)) config.battery_curve = battery::kDefaultCurve;
   config.sound_on = document.bool_or("sound_on", true);
   config.voice_on = document.bool_or("voice_on", false);
+  config.voice_orders = document.bool_or("voice_orders", false);
+  config.sound_repeat = document.bool_or("sound_repeat", false);
+  config.view_bank = document.bool_or("view_bank", false);
+  config.view_topology = document.bool_or("view_topology", false);
+  config.alert_silence = document.bool_or("alert_silence", false);
   config.volume = static_cast<int>(document.integer_or("volume", sound::kDefaultVolume, 0, 100));
   config.update_on = document.bool_or("update_on", false);
   // a document written by an older image has none of the two: they take their defaults

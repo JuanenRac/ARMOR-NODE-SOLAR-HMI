@@ -10,6 +10,8 @@
 #include <utility>
 
 #include "admin_sources.hpp"
+#include "voice_orders.hpp"
+#include "voice_link.hpp"
 #include "board.h"
 #include "board_info.hpp"
 #include "camera.hpp"
@@ -70,6 +72,9 @@
 #if CONFIG_SOLAR_WIFI
 #include "solar_wifi.h"
 #endif
+
+// main/voice_config.json, carried in the image (EMBED_TXTFILES): the closed list of spoken orders.
+extern "C" const char voice_config_start[] asm("_binary_voice_config_json_start");
 
 namespace {
 
@@ -680,6 +685,14 @@ armor::solarhmi::ui::State screen_state() {
     std::lock_guard<std::mutex> guard(g_config_lock);
     state.language = g_edited.language;
     state.orders_on = g_edited.battery_orders;
+    state.voice_orders = g_edited.voice_orders;
+    state.spoken_repeat = g_edited.sound_repeat && g_edited.voice_on && g_edited.sound_on;
+    state.view_bank = g_edited.view_bank;
+    state.view_topology = g_edited.view_topology;
+    state.alert_silence = g_edited.alert_silence;
+    state.voice = armor::solarhmi::net::voice_turn();
+    state.silence = armor::solarhmi::net::silence_view();
+    armor::solarhmi::net::allow_silence(g_edited.alert_silence);
     state.wifi_prefer = g_edited.wifi_prefer;
     state.alarm_forget_s = g_edited.alarm_forget_s;
     state.limits = armor::solarhmi::thresholds_of(g_edited);   // the levels of the alarms come from the settings
@@ -1047,6 +1060,30 @@ void start_screen() {
   actions.radio_about = radio_about_facts;
   actions.sound = [](armor::solarhmi::sound::Event event) { armor::solarhmi::audio::play(event, edited_config()); };
   actions.microphone = [] { return armor::solarhmi::audio::microphone_level(); };
+  actions.voice_config = [] { return std::string(voice_config_start); };
+  actions.voice_dismiss = [] { armor::solarhmi::net::voice_dismiss(); };
+  actions.sound_stop = [] { armor::solarhmi::audio::hush(); };
+  actions.voice_touch = [] {   // the only thing that ever starts a recording
+    if (armor::solarhmi::audio::recording()) {
+      armor::solarhmi::audio::record_stop();
+      return;
+    }
+    const auto config = edited_config();
+    if (!config.voice_orders) return;
+    armor::solarhmi::voice::Config orders;
+    if (armor::solarhmi::voice::read_config(voice_config_start, orders) != armor::solarhmi::voice::ConfigError::kNone) return;
+    const std::string language(armor::solarhmi::text::effective_language(config.language));
+    const std::string grammar = armor::solarhmi::voice::grammar_header(orders, language);
+    if (!armor::solarhmi::net::voice_recording()) return;
+    const bool started = armor::solarhmi::audio::record_start(orders.settings.max_seconds, [language, grammar](std::vector<std::int16_t> samples) {
+      armor::solarhmi::net::voice_send(std::move(samples), language, grammar);
+    });
+    if (!started) armor::solarhmi::net::voice_send({}, language, grammar);   // told as failed
+  };
+  actions.notice_silence = [](const std::string& id, bool silenced, const std::string& pin) { return armor::solarhmi::net::silence_start(id, silenced, pin); };
+  actions.silence_dismiss = [] { armor::solarhmi::net::silence_dismiss(); };
+  actions.topology_ask = [] { armor::solarhmi::net::ask_topology(); };
+  actions.topology_take = [](std::uint32_t known) { return armor::solarhmi::net::topology_reply(known); };
   // preparing a firmware update from the card: it is read and noted, never sent
   actions.fw_list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
   actions.fw_choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };

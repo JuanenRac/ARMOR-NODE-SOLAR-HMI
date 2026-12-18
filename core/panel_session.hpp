@@ -45,6 +45,9 @@ class PanelSession {
   }
 
   bool signed_in() const { return !cookie_.empty(); }
+  // For a request the caller makes itself (the recording of a spoken order): opens the session when there is none; `forget` after a 401.
+  bool ensure(std::int64_t now_ms) { return !cookie_.empty() || sign_in(now_ms) == 200; }
+  void forget() { cookie_.clear(); }
   const std::string& cookie() const { return cookie_; }
   std::int64_t waiting_ms(std::int64_t now_ms) const { return now_ms < retry_at_ ? retry_at_ - now_ms : 0; }
 

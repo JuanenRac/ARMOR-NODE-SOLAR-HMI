@@ -41,6 +41,11 @@ add_executable(test_voice_orders test_voice_orders.cpp)
 target_include_directories(test_voice_orders PRIVATE "${CORE}")
 target_compile_definitions(test_voice_orders PRIVATE VOICE_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/../main/voice_config.json")
 add_test(NAME test_voice_orders COMMAND test_voice_orders)
+# the options of the screen that are off by default: spoken orders, silencing, the bank charts and the installation page
+add_executable(test_screen_extras test_screen_extras.cpp)
+target_include_directories(test_screen_extras PRIVATE "${CORE}")
+target_compile_definitions(test_screen_extras PRIVATE VOICE_CONFIG="${CMAKE_CURRENT_SOURCE_DIR}/../main/voice_config.json")
+add_test(NAME test_screen_extras COMMAND test_screen_extras)
 # the battery service mode of the screen: the phases against ARMOR-COMMON's table, the cases, the questions, the QR a new battery needs and what survives a restart
 add_executable(test_service_session test_service_session.cpp)
 target_include_directories(test_service_session PRIVATE "${CORE}")

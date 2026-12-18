@@ -11,12 +11,14 @@
 
 #include "battery_order.hpp"
 #include "manual_retry.hpp"
+#include "notice_silence.hpp"
 #include "order_log.hpp"
 #include "panel_config.hpp"
 #include "server_link.hpp"
 #include "server_update.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
+#include "voice_link.hpp"
 
 namespace armor::solarhmi::net {
 
@@ -43,6 +45,20 @@ CellHistoryReply cell_history_reply(std::uint32_t known_generation = UINT32_MAX)
 // The energy of the inverters counted by the server (the page of the energy): the same way; `range` is an index of energy_ranges().
 void ask_energy(int range);
 EnergyReply energy_reply(std::uint32_t known_generation = UINT32_MAX);
+// The installation of the energy accounting (read only), read when the page asks for it.
+void ask_topology();
+TopologyReply topology_reply(std::uint32_t known_generation = UINT32_MAX);
+// One spoken order (core/voice_link.hpp): `voice_recording` when the microphone starts, `voice_send` with what it recorded (16 kHz, one channel), and `voice_turn` says where it stands.
+// The recording is sent once, to the house address only, and is not kept.
+bool voice_recording();
+void voice_send(std::vector<std::int16_t> samples, const std::string& language, const std::string& grammar_header);
+voice::Turn voice_turn();
+void voice_dismiss();
+// Silencing a battery notice (core/notice_silence.hpp): the switch of the screen is `allow_silence`; the order is sent once by the link task, to the house address only.
+void allow_silence(bool allowed);
+bool silence_start(const std::string& id, bool silenced, const std::string& pin);
+silence::View silence_view();
+void silence_dismiss();
 View view(std::uint32_t known_generation = UINT32_MAX);   // a caller that already holds `known_generation` is not given the data again
 // The order to a battery (core/battery_order.hpp). The two steps are queued here and sent by the link task; both answer false when nothing can be sent (the link is not running, the
 // switch is off, one is on its way or a value is wrong). `allow_orders` is the switch of the screen, asked again before each step leaves.
