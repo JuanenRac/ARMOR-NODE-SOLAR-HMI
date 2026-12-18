@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "solar_data.hpp"
@@ -100,6 +101,55 @@ inline Level battery_level(const Battery& battery, const Thresholds& limits) {
   if (battery.soc_percent && *battery.soc_percent <= limits.soc_low_percent) level = worst(level, Level::kWarn);
   if (battery.stale) level = worst(level, Level::kWarn);
   return level;
+}
+
+// ---- how long the bank lasts, and where its extreme cells are ----
+// The estimate of ARMOR-STUDIO (timeLeft in solarTotals.ts): the hours to full while charging, or to empty while discharging, at the current of now. Below this current,
+// either way, the bank counts as resting and no time is said; nor with old data or a missing figure.
+constexpr double kTimeLeftMinA = 0.5;
+
+struct TimeLeft {
+  bool to_full = false;
+  double hours = 0;
+};
+
+inline std::optional<TimeLeft> time_left(const Battery& battery) {
+  if (battery.stale || !battery.capacity_ah || !battery.current_a || std::fabs(*battery.current_a) < kTimeLeftMinA) return std::nullopt;
+  const double now = *battery.capacity_ah, current = *battery.current_a;
+  if (current < 0) return now > 0 ? std::optional<TimeLeft>(TimeLeft{false, now / -current}) : std::nullopt;
+  if (!battery.full_capacity_ah || *battery.full_capacity_ah <= now) return std::nullopt;
+  return TimeLeft{true, (*battery.full_capacity_ah - now) / current};
+}
+
+// "3 h 20 min", "45 min" or "> 99 h", as Studio writes it.
+inline std::string hours_text(double hours) {
+  if (hours > 99) return "> 99 h";
+  const long minutes = std::lround(hours * 60), whole = minutes / 60;
+  if (whole == 0) return std::to_string(minutes) + " min";
+  return std::to_string(whole) + " h " + std::to_string(minutes % 60) + " min";
+}
+
+// The lowest and the highest cell of a whole bank: the module it is in (its number) and the cell (from 0).
+struct CellPlace {
+  int module = 0;
+  std::size_t cell = 0;
+  double volts = 0;
+};
+struct BankEnds {
+  CellPlace lowest, highest;
+};
+
+inline std::optional<BankEnds> bank_ends(const Battery& battery) {
+  std::optional<BankEnds> ends;
+  for (const Module& module : battery.stack) {
+    const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
+    if (!stats) continue;
+    const CellPlace low{module.n, stats->min_index, stats->min_v}, high{module.n, stats->max_index, stats->max_v};
+    if (!ends) ends = BankEnds{low, high};
+    if (low.volts < ends->lowest.volts) ends->lowest = low;
+    if (high.volts > ends->highest.volts) ends->highest = high;
+  }
+  return ends;
 }
 
 // ---- marks and blinking ----

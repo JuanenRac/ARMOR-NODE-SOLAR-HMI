@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.3] - How long the battery lasts, where the extreme cells are and what an update does
+
+- **The batteries page says how long each bank lasts:** "Full in about ..." while it charges and "Empty in about ..." while it discharges, at the current of now, with the same rule as ARMOR-STUDIO. Nothing is said when the bank rests (under 0.5 A), when the data is old or when a figure is missing.
+- **It also says which cells are the extremes:** when the cells of a bank are further apart than the warning limit, the module and the cell with the lowest and with the highest voltage are written under its figures.
+- **The Updates page says what installing does:** when a new version is offered, a line tells that the screen restarts when it finishes and that the settings are kept. The way an update is looked for, downloaded and checked is unchanged.
+
 ## [0.3.2] - An update through GitHub can start, and the camera is off by default
 
 - **The front camera is not looked for unless a build asks for it:** `SOLAR_CAMERA` is now off by default, so the screen never asks the sensor for its id and shows no Scan button until the camera is proven on a board; a build that wants the scan sets it to `y`. The spoken orders were already off from the factory (`listen.enabled`), and a test now keeps both defaults. Not tried on a board.

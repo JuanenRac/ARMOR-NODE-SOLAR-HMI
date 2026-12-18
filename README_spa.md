@@ -22,7 +22,7 @@
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
   <img src="https://img.shields.io/badge/Tests-52%20host%20programs-2ea44f.svg" alt="Pruebas">
-  <img src="https://img.shields.io/badge/Version-0.3.2-0f6cbd.svg" alt="Versión">
+  <img src="https://img.shields.io/badge/Version-0.3.3-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
@@ -36,7 +36,7 @@
 
 | | |
 |---|---|
-| Versión | `0.3.2` |
+| Versión | `0.3.3` |
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
@@ -58,10 +58,10 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 |---|---|---|
 | Software | 🟡 | Las pantallas, el enlace con el servidor, los ajustes, el reloj, el PIN y la búsqueda de actualizaciones funcionan en la placa; la Wi-Fi tiene límites conocidos. |
 | Pruebas | 🟡 | Programas de host y dos comprobaciones contra ARMOR-COMMON; la placa se prueba a mano. |
-| Interfaz | 🟡 | Las pantallas se dibujan en el panel y con un simulador en el ordenador; el aspecto sigue el de la app del móvil. |
+| Interfaz | 🟡 | Las pantallas se dibujan en el panel y con un simulador en el ordenador; el aspecto sigue el de la app del móvil. El detalle de las alarmas, la página de energía y las gráficas de las celdas las dibuja el simulador y se prueban en un ordenador, no en una placa. |
 | Hardware | 🟡 | Funciona en la Guition JC1060P470C (chip revisión 3.2, panel nuevo); la radio Wi-Fi es irregular. |
 | Seguridad | 🟠 | El PIN y los ajustes sellados se usan en la placa; las actualizaciones firmadas solo se han probado en el ordenador; sin revisión independiente. |
-| Actualizaciones | 🟠 | La búsqueda diaria de una versión nueva y la instalación con un toque están escritas; hay imágenes firmadas publicadas, pero todavía no se ha instalado una actualización en la placa. |
+| Actualizaciones | 🟠 | La búsqueda diaria de una versión nueva y la instalación con un toque están escritas; hay imágenes firmadas publicadas, pero todavía no se ha instalado una actualización en la placa. Una descarga fallida dice por qué (sin conexión, sin respuesta, redirección rechazada o un estado HTTP); la primera actualización por la red en la placa falló y su causa no está confirmada. |
 | Integración | 🟡 | Inicia sesión en ARMOR-SERVER desde la placa y lee el equipo solar, por el cable o por Wi-Fi. |
 | Documentación | 🟡 | README en ocho idiomas y la nota de diseño. |
 
@@ -169,14 +169,26 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 * El chip de radio (ESP32-C6) se muestra en Acerca de, en la pantalla y en el acceso web (chip, firmware, versión de `esp_hosted`, enlace, Wi-Fi) y se puede actualizar desde la pantalla o el acceso web: una imagen más nueva se pone en la tarjeta microSD con una ficha firmada con la clave del firmware, no se ofrece nada si la firma no es correcta o su versión no es más nueva que la del chip, y no se envía nada antes de comprobar su tamaño, hash, chip y versión. El chip de radio de la placa ejecuta `esp_hosted` 3.1.0, como confirma Acerca de; la actualización desde la pantalla solo está probada en un ordenador.
 * Los ajustes exportados a la tarjeta microSD se pueden recuperar, desde la pantalla o desde el acceso web: cada ajuste se muestra antes y después, y todo se aplica solo tras un segundo toque. Probado en un ordenador, no en una placa.
 * Etiquetas de batería desde el acceso web: una página Etiquetas lista las baterías que conoce la pantalla e imprime hojas de 150 x 100 mm con seis etiquetas de 50 x 50 mm para una impresora térmica de etiquetas de 203 ppp, cada una con un QR `ARMOR-BAT:<marca>:<serie>` que dibuja la propia página, sin ninguna biblioteca. Probado en un ordenador; todavía no impreso en una impresora de etiquetas.
-* Una batería encontrada por el QR de su etiqueta: donde la cámara frontal (OV02C10) responde, un botón Escanear abre la página de la batería cuya etiqueta se muestra, o dice que la etiqueta es de una batería que esta pantalla no muestra, o que no es una etiqueta de batería ARMOR. La cámara funciona solo mientras la vista está abierta y se apaga a los 60 s. No probado en una placa.
+* Una batería encontrada por el QR de su etiqueta: la cámara frontal (OV02C10) está apagada salvo que una compilación la pida (`SOLAR_CAMERA`, apagada por defecto); donde se pide y responde, un botón Escanear abre la página de la batería cuya etiqueta se muestra, o dice que la etiqueta es de una batería que esta pantalla no muestra, o que no es una etiqueta de batería ARMOR. La cámara funciona solo mientras la vista está abierta y se apaga a los 60 s. No probado en una placa.
 * La línea que dice qué celdas equilibra un módulo tiene su propia fila bajo las cifras de las celdas, ya no sobre la celda más baja y la más alta.
 * Un segundo tipo de etiqueta de batería para los huecos: una hoja de seis etiquetas de 50 x 50 mm, cada una con el QR `ARMOR-SLOT:<nodo>:<dispositivo>:<dirección>` y el nodo, el grupo, el puerto y la dirección escritos al lado, hecha por la página de etiquetas del acceso web. Probado en un ordenador, aún no impreso en una impresora de etiquetas.
-* El asistente de mantenimiento de baterías (ajuste `service.local`, apagado por defecto): guía a la persona paso a paso para retirar un módulo un tiempo o para siempre, sustituir uno o añadir uno; conoce cada batería por su código, solo avisa si una tensión difiere en más de 500 mV, recuerda en pantalla cada hora y vuelve al mismo paso tras un reinicio. Sus órdenes esperan en una bandeja de hasta 32 para la ruta `POST /api/v1/panel/solar/service` de ARMOR-SERVER, que ya existe; entregarlas desde la pantalla no se ha probado. Dibujado por el simulador y probado en un ordenador, no en una placa.
+* El asistente de mantenimiento de baterías (ajuste `service.local`, apagado por defecto): guía a la persona paso a paso para retirar un módulo un tiempo o para siempre, sustituir uno o añadir uno; conoce cada batería por su código, solo avisa si una tensión difiere en más de 500 mV, recuerda en pantalla cada hora y vuelve al mismo paso tras un reinicio. Sus órdenes esperan en una bandeja de hasta 32 para la ruta `POST /api/v1/panel/solar/service` de ARMOR-SERVER, que ya existe; la pantalla las entrega de una en una y en orden, solo desde la casa o la VPN; una orden espera si no hay servidor, no hay sesión iniciada o la opción `solar.service` está apagada, y la que el servidor sigue rechazando pasados cinco minutos se suelta. La entrega solo está probada en un ordenador. Dibujado por el simulador y probado en un ordenador, no en una placa.
 * Una ruta protegida `POST /api/v1/update/push` recibe una imagen de firmware enviada desde un ordenador: apagada por defecto (ajuste `web.push`), pide la cuenta y su contraseña, solo admite una imagen firmada con la clave de las versiones y más nueva que la que corre, y arranca la otra ranura, volviendo atrás si no arranca. Probado en un ordenador, no en una placa.
 * Una red Wi-Fi de respaldo; una dirección pública HTTPS opcional del servidor, usada solo si la de casa no responde; actualizaciones de la pantalla desde el servidor ARMOR o la tarjeta microSD con las mismas comprobaciones de firma; la batería de la pantalla leída por su tensión, pitidos por el altavoz y una prueba de nivel del micrófono. Probado solo en un ordenador, no en una placa.
 * Una vista de reloj, un botón que busca una versión nueva, los dos comprobadores en la demostración con equipos inventados y los ajustes guardados en la microSD (contraseñas solo si se activan, y cifradas). El acceso web también dibuja el flujo de energía y muestra las gráficas del historial. Probado en un ordenador.
 * Placa adaptadora para el comprobador, en la cabecera JP1: RS232 TX GPIO2 / RX GPIO3 (MAX3232), UART TTL TX GPIO4 / RX GPIO5, CAN TX GPIO32 / RX GPIO33 (TJA1057, 120 ohm fijos); RS485 por J4 (GPIO26 / GPIO27). CAN solo escucha salvo que se active la confirmación de tramas; nunca se envía ninguna. Sin probar en la placa.
+* El acceso web tiene una página de vista de reloj para leer desde el otro lado de la sala: la hora de la pantalla, la carga de las baterías, el modo del inversor (dice bypass cuando el inversor lo dice) y la potencia de los paneles y de la casa. Probado en un ordenador, no en una placa ni en un navegador contra ella.
+* Las marcas de las páginas Resumen, Baterías e Inversores del acceso web se mueven como en la pantalla: dos puntos que giran mientras un inversor alimenta la casa, un halo para un fallo o un bypass, una luz por cada entrada de paneles que da corriente y una barra que se llena mientras una batería carga y se vacía mientras descarga. Una marca queda quieta con una lectura antigua, con `screen.animations` apagado y cuando el navegador pide menos movimiento. Solo simulador y pruebas de host, no probado en una placa.
+* El acceso web puede preparar un firmware de equipo desde la tarjeta microSD: una página (con sesión iniciada y cambios desde la web activados) elige un archivo carpeta a carpeta, muestra su tamaño, SHA-256 y descripción y lo que dice de él cada batería o inversor, y anota una línea en la tarjeta. Ninguna orden envía nada a una batería, un inversor, un nodo ni al servidor, y en la demostración no se anota nada. Solo simulador y pruebas de host, no probado en una placa.
+* Alarmas contadas por completo: cada línea de la página de Alarmas dice el equipo, la batería, la celda, qué le pasa a su valor y el límite que pasó, el nodo y desde cuándo la ve la pantalla, y un toque abre una página de detalle con una línea para cada cosa. Los niveles son ajustes (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; solo consola y fichero de ajustes) con los valores de antes por defecto, y `alarm.forget` dice cuánto puede faltar una alarma antes de que su tiempo empiece de nuevo. Dibujado por el simulador y probado en un ordenador, no probado en una placa.
+* Avisos de batería del servidor en la página de Alarmas (solo lectura, `GET /api/v1/panel/solar/notices`): un título con la cuenta del propio servidor y una línea discreta para cada uno (batería y módulo, qué le pasa, nuevo, conocido o silenciado). Un servidor sin la ruta los deja como desconocidos y no se dice nada; todavía no se puede confirmar ni silenciar nada desde la pantalla. Solo simulador y pruebas de host.
+* Una página de energía y gráficas de las celdas: desde la página de flujo de energía, Energía abre lo que el servidor contó para los inversores en un día, una semana o un mes (seis totales y barras en kWh, con la importación de red dicha como estimación); la página de celdas de una batería abre una gráfica por celda en una escala común, con su tensión mínima, máxima y última, una marca roja para una celda fuera de los límites y una última gráfica de la temperatura, de 1 h a 30 d. Ambas leen el servidor por el mismo enlace y sesión y vuelven a preguntar cada 30 s mientras están abiertas. Solo simulador y pruebas de host.
+* Wi-Fi: un icono de cobertura en la cabecera (cuatro barras, una cruz, un triángulo de aviso o un enchufe de red) que abre Acerca de; un icono de refresco que vuelve a leer el servidor ahora; el ajuste `wifi.prefer` (`auto`, `main` o `backup`) para elegir la red a mano; un enlace más estable (sin sueño de la radio, canal de 20 MHz, el punto de acceso más fuerte del nombre, esperas crecientes tras un corte y una conexión abierta con keep-alive); y las cifras del enlace en Acerca de y en el acceso web. Pruebas de host; la radio sigue siendo irregular en la placa y estos cambios no están verificados allí.
+* Una descarga de actualización fallida dice por qué: cuatro motivos de la red en los ocho idiomas (no pudo conectar, sin respuesta, redirección rechazada, un estado HTTP) en vez de uno, un servidor ocupado (5xx) se reintenta, y el registro tiene una línea por paso (`update: step N, host: ...`) que nunca lleva la dirección firmada. Pruebas de host; la primera actualización por la red en la placa falló y su causa no está confirmada.
+* El PIN se pide una vez, al entrar en Ajustes, y queda abierto 1, 5 (por defecto) o 60 minutos; la exportación a la tarjeta microSD puede llevar las contraseñas, siempre cifradas con una frase (`sd.passwords`, apagado por defecto, con HTTPS en el acceso web); un ajuste Confirmar tramas CAN (apagado por defecto) deja que el controlador CAN confirme lo que oye, y nunca se envía ninguna trama. Pruebas de host, no probado en una placa.
+* Alarmas habladas para una batería y para un inversor, repetidas mientras dura la alarma (`speak.repeat`, 2 por defecto y como mucho 5), y una lista cerrada de diez órdenes habladas en los ocho idiomas se definen en `main/voice_config.json`, con la gramática para un reconocedor hecha a partir de él. El reconocimiento y los mensajes hablados están apagados por defecto y la pantalla todavía no lee el fichero de la tarjeta, ni graba, ni actúa sobre una orden. Solo pruebas de host.
+* La lectura RS-485 del comprobador dice cuántas celdas tiene la batería (`cell_count`, 15 o 16 por igual) y no inventa nada que la batería no diga (modelo, fabricante, número de serie, chip). Solo pruebas de host con unidades simuladas.
+* La página de baterías dice cuánto le queda a cada banco (hasta lleno al cargar, hasta vacío al descargar, con la corriente de ahora y la regla de ARMOR-STUDIO) y, cuando las celdas están muy separadas, qué módulo y celda son la más baja y la más alta. Solo pruebas de host.
 
 ## 🔒 Seguridad y protección
 
@@ -229,6 +241,12 @@ python -I tools/armor_ci_validate.py
 | `check_font_glyphs.py` | las fuentes tienen cada carácter |
 | `check_simulator.py` | el simulador cumple los esquemas |
 | `check_base_copies.py` | los ficheros compartidos coinciden con su origen |
+| `test_energy_data.cpp` | la página de energía: totales, barras y huecos |
+| `test_cell_history.cpp` | el historial de cada celda y sus gráficas |
+| `test_notices_data.cpp` | los avisos de batería del servidor |
+| `test_wifi_prefer.cpp` | la elección de la red Wi-Fi y el icono de refresco |
+| `test_service_delivery.cpp` | las órdenes del modo de servicio entregadas al servidor |
+| `test_voice_orders.cpp` | las órdenes habladas: gramática, coincidencia y repeticiones |
 
 ## 🏗️ Compilación y publicación
 
@@ -331,6 +349,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Probar en la placa las secciones de los ajustes, la importación de ajustes y la actualización del chip de radio.
 * Probar en la placa las ranuras de firmware y la página de mantenimiento.
 * Probar en la placa el asistente de mantenimiento con un grupo de baterías real, la hoja impresa de etiquetas de los huecos y una imagen empujada desde un ordenador.
+* Probar en la placa el detalle de las alarmas, la página de energía, las gráficas de las celdas, la elección de la red Wi-Fi y el icono de refresco, y una actualización por la red otra vez, ahora que se dicen sus fallos.
 
 ## 🌍 Idiomas
 

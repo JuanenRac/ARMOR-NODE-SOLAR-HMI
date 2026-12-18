@@ -37,7 +37,7 @@
       "what": "Bank figures: sockets, batteries, cells, charge, capacity, energy, current, power, lowest and highest cell, spread, temperatures",
       "status": "PARCIAL",
       "route": "GET /api/v1/panel/solar",
-      "reason": "The battery card shows charge, voltage, current, power, temperature, cells and spread; the time to full or empty, the sockets count and where the lowest and highest cell are come with the next round.",
+      "reason": "The battery card shows charge, voltage, current, power, temperature, cells and spread; the time to full or empty (same rule as Studio) and, when the spread is above the limit, where the lowest and highest cell are; the sockets count is still missing.",
       "studio_files": [
         "src/BatteryBank.tsx",
         "src/solarTotals.ts",
