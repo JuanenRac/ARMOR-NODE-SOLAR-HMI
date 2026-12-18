@@ -85,7 +85,7 @@ inline bool alpn_is_http11_only() {
   return count == 1;
 }
 
-enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kPush, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdExport, kSdInstall, kHistory, kRadioUpdate, kSdImports, kImportPreview, kImportApply, kUpdateServer, kUpdateCard, kNotFound };
+enum class Route { kSession, kStatus, kLogin, kLogout, kSolar, kNetwork, kSettings, kAbout, kChecker, kConfig, kPassword, kRestart, kInstall, kThresholds, kCheckNow, kUpload, kPush, kBoard, kLog, kDumpInfo, kDump, kDumpErase, kFactoryReset, kSlotSwitch, kSlotCopy, kSdList, kSdFile, kSdUpload, kSdMkdir, kSdRename, kSdDelete, kSdExport, kSdInstall, kHistory, kRadioUpdate, kSdImports, kImportPreview, kImportApply, kUpdateServer, kUpdateCard, kFirmware, kNotFound };
 
 // The route of a request; what follows "?" is not part of the path.
 inline Route route_of(std::string_view uri) {
@@ -126,6 +126,7 @@ inline Route route_of(std::string_view uri) {
   if (path == "/api/v1/sd/export") return Route::kSdExport;
   if (path == "/api/v1/sd/install") return Route::kSdInstall;
   if (path == "/api/v1/history") return Route::kHistory;
+  if (path == "/api/v1/firmware") return Route::kFirmware;   // preparing an equipment firmware from the card: nothing is sent
   if (path == "/api/v1/radio/update") return Route::kRadioUpdate;
   if (path == "/api/v1/sd/imports") return Route::kSdImports;
   if (path == "/api/v1/config/import/preview") return Route::kImportPreview;

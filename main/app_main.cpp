@@ -650,6 +650,22 @@ armor::solarhmi::web::Sources web_sources() {
   sources.server_look = [] { return armor::solarhmi::serverfw::look(edited_config()); };
   sources.server_install = [] { return armor::solarhmi::serverfw::install(edited_config()); };
   sources.card_images = [](std::vector<std::string>& paths) { return armor::solarhmi::sdtools::list_images(paths); };
+  // preparing an equipment firmware from the card: the card is read and a line is noted, never sent (core/web_firmware.hpp); the screen and the browser share the one reading
+  sources.firmware = [](const std::string& uri, std::string_view language) {
+    const armor::solarhmi::net::View view = armor::solarhmi::net::view();
+    const bool live = view.link == armor::solarhmi::Link::kOnline && !armor::solarhmi::net::demo();
+    return armor::solarhmi::web::firmware_json(armor::solarhmi::fwfiles::list(armor::solarhmi::web::firmware_folder(uri)), armor::solarhmi::fwfiles::reading(), view.snapshot, live, language);
+  };
+  sources.firmware_order = [](const std::string& body) {
+    const armor::solarhmi::net::View view = armor::solarhmi::net::view();
+    const bool demo = armor::solarhmi::net::demo();
+    armor::solarhmi::web::FirmwareBoard board;
+    board.list = [](const std::string& folder) { return armor::solarhmi::fwfiles::list(folder); };
+    board.reading = [] { return armor::solarhmi::fwfiles::reading(); };
+    board.choose = [](const std::string& name) { armor::solarhmi::fwfiles::choose(name); };
+    board.record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
+    return armor::solarhmi::web::firmware_order(body, demo, view.snapshot, view.link == armor::solarhmi::Link::kOnline && !demo, board);
+  };
   return sources;
 }
 

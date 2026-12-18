@@ -12,6 +12,7 @@
 #include "web_auth.hpp"
 #include "web_config.hpp"
 #include "web_data.hpp"
+#include "web_firmware.hpp"
 
 using namespace armor::solarhmi;
 
@@ -149,6 +150,172 @@ void pages() {
   CHECK(web::view::chip_label("older") == "STM32F107" && web::view::chip_label("tm4c123") == "TM4C123BH6PZ" && web::view::chip_label("unknown").empty() && web::view::chip_label("X1") == "X1");
 }
 
+// The member `name` of a JSON object that must be there; a missing one is a failed check and an empty value.
+const armor::json::Value& member(const armor::json::Value& object, const char* name) {
+  static const armor::json::Value none;
+  const armor::json::Value* found = object.get(name);
+  CHECK(found != nullptr);
+  return found != nullptr ? *found : none;
+}
+
+// The clock view and the moving marks of the web access: the rules of the screen (core/flow_model.hpp), and a mark that stands still when the reading is old or the animations are off.
+void marks() {
+  Snapshot snapshot;
+  snapshot.totals.pv_w = 1500.0;
+  snapshot.totals.load_w = 700.0;
+  snapshot.totals.battery_w = 800.0;
+  snapshot.totals.soc_percent = 64.0;
+  Inverter inverter;
+  inverter.node = "n1";
+  inverter.device = "inv";
+  inverter.mode = "line";
+  inverter.reported_mode = "bypass";
+  inverter.grid_v = 230.0;
+  inverter.out_w = 700.0;
+  inverter.pv_a = 6.0;
+  snapshot.inverters.push_back(inverter);
+  Battery charging, discharging, old;
+  charging.node = discharging.node = old.node = "n1";
+  charging.device = "b1";
+  discharging.device = "b2";
+  old.device = "b3";
+  charging.soc_percent = 50.0;
+  charging.current_a = 12.0;
+  discharging.soc_percent = 40.0;
+  discharging.current_a = -12.0;
+  old.soc_percent = 30.0;
+  old.current_a = 12.0;
+  old.stale = true;
+  snapshot.batteries = {charging, discharging, old};
+
+  armor::json::Value document;
+  CHECK(armor::json::parse(web::solar_json(snapshot, Link::kOnline, "en"), document) && document.is_object());
+  const armor::json::Value& energy = member(document, "energy");
+  CHECK(energy.bool_or("animate", false) && energy.bool_or("live", false));
+  // the panels and the house move forward at a speed, the battery charges; the bypass of the inverter is told and drawn in the colour of a warning
+  for (const char* name : {"panels", "home", "battery"}) {
+    CHECK(member(energy, name).string_or("dir", "") == "forward" && member(energy, name).number_or("ms", 0) > 0);
+  }
+  CHECK(energy.bool_or("bypass", false) && energy.string_or("mode_tint", "") == "warn" && energy.string_or("supply", "x").empty() && !energy.string_or("bypass_word", "").empty());
+  CHECK(energy.string_or("soc", "") == "64 %" && energy.number_or("soc_percent", -1) == 64 && !energy.bool_or("soc_low", true) && energy.bool_or("grid_present", false));
+  const armor::json::Value& inverters = member(energy, "inverters");
+  CHECK(inverters.items.size() == 1 && inverters.items.front().bool_or("working", false) && inverters.items.front().string_or("halo", "") == "bypass");
+  CHECK(inverters.items.front().number_or("pv1_ms", 0) > 0 && inverters.items.front().number_or("pv2_ms", -1) == 0);   // one panel input: one light
+  // a battery fills while it charges, empties while it discharges and stands still when its reading is old
+  const armor::json::Value& batteries = member(energy, "batteries");
+  CHECK(batteries.items.size() == 3);
+  if (batteries.items.size() == 3) {
+    CHECK(batteries.items[0].string_or("dir", "") == "forward" && batteries.items[0].number_or("soc_percent", -1) == 50 && batteries.items[0].number_or("ms", 0) > 0);
+    CHECK(batteries.items[1].string_or("dir", "") == "backward" && batteries.items[1].number_or("ms", 0) > 0);
+    CHECK(batteries.items[2].string_or("dir", "x").empty() && batteries.items[2].number_or("ms", -1) == 0);
+  }
+  for (const char* name : {"panels", "home", "grid", "batteries", "inverters"}) CHECK(member(member(energy, "words"), name).is_string() && !member(member(energy, "words"), name).text.empty());
+
+  // the setting `screen.animations` off: the same marks, the board tells it and the page stops them
+  armor::json::Value still;
+  CHECK(armor::json::parse(web::solar_json(snapshot, Link::kOnline, "en", false), still) && !member(member(still, "energy"), "animate").boolean);
+  // an old reading moves nothing and is not drawn as live
+  armor::json::Value old_link;
+  CHECK(armor::json::parse(web::solar_json(snapshot, Link::kStale, "en"), old_link));
+  const armor::json::Value& frozen = member(old_link, "energy");
+  CHECK(!frozen.bool_or("live", true) && !frozen.bool_or("bypass", true) && frozen.string_or("mode_tint", "") == "warn");
+  for (const char* name : {"panels", "home", "battery"}) CHECK(member(frozen, name).string_or("dir", "x").empty() && member(frozen, name).number_or("ms", -1) == 0);
+  for (const armor::json::Value& one : member(frozen, "batteries").items) CHECK(one.string_or("dir", "x").empty());
+
+  // a fault is a red halo and nothing turns; a second panel input has its own light; a different language words the clock view
+  snapshot.inverters.front().reported_mode.clear();
+  snapshot.inverters.front().mode = "fault";
+  snapshot.inverters.front().pv2_v = 300.0;
+  snapshot.inverters.front().pv2_a = 4.0;
+  armor::json::Value fault;
+  CHECK(armor::json::parse(web::solar_json(snapshot, Link::kOnline, "es"), fault));
+  const armor::json::Value& faulty = member(fault, "energy");
+  CHECK(faulty.string_or("mode_tint", "") == "bad" && !faulty.bool_or("bypass", true));
+  const armor::json::Value& faulty_inverters = member(faulty, "inverters");
+  CHECK(faulty_inverters.items.size() == 1 && !faulty_inverters.items.front().bool_or("working", true) && faulty_inverters.items.front().string_or("halo", "") == "fault");
+  CHECK(faulty_inverters.items.front().number_or("pv2_ms", 0) > 0);
+  CHECK(energy.string_or("battery_word", "") == "charging" && faulty.string_or("battery_word", "") == "cargando");
+}
+
+// Preparing a firmware update from the web access: one folder of the card at a time, only a file the card lists in its own folder is read, nothing is recorded in a demonstration and
+// nothing is ever sent.
+void firmware() {
+  CHECK(web::route_of("/api/v1/firmware") == web::Route::kFirmware && web::route_of("/api/v1/firmware?folder=%2F") == web::Route::kFirmware && web::route_of("/api/v1/firmware/x") == web::Route::kNotFound);
+  CHECK(web::firmware_folder("/api/v1/firmware") == "/firmware" && web::firmware_folder("/api/v1/firmware?lang=en") == "/firmware" && web::firmware_folder("/api/v1/firmware?folder=") == "/firmware");
+  CHECK(web::firmware_folder("/api/v1/firmware?folder=%2F").empty() && web::firmware_folder("/api/v1/firmware?folder=/").empty());
+  CHECK(web::firmware_folder("/api/v1/firmware?lang=en&folder=%2Ffirmware%2FUS5000") == "/firmware/US5000");
+
+  Snapshot snapshot;
+  int chosen = 0, recorded = 0;
+  std::string chosen_name;
+  web::FirmwareBoard board;
+  board.list = [](const std::string& folder) {
+    fw::Listing card;
+    card.state = 2;
+    card.folder = folder;
+    if (folder == "/firmware") card.folders.push_back("US5000");
+    if (folder == "/firmware/US5000") {
+      fw::File one;
+      one.name = "/firmware/US5000/a.bin";
+      one.size = 10;
+      card.files.push_back(one);
+    }
+    return card;
+  };
+  board.reading = [] {
+    fw::Reading file;
+    file.phase = fw::Phase::kDone;
+    file.name = "/firmware/US5000/a.bin";
+    file.size = 10;
+    file.sha256 = std::string(64, 'a');
+    return file;
+  };
+  board.choose = [&chosen, &chosen_name](const std::string& name) {
+    ++chosen;
+    chosen_name = name;
+  };
+  board.record = [&recorded](const std::string&) {
+    ++recorded;
+    return true;
+  };
+  const auto order = [&](const std::string& body, bool demo) { return web::firmware_order(body, demo, snapshot, true, board); };
+  // only a file that the folder it is in lists can be read: not another path, not a folder that lists nothing
+  CHECK(order("{\"action\":\"choose\",\"file\":\"/other\"}", false).status == 409 && order("{\"action\":\"choose\",\"file\":\"/firmware/b.bin\"}", false).status == 409);
+  CHECK(order("{\"action\":\"choose\",\"file\":\"/firmware/US5000/zzz.bin\"}", false).status == 409 && order("{\"action\":\"choose\",\"file\":\"\"}", false).status == 409 && chosen == 0);
+  CHECK(order("{\"action\":\"choose\",\"file\":\"/firmware/US5000/a.bin\"}", false).status == 200 && chosen == 1 && chosen_name == "/firmware/US5000/a.bin");
+  // no other order exists: a word that is not "choose" or "record" is refused, as is what is not an object
+  CHECK(order("{\"action\":\"send\",\"file\":\"/firmware/US5000/a.bin\"}", false).status == 400 && order("{\"action\":\"install\"}", false).status == 400);
+  CHECK(order("[1]", false).status == 400 && order("nonsense", false).status == 400 && order("{}", false).status == 400 && chosen == 1);
+  // the record: not in a demonstration, not for a file that is not the one read, otherwise one line
+  const web::FirmwareAnswer demo = order("{\"action\":\"record\",\"file\":\"/firmware/US5000/a.bin\"}", true);
+  CHECK(demo.status == 409 && demo.body.find("fw_demo") != std::string::npos && recorded == 0);
+  CHECK(order("{\"action\":\"record\",\"file\":\"/firmware/other.bin\"}", false).status == 409 && recorded == 0);
+  CHECK(order("{\"action\":\"record\",\"file\":\"/firmware/US5000/a.bin\"}", false).status == 200 && recorded == 1);
+
+  // the page: where it is, the way up, the folders and the files with their paths; the card itself has no way up
+  armor::json::Value page;
+  const std::string start = web::firmware_json(board.list("/firmware"), fw::Reading{}, snapshot, true, "en");
+  CHECK(armor::json::parse(start, page) && start.find("fwp_") == std::string::npos);
+  CHECK(member(page, "folder").is_string() && page.string_or("folder", "") == "/firmware" && page.string_or("up", "") == "/" && page.string_or("note", "x").empty());
+  const armor::json::Value& folders = member(page, "folders");
+  CHECK(folders.items.size() == 1 && folders.items.front().string_or("name", "") == "US5000" && folders.items.front().string_or("path", "") == "/firmware/US5000");
+  armor::json::Value inside;
+  const std::string deeper = web::firmware_json(board.list("/firmware/US5000"), board.reading(), snapshot, true, "en");
+  CHECK(armor::json::parse(deeper, inside) && inside.string_or("up", "") == "/firmware" && inside.string_or("chosen", "") == "/firmware/US5000/a.bin");
+  const armor::json::Value& files = member(inside, "files");
+  CHECK(files.items.size() == 1 && files.items.front().string_or("name", "") == "a.bin" && files.items.front().string_or("path", "") == "/firmware/US5000/a.bin");
+  CHECK(deeper.find("SHA-256: ") != std::string::npos && member(inside, "equipment").items.empty() && !inside.string_or("empty", "").empty());
+  armor::json::Value root;
+  CHECK(armor::json::parse(web::firmware_json(board.list(""), fw::Reading{}, snapshot, true, "en"), root) && root.string_or("folder", "") == "/" && !member(root, "up").is_string());
+  // no card, or a card that is busy: only why is said
+  fw::Listing off;
+  armor::json::Value none;
+  const std::string off_page = web::firmware_json(off, fw::Reading{}, snapshot, true, "de");
+  CHECK(armor::json::parse(off_page, none) && !none.string_or("note", "").empty() && member(none, "files").items.empty() && member(none, "folders").items.empty());
+  off.state = 1;
+  CHECK(web::firmware_json(off, fw::Reading{}, snapshot, true, "de") != off_page);
+}
+
 // HTTP and HTTPS give the same access: one table of endpoints for both, the same paths and pages, HTTP/1.1 only in the handshake, and only the cookie differs.
 void http_and_https() {
   // one GET and one POST of "/*": the two servers register exactly this table, so a path exists on both or on neither
@@ -268,6 +435,8 @@ void states() {
 
 int main() {
   changes();
+  marks();
+  firmware();
   states();
   http_and_https();
   // off by default, also for the settings of an older image

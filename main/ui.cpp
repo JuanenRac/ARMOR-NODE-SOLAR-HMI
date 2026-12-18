@@ -3543,6 +3543,10 @@ void page_firmware() {
     return;
   }
   y = firmware_text(y, g_fw_chosen, kInk);
+  if (file.name != g_fw_chosen && file.phase != fw::Phase::kReading) {   // the web access chose another file meanwhile: this page asks for its own again
+    firmware_text(y, word("fwp_pick"), kSoft);
+    return;
+  }
   if (file.name != g_fw_chosen || file.phase == fw::Phase::kReading) {
     firmware_text(y, word("fwp_reading"), kSoft);
     return;

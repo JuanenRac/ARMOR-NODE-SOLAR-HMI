@@ -473,7 +473,8 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
       route != Route::kUpload && route != Route::kPush && route != Route::kDumpErase && route != Route::kFactoryReset &&
       route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
-      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kUpdateServer && route != Route::kImportPreview && route != Route::kImportApply)
+      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kUpdateServer && route != Route::kImportPreview && route != Route::kImportApply &&
+      route != Route::kFirmware)
     return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
@@ -491,6 +492,11 @@ esp_err_t post_answer(httpd_req_t* request) {
   if (route == Route::kPassword) return change_password(request, user, body);
   if (route == Route::kFactoryReset) return factory_reset(request, user, body);
   if (route == Route::kRadioUpdate) return radio_update(request, user, body);
+  if (route == Route::kFirmware) {   // the card is read and a line is noted; there is no order that sends anything (core/web_firmware.hpp)
+    if (!g_pages.firmware_order) return send_json(request, status_line(404), error_json("not_available"));
+    const FirmwareAnswer answer = g_pages.firmware_order(body);
+    return send_json(request, status_line(answer.status), answer.body);
+  }
   if (route == Route::kDumpErase) {
     if (!board_info::dump_erase()) return send_json(request, status_line(404), error_json("no_dump"));
     return send_json(request, status_line(200), "{\"ok\":true}");
@@ -598,7 +604,7 @@ esp_err_t send_data(httpd_req_t* request, Route route) {
   } else if (route == Route::kSolar) {
     const net::View view = net::view();
     const std::string asked = language_of(request->uri);
-    body = solar_json(view.snapshot, view.link, asked.empty() ? std::string_view(g_language) : std::string_view(asked));
+    body = solar_json(view.snapshot, view.link, asked.empty() ? std::string_view(g_language) : std::string_view(asked), g_pages.settings().animations);
   } else if (route == Route::kNetwork) {
     body = network_json(g_pages.settings(), g_pages.facts());
   } else if (route == Route::kSettings) {
@@ -676,6 +682,13 @@ esp_err_t on_get(httpd_req_t* request) {
     case Route::kDumpInfo:
     case Route::kHistory:
       return send_data(request, route_of(request->uri));
+    case Route::kFirmware: {   // the card: signed in and changes from the web on, also to read
+      if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
+      if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
+      if (!g_pages.firmware) return send_json(request, status_line(404), error_json("not_available"));
+      const std::string asked = language_of(request->uri);
+      return send_json(request, status_line(200), g_pages.firmware(request->uri, asked.empty() ? std::string_view(g_language) : std::string_view(asked)));
+    }
     case Route::kDump:
       if (signed_in(request).empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
       return send_dump(request);

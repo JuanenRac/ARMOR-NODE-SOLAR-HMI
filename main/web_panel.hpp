@@ -13,6 +13,7 @@
 #include "web_board.hpp"
 #include "web_config.hpp"
 #include "web_data.hpp"
+#include "web_firmware.hpp"
 
 namespace armor::solarhmi::web {
 
@@ -41,6 +42,8 @@ struct Sources {
   std::function<bool()> server_install;   // downloads and installs it
   std::function<std::string(std::vector<std::string>& paths)> card_images;   // the images of the screen on the card: "" or why not
   std::function<std::string()> radio_update;   // starts the update of the radio chip from the image of the card: "" when started, or why not (absent: not in this build)
+  std::function<std::string(const std::string& uri, std::string_view language)> firmware;   // preparing an equipment firmware from the card, as JSON: nothing is sent
+  std::function<FirmwareAnswer(const std::string& body)> firmware_order;                    // chooses a file of the card or writes the record
   // settings exported to the card taken back (core/config_import.hpp): the folders of the exports and the text of one ("" or why not), what a file would change against the
   // settings of now, and saving that as a whole ("" or "changed", "would_lock_out", "not_saved"; `source` is the browser)
   std::function<std::string(std::vector<std::string>& folders)> import_list;
