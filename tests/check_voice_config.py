@@ -56,6 +56,12 @@ class VoiceConfig(unittest.TestCase):
         speak = self.config["speak"]
         self.assertTrue(1 <= speak["repeat"] <= speak["max_repeat"] and speak["min_every_s"] <= speak["repeat_every_s"] <= 3600)
 
+    def test_the_front_camera_is_not_looked_for_unless_the_build_asks_for_it(self):
+        kconfig = (ROOT / "main" / "Kconfig.projbuild").read_text(encoding="utf-8")
+        block = kconfig.split("config SOLAR_CAMERA\n", 1)[1].split("config SOLAR_CAMERA_LANES", 1)[0]
+        self.assertIn("default n", block)
+        self.assertNotIn("CONFIG_SOLAR_CAMERA=y", (ROOT / "sdkconfig.defaults").read_text(encoding="utf-8"))
+
     def test_a_broken_list_is_found(self):
         broken = copy.deepcopy(self.config)
         broken["commands"][0]["phrases"]["en"].append(broken["commands"][3]["phrases"]["en"][0])   # one phrase for two orders
