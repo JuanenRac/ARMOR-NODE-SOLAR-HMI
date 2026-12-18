@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.1] - Clock view, moving marks and firmware preparation on the web access
+
 - **The web access has a Clock view page:** the time of the screen, the charge of the batteries, the mode of the inverter (it says bypass when the inverter does) and the power of the panels and of the house, to read from across a room. It comes from the new member `energy` of `GET /api/v1/solar` (`core/web_energy.hpp`), worked out with the rules of the screen. Tested on a computer; not tried on a board or in a browser against one.
 - **The marks of the summary, batteries and inverters pages of the web access move as they do on the screen:** two dots that turn while an inverter feeds the house, a halo for a fault or a bypass, a light for each panel input that gives current, and a bar that fills while a battery charges and empties while it discharges. A mark stands still for an old reading, with `screen.animations` off and when the browser asks for less motion. Tested on a computer; not tried on a board.
 - **The web access can prepare an equipment firmware from the microSD card:** a page (signed in, changes from the web on, as the Files page) chooses a file of the card one folder at a time, shows its size, SHA-256 and description and what each battery or inverter says of it, and notes a line on the card; the steps of the simulation are only words. Only a file the card lists in its own folder can be read, nothing is noted in the demonstration, and no order sends anything to a battery, an inverter, a node or the server. The page of the screen tells the person to choose again when the web access chose another file meanwhile. Tested on a computer; not tried on a board.
