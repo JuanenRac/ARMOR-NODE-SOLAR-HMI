@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An update through GitHub can start:** the redirect of a download was never read, so an update through GitHub could not start and always ended in `redirect_refused`. The download asked the HTTP client for the `Location` header with the getter that gives the headers of the request; the headers of the answer come only through the event handler of the client. The download now collects `Location` there (`release_check::LocationCatcher`: the name in any case, the first one decides, a value longer than 3072 characters is dropped, never cut), for the hash file, the signature file and the image alike. The log still names only the host of each step, never the whole address. Host tests for a header in lower and upper case, too long, missing, repeated and only alike in name. Not tried on a board.
+
 ## [0.3.1] - Clock view, moving marks and firmware preparation on the web access
 
 - **The web access has a Clock view page:** the time of the screen, the charge of the batteries, the mode of the inverter (it says bypass when the inverter does) and the power of the panels and of the house, to read from across a room. It comes from the new member `energy` of `GET /api/v1/solar` (`core/web_energy.hpp`), worked out with the rules of the screen. Tested on a computer; not tried on a board or in a browser against one.
