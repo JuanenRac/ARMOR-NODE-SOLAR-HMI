@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The front camera is not looked for unless a build asks for it:** `SOLAR_CAMERA` is now off by default, so the screen never asks the sensor for its id and shows no Scan button until the camera is proven on a board; a build that wants the scan sets it to `y`. The spoken orders were already off from the factory (`listen.enabled`), and a test now keeps both defaults. Not tried on a board.
+
 ## [0.3.1] - Clock view, moving marks and firmware preparation on the web access
 
 - **The web access has a Clock view page:** the time of the screen, the charge of the batteries, the mode of the inverter (it says bypass when the inverter does) and the power of the panels and of the house, to read from across a room. It comes from the new member `energy` of `GET /api/v1/solar` (`core/web_energy.hpp`), worked out with the rules of the screen. Tested on a computer; not tried on a board or in a browser against one.

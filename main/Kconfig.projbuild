@@ -228,9 +228,9 @@ menu "Solar screen: front camera (not verified on a board)"
 
     config SOLAR_CAMERA
         bool "Look for the front camera at the start (reading the QR of a battery label)"
-        default y
+        default n
         help
-            At the start the OV02C10 is asked for its id on the I2C bus of the touch panel; only when it answers does the screen offer Scan. Off: the sensor is never asked.
+            At the start the OV02C10 is asked for its id on the I2C bus of the touch panel; only when it answers does the screen offer Scan. Off (the default, until the camera is proven on a board): the sensor is never asked.
 
     config SOLAR_CAMERA_LANES
         int "MIPI-CSI data lanes of the camera"
