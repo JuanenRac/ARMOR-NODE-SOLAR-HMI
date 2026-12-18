@@ -4,10 +4,10 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
 'use strict';
 
-const PAGES = ['summary', 'batteries', 'inverters', 'files', 'checker', 'labels', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
-const ICONS = { summary: '◎', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', labels: '▦', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
+const PAGES = ['summary', 'clock', 'batteries', 'inverters', 'files', 'checker', 'firmware', 'labels', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];
+const ICONS = { summary: '◎', clock: '◷', batteries: '▮', inverters: '⚡', files: '▤', checker: '☀', firmware: '▣', labels: '▦', network: '⇄', config: '⚙', system: '☺', update: '⟳', diagnostics: '♥', help: '?', about: 'ⓘ' };
 // The groups of the menu, as in the field nodes.
-const GROUP_OF = { summary: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', labels: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
+const GROUP_OF = { summary: 'grp_screen', clock: 'grp_screen', batteries: 'grp_solar', inverters: 'grp_solar', files: 'grp_screen', checker: 'grp_solar', firmware: 'grp_solar', labels: 'grp_solar', network: 'network', config: 'config', system: 'system', update: 'system', diagnostics: 'system', help: 'system', about: 'system' };
 const LANGUAGE_NAMES = { en: 'English', es: 'Español', de: 'Deutsch', fr: 'Français', it: 'Italiano', ja: '日本語', zh: '中文', pt: 'Português' };
 
 // DEMO, fixed over every page (also the sign-in) while the screen shows made-up readings. The word is the same in the eight languages.
@@ -219,7 +219,7 @@ function linkNotes(data) {
 // The history comes from the server through the screen (GET /api/v1/history), the same the chart page of the screen draws. The pages are drawn again every few
 // seconds, so what was read is kept here and a chart asks again only after a minute; a gap in the readings stays a gap in the line.
 const charts = {};   // by node/device: { minutes, metric, data, asked, open }
-// The look of the charts and of the flow of energy: style.css is the copy shared by every panel, so the rules only this page needs are added here.
+// The look of the charts, the flow of energy, the moving marks and the clock view: style.css is the copy shared by every panel, so the rules only this page needs are added here.
 // The page's policy (Content-Security-Policy: default-src 'self') refuses a <style> element made by a script, which left the charts black and without lines: the rules go
 // in a style sheet built by the script, which the policy allows; a browser without them gets the element (and the plain look).
 (function addChartStyle() {
@@ -238,6 +238,29 @@ const charts = {};   // by node/device: { minutes, metric, data, asked, open }
   "@keyframes flow-in { to { stroke-dashoffset: -14; } }",
   "@keyframes flow-out { to { stroke-dashoffset: 14; } }",
   "@media (prefers-reduced-motion: reduce) { .flow .wire.live { animation: none; } }",
+  ".marks { display: flex; align-items: center; gap: .6rem; margin: .3rem 0; }",
+  ".act { position: relative; width: 20px; height: 20px; border-radius: 50%; }",
+  ".act i { position: absolute; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }",
+  ".act i:first-child { left: 0; }",
+  ".act i:last-child { right: 0; }",
+  ".act.still i:first-child { left: 6px; }",
+  ".act.still i:last-child { display: none; }",
+  ".light { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #FFB020; }",
+  ".cellbar { display: inline-block; width: 64px; height: 14px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }",
+  ".cellbar.wide { width: 60%; }",
+  ".cellbar i { display: block; height: 100%; background: var(--ok); }",
+  ".face { margin: 0 auto; width: min(460px, 100%); aspect-ratio: 1; border-radius: 50%; background: var(--button); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; text-align: center; }",
+  ".face-time { font-size: 3.4rem; font-weight: 600; }",
+  ".face-soc { font-size: 2.4rem; }",
+  ".face-mode { font-size: 1.2rem; }",
+  ".face-sides { display: flex; gap: 2.4rem; }",
+  ".face-value { font-size: 1.15rem; }",
+  "@keyframes turn { to { transform: rotate(360deg); } }",
+  "@keyframes halo { 50% { box-shadow: 0 0 0 6px currentColor; opacity: .55; } }",
+  "@keyframes breathe { 50% { opacity: .35; } }",
+  "@keyframes fill { from { width: 8%; } }",
+  "@keyframes drain { to { width: 8%; } }",
+  "@media (prefers-reduced-motion: reduce) { .marks *, .face * { animation: none !important; } }",
   ".label-preview svg { display: block; width: 100%; max-width: 640px; height: auto; margin: .6rem 0; background: #fff; border: 1px solid var(--line); }",
   ".label-pick { display: flex; gap: .5rem; align-items: center; margin: .4rem 0; }"
   ].join("\n");
@@ -362,8 +385,8 @@ function batteriesPage(data) {
   const view = data.view;
   const out = linkNotes(data);
   if (!view.batteries.length) out.push(el('p', { class: 'muted' }, view.empty));
-  for (const battery of view.batteries) {
-    out.push(above(card(battery.title, ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null,
+  for (const [n, battery] of view.batteries.entries()) {
+    out.push(above(card(battery.title, batteryMark(data.energy, n), ...headOf(battery), rowsOf(battery.rows), battery.facts.length ? fold(battery.title + '/facts', view.details, ...factsOf(battery.facts)) : null,
       chartCard(battery, 'battery'))));
     out.push(above(el('div', { class: 'grid' }, ...battery.modules.map((module) => moduleView(view, battery, module)))));
   }
@@ -372,9 +395,83 @@ function batteriesPage(data) {
 
 function invertersPage(data) {
   const view = data.view;
-  const cards = view.inverters.map((inverter) => card(inverter.title, ...headOf(inverter), rowsOf(inverter.rows),
+  const cards = view.inverters.map((inverter, n) => card(inverter.title, activity(data.energy, n), ...headOf(inverter), rowsOf(inverter.rows),
     inverter.facts.length ? fold(inverter.title + '/facts', view.details, ...factsOf(inverter.facts)) : null, chartCard(inverter, 'inverter')));
   return [...linkNotes(data), cards.length ? el('div', { class: 'grid' }, ...cards) : el('p', { class: 'muted' }, view.empty)];
+}
+
+// ---- what moves: the rules are the board's (data.energy, core/web_energy.hpp); a period of 0, or the animations off, is the same mark standing still ---------
+const TINTS = { bad: 'var(--bad)', warn: 'var(--warn)', ok: 'var(--ok)', accent: 'var(--accent)', soft: 'var(--muted)' };
+
+function moving(node, name, ms, on) {
+  if (on && ms) node.style.animation = name + ' ' + ms + 'ms linear infinite';
+  return node;
+}
+
+// Two dots that go round while an inverter feeds the house, a halo for a fault or a bypass, and a light for each panel input that gives current.
+function activity(energy, n) {
+  const i = energy.inverters[n];
+  if (!i) return null;
+  const mark = el('span', { class: i.working ? 'act' : 'act still' }, el('i', {}), el('i', {}));
+  mark.style.color = TINTS[i.tint];
+  if (i.halo) moving(mark, 'halo', i.halo === 'fault' ? 1000 : 1800, energy.animate);
+  else if (i.working) moving(mark, 'turn', 1600, energy.animate);
+  const lights = [i.pv1_ms, i.pv2_ms].filter(Boolean).map((ms) => moving(el('span', { class: 'light' }), 'breathe', ms, energy.animate));
+  return el('div', { class: 'marks' }, mark, ...lights);
+}
+
+// A battery that fills while it charges and empties while it discharges.
+function levelBar(percent, dir, ms, animate, wider) {
+  const level = el('i', {});
+  level.style.width = Math.max(0, percent) + '%';
+  if (dir) moving(level, dir === 'forward' ? 'fill' : 'drain', ms, animate);
+  return el('span', { class: wider ? 'cellbar wide' : 'cellbar' }, level);
+}
+
+function batteryMark(energy, n) {
+  const b = energy.batteries[n];
+  return b ? el('div', { class: 'marks' }, levelBar(b.soc_percent, b.dir, b.ms, energy.animate)) : null;
+}
+
+// The clock view of the screen, to be read from across a room: the time is the one of the screen.
+function clockPage(data, board) {
+  const e = data.energy;
+  const mode = el('div', { class: 'face-mode' }, e.mode);
+  mode.style.color = TINTS[e.mode_tint];
+  const side = (name, move) => el('div', {}, el('div', { class: 'hint' }, name), moving(el('div', { class: 'face-value' }, move.value), 'breathe', move.ms, e.animate));
+  return [...linkNotes(data), el('div', { class: 'face' }, el('div', { class: 'face-time' }, board.local_time || '--:--'), el('div', { class: 'hint' }, e.words.batteries), el('div', { class: 'face-soc' }, e.soc),
+    levelBar(e.soc_percent, e.battery.dir, e.battery.ms, e.animate, true), mode, el('div', { class: 'face-sides' }, side(e.words.panels, e.panels), side(e.words.home, e.home)))];
+}
+
+// ---- preparing an equipment firmware from the card: one folder at a time, nothing is sent and there is no order that does ---------------------------------
+const prepare = { folder: null, step: -1, said: '' };   // folder: null is the starting folder of the screen, "/" the card itself
+
+function firmwarePage(data) {
+  const order = async (action, file) => {
+    const answer = await api('firmware', { action, file });
+    if (answer.status !== 200) prepare.said = answer.data.error || 'failed';
+    else prepare.said = action === 'record' ? 'fw_recorded' : '';
+    draw();
+  };
+  const enter = (folder) => { prepare.folder = folder; prepare.step = -1; prepare.said = ''; draw(); };
+  const warning = above(el('div', { class: 'note' }, data.nothing_sent));
+  state.following = data.reading;
+  if (data.note) return [warning, el('p', { class: 'muted' }, data.note), actions(el('button', { type: 'button', class: 'b', onclick: () => draw() }, t('sd_look')))];
+  const folders = data.folders.map((one) => el('button', { type: 'button', class: 'b', onclick: () => enter(one.path) }, '[' + one.name + ']'));
+  const files = data.files.map((one) => el('button', { type: 'button', class: one.path === data.chosen ? 'b primary' : 'b', onclick: () => { prepare.step = -1; prepare.said = ''; order('choose', one.path); } }, one.name));
+  const up = data.up === null ? null : el('button', { type: 'button', class: 'b', onclick: () => enter(data.up) }, '< ' + data.words.up);
+  const parts = [el('p', { class: 'mono' }, data.folder), actions(...[up, ...folders, ...files].filter(Boolean)), data.chosen ? el('h3', {}, data.chosen) : el('p', { class: 'muted' }, data.words.pick)];
+  if (data.state) parts.push(el('p', { class: 'muted' }, data.state));
+  for (const line of data.lines) parts.push(el('p', { class: 'mono' }, line));
+  if (data.lines.length) {
+    parts.push(actions(el('button', { type: 'button', class: 'b', onclick: () => order('record', data.chosen) }, data.words.record),
+      el('button', { type: 'button', class: 'b', onclick: () => { prepare.step = (prepare.step + 1) % data.steps.length; draw(); } }, data.words.simulate)));
+    if (prepare.step >= 0) parts.push(el('div', { class: 'note' }, data.words.banner + ' · ' + data.steps[prepare.step]));
+  }
+  if (prepare.said) parts.push(el('div', { class: prepare.said === 'fw_recorded' ? 'note info' : 'err' }, t(prepare.said)));
+  for (const row of data.equipment) parts.push(el('p', {}, row.title), el('div', { class: row.prepared ? 'note info' : 'note' }, row.verdict));
+  if (data.empty) parts.push(el('p', { class: 'muted' }, data.empty));
+  return [warning, card(t('firmware'), ...parts)];
 }
 
 // ---- the battery labels --------------------------------------------------------------------------------------------------------
@@ -653,10 +750,10 @@ function summaryPage(data, board) {
   const alarms = view.alarms.length
     ? view.alarms.map((a) => el('div', { class: a.level === 'bad' ? 'note bad' : 'note' }, a.text + ' · ' + a.where + (a.detail ? ' · ' + a.detail : '')))
     : [el('p', { class: 'muted' }, view.quiet)];
-  const brief = (item, page, rows) => card(item.title, ...headOf(item), rowsOf(rows),
+  const brief = (item, page, rows, mark) => card(item.title, mark, ...headOf(item), rowsOf(rows),
     actions(el('button', { type: 'button', class: 'b', onclick: () => go(page) }, t(page))));
   const cards = [card(t('totals'), rowsOf(view.totals)), flowCard(view.flow), card(t('alarms_list'), ...alarms),
-    ...view.batteries.map((b) => brief(b, 'batteries', b.rows.slice(0, 6))), ...view.inverters.map((i) => card(i.title, ...headOf(i), ...(i.bypass ? [el('div', { class: 'note' }, i.bypass)] : []), rowsOf(i.brief),
+    ...view.batteries.map((b, n) => brief(b, 'batteries', b.rows.slice(0, 6), batteryMark(data.energy, n))), ...view.inverters.map((i, n) => card(i.title, activity(data.energy, n), ...headOf(i), ...(i.bypass ? [el('div', { class: 'note' }, i.bypass)] : []), rowsOf(i.brief),
       actions(el('button', { type: 'button', class: 'b', onclick: () => go('inverters') }, t('inverters')))))];
   return [...linkNotes(data), above(el('div', { class: 'grid' }, ...cards)), el('div', { class: 'grid' }, ...boardCards(board))];
 }
@@ -1169,7 +1266,7 @@ function aboutPage(data) {
     (data.radio || []).length ? card(t('about_radio'), list(data.radio.map((f) => [t(f.name), f.word ? t(f.value) : f.value]))) : null)];
 }
 
-const HELP_TOPICS = ['summary', 'batteries', 'inverters', 'files', 'checker', 'labels', 'network', 'config', 'system', 'update', 'diagnostics'];   // one for every page but help and about (tests/check_panel.py)
+const HELP_TOPICS = ['summary', 'clock', 'batteries', 'inverters', 'files', 'checker', 'firmware', 'labels', 'network', 'config', 'system', 'update', 'diagnostics'];   // one for every page but help and about (tests/check_panel.py)
 
 function helpPage() {
   const topic = state.topic;
@@ -1179,7 +1276,7 @@ function helpPage() {
 }
 
 // What each page asks the board for, and how it is drawn from the answers.
-const SOURCES = { help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], files: [[], filesPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
+const SOURCES = { clock: [['solar', 'board'], clockPage], firmware: [['firmware'], firmwarePage], help: [[], helpPage], summary: [['solar', 'board'], summaryPage], batteries: [['solar'], batteriesPage], inverters: [['solar'], invertersPage], files: [[], filesPage], network: [['config', 'network'], networkPage], config: [['config'], configPage], update: [['about', 'config', 'board', 'coredump/info'], updatePage],
   checker: [['checker', 'thresholds'], checkerPage], labels: [['solar'], labelsPage], system: [['config'], systemPage], diagnostics: [['status'], diagnosticsPage], about: [['about'], aboutPage] };
 
 // ---- the frame -----------------------------------------------------------------------------------------------------------------
@@ -1297,7 +1394,10 @@ async function draw() {
   let content;
   try {
     const answers = [];
-    for (const path of paths) answers.push(await api(path === 'solar' ? 'solar?lang=' + state.language : path));   // one after the other: the board serves two connections
+    for (const path of paths) {   // one after the other: the board serves two connections
+      const folder = path === 'firmware' && prepare.folder !== null ? '&folder=' + encodeURIComponent(prepare.folder) : '';
+      answers.push(await api(['solar', 'firmware'].includes(path) ? path + '?lang=' + state.language + folder : path));
+    }
     if (answers.some((a) => a.status === 401)) { start(); return; }
     const refused = answers.find((a) => a.status !== 200);
     if (!refused && paths[0] === 'solar') state.link = answers[0].data.link;
@@ -1308,8 +1408,9 @@ async function draw() {
   if (page !== state.page) return;   // another page was chosen while this one was asked for
   root.replaceChildren(shell(content));
   // the summary follows the installation; the other pages are read when they are opened
-  if (page === 'summary' || page === 'batteries' || page === 'inverters') state.timer = window.setTimeout(draw, 5000);
+  if (page === 'summary' || page === 'clock' || page === 'batteries' || page === 'inverters') state.timer = window.setTimeout(draw, 5000);
   else if (page === 'update' && state.following) state.timer = window.setTimeout(draw, 1000);   // also while the screen restarts
+  else if (page === 'firmware' && state.following) state.timer = window.setTimeout(draw, 2000);   // while the card is being read
 }
 
 async function start() {
