@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.4] - Spoken orders, notice silencing, bank charts and installation page, off by default
+
 - **Spoken orders on the screen (off by default, `voice.orders`):** a button in the header records one order, ARMOR-SERVER has it written down and the screen acts only on an exact phrase of its closed list. Orders show pages, read the alarms or stop the sound; none changes anything. No wake word: the microphone records only after the touch. Needs `ARMOR_PANEL_VOICE=1` in the server. Not tried on a board.
 - **Spoken alarms repeat (off by default, `sound.repeat`):** while an alarm lasts it is said again as `main/voice_config.json` sets it, and the order to be quiet stops it. Not tried on a board.
 - **Silencing a battery notice from the screen (off by default, `alerts.silence`):** a button on each notice, a question, then the PIN of the panel account; the order is sent once, never over the public address, and the server applies its own switch, account, origin and PIN checks. Not tried on a board.

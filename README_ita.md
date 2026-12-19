@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-52%20host%20programs-2ea44f.svg" alt="Test">
-  <img src="https://img.shields.io/badge/Version-0.3.3-0f6cbd.svg" alt="Versione">
+  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (52 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (53 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Versione | `0.3.3` |
+| Versione | `0.3.4` |
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 52 programmi host |
+| Test | 53 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -181,12 +181,16 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * I segni delle pagine Riepilogo, Batterie e Inverter dell'accesso web si muovono come sullo schermo: due punti che girano mentre un inverter alimenta la casa, un alone per un guasto o un bypass, una luce per ogni ingresso di pannelli che dà corrente e una barra che si riempie mentre una batteria si carica e si svuota mentre si scarica. Un segno resta fermo con una lettura vecchia, con `screen.animations` spento e quando il browser chiede meno movimento. Solo simulatore e test host, non provato su una scheda.
 * L'accesso web può preparare un firmware di apparecchio dalla scheda microSD: una pagina (con accesso eseguito e modifiche dal web attive) sceglie un file una cartella alla volta, mostra dimensione, SHA-256 e descrizione e ciò che ne dice ogni batteria o inverter, e annota una riga sulla scheda. Nessun ordine invia qualcosa a una batteria, un inverter, un nodo o al server, e nella dimostrazione non si annota nulla. Solo simulatore e test host, non provato su una scheda.
 * Allarmi raccontati per intero: ogni riga della pagina Allarmi dice l'apparecchio, la batteria, la cella, cosa non va nel suo valore e il limite superato, il nodo e da quanto tempo lo schermo la vede, e un tocco apre una pagina di dettaglio con una riga per ciascuno. I livelli sono impostazioni (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; solo console e file delle impostazioni) con i vecchi valori come predefiniti, e `alarm.forget` dice per quanto un allarme può mancare prima che il suo tempo ricominci. Disegnato dal simulatore e provato su computer, non provato su una scheda.
-* Avvisi delle batterie dal server nella pagina Allarmi (sola lettura, `GET /api/v1/panel/solar/notices`): un titolo con il conteggio del server e una riga discreta per ciascuno (batteria e modulo, cosa non va, nuovo, noto o silenziato). Un server senza la rotta li lascia sconosciuti e non si dice nulla; dallo schermo non si può ancora confermare né silenziare nulla. Solo simulatore e test host.
+* Avvisi delle batterie dal server nella pagina Allarmi (sola lettura, `GET /api/v1/panel/solar/notices`): un titolo con il conteggio del server e una riga discreta per ciascuno (batteria e modulo, cosa non va, nuovo, noto o silenziato). Un server senza la rotta li lascia sconosciuti e non si dice nulla; dallo schermo non si può confermare nulla, e silenziare da esso è un'impostazione a parte (sotto). Solo simulatore e test host.
 * Una pagina dell'energia e i grafici delle celle: dalla pagina del flusso di energia, Energia apre ciò che il server ha contato per gli inverter in un giorno, una settimana o un mese (sei totali e barre in kWh, con l'importazione dalla rete indicata come stima); la pagina delle celle di una batteria apre un grafico per cella su una scala comune, con tensione minima, massima e ultima, un segno rosso per una cella fuori dai limiti e un ultimo grafico per la temperatura, da 1 h a 30 g. Entrambe leggono il server con lo stesso collegamento e la stessa sessione e chiedono di nuovo ogni 30 s finché sono aperte. Solo simulatore e test host.
 * Wi-Fi: un'icona di copertura nell'intestazione (quattro barre, una croce, un triangolo di avviso o una presa di rete) che apre Informazioni; un'icona di aggiornamento che rilegge subito il server; l'impostazione `wifi.prefer` (`auto`, `main` o `backup`) per scegliere la rete a mano; un collegamento più stabile (senza sospensione della radio, canale da 20 MHz, il punto di accesso più forte del nome, attese crescenti dopo un'interruzione e una connessione aperta con keep-alive); e le cifre del collegamento in Informazioni e nell'accesso web. Test host; la radio resta irregolare sulla scheda e queste modifiche non vi sono verificate.
 * Un download di aggiornamento che fallisce dice perché: quattro motivi della rete nelle otto lingue (connessione impossibile, nessuna risposta, reindirizzamento rifiutato, uno stato HTTP) invece di uno, un server occupato (5xx) viene ritentato, e il registro ha una riga per ogni passo (`update: step N, host: ...`) che non porta mai l'indirizzo firmato. Test host; il primo aggiornamento via rete sulla scheda è fallito e la causa non è confermata.
 * Il PIN si chiede una volta, entrando nelle Impostazioni, e resta aperto 1, 5 (predefinito) o 60 minuti; l'esportazione sulla scheda microSD può contenere le password, sempre cifrate con una frase segreta (`sd.passwords`, spento di default, HTTPS necessario nell'accesso web); un'impostazione Conferma i frame CAN (spenta di default) lascia che il controller CAN confermi ciò che sente, e non viene mai inviato alcun frame. Test host, non provato su una scheda.
-* Allarmi parlati per una batteria e per un inverter, ripetuti finché l'allarme dura (`speak.repeat`, 2 di default e al massimo 5), e un elenco chiuso di dieci ordini parlati nelle otto lingue sono definiti in `main/voice_config.json`, con la grammatica per un riconoscitore ricavata da esso. Riconoscimento e messaggi parlati sono spenti di default e lo schermo non legge ancora il file dalla scheda, non registra e non esegue alcun ordine. Solo test host.
+* Ordini parlati (`voice.orders`, spento di default): un pulsante nell'intestazione registra un ordine, ARMOR-SERVER lo fa trascrivere (serve `ARMOR_PANEL_VOICE=1`) e lo schermo agisce solo su una frase esatta di un elenco chiuso di dieci ordini nelle otto lingue, conservato in `main/voice_config.json`. Gli ordini mostrano pagine, leggono gli allarmi o fermano il suono; nessuno cambia nulla. Non c'è parola di attivazione: il microfono registra solo dopo il tocco. Solo simulatore e test host, non provato su una scheda.
+* Ripetizione degli allarmi parlati (`sound.repeat`, spenta di default): finché dura un allarme di una batteria o di un inverter viene ripetuto come fissa `main/voice_config.json` (`speak.repeat`, 2 di default e al massimo 5), e l'ordine di tacere lo ferma. I messaggi parlati sono spenti di default. Non provato su una scheda.
+* Silenziare un avviso di batteria dallo schermo (`alerts.silence`, spento di default): un pulsante su ogni avviso, una domanda e poi il PIN dell'account del pannello. L'ordine viene inviato una sola volta, mai attraverso l'indirizzo pubblico, e il server applica il proprio interruttore (`ARMOR_PANEL_SILENCE=1`) e i controlli di account, origine e PIN; l'allarme continua a essere generato e conservato. Non provato su una scheda.
+* Grafici dell'intero banco (`view.bank`, spento di default): le serie storiche delle pile unite sullo schermo con la regola di ARMOR-STUDIO. Non provato su una scheda.
+* Pagina dell'impianto (`view.topology`, spenta di default): che cosa appartiene a che cosa nell'impianto di energia, in sola lettura, dalla pagina del flusso di energia. Non provato su una scheda.
 * La lettura RS-485 del verificatore dice quante celle ha la batteria (`cell_count`, 15 o 16 indifferentemente) e non inventa nulla di ciò che la batteria non dice (modello, produttore, numero di serie, chip). Solo test host con unità simulate.
 * La pagina delle batterie dice quanto manca a ogni banco (alla carica completa o allo scaricamento, con la corrente di adesso e la regola di ARMOR-STUDIO) e, quando le celle sono molto distanti, quali modulo e cella sono la più bassa e la più alta. Solo test host.
 
@@ -246,6 +250,7 @@ python -I tools/armor_ci_validate.py
 | `test_notices_data.cpp` | gli avvisi delle batterie dal server |
 | `test_wifi_prefer.cpp` | la scelta della rete Wi-Fi e l'icona di aggiornamento |
 | `test_service_delivery.cpp` | gli ordini della modalità di servizio consegnati al server |
+| `test_screen_extras.cpp` | l'ordine parlato, il silenziamento di un avviso, i grafici del banco e la pagina dell'impianto |
 | `test_voice_orders.cpp` | gli ordini parlati: grammatica, corrispondenza e ripetizioni |
 
 ## 🏗️ Compilazione e rilascio
@@ -350,6 +355,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Provare sulla scheda gli slot del firmware e la pagina di manutenzione.
 * Provare sulla scheda l'assistente di manutenzione con un vero gruppo di batterie, il foglio stampato delle etichette degli slot e un'immagine inviata da un computer.
 * Provare sulla scheda il dettaglio degli allarmi, la pagina dell'energia, i grafici delle celle, la scelta della rete Wi-Fi e l'icona di aggiornamento, e un aggiornamento via rete di nuovo, ora che i suoi fallimenti vengono spiegati.
+* Provare sulla scheda gli ordini parlati, gli allarmi ripetuti, il silenziamento di un avviso, i grafici del banco e la pagina dell'impianto.
 
 ## 🌍 Lingue
 

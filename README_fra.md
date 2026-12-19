@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-52%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.3.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (52 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (53 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.3.3` |
+| Version | `0.3.4` |
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 52 programmes hôte |
+| Tests | 53 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -181,12 +181,16 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Les repères des pages Résumé, Batteries et Onduleurs de l'accès web bougent comme à l'écran : deux points qui tournent tant qu'un onduleur alimente la maison, un halo pour un défaut ou un bypass, une lumière pour chaque entrée de panneaux qui donne du courant et une barre qui se remplit pendant qu'une batterie charge et se vide pendant qu'elle décharge. Un repère reste immobile pour une lecture ancienne, avec `screen.animations` désactivé et quand le navigateur demande moins de mouvement. Simulateur et tests hôte seulement, pas essayé sur une carte.
 * L'accès web peut préparer un micrologiciel d'équipement depuis la carte microSD : une page (connecté, modifications depuis le web activées) choisit un fichier dossier par dossier, montre sa taille, son SHA-256 et sa description et ce qu'en dit chaque batterie ou onduleur, et note une ligne sur la carte. Aucun ordre n'envoie quoi que ce soit à une batterie, un onduleur, un nœud ou le serveur, et rien n'est noté dans la démonstration. Simulateur et tests hôte seulement, pas essayé sur une carte.
 * Alarmes racontées en entier : chaque ligne de la page Alarmes dit l'équipement, la batterie, la cellule, ce qui ne va pas avec sa valeur et la limite franchie, le nœud et depuis quand l'écran la voit, et un toucher ouvre une page de détail avec une ligne pour chacun. Les niveaux sont des réglages (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low` ; console et fichier de réglages seulement) avec les anciennes valeurs par défaut, et `alarm.forget` dit combien de temps une alarme peut disparaître avant que son temps recommence. Dessiné par le simulateur et testé sur ordinateur, pas essayé sur une carte.
-* Avis de batterie du serveur sur la page Alarmes (lecture seule, `GET /api/v1/panel/solar/notices`) : un titre avec le compte du serveur lui-même et une ligne discrète pour chacun (batterie et module, ce qui ne va pas, nouveau, connu ou mis en sourdine). Un serveur sans la route les laisse inconnus et rien n'est dit ; rien ne peut encore être acquitté ni mis en sourdine depuis l'écran. Simulateur et tests hôte seulement.
+* Avis de batterie du serveur sur la page Alarmes (lecture seule, `GET /api/v1/panel/solar/notices`) : un titre avec le compte du serveur lui-même et une ligne discrète pour chacun (batterie et module, ce qui ne va pas, nouveau, connu ou mis en sourdine). Un serveur sans la route les laisse inconnus et rien n'est dit ; rien ne peut être acquitté depuis l'écran, et la mise en sourdine depuis celui-ci est un réglage à part (ci-dessous). Simulateur et tests hôte seulement.
 * Une page d'énergie et des courbes des cellules : depuis la page du flux d'énergie, Énergie ouvre ce que le serveur a compté pour les onduleurs sur un jour, une semaine ou un mois (six totaux et des barres en kWh, l'import du réseau indiqué comme une estimation) ; la page des cellules d'une batterie ouvre une courbe par cellule sur une échelle commune, avec sa tension la plus basse, la plus haute et la dernière, une marque rouge pour une cellule hors limites et une dernière courbe pour la température, de 1 h à 30 j. Les deux lisent le serveur par le même lien et la même session et redemandent toutes les 30 s tant qu'elles sont ouvertes. Simulateur et tests hôte seulement.
 * Wi-Fi : une icône de couverture dans l'en-tête (quatre barres, une croix, un triangle d'avertissement ou une prise réseau) qui ouvre À propos ; une icône d'actualisation qui relit le serveur tout de suite ; le réglage `wifi.prefer` (`auto`, `main` ou `backup`) pour choisir le réseau à la main ; un lien plus stable (sans veille de la radio, canal de 20 MHz, le point d'accès le plus fort du nom, attentes croissantes après une coupure et une connexion ouverte avec keep-alive) ; et les chiffres du lien dans À propos et sur l'accès web. Tests hôte ; la radio reste irrégulière sur la carte et ces changements n'y sont pas vérifiés.
 * Un téléchargement de mise à jour qui échoue dit pourquoi : quatre raisons du réseau dans les huit langues (connexion impossible, pas de réponse, redirection refusée, un état HTTP) au lieu d'une, un serveur occupé (5xx) est réessayé, et le journal a une ligne par étape (`update: step N, host: ...`) qui ne porte jamais l'adresse signée. Tests hôte ; la première mise à jour par le réseau sur la carte a échoué et sa cause n'est pas confirmée.
 * Le PIN est demandé une fois, à l'entrée des Réglages, et reste ouvert 1, 5 (par défaut) ou 60 minutes ; l'export sur la carte microSD peut contenir les mots de passe, toujours chiffrés avec une phrase secrète (`sd.passwords`, désactivé par défaut, HTTPS requis sur l'accès web) ; un réglage Confirmer les trames CAN (désactivé par défaut) laisse le contrôleur CAN acquitter ce qu'il entend, et aucune trame n'est jamais envoyée. Tests hôte, pas essayé sur une carte.
-* Des alarmes parlées pour une batterie et pour un onduleur, répétées tant que l'alarme dure (`speak.repeat`, 2 par défaut et 5 au plus), et une liste fermée de dix ordres parlés dans les huit langues sont définies dans `main/voice_config.json`, avec la grammaire pour un moteur de reconnaissance qui en est tirée. La reconnaissance et les messages parlés sont désactivés par défaut et l'écran ne lit pas encore le fichier de la carte, n'enregistre pas et n'exécute aucun ordre. Tests hôte seulement.
+* Ordres parlés (`voice.orders`, éteint par défaut) : un bouton de l'en-tête enregistre un ordre, ARMOR-SERVER le fait mettre par écrit (il faut `ARMOR_PANEL_VOICE=1`) et l'écran n'agit que sur une phrase exacte d'une liste fermée de dix ordres dans les huit langues, gardée dans `main/voice_config.json`. Les ordres affichent des pages, lisent les alarmes ou coupent le son ; aucun ne change quoi que ce soit. Il n'y a pas de mot d'activation : le micro n'enregistre qu'après le toucher. Simulateur et tests hôte seulement, non essayé sur une carte.
+* Répétition des alarmes parlées (`sound.repeat`, éteinte par défaut) : tant qu'une alarme d'une batterie ou d'un onduleur dure, elle est redite comme `main/voice_config.json` le fixe (`speak.repeat`, 2 par défaut et 5 au plus), et l'ordre de se taire l'arrête. Les messages parlés sont éteints par défaut. Non essayé sur une carte.
+* Mettre un avis de batterie en sourdine depuis l'écran (`alerts.silence`, éteint par défaut) : un bouton sur chaque avis, une question puis le PIN du compte du panneau. L'ordre est envoyé une seule fois, jamais par l'adresse publique, et le serveur applique son propre interrupteur (`ARMOR_PANEL_SILENCE=1`) et ses contrôles de compte, d'origine et de PIN ; l'alarme reste déclenchée et conservée. Non essayé sur une carte.
+* Courbes de tout le banc (`view.bank`, éteint par défaut) : les historiques des piles réunis sur l'écran avec la règle d'ARMOR-STUDIO. Non essayé sur une carte.
+* Page de l'installation (`view.topology`, éteinte par défaut) : ce qui appartient à quoi dans l'installation d'énergie, en lecture seule, depuis la page du flux d'énergie. Non essayé sur une carte.
 * La lecture RS-485 du testeur dit combien de cellules a la batterie (`cell_count`, 15 ou 16 indifféremment) et n'invente rien de ce que la batterie ne dit pas (modèle, fabricant, numéro de série, puce). Tests hôte sur des appareils simulés seulement.
 * La page des batteries dit combien de temps il reste à chaque banc (jusqu'à plein en charge, jusqu'à vide en décharge, au courant actuel, avec la règle d'ARMOR-STUDIO) et, quand les cellules sont très écartées, quels module et cellule sont la plus basse et la plus haute. Tests hôte seulement.
 
@@ -246,6 +250,7 @@ python -I tools/armor_ci_validate.py
 | `test_notices_data.cpp` | les avis de batterie du serveur |
 | `test_wifi_prefer.cpp` | le choix du réseau Wi-Fi et l'icône d'actualisation |
 | `test_service_delivery.cpp` | les ordres du mode service remis au serveur |
+| `test_screen_extras.cpp` | l'ordre parlé, la mise en sourdine d'un avis, les courbes du banc et la page de l'installation |
 | `test_voice_orders.cpp` | les ordres parlés : grammaire, correspondance et répétitions |
 
 ## 🏗️ Compilation et publication
@@ -350,6 +355,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Essayer sur la carte les emplacements du micrologiciel et la page de maintenance.
 * Essayer sur la carte l'assistant de maintenance avec un vrai groupe de batteries, la feuille imprimée d'étiquettes des emplacements et une image envoyée depuis un ordinateur.
 * Essayer sur la carte le détail des alarmes, la page d'énergie, les courbes des cellules, le choix du réseau Wi-Fi et l'icône d'actualisation, et une mise à jour par le réseau de nouveau, maintenant que ses échecs sont expliqués.
+* Essayer sur la carte les ordres parlés, les alarmes répétées, la mise en sourdine d'un avis, les courbes du banc et la page de l'installation.
 
 ## 🌍 Langues
 
