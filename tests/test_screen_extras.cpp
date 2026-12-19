@@ -150,6 +150,75 @@ void installation() {
   CHECK(fetch_topology(answered, topology) == LinkResult::kOk && topology.groups.size() == 1);
 }
 
+// What the screen refuses or leaves out of answers that are not the usual ones.
+void odd_answers() {
+  std::string heard;
+  CHECK(voice::answer_of(200, "{\"heard\":\"" + std::string(5000, 'a') + "\"}", heard) == voice::Stage::kFailed);
+  CHECK(voice::answer_of(200, "[]", heard) == voice::Stage::kFailed);
+  CHECK(voice::answer_of(200, "{}", heard) == voice::Stage::kFailed);
+  CHECK(voice::answer_of(200, "{\"heard\":\"" + std::string(300, 'a') + "\"}", heard) == voice::Stage::kDone && heard.size() == 200);
+  CHECK(voice::answer_of(500, "", heard) == voice::Stage::kFailed);
+  for (const voice::Stage stage : {voice::Stage::kSending, voice::Stage::kNotUnderstood, voice::Stage::kFailed, voice::Stage::kOff, voice::Stage::kIdle})
+    CHECK((stage == voice::Stage::kIdle) == std::string(voice::status_key(stage)).empty());
+
+  silence::Queue queue;
+  queue.answered(HttpAnswer{200, ""});   // nothing was sent: nothing changes
+  CHECK(queue.view().stage == silence::Stage::kIdle);
+  CHECK(queue.start("n/d", true, "1234", true));
+  CHECK(std::string(silence::status_key(queue.view())) == "silence_sending");
+  queue.dismiss();   // a busy one stays
+  CHECK(queue.busy());
+  queue.take(true);
+  queue.answered(HttpAnswer{500, std::string(5000, 'x')});
+  CHECK(std::string(silence::status_key(queue.view())) == "silence_failed" && queue.view().code.empty());
+  CHECK(queue.start("n/d", true, "1234", true));
+  queue.take(true);
+  queue.answered(HttpAnswer{200, ""});
+  CHECK(std::string(silence::status_key(queue.view())) == "silence_done");
+
+  Topology topology;
+  CHECK(read_topology(std::string(json::kMaxText + 1, ' '), topology) == TopologyError::kTooBig);
+  CHECK(read_topology("[]", topology) == TopologyError::kShape);
+  CHECK(read_topology("{\"topology\":3}", topology) == TopologyError::kShape);
+  CHECK(read_topology("{\"topology\":{\"inverters\":[],\"groups\":[]}}", topology) == TopologyError::kShape);
+  CHECK(read_topology("{\"topology\":{\"inverters\":[],\"groups\":7},\"sources\":[]}", topology) == TopologyError::kShape);
+  // a name too long is cut between characters and control characters go; a module of a stack that has an owner is not loose; an unknown warning is left out
+  const std::string name = std::string(59, 'a') + "\xC3\xB1";
+  const std::string odd = "{\"topology\":{\"inverters\":[7,{\"id\":\"i\",\"name\":\"A\\tB\"}],\"groups\":[{\"name\":\"" + name +
+                          "\",\"members\":[3,{\"source\":\"n/s\"}],\"inverters\":[9,\"i\",\"zz\"]}]},\"effective_from\":\"soon\",\"sources\":["
+                          "5,{\"kind\":\"battery\",\"source\":\"n/s\",\"owner\":\"g\"},{\"kind\":\"battery\",\"source\":\"n/s/1\"},{\"kind\":\"battery\",\"source\":\"n/t/1\"},"
+                          "{\"kind\":\"inverter\",\"source\":\"n/i\"}],\"warnings\":[1,{\"code\":\"strange\"},{\"code\":\"moved\",\"kind\":\"inverter\",\"source\":\"n/i\",\"was\":\"n/j\"}]}";
+  CHECK(read_topology(odd, topology) == TopologyError::kNone);
+  CHECK(topology.since.empty());
+  CHECK(topology.inverters.size() == 1 && topology.inverters[0].name == "AB" && topology.inverters[0].members.empty());
+  CHECK(topology.groups.size() == 1 && topology.groups[0].name == std::string(59, 'a') && topology.groups[0].members.size() == 1 && topology.groups[0].works_with.size() == 1);
+  CHECK(topology.loose.size() == 2 && topology.loose[0].battery && topology.loose[0].source == "n/t/1" && !topology.loose[1].battery);
+  CHECK(topology.warnings.size() == 1 && topology.warnings[0].was == "n/j" && topology.warnings[0].source == "n/i");
+  const Transport garbled = [](const std::string&) { return HttpAnswer{200, "nonsense"}; };
+  CHECK(fetch_topology(garbled, topology) == LinkResult::kBadAnswer);
+
+  History out;
+  const std::vector<std::pair<std::string, std::string>> many(kMaxBankStacks + 1, {"demo", "battery-1"});
+  CHECK(fetch_bank(garbled, many, 60, out) == LinkResult::kRefused);
+  CHECK(fetch_bank(garbled, {{"demo", "battery-1"}}, 60, out) == LinkResult::kBadAnswer && out.points.empty());
+  // more steps than a chart takes: the newest stay
+  History long_one;
+  for (std::size_t i = 0; i < kMaxHistoryPoints + 5; ++i) {
+    HistoryPoint point;
+    point.t_ms = static_cast<std::int64_t>(i) * 60000;
+    long_one.points.push_back(point);
+  }
+  const History cut = merge_bank({long_one}, 60);
+  CHECK(cut.points.size() == kMaxHistoryPoints && cut.points.front().t_ms == 5 * 60000);
+
+  PanelSession refused([](bool, const std::string&, const std::string&, const std::string&) { return RawAnswer{401, "", ""}; }, "panel", "wrong");
+  CHECK(!refused.ensure(0) && !refused.signed_in());
+
+  PanelConfig config;
+  CHECK(screen_set(config, "voice.orders", "on") && screen_set(config, "alerts.silence", "on"));
+  CHECK(config_summary(config, false).find("voice orders on") != std::string::npos);
+}
+
 void session_for_a_recording() {
   int sign_ins = 0;
   PanelSession session(
@@ -171,6 +240,7 @@ int main() {
   silencing();
   bank();
   installation();
+  odd_answers();
   session_for_a_recording();
   FINISH("test_screen_extras");
 }

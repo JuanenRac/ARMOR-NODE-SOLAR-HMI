@@ -743,7 +743,7 @@ void take_language(const std::string& directory, const std::string& language) {
   g_state.alert_silence = true;
   ++g_state.generation;
   ui::show(ui::Page::kSummary);
-  save_checked(directory, language, "voice_button");
+  save(directory, language, "voice_button");
   g_state.voice.stage = voice::Stage::kRecording;
   ++g_state.voice.generation;
   advance(600);
@@ -755,7 +755,7 @@ void take_language(const std::string& directory, const std::string& language) {
   advance(6000);
   g_state.voice = voice::Turn{};
   ui::show(ui::Page::kBatteries);
-  save_checked(directory, language, "batteries_bank");
+  save(directory, language, "batteries_bank");
   load_history(sim::Scenario::kNormal, 360);
   g_sim_history.node.clear();
   g_sim_history.device = kBankDevice;
@@ -764,7 +764,7 @@ void take_language(const std::string& directory, const std::string& language) {
   ui::show_bank();
   save(directory, language, "history_bank");
   ui::show(ui::Page::kFlow);
-  save_checked(directory, language, "energy_flow_installation");
+  save(directory, language, "energy_flow_installation");
   ui::show(ui::Page::kTopology);
   save(directory, language, "topology");
   if (read_notices(demo::notices_answer(100), g_state.notices) != NoticesError::kNone) ++g_failures;

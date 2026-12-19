@@ -73,8 +73,9 @@
 #include "solar_wifi.h"
 #endif
 
-// main/voice_config.json, carried in the image (EMBED_TXTFILES): the closed list of spoken orders.
+// main/voice_config.json, carried in the image (EMBED_FILES, without an ending zero): the closed list of spoken orders.
 extern "C" const char voice_config_start[] asm("_binary_voice_config_json_start");
+extern "C" const char voice_config_end[] asm("_binary_voice_config_json_end");
 
 namespace {
 
@@ -1060,7 +1061,7 @@ void start_screen() {
   actions.radio_about = radio_about_facts;
   actions.sound = [](armor::solarhmi::sound::Event event) { armor::solarhmi::audio::play(event, edited_config()); };
   actions.microphone = [] { return armor::solarhmi::audio::microphone_level(); };
-  actions.voice_config = [] { return std::string(voice_config_start); };
+  actions.voice_config = [] { return std::string(voice_config_start, voice_config_end); };
   actions.voice_dismiss = [] { armor::solarhmi::net::voice_dismiss(); };
   actions.sound_stop = [] { armor::solarhmi::audio::hush(); };
   actions.voice_touch = [] {   // the only thing that ever starts a recording
@@ -1071,7 +1072,7 @@ void start_screen() {
     const auto config = edited_config();
     if (!config.voice_orders) return;
     armor::solarhmi::voice::Config orders;
-    if (armor::solarhmi::voice::read_config(voice_config_start, orders) != armor::solarhmi::voice::ConfigError::kNone) return;
+    if (armor::solarhmi::voice::read_config(std::string(voice_config_start, voice_config_end), orders) != armor::solarhmi::voice::ConfigError::kNone) return;
     const std::string language(armor::solarhmi::text::effective_language(config.language));
     const std::string grammar = armor::solarhmi::voice::grammar_header(orders, language);
     if (!armor::solarhmi::net::voice_recording()) return;
