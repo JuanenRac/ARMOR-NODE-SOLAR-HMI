@@ -21,14 +21,14 @@
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-52%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.3.3-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (52 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (53 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -36,11 +36,11 @@
 
 | | |
 |---|---|
-| Version | `0.3.3` |
+| Version | `0.3.4` |
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 52 Host-Programme |
+| Tests | 53 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -181,12 +181,16 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Die Markierungen der Seiten Übersicht, Batterien und Wechselrichter des Webzugangs bewegen sich wie auf dem Bildschirm: zwei Punkte, die sich drehen, solange ein Wechselrichter das Haus speist, ein Hof bei Fehler oder Bypass, ein Licht für jeden Modul-Eingang, der Strom liefert, und ein Balken, der sich füllt, während eine Batterie lädt, und leert, während sie entlädt. Eine Markierung steht bei alter Messung, bei ausgeschaltetem `screen.animations` und bei gewünschter Bewegungsreduktion des Browsers still. Nur Simulator und Host-Tests, nicht auf einer Platine erprobt.
 * Der Webzugang kann eine Geräte-Firmware von der microSD-Karte vorbereiten: Eine Seite (angemeldet, Änderungen über das Web eingeschaltet) wählt eine Datei Ordner für Ordner, zeigt Größe, SHA-256 und Beschreibung sowie was jede Batterie oder jeder Wechselrichter dazu sagt, und vermerkt eine Zeile auf der Karte. Kein Befehl sendet etwas an eine Batterie, einen Wechselrichter, einen Knoten oder den Server, und in der Demonstration wird nichts vermerkt. Nur Simulator und Host-Tests, nicht auf einer Platine erprobt.
 * Alarme vollständig erzählt: Jede Zeile der Alarmseite nennt das Gerät, die Batterie, die Zelle, was mit ihrem Wert nicht stimmt und die überschrittene Grenze, den Knoten und wie lange der Bildschirm sie sieht, und eine Berührung öffnet eine Detailseite mit je einer Zeile dafür. Die Stufen sind Einstellungen (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; nur Konsole und Einstellungsdatei) mit den alten Werten als Standard, und `alarm.forget` sagt, wie lange ein Alarm fehlen darf, bevor seine Zeit neu beginnt. Vom Simulator gezeichnet und am Computer getestet, nicht auf einer Platine erprobt.
-* Batteriehinweise des Servers auf der Alarmseite (nur Lesen, `GET /api/v1/panel/solar/notices`): ein Titel mit der Zählung des Servers und je eine ruhige Zeile (Batterie und Modul, was nicht stimmt, neu, bekannt oder stummgeschaltet). Ein Server ohne die Route lässt sie unbekannt, und es wird nichts gesagt; am Bildschirm lässt sich noch nichts quittieren oder stummschalten. Nur Simulator und Host-Tests.
+* Batteriehinweise des Servers auf der Alarmseite (nur Lesen, `GET /api/v1/panel/solar/notices`): ein Titel mit der Zählung des Servers und je eine ruhige Zeile (Batterie und Modul, was nicht stimmt, neu, bekannt oder stummgeschaltet). Ein Server ohne die Route lässt sie unbekannt, und es wird nichts gesagt; am Bildschirm lässt sich nichts quittieren, und das Stummschalten von dort ist eine eigene Einstellung (unten). Nur Simulator und Host-Tests.
 * Eine Energieseite und Diagramme der Zellen: Von der Energieflussseite öffnet Energie, was der Server für die Wechselrichter über einen Tag, eine Woche oder einen Monat gezählt hat (sechs Summen und Balken in kWh, der Netzbezug als Schätzung gekennzeichnet); die Zellenseite einer Batterie öffnet je Zelle ein Diagramm auf einer gemeinsamen Skala, mit niedrigster, höchster und letzter Spannung, einer roten Markierung für eine Zelle außerhalb der Grenzen und einem letzten Diagramm für die Temperatur, von 1 h bis 30 d. Beide lesen den Server über dieselbe Verbindung und Sitzung und fragen bei geöffneter Seite alle 30 s neu. Nur Simulator und Host-Tests.
 * WLAN: ein Empfangssymbol in der Kopfzeile (vier Balken, ein Kreuz, ein Warndreieck oder ein LAN-Stecker), das Info öffnet; ein Aktualisieren-Symbol, das den Server sofort neu liest; die Einstellung `wifi.prefer` (`auto`, `main` oder `backup`), um das Netz von Hand zu wählen; eine stabilere Verbindung (kein Funk-Schlaf, 20-MHz-Kanal, der stärkste Zugangspunkt des Namens, wachsende Wartezeiten nach einem Abbruch und eine offene Verbindung mit Keep-alive); und die Werte der Verbindung unter Info und im Webzugang. Host-Tests; das Funkmodul ist auf der Platine weiter unregelmäßig und diese Änderungen sind dort nicht verifiziert.
 * Ein fehlgeschlagener Update-Download sagt, warum: vier Gründe des Netzes in acht Sprachen (keine Verbindung, keine Antwort, Weiterleitung abgelehnt, ein HTTP-Status) statt einem, ein ausgelasteter Server (5xx) wird neu versucht, und das Protokoll hat für jeden Schritt eine Zeile (`update: step N, host: ...`), die nie die signierte Adresse enthält. Host-Tests; das erste Update über das Netz auf der Platine schlug fehl, die Ursache ist nicht bestätigt.
 * Die PIN wird einmal beim Betreten der Einstellungen abgefragt und bleibt 1, 5 (Standard) oder 60 Minuten offen; der Export auf die microSD-Karte kann die Passwörter enthalten, stets mit einer Passphrase verschlüsselt (`sd.passwords`, standardmäßig aus, im Webzugang nur mit HTTPS); eine Einstellung CAN-Rahmen bestätigen (standardmäßig aus) lässt den CAN-Controller bestätigen, was er hört, und es wird nie ein Rahmen gesendet. Host-Tests, nicht auf einer Platine erprobt.
-* Gesprochene Alarme für eine Batterie und einen Wechselrichter, wiederholt, solange der Alarm besteht (`speak.repeat`, standardmäßig 2 und höchstens 5), und eine geschlossene Liste von zehn gesprochenen Befehlen in acht Sprachen sind in `main/voice_config.json` festgelegt, mit der daraus erzeugten Grammatik für einen Erkenner. Erkennung und gesprochene Meldungen sind standardmäßig aus, und der Bildschirm liest die Datei noch nicht von der Karte, nimmt nicht auf und führt keinen Befehl aus. Nur Host-Tests.
+* Gesprochene Befehle (`voice.orders`, standardmäßig aus): Eine Taste in der Kopfzeile nimmt einen Befehl auf, ARMOR-SERVER lässt ihn aufschreiben (dafür braucht es `ARMOR_PANEL_VOICE=1`), und der Bildschirm handelt nur bei einem exakten Satz aus einer geschlossenen Liste von zehn Befehlen in acht Sprachen, die in `main/voice_config.json` steht. Befehle zeigen Seiten, lesen die Alarme vor oder beenden den Ton; keiner ändert etwas. Es gibt kein Aktivierungswort: Das Mikrofon nimmt nur nach der Berührung auf. Nur Simulator und Host-Tests, nicht auf einer Platine erprobt.
+* Wiederholte gesprochene Alarme (`sound.repeat`, standardmäßig aus): Solange ein Alarm einer Batterie oder eines Wechselrichters besteht, wird er erneut gesagt, wie `main/voice_config.json` es festlegt (`speak.repeat`, standardmäßig 2 und höchstens 5), und der Befehl zum Schweigen beendet das. Gesprochene Meldungen sind standardmäßig aus. Nicht auf einer Platine erprobt.
+* Einen Batteriehinweis am Bildschirm stummschalten (`alerts.silence`, standardmäßig aus): eine Taste an jedem Hinweis, eine Rückfrage und dann die PIN des Panel-Kontos. Der Befehl wird einmal gesendet, nie über die öffentliche Adresse, und der Server wendet seinen eigenen Schalter (`ARMOR_PANEL_SILENCE=1`) und seine Prüfungen von Konto, Herkunft und PIN an; der Alarm wird weiterhin ausgelöst und gespeichert. Nicht auf einer Platine erprobt.
+* Diagramme der ganzen Batteriebank (`view.bank`, standardmäßig aus): die Verläufe der Stapel, auf dem Bildschirm nach der Regel von ARMOR-STUDIO zusammengeführt. Nicht auf einer Platine erprobt.
+* Seite der Anlage (`view.topology`, standardmäßig aus): was in der Energieanlage wozu gehört, nur Lesen, von der Seite des Energieflusses aus. Nicht auf einer Platine erprobt.
 * Die RS-485-Messung des Prüfers sagt, wie viele Zellen die Batterie hat (`cell_count`, 15 oder 16 gleichermaßen), und erfindet nichts, was die Batterie nicht meldet (Modell, Hersteller, Seriennummer, Chip). Nur Host-Tests mit simulierten Geräten.
 * Die Batterieseite sagt, wie lange jede Bank noch braucht (bis voll beim Laden, bis leer beim Entladen, beim jetzigen Strom, nach der Regel von ARMOR-STUDIO), und bei weit auseinander liegenden Zellen, welches Modul und welche Zelle die niedrigste und die höchste ist. Nur Host-Tests.
 
@@ -246,6 +250,7 @@ python -I tools/armor_ci_validate.py
 | `test_notices_data.cpp` | die Batteriehinweise des Servers |
 | `test_wifi_prefer.cpp` | die Wahl des WLAN-Netzes und das Aktualisieren-Symbol |
 | `test_service_delivery.cpp` | die an den Server übergebenen Befehle des Servicemodus |
+| `test_screen_extras.cpp` | der gesprochene Befehl, das Stummschalten eines Hinweises, die Bankdiagramme und die Anlagenseite |
 | `test_voice_orders.cpp` | die gesprochenen Befehle: Grammatik, Treffer und Wiederholungen |
 
 ## 🏗️ Build und Veröffentlichung
@@ -350,6 +355,7 @@ ARMOR-NODE-SOLAR-HMI/
 * Die Firmware-Slots und die Wartungsseite auf der Platine erproben.
 * Auf der Platine den Wartungsassistenten mit einer echten Batteriegruppe, den gedruckten Etikettenbogen der Steckplätze und ein von einem Computer geschicktes Abbild erproben.
 * Auf der Platine das Alarmdetail, die Energieseite, die Zelldiagramme, die Wahl des WLAN-Netzes und das Aktualisieren-Symbol erproben, dazu ein Update über das Netz noch einmal, nun da seine Fehler benannt werden.
+* Auf der Platine die gesprochenen Befehle, die wiederholten Alarme, das Stummschalten eines Hinweises, die Bankdiagramme und die Anlagenseite erproben.
 
 ## 🌍 Sprachen
 
