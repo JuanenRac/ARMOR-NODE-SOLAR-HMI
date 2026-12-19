@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The serial numbers of the batteries are always shown** on the detail page of each battery (ARMOR-SERVER always sends them).
+
+- **A fault of a battery's electronics stays loud on the screen** when its battery is silenced, as in ARMOR-STUDIO and the phones.
+
+- **A cell balancing for too long has its own words** in the battery notices, in the eight languages.
+
 ## [0.3.4] - Spoken orders, notice silencing, bank charts and installation page, off by default
 
 - **Spoken orders on the screen (off by default, `voice.orders`):** a button in the header records one order, ARMOR-SERVER has it written down and the screen acts only on an exact phrase of its closed list. Orders show pages, read the alarms or stop the sound; none changes anything. No wake word: the microphone records only after the touch. Needs `ARMOR_PANEL_VOICE=1` in the server. Not tried on a board.

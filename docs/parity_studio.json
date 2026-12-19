@@ -92,9 +92,9 @@
     {
       "id": "P06",
       "what": "Batteries by serial number, CSV",
-      "status": "PENDIENTE",
+      "status": "PARCIAL",
       "route": "GET /api/v1/solar",
-      "reason": "The serial number is private and the panel route leaves it out: a decision of the owner, not code.",
+      "reason": "The detail page of each battery shows the serial number of every module; there is no list of all of them and no CSV.",
       "studio_files": [
         "src/BatterySerials.tsx",
         "src/solarSerials.ts"

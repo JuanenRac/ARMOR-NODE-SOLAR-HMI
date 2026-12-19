@@ -86,11 +86,17 @@ inline NoticesError read_notices(std::string_view text, Notices& out) {
   return NoticesError::kNone;
 }
 
+// A fault of the battery's electronics is never discreet: silencing its battery does not quieten it.
+inline bool notice_electronics_fault(const Notice& notice) { return notice.code == "solar_battery_fault"; }
+
+// Whether a line calls for attention: new, or a fault of the electronics, and nobody has acknowledged it.
+inline bool notice_loud(const Notice& notice) { return !notice.acknowledged && (notice.quiet == NoticeQuiet::kNew || notice_electronics_fault(notice)); }
+
 // How many notices call for a look: those that are new and not acknowledged (the ones the server calls known or silenced are listed but quiet).
 inline std::size_t notices_new(const Notices& notices) {
   std::size_t count = 0;
   for (const Notice& notice : notices.list)
-    if (notice.quiet == NoticeQuiet::kNew && !notice.acknowledged) ++count;
+    if (notice_loud(notice)) ++count;
   return count;
 }
 
@@ -100,7 +106,8 @@ inline const char* notice_key(std::string_view code) {
   static const Pair pairs[] = {{"solar_battery_alarm", "battery_alarm"},    {"solar_battery_low", "charge_low"},          {"solar_cells_unbalanced", "spread_high"},
                                {"solar_battery_hot", "temp_out"},           {"solar_battery_cold", "temp_out"},          {"solar_battery_overvoltage", "nc_overvoltage"},
                                {"solar_cell_soh_abnormal", "nc_cell_abnormal"}, {"solar_module_overcurrent", "nc_overcurrent"}, {"solar_counter_rose", "nc_counter"},
-                               {"solar_battery_worn", "nc_worn"},           {"solar_battery_fault", "nc_fault"}};
+                               {"solar_battery_worn", "nc_worn"},           {"solar_battery_fault", "nc_fault"},
+                               {"solar_cells_balancing_long", "nc_balancing"}};
   for (const Pair& pair : pairs)
     if (code == pair.code) return pair.key;
   return "nc_other";
@@ -118,7 +125,7 @@ inline std::string notice_what(const Notice& notice, std::string_view language) 
 
 // The word of how loudly it is told: new, known or silenced.
 inline std::string notice_mark(const Notice& notice, std::string_view language) {
-  const char* key = notice.quiet == NoticeQuiet::kSilenced ? "notice_silenced" : notice.quiet == NoticeQuiet::kKnown ? "notice_known" : "notice_new";
+  const char* key = notice_electronics_fault(notice) ? "notice_new" : notice.quiet == NoticeQuiet::kSilenced ? "notice_silenced" : notice.quiet == NoticeQuiet::kKnown ? "notice_known" : "notice_new";
   return std::string(text::word(key, language));
 }
 
