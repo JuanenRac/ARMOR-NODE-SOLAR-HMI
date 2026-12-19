@@ -177,7 +177,7 @@ void odd_answers() {
   CHECK(std::string(silence::status_key(queue.view())) == "silence_done");
 
   Topology topology;
-  CHECK(read_topology(std::string(json::kMaxText + 1, ' '), topology) == TopologyError::kTooBig);
+  CHECK(read_topology(std::string(armor::json::kMaxText + 1, ' '), topology) == TopologyError::kTooBig);
   CHECK(read_topology("[]", topology) == TopologyError::kShape);
   CHECK(read_topology("{\"topology\":3}", topology) == TopologyError::kShape);
   CHECK(read_topology("{\"topology\":{\"inverters\":[],\"groups\":[]}}", topology) == TopologyError::kShape);
