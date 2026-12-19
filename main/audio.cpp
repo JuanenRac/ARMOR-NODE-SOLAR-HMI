@@ -39,6 +39,7 @@ std::atomic<std::int64_t> g_meter_until{0};
 std::function<void(std::vector<std::int16_t>)> g_record_done;   // under g_lock: a recording asked for
 int g_record_seconds = 0;                                       // under g_lock
 std::atomic<bool> g_recording{false}, g_record_stop{false}, g_hush{false};
+std::int16_t g_mic_frame[2 * 800];   // 50 ms, the two channels of the line; only the sound task reads (the level test or a recording, never both), and it is too big for its stack
 
 esp_codec_dev_handle_t g_codec = nullptr;   // only the task, like what follows
 bool g_tried = false;
@@ -154,10 +155,9 @@ void sound_out(sound::Event event, const PanelConfig& config) {
 
 void meter() {
   if (!open_codec()) return;
-  static std::int16_t frame[2 * 800];   // 50 ms, the two channels of the line; only this task reads, and they are too big for its stack
-  if (esp_codec_dev_read(g_codec, frame, sizeof frame) != ESP_CODEC_DEV_OK) return;
+  if (esp_codec_dev_read(g_codec, g_mic_frame, sizeof g_mic_frame) != ESP_CODEC_DEV_OK) return;
   static std::int16_t mono[800];
-  for (int i = 0; i < 800; ++i) mono[i] = frame[2 * i];
+  for (int i = 0; i < 800; ++i) mono[i] = g_mic_frame[2 * i];
   g_level.store(sound::level_of(mono, 800));
 }
 
@@ -173,12 +173,11 @@ void record() {
   if (!done) return;
   std::vector<std::int16_t> out;
   if (open_codec()) {
-    static std::int16_t frame[2 * 800];
     const std::size_t most = static_cast<std::size_t>(sound::kRate) * static_cast<std::size_t>(seconds);
     out.reserve(most);
     while (out.size() + 800 <= most && !g_record_stop.load()) {
-      if (esp_codec_dev_read(g_codec, frame, sizeof frame) != ESP_CODEC_DEV_OK) break;
-      for (int i = 0; i < 800; ++i) out.push_back(frame[2 * i]);
+      if (esp_codec_dev_read(g_codec, g_mic_frame, sizeof g_mic_frame) != ESP_CODEC_DEV_OK) break;
+      for (int i = 0; i < 800; ++i) out.push_back(g_mic_frame[2 * i]);
     }
   }
   g_recording.store(false);
