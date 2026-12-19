@@ -156,7 +156,7 @@ constexpr Row kRows[] = {
     {"nc_overcurrent", {"Module over its current limit", "Módulo sobre su límite de corriente", "Modul über seiner Stromgrenze", "Module au-dessus de sa limite de courant", "Modulo oltre il limite di corrente", "電流上限を超過", "超过电流限值", "Módulo acima do limite de corrente"}},
     {"nc_counter", {"A protection counter went up", "Subió un contador de protección", "Ein Schutzzähler ist gestiegen", "Un compteur de protection a augmenté", "È salito un contatore di protezione", "保護カウンターが変化", "保护计数器变化", "Subiu um contador de proteção"}},
     {"nc_worn", {"Battery worn out", "Batería desgastada", "Batterie verschlissen", "Batterie usée", "Batteria usurata", "電池の劣化", "电池已失效", "Bateria gasta"}},
-    {"nc_balancing", {"A cell balancing too long", "Celda balanceando demasiado", "Zelle zu lange im Ausgleich", "Cellule en équilibrage trop long", "Cella in bilanciamento troppo a lungo", "セルのバランス調整が長すぎる", "电芯均衡时间过长", "Célula em equilíbrio há demasiado"}},
+    {"nc_balancing", {"A cell balancing too long", "Celda balanceando demasiado", "Zelle zu lange im Ausgleich", "Cellule en équilibrage trop long", "Cella in bilanciamento troppo a lungo", "セルのバランス時間超過", "电芯均衡超时", "Célula em equilíbrio há demasiado"}},
     {"nc_fault", {"Battery electronics fault (BMS)", "Fallo de la electrónica (BMS)", "Fehler der Elektronik (BMS)", "Défaut de l'électronique (BMS)", "Guasto dell'elettronica (BMS)", "BMSの故障", "BMS故障", "Falha da eletrónica (BMS)"}},
     {"nc_other", {"Battery notice", "Aviso de batería", "Batteriehinweis", "Avis de batterie", "Avviso batteria", "電池通知", "电池通知", "Aviso de bateria"}},
     {"check", {"Check again", "Verificar", "Neu prüfen", "Vérifier", "Verifica", "再確認", "复查", "Verificar"}},
