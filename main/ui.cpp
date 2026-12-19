@@ -29,6 +29,8 @@
 #include "web_api.hpp"
 #include "time_zones.hpp"
 #include "wifi_fallback.hpp"
+#include "voice_orders.hpp"
+#include "notice_silence.hpp"
 
 LV_FONT_DECLARE(solar_font_latin_s)
 LV_FONT_DECLARE(solar_font_latin_m)
@@ -59,7 +61,7 @@ constexpr std::uint32_t kBack = 0x0B1220, kPanel = 0x162033, kPanelHigh = 0x2230
                         kAlarm = 0xEF4444, kSun = 0xFACC15, kOutline = 0x2A3B57;
 
 enum class Size { kSmall, kNormal, kLarge };
-enum class Overlay { kNone, kPin, kNewPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder, kPassphrase };
+enum class Overlay { kNone, kPin, kNewPin, kAsk, kNotice, kEdit, kNetworks, kOrderPort, kOrderSerial, kOrderPin, kOrder, kPassphrase, kSilenceAsk, kSilencePin };
 
 std::function<State()> g_source;
 
@@ -78,6 +80,9 @@ constexpr SetupField kSetupFields[] = {
     {"battery", "battery_switch", true, false},      {"battery.capacity", "battery_capacity", false, false}, {"battery.low", "battery_low", false, false},
     {"battery.calibration", "battery_calibration", false, false}, {"battery.curve", "battery_curve", false, false},
     {"sound", "sound_switch", true, false},          {"sound.voice", "voice_switch", true, false},    {"sound.volume", "sound_volume", false, false},
+    // the options of the screen that are off by default
+    {"voice.orders", "voice_orders_switch", true, false}, {"sound.repeat", "repeat_switch", true, false},  {"view.bank", "bank_switch", true, false},
+    {"view.topology", "topology_switch", true, false},    {"alerts.silence", "silence_switch", true, false},
     {"wifi2.ssid", "wifi2_name", false, false},      {"wifi2.password", "wifi2_password", false, true},
     {"server.public", "public_switch", true, false}, {"server.public.host", "public_host", false, false}, {"server.public.port", "public_port", false, false},
     {"server.public.fingerprint", "public_fingerprint", false, false}, {"server.public.password", "public_password", false, true},
@@ -282,7 +287,14 @@ int range_minutes() { return kRangeMinutes[g_range < kRangeMinutes.size() ? g_ra
 // What the charts page draws: a stack (g_battery) or an inverter (g_inverter).
 bool g_history_inverter = false;
 std::size_t g_inverter = 0;
+bool g_history_bank = false;   // the charts of the whole bank (core/bank_history.hpp)
 bool history_subject(std::string& node, std::string& device) {
+  if (g_history_bank) {
+    if (!g_state.view_bank || g_state.snapshot.batteries.empty()) return false;
+    node.clear();
+    device = kBankDevice;
+    return true;
+  }
   if (g_history_inverter) {
     if (g_inverter >= g_state.snapshot.inverters.size()) return false;
     node = g_state.snapshot.inverters[g_inverter].node;
@@ -352,6 +364,19 @@ void on_open_history(lv_event_t* event) {
   touched();
   g_battery = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
   g_history_inverter = false;
+  g_history_bank = false;
+  if (static_cast<std::size_t>(g_chart) >= kChartCount) g_chart = ChartId::kVoltage;
+  g_page = Page::kHistory;
+  g_zoom = ZoomState{};
+  g_cursor_fraction = -1;
+  ask_history_now();
+  later();
+}
+
+void on_open_bank(lv_event_t*) {   // from the batteries page: the charts of all the stacks together
+  touched();
+  g_history_inverter = false;
+  g_history_bank = true;
   if (static_cast<std::size_t>(g_chart) >= kChartCount) g_chart = ChartId::kVoltage;
   g_page = Page::kHistory;
   g_zoom = ZoomState{};
@@ -363,6 +388,7 @@ void on_open_history(lv_event_t* event) {
 void on_open_history_of_module(lv_event_t*) {   // from the cells page: the stack that module belongs to
   touched();
   g_history_inverter = false;
+  g_history_bank = false;
   if (static_cast<std::size_t>(g_chart) >= kChartCount) g_chart = ChartId::kVoltage;
   g_page = Page::kHistory;
   g_zoom = ZoomState{};
@@ -450,6 +476,7 @@ void on_back_inverter(lv_event_t*) {
 void on_open_inverter_charts(lv_event_t*) {
   touched();
   g_history_inverter = true;
+  g_history_bank = false;
   g_chart = ChartId::kInvPower;
   g_zoom = ZoomState{};
   g_cursor_fraction = -1;
@@ -544,12 +571,46 @@ LinkResult g_energy_result = LinkResult::kOk;
 std::uint32_t g_energy_asked_ms = 0;
 std::size_t g_energy_view = 0;           // 0: the last day, 1: the last week, 2: the last month
 std::size_t g_energy_tab = 0;            // the figure the bars show
+Topology g_topology;                     // the last installation read
+std::uint32_t g_topology_known = 0;
+bool g_topology_loading = false, g_topology_failed = false;
+LinkResult g_topology_result = LinkResult::kOk;
+std::uint32_t g_topology_asked_ms = 0;
 
 void ask_energy_now() {
   if (!g_actions.energy_ask) return;
   g_actions.energy_ask(static_cast<int>(g_energy_view));
   g_energy_asked_ms = lv_tick_get();
   g_energy_loading = true;
+}
+
+void ask_topology_now() {
+  if (!g_actions.topology_ask) return;
+  g_actions.topology_ask();
+  g_topology_asked_ms = lv_tick_get();
+  g_topology_loading = true;
+}
+
+bool take_topology() {
+  if (!g_actions.topology_take) return false;
+  TopologyReply reply = g_actions.topology_take(g_topology_known);
+  bool changed = reply.loading != g_topology_loading || reply.failed != g_topology_failed || reply.result != g_topology_result;
+  g_topology_loading = reply.loading;
+  g_topology_failed = reply.failed;
+  g_topology_result = reply.result;
+  if (!reply.kept && reply.generation != g_topology_known) {
+    g_topology = std::move(reply.topology);
+    g_topology_known = reply.generation;
+    changed = true;
+  }
+  return changed;
+}
+
+void on_open_topology(lv_event_t*) {
+  touched();
+  g_page = Page::kTopology;
+  ask_topology_now();
+  later();
 }
 
 bool energy_is_current() { return g_energy_history.range == static_cast<int>(g_energy_view); }
@@ -1689,6 +1750,20 @@ void page_screen() {
     group_text(word("sound_help"), kSoft);
     group_close();
   }
+  if (may_set_up()) {   // voice, the extra views and silencing: each off until a person turns it on
+    group_open(word("grp_options"));
+    field_cell(0, "voice.orders");
+    field_cell(1, "sound.repeat");
+    group_row();
+    group_text(word("voice_orders_help"), kSoft);
+    field_cell(0, "view.bank");
+    field_cell(1, "view.topology");
+    group_row();
+    field_cell(0, "alerts.silence");
+    group_row();
+    group_text(word("silence_help"), kSoft);
+    group_close();
+  }
   if (may_set_up() && g_actions.microphone) {   // only a level meter, only while this section is shown and asked for
     group_open(word("grp_mic"));
     group_button(0, word(g_mic_test ? "mic_stop" : "mic_test"), kPanelHigh, on_mic_test, 0, kAccent);
@@ -2518,6 +2593,7 @@ void page_flow() {
   motion::line(g_content, to_bank, 2, plant.battery, plant.battery.direction == flow::Direction::kBackward ? motion::kDischargeColour : motion::kChargeColour);
   button(g_content, 742, 390, 270, 62, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kSummary), Size::kSmall);
   if (g_actions.energy_take) button(g_content, 12, 390, 270, 62, word("energy_page"), kPanelHigh, on_open_energy, 0, Size::kSmall);
+  if (g_state.view_topology && g_actions.topology_take) button(g_content, 742, 8, 270, 62, word("topology_button"), kPanelHigh, on_open_topology, 0, Size::kSmall);
 }
 
 // A small figure inside a card: its name over its value.
@@ -2567,6 +2643,10 @@ void page_batteries() {
   int y = 8;
   if (g_actions.camera_start) {   // a battery found by the QR of its label (only when a camera answered at the start)
     button(g_content, 812, 8, 200, 48, word("scan_button"), kAccent, on_scan, 0, Size::kNormal, kBack);
+    y = 66;
+  }
+  if (g_state.view_bank && g_actions.history_ask && g_actions.history_take && !g_state.snapshot.batteries.empty()) {
+    button(g_content, y > 8 ? 596 : 812, 8, 200, 48, word("bank_button"), kPanelHigh, on_open_bank, 0, Size::kSmall);
     y = 66;
   }
   bool any = false;
@@ -2847,7 +2927,7 @@ void page_history() {
   const ChartDef& def = chart_def(g_chart);
 
   button(g_content, 12, 6, 130, 48, word("back"), kPanelHigh, g_history_inverter ? on_back_inverter_charts : on_back, 0);
-  label(g_content, 156, 12, 520, word("charts") + " - " + node + " / " + device, Size::kNormal);
+  label(g_content, 156, 12, 520, word("charts") + " - " + (g_history_bank ? word("bank_title") : node + " / " + device), Size::kNormal);
   for (std::size_t i = 0; i < kRangeMinutes.size(); ++i) {   // five ranges side by side, the last ending 8 px from the right edge of the 1024 px screen
     const bool here = i == g_range;
     const int minutes = kRangeMinutes[i];
@@ -3004,6 +3084,44 @@ void page_cell_charts() {
 
 // The energy page: the totals the server counted over the view, and one figure at a time as bars (kWh, from zero). Nothing is worked out here: the sums, the estimate of the grid and the
 // self-sufficiency are the server's.
+// What belongs to what in the energy installation, as the server says and ARMOR Studio declares it: read only.
+void page_topology() {
+  lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
+  button(g_content, 12, 8, 130, 48, word("back"), kPanelHigh, on_nav, static_cast<std::intptr_t>(Page::kFlow), Size::kSmall);
+  label(g_content, 156, 20, 850, word("ehi_title"), Size::kSmall);
+  if (g_topology_known == 0) {
+    const bool waiting = g_topology_loading && !g_topology_failed;
+    const char* key = g_topology_failed ? history_error_key(g_topology_result) : waiting ? "history_loading" : "history_refused";
+    paragraph(g_content, 52, 150, 920, word(key), Size::kNormal, g_topology_failed ? kWarn : kSoft);
+    return;
+  }
+  int y = 66;
+  const auto line = [&y](const std::string& text, std::uint32_t colour, int x = 16, Size size = Size::kSmall, int step = 30) {
+    label(g_content, x, y, 1008 - x, text, size, colour);
+    y += step;
+  };
+  if (g_topology_failed) line(word(history_error_key(g_topology_result)), kWarn);
+  line(g_topology.since.empty() ? word("ehi_none") : text::fill(word("ehi_since"), g_topology.since), kSoft);
+  if (!g_topology.inverters.empty()) line(word("ehi_inverters"), kAccent, 16, Size::kNormal, 38);
+  for (const TopologyPlace& place : g_topology.inverters) {
+    line(place.name, kInk, 32);
+    for (std::size_t i = 0; i < place.members.size(); ++i) line(place.members[i] + "  (" + word(i == 0 ? "ehi_principal" : "ehi_backup") + ")", kSoft, 56);
+  }
+  if (!g_topology.groups.empty()) line(word("ehi_groups"), kAccent, 16, Size::kNormal, 38);
+  for (const TopologyPlace& place : g_topology.groups) {
+    std::string with;
+    for (const std::string& name : place.works_with) with += (with.empty() ? "" : ", ") + name;
+    line(place.name + (with.empty() ? std::string() : "  -  " + text::fill(word("ehi_works_with"), with)), kInk, 32);
+    for (const std::string& member : place.members) line(member, kSoft, 56);
+  }
+  line(word("ehi_loose"), kAccent, 16, Size::kNormal, 38);
+  if (g_topology.loose.empty()) line(word("ehi_loose_none"), kSoft, 32);
+  for (const TopologyLoose& loose : g_topology.loose) line(loose.source, kInk, 32);
+  for (const TopologyWarning& warning : g_topology.warnings)
+    line(word("ehi_warn_" + warning.code) + ": " + warning.source + (warning.was.empty() ? std::string() : "  <  " + warning.was), kWarn, 16);
+}
+
 void page_energy() {
   const bool have = energy_is_current() && !g_energy_history.empty();
   const EnergyRangeDef& def = energy_ranges()[g_energy_view];
@@ -3271,6 +3389,50 @@ void on_back_alarm(lv_event_t*) {
   later();
 }
 
+// ---- silencing a battery notice (setting alerts.silence, off by default): a question, then the PIN of the panel account; the server checks both its switch and the PIN ----
+std::string g_silence_id;
+bool g_silence_want = true;
+bool may_silence() { return g_state.alert_silence && g_actions.notice_silence && !g_state.demo && g_state.link == Link::kOnline; }
+
+void on_silence(lv_event_t* event) {
+  touched();
+  const auto index = static_cast<std::size_t>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (!may_silence() || index >= g_state.notices.list.size()) return;
+  const Notice& notice = g_state.notices.list[index];
+  g_silence_id = silence::id_of(notice.equipment, notice.module);
+  if (g_silence_id.empty()) return;
+  g_silence_want = notice.quiet != NoticeQuiet::kSilenced;
+  if (g_actions.silence_dismiss) g_actions.silence_dismiss();
+  g_overlay = Overlay::kSilenceAsk;
+  later();
+}
+
+void on_silence_answer(lv_event_t* event) {
+  touched();
+  order::wipe(g_digits);
+  g_overlay = reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)) != 0 && may_silence() ? Overlay::kSilencePin : Overlay::kNone;
+  later();
+}
+
+void on_silence_key(lv_event_t* event) {   // the keys of the PIN pad: 0 to 9, clear (10), ok (11), cancel (12)
+  touched();
+  const auto key = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
+  if (key <= 9) {
+    if (g_digits.size() < 10) g_digits += static_cast<char>('0' + key);
+  } else if (key == 10) {
+    order::wipe(g_digits);
+  } else if (key == 11) {
+    if (!silence::pin_ok(g_digits)) return;
+    if (may_silence()) g_actions.notice_silence(g_silence_id, g_silence_want, g_digits);
+    order::wipe(g_digits);
+    g_overlay = Overlay::kNone;
+  } else {
+    order::wipe(g_digits);
+    g_overlay = Overlay::kNone;
+  }
+  later();
+}
+
 void page_alarms() {
   lv_obj_add_flag(g_content, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_set_scroll_dir(g_content, LV_DIR_VER);
@@ -3305,14 +3467,22 @@ void page_alarms() {
     y += 8;
     label(g_content, 12, y, 1000, notices_title(noticed, language), Size::kNormal, notices_new(noticed) > 0 ? kWarn : kSoft);
     y += 44;
+    if (const char* said = silence::status_key(g_state.silence); said[0] != '\0') {   // how the last silencing asked here ended
+      label(g_content, 12, y, 1000, word(said), Size::kSmall, g_state.silence.stage == silence::Stage::kFailed ? kAlarm : kAccent);
+      y += 34;
+    }
     if (noticed.list.empty()) paragraph(g_content, 112, y + 10, 800, word("notices_none"), Size::kSmall, kSoft);
     for (const Notice& notice : noticed.list) {
       if (y > 40 * 92) break;
       const bool loud = notice.quiet == NoticeQuiet::kNew && !notice.acknowledged;
       lv_obj_t* line = box(g_content, 12, y, 1000, 66, kPanel, 8);
+      const bool order = may_silence() && !silence::id_of(notice.equipment, notice.module).empty();
       label(line, 16, 18, 160, notice_mark(notice, language), Size::kSmall, loud ? kWarn : kSoft);
-      label(line, 196, 2, 790, notice_where(notice, language), Size::kNormal, loud ? kInk : kSoft);
-      label(line, 196, 36, 790, notice_what(notice, language), Size::kSmall, loud ? kWarn : kSoft);
+      label(line, 196, 2, order ? 600 : 790, notice_where(notice, language), Size::kNormal, loud ? kInk : kSoft);
+      label(line, 196, 36, order ? 600 : 790, notice_what(notice, language), Size::kSmall, loud ? kWarn : kSoft);
+      if (order)
+        button(line, 804, 8, 188, 50, word(notice.quiet == NoticeQuiet::kSilenced ? "unsilence_button" : "silence_button"), kPanelHigh, on_silence,
+               static_cast<std::intptr_t>(&notice - noticed.list.data()), Size::kSmall);
       y += 72;
     }
   }
@@ -4054,8 +4224,24 @@ void draw_overlay() {
     button(card, 40, 480, 420, 66, word("cancel"), kPanelHigh, keys, 12);
     return;
   }
+  if (g_overlay == Overlay::kSilencePin) {   // the PIN of the panel account, typed each time; the digits are never shown
+    lv_obj_t* pad = box(g_layer, 262, 20, 500, 560, kPanel);
+    label(pad, 20, 14, 460, word("silence_pin_title"), Size::kNormal, kInk, LV_TEXT_ALIGN_CENTER);
+    label(pad, 20, 52, 460, std::string(g_digits.size(), '*'), Size::kLarge, kAccent, LV_TEXT_ALIGN_CENTER);
+    for (int key = 1; key <= 9; ++key) button(pad, 40 + ((key - 1) % 3) * 144, 136 + ((key - 1) / 3) * 86, 132, 76, std::to_string(key), kPanelHigh, on_silence_key, key, Size::kNormal);
+    button(pad, 40, 394, 132, 76, word("clear"), kPanelHigh, on_silence_key, 10, Size::kSmall);
+    button(pad, 184, 394, 132, 76, "0", kPanelHigh, on_silence_key, 0);
+    button(pad, 328, 394, 132, 76, word("ok"), kAccent, on_silence_key, 11, Size::kSmall, kBack);
+    button(pad, 40, 480, 420, 66, word("cancel"), kPanelHigh, on_silence_key, 12);
+    return;
+  }
   lv_obj_t* card = box(g_layer, 162, 130, 700, 330, kPanel);
-  if (g_overlay == Overlay::kAsk) {
+  if (g_overlay == Overlay::kSilenceAsk) {
+    paragraph(card, 30, 60, 640, word(g_silence_want ? "silence_ask" : "unsilence_ask"), Size::kNormal, kWarn);
+    label(card, 30, 160, 640, g_silence_id, Size::kSmall, kSoft, LV_TEXT_ALIGN_CENTER);
+    button(card, 40, 230, 300, 76, word("no"), kPanelHigh, on_silence_answer, 0);
+    button(card, 360, 230, 300, 76, word("yes"), kAccent, on_silence_answer, 1, Size::kNormal, kBack);
+  } else if (g_overlay == Overlay::kAsk) {
     const bool reset = g_operation != Operation::kCheck;   // both orders write to the battery and are shown as a warning
     label(card, 20, 18, 660, word("module") + " " + std::to_string(g_module) + (g_battery < g_state.snapshot.batteries.size() ? " - " + g_state.snapshot.batteries[g_battery].device : std::string()),
           Size::kNormal, kSoft, LV_TEXT_ALIGN_CENTER);
@@ -4156,6 +4342,13 @@ void on_refresh(lv_event_t*) {
   draw_refresh_icon();   // the arrows turn blue at once, without waiting for the next look
 }
 
+void on_voice(lv_event_t*) {
+  touched();
+  if (g_actions.voice_touch) g_actions.voice_touch();
+}
+
+bool voice_offered() { return g_state.voice_orders && g_actions.voice_touch && g_actions.voice_config; }
+
 void draw_header() {
   draw_demo_badge();
   g_wifi_icon = nullptr;   // cleaned away with the rest of the header
@@ -4176,9 +4369,21 @@ void draw_header() {
   // with the refresh icon the state of the link moves 44 pixels to the left, and the banner of old data gets that much narrower, so that nothing overlaps the coverage icon or the time
   const bool refresh = g_actions.refresh && g_state.refresh_ok && !g_state.demo;
   const int shift = refresh ? 44 : 0;
+  const int mic = voice_offered() ? 60 : 0;   // the spoken order button sits left of the state of the link, and the banner gets that much narrower
   if (g_state.link == Link::kStale) {
-    lv_obj_t* banner = box(g_header, g_state.demo ? 366 : 310, 10, g_state.demo ? 316 : 360 - shift, 36, kWarn, 8);
-    label(banner, 8, 6, g_state.demo ? 300 : 344 - shift, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+    lv_obj_t* banner = box(g_header, g_state.demo ? 366 : 310, 10, (g_state.demo ? 316 : 360 - shift) - mic, 36, kWarn, 8);
+    label(banner, 8, 6, (g_state.demo ? 300 : 344 - shift) - mic, word("old_data"), Size::kSmall, kBack, LV_TEXT_ALIGN_CENTER);
+  }
+  if (mic > 0) {
+    const bool on = g_state.voice.stage == voice::Stage::kRecording;
+    lv_obj_t* key = box(g_header, 690 - shift - mic, 4, 52, 48, on ? kAlarm : kPanelHigh, 10);
+    lv_obj_add_flag(key, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(key, on_voice, LV_EVENT_CLICKED, nullptr);
+    lv_obj_t* sign = lv_label_create(key);
+    lv_obj_set_style_text_font(sign, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_color(sign, lv_color_hex(on ? kInk : kAccent), 0);
+    lv_label_set_text(sign, on ? LV_SYMBOL_STOP : LV_SYMBOL_AUDIO);
+    lv_obj_center(sign);
   }
   const Level level = online ? Level::kOk : Level::kWarn;
   mark(g_header, 690 - shift, 16, 30, level, false);
@@ -4208,7 +4413,7 @@ void draw_nav() {
   static const Page pages[] = {Page::kSummary, Page::kBatteries, Page::kInverters, Page::kAlarms, Page::kSettings};
   const std::vector<AlarmItem> alarms = alarms_of(g_state.snapshot, g_state.limits);
   for (int i = 0; i < 5; ++i) {
-    const bool here = g_page == pages[i] || (g_page == Page::kAlarmDetail && pages[i] == Page::kAlarms) || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock || g_page == Page::kEnergy) && pages[i] == Page::kSummary);
+    const bool here = g_page == pages[i] || (g_page == Page::kAlarmDetail && pages[i] == Page::kAlarms) || ((g_page == Page::kCells || g_page == Page::kDetail || g_page == Page::kCellCharts || (g_page == Page::kHistory && !g_history_inverter)) && pages[i] == Page::kBatteries) || ((g_page == Page::kInverterDetail || (g_page == Page::kHistory && g_history_inverter)) && pages[i] == Page::kInverters) || (in_settings(g_page) && pages[i] == Page::kSettings) || ((g_page == Page::kFlow || g_page == Page::kClock || g_page == Page::kEnergy || g_page == Page::kTopology) && pages[i] == Page::kSummary);
     static const char* const symbols[] = {LV_SYMBOL_HOME, LV_SYMBOL_BATTERY_FULL, LV_SYMBOL_CHARGE, LV_SYMBOL_BELL, LV_SYMBOL_SETTINGS};
     lv_obj_t* tab = button(g_nav, 8 + i * 203, 6, 196, 64, "", here ? kAccent : kPanel, on_nav, static_cast<std::intptr_t>(pages[i]), Size::kSmall, here ? kBack : kInk);
     lv_obj_set_style_border_width(tab, here ? 0 : 1, 0);
@@ -4264,6 +4469,7 @@ void rebuild() {
     case Page::kHistory: page_history(); break;
     case Page::kCellCharts: page_cell_charts(); break;
     case Page::kEnergy: page_energy(); break;
+    case Page::kTopology: page_topology(); break;
     case Page::kAlarmDetail: page_alarm_detail(); break;
     case Page::kDetail: page_detail(); break;
     case Page::kInverterDetail: page_inverter_detail(); break;
@@ -4287,7 +4493,8 @@ void rebuild() {
 }
 
 std::string signature(const State& state) {
-  return std::to_string(state.board_battery.present ? state.board_battery.percent : -1) + std::to_string(state.board_battery.low) + '|' + state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
+  return std::to_string(state.board_battery.present ? state.board_battery.percent : -1) + std::to_string(state.board_battery.low) + '|' + std::to_string(state.voice_orders) + std::to_string(state.view_bank) +
+         std::to_string(state.view_topology) + std::to_string(state.alert_silence) + std::to_string(static_cast<int>(state.silence.stage)) + std::to_string(state.voice.stage == voice::Stage::kRecording) + '|' + state.language + '|' + state.address + '|' + std::to_string(static_cast<int>(state.link)) + std::to_string(state.server_allows) + std::to_string(state.account_may) + std::to_string(state.account_no_pin) + std::to_string(state.orders_on) + '|' + std::to_string(state.battery_order.revision) + '|' +
          std::to_string(state.pin_set) + std::to_string(state.pin_session) + '|' + std::to_string(state.pin_locked_s > 0) + std::to_string(state.configured) + std::to_string(state.sd_state) + '|' +
          state.radio.state + state.radio.update + std::to_string(state.radio.sent / 65536) + std::to_string(state.radio.offer) + state.radio.card + state.radio.image + (state.demo_radio ? state.demo_radio->state : std::string());
 }
@@ -4446,6 +4653,114 @@ bool person_is_scrolling() {
   return false;
 }
 
+// ---- spoken orders (core/voice_orders.hpp): what the server wrote down is matched against the closed list; an order only shows a page or stops the sound ----
+voice::Config g_voice_config;
+bool g_voice_config_read = false;
+voice::Repeater g_repeater;
+std::uint32_t g_voice_seen = 0;
+lv_obj_t* g_toast = nullptr;
+std::uint32_t g_toast_ms = 0, g_toast_for = 0;   // for 0: it stays until something else is said
+
+const voice::Config& voice_config() {
+  if (!g_voice_config_read && g_actions.voice_config) {
+    g_voice_config_read = true;
+    voice::read_config(g_actions.voice_config(), g_voice_config);
+  }
+  return g_voice_config;
+}
+
+void hide_toast() {
+  if (g_toast != nullptr) lv_obj_delete(g_toast);
+  g_toast = nullptr;
+}
+
+void toast(const std::string& text, std::uint32_t for_ms) {
+  hide_toast();
+  g_toast = box(lv_layer_top(), 212, kHeader + kContent - 56, 600, 48, kPanelHigh, 24);
+  lv_obj_remove_flag(g_toast, LV_OBJ_FLAG_CLICKABLE);
+  label(g_toast, 16, 12, 568, text, Size::kSmall, kInk, LV_TEXT_ALIGN_CENTER);
+  g_toast_ms = lv_tick_get();
+  g_toast_for = for_ms;
+}
+
+Page page_behind(Page page) {
+  if (in_settings(page) && page != Page::kSettings) return Page::kSettings;
+  if (page == Page::kCells || page == Page::kDetail || page == Page::kCellCharts || (page == Page::kHistory && !g_history_inverter)) return Page::kBatteries;
+  if (page == Page::kInverterDetail || page == Page::kHistory) return Page::kInverters;
+  if (page == Page::kAlarmDetail) return Page::kAlarms;
+  if (page == Page::kEnergy || page == Page::kTopology) return Page::kFlow;
+  return Page::kSummary;
+}
+
+void say_alarms() {
+  bool battery = false, inverter = false;
+  for (const AlarmItem& alarm : alarms_of(g_state.snapshot, g_state.limits))
+    if (alarm.level >= Level::kAlarm) (alarm.module > 0 || alarm.cell > 0 ? battery : inverter) = true;
+  if (!g_actions.sound) return;
+  if (battery) g_actions.sound(sound::Event::kBatteryAlarm);
+  if (inverter) g_actions.sound(sound::Event::kInverterAlarm);
+}
+
+void run_order_said(const voice::Command& command) {
+  const auto [verb, target] = voice::action_parts(command.action);
+  if (verb == "back") {
+    g_page = page_behind(g_page);
+  } else if (verb == "speak" && target == "stop") {
+    g_repeater.silence(voice_config().settings);
+    if (g_actions.sound_stop) g_actions.sound_stop();
+  } else if (verb == "speak") {
+    g_page = Page::kAlarms;
+    say_alarms();
+  } else if (target == "Summary") {
+    g_page = Page::kSummary;
+  } else if (target == "Batteries") {
+    g_page = Page::kBatteries;
+  } else if (target == "Inverters") {
+    g_page = Page::kInverters;
+  } else if (target == "Alarms") {
+    g_page = Page::kAlarms;
+  } else if (target == "Flow") {
+    g_page = Page::kFlow;
+  } else if (target == "Energy" && g_actions.energy_take) {
+    g_page = Page::kEnergy;
+    ask_energy_now();
+  } else if (target == "History" && g_actions.history_take && !g_state.snapshot.batteries.empty()) {
+    g_history_inverter = false;
+    g_history_bank = g_state.view_bank;
+    if (static_cast<std::size_t>(g_chart) >= kChartCount) g_chart = ChartId::kVoltage;
+    if (g_battery >= g_state.snapshot.batteries.size()) g_battery = 0;
+    g_page = Page::kHistory;
+    g_zoom = ZoomState{};
+    g_cursor_fraction = -1;
+    ask_history_now();
+  }
+  later();
+}
+
+void voice_tick() {
+  if (g_toast != nullptr && g_toast_for > 0 && lv_tick_elaps(g_toast_ms) >= g_toast_for) {
+    hide_toast();
+    if (g_actions.voice_dismiss) g_actions.voice_dismiss();
+  }
+  const voice::Turn& turn = g_state.voice;
+  if (turn.generation == g_voice_seen) return;
+  g_voice_seen = turn.generation;
+  if (!voice_offered() || turn.stage == voice::Stage::kIdle) return;
+  if (turn.stage == voice::Stage::kDone) {
+    const voice::Command* command = voice::match(voice_config(), text::effective_language(g_state.language), turn.heard);
+    // an order waits for nothing and asks for nothing: it is not taken while a question or a pad is on the screen
+    if (command == nullptr || g_overlay != Overlay::kNone || service_ui::is_open()) {
+      toast(word("voice_unknown"), 5000);
+    } else {
+      toast(turn.heard, 3000);
+      run_order_said(*command);
+    }
+    return;
+  }
+  const bool busy = turn.stage == voice::Stage::kRecording || turn.stage == voice::Stage::kSending;
+  toast(word(voice::status_key(turn.stage)), busy ? 0u : 5000u);
+}
+
 // The sounds: once when an alarm, a question of the service mode, a cut in the chain or a low battery begins.
 sound::Watch g_sounds;
 void sound_tick() {
@@ -4463,6 +4778,15 @@ void sound_tick() {
   }
   now.battery_low = g_state.board_battery.low;
   for (const sound::Event event : g_sounds.look(now)) g_actions.sound(event);
+  // a spoken alarm said again while it lasts (sound.repeat): the first time is the one of the watch above
+  if (!g_state.spoken_repeat) return;
+  static bool said_once = false;
+  const bool active = now.alarms > 0;
+  if (!active) said_once = false;
+  if (g_repeater.due(active, static_cast<std::int64_t>(lv_tick_get()), voice_config().settings)) {
+    if (said_once) g_actions.sound(now.battery_alarms > 0 ? sound::Event::kBatteryAlarm : sound::Event::kInverterAlarm);
+    said_once = true;
+  }
 }
 
 // The microphone test of the Screen section: the bar follows the level while the section is shown.
@@ -4491,6 +4815,7 @@ void tick(lv_timer_t*) {
   take_state();
   g_alarm_clock.see(alarms_of(g_state.snapshot, g_state.limits), lv_tick_get(), static_cast<std::uint32_t>(g_state.alarm_forget_s) * 1000u);
   sound_tick();
+  voice_tick();
   mic_tick();
   // the radio chip runs another major version: said once after the start (also by the demonstration), with the way to its update
   if (!g_radio_warned && g_overlay == Overlay::kNone && g_splash == nullptr) {
@@ -4525,6 +4850,10 @@ void tick(lv_timer_t*) {
     if (lv_tick_elaps(g_cells_asked_ms) >= kPollHistoryMs) ask_cells_now();
   }
   // and the energy page, for the view it shows
+  if (g_page == Page::kTopology) {
+    if (take_topology()) g_history_dirty = true;
+    if (lv_tick_elaps(g_topology_asked_ms) >= kPollHistoryMs) ask_topology_now();
+  }
   if (g_page == Page::kEnergy) {
     if (take_energy()) g_history_dirty = true;
     if (lv_tick_elaps(g_energy_asked_ms) >= kPollHistoryMs) ask_energy_now();
@@ -4560,6 +4889,11 @@ void tick(lv_timer_t*) {
     g_drawn_signature.clear();
   } else if (g_overlay == Overlay::kOrderSerial) {
     return;
+  }
+  if ((g_overlay == Overlay::kSilenceAsk || g_overlay == Overlay::kSilencePin) && !may_silence()) {   // the switch or the link went: nothing is left typed
+    order::wipe(g_digits);
+    g_overlay = Overlay::kNone;
+    g_drawn_signature.clear();
   }
   if (g_page == Page::kSystem && now == g_drawn_signature && g_overlay == Overlay::kNone) return;   // its figures and log are read at leisure; opening it again reads them again
   if (now != g_drawn_signature || g_state.generation != g_drawn_generation || g_history_dirty) {
@@ -4691,6 +5025,10 @@ void refresh() {
   if (g_page == Page::kHistory) take_history();
   if (g_page == Page::kCellCharts) take_cells();
   if (g_page == Page::kEnergy) take_energy();
+  if (g_page == Page::kTopology) {
+    ask_topology_now();
+    take_topology();
+  }
   g_drawn_signature = signature(g_state);
   g_drawn_generation = g_state.generation;
   rebuild();
@@ -4750,6 +5088,29 @@ void show_order(int step) {
   refresh();
 }
 
+void show_bank() {
+  g_history_inverter = false;
+  g_history_bank = true;
+  g_page = Page::kHistory;
+  g_overlay = Overlay::kNone;
+  refresh();
+}
+
+void ask_silence(std::size_t notice) {
+  if (!may_silence() || notice >= g_state.notices.list.size()) return;
+  const Notice& picked = g_state.notices.list[notice];
+  g_silence_id = silence::id_of(picked.equipment, picked.module);
+  g_silence_want = picked.quiet != NoticeQuiet::kSilenced;
+  g_overlay = Overlay::kSilenceAsk;
+  refresh();
+}
+
+void answer_silence(bool yes) {
+  order::wipe(g_digits);
+  g_overlay = yes && may_silence() ? Overlay::kSilencePin : Overlay::kNone;
+  refresh();
+}
+
 void close_overlay() {
   g_overlay = Overlay::kNone;
   g_pin_then_page = false;
@@ -4759,6 +5120,7 @@ void close_overlay() {
 
 void show_inverter_chart() {
   g_history_inverter = true;
+  g_history_bank = false;
   g_chart = ChartId::kInvPower;
   g_zoom = ZoomState{};
   g_cursor_fraction = -1;

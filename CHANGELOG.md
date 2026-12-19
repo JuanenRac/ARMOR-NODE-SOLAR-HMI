@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Spoken orders on the screen (off by default, `voice.orders`):** a button in the header records one order, ARMOR-SERVER has it written down and the screen acts only on an exact phrase of its closed list. Orders show pages, read the alarms or stop the sound; none changes anything. No wake word: the microphone records only after the touch. Needs `ARMOR_PANEL_VOICE=1` in the server. Not tried on a board.
+- **Spoken alarms repeat (off by default, `sound.repeat`):** while an alarm lasts it is said again as `main/voice_config.json` sets it, and the order to be quiet stops it. Not tried on a board.
+- **Silencing a battery notice from the screen (off by default, `alerts.silence`):** a button on each notice, a question, then the PIN of the panel account; the order is sent once, never over the public address, and the server applies its own switch, account, origin and PIN checks. Not tried on a board.
+- **Charts of the whole bank (off by default, `view.bank`):** the histories of the stacks merged with the rule of ARMOR-STUDIO. Not tried on a board.
+- **Installation page (off by default, `view.topology`):** what belongs to what in the energy installation, read only, from the energy flow. Not tried on a board.
+
 ## [0.3.3] - How long the battery lasts, where the extreme cells are and what an update does
 
 - **The batteries page says how long each bank lasts:** "Full in about ..." while it charges and "Empty in about ..." while it discharges, at the current of now, with the same rule as ARMOR-STUDIO. Nothing is said when the bank rests (under 0.5 A), when the data is old or when a figure is missing.

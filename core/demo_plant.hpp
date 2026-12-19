@@ -393,4 +393,15 @@ inline std::string energy_answer(std::size_t range) {
   return out.str();
 }
 
+// The installation of the energy accounting as the server would tell it (DEMO): two inverters (one heard by two paths), a battery group of two stacks, and one stack that belongs to
+// nothing yet.
+inline std::string topology_answer() {
+  return R"json({"topology":{"inverters":[{"id":"i1","name":"DEMO A","paths":[{"source":"demo/inverter-1"},{"source":"demo-2/inverter-3"}]},{"id":"i2","name":"DEMO B","paths":[{"source":"demo/inverter-2"}]}],
+"groups":[{"id":"g1","name":"DEMO US","members":[{"source":"demo/battery-1"},{"source":"demo/battery-2"}],"inverters":["i1","i2"]}]},"effective_from":"2030-06-01T10:00:00Z",
+"sources":[{"kind":"inverter","source":"demo/inverter-1","name":"Inverter 1","owner":"i1"},{"kind":"inverter","source":"demo-2/inverter-3","name":"Inverter 3","owner":"i1"},
+{"kind":"inverter","source":"demo/inverter-2","name":"Inverter 2","owner":"i2"},{"kind":"battery","source":"demo/battery-1","name":"US2000C","owner":"g1"},
+{"kind":"battery","source":"demo/battery-2","name":"US3000C","owner":"g1"},{"kind":"battery","source":"demo/battery-3","name":"UP2500"}],
+"warnings":[{"code":"unassigned","kind":"battery","source":"demo/battery-3"}]})json";
+}
+
 }  // namespace armor::solarhmi::demo

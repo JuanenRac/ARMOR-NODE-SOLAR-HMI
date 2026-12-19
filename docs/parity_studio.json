@@ -60,7 +60,7 @@
       "what": "History charts of a stack: voltage, current, power, charge, temperature, cells high and low, spread, with levels, legend, ranges and zoom",
       "status": "PARCIAL",
       "route": "GET /api/v1/panel/solar/history",
-      "reason": "Done for a stack and an inverter with 1 h, 6 h, 24 h, 7 d and 30 d, touch readout and zoom; the cells of a battery have their own page (P04). Pending: the bank scope and the seven charts for one battery (the server now gives them with `module`; the screen draws only its cells and its temperature), CSV.",
+      "reason": "Done for a stack and an inverter with 1 h, 6 h, 24 h, 7 d and 30 d, touch readout and zoom; the cells of a battery have their own page (P04). The whole bank is there too, merged on the screen with the rule of Studio (setting view.bank, off by default). Pending: the seven charts for one battery (the server now gives them with `module`; the screen draws only its cells and its temperature), CSV.",
       "studio_files": [
         "src/BatteryCharts.tsx",
         "src/solarCharts.tsx",
@@ -114,9 +114,9 @@
     {
       "id": "P08",
       "what": "Notices and silencing of a battery",
-      "status": "PENDIENTE",
-      "route": "GET /api/v1/solar/battery-notices",
-      "reason": "Not on a panel route of the server.",
+      "status": "PARCIAL",
+      "route": "GET /api/v1/panel/solar/notices, POST /api/v1/panel/solar/notices/silence",
+      "reason": "The notices are listed and, with the setting alerts.silence (off by default), a notice is silenced or let alert again after a question and the PIN of the panel account. Acknowledging stays in Studio. Not tried on a board.",
       "studio_files": [
         "src/BatteryNotices.tsx"
       ]
@@ -184,9 +184,9 @@
     {
       "id": "P13",
       "what": "Installation topology of the energy accounting",
-      "status": "PENDIENTE",
+      "status": "HECHO",
       "route": "GET /api/v1/energy/topology",
-      "reason": "Needs a panel route in ARMOR-SERVER; editing it stays in Studio.",
+      "reason": "Read only page from the energy flow (setting view.topology, off by default); declaring the installation stays in Studio. Not tried on a board.",
       "studio_files": [
         "src/EnergyInstallation.tsx",
         "src/energyTopology.ts",
