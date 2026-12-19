@@ -59,9 +59,18 @@ int main() {
   CHECK(read_notices(many, big) == NoticesError::kNone);
   CHECK(big.list.size() == kMaxNotices && big.skipped == 8 && big.count == 40);
 
+  // a silenced battery still calls for attention when its electronics fail
+  Notice fault, low;
+  fault.code = "solar_battery_fault";
+  low.code = "solar_battery_low";
+  fault.quiet = low.quiet = NoticeQuiet::kSilenced;
+  CHECK(notice_loud(fault) && !notice_loud(low) && notice_mark(fault, "en") == "New" && notice_mark(low, "en") == "Silenced");
+  fault.acknowledged = true;
+  CHECK(!notice_loud(fault));
+
   // the words: every code the server raises has its own text, the others are told as a battery notice, and none of the texts is empty in any of the eight languages
   const char* codes[] = {"solar_battery_alarm", "solar_battery_low", "solar_cells_unbalanced", "solar_battery_hot", "solar_battery_cold", "solar_battery_overvoltage",
-                         "solar_cell_soh_abnormal", "solar_module_overcurrent", "solar_counter_rose", "solar_battery_worn", "solar_battery_fault"};
+                         "solar_cell_soh_abnormal", "solar_module_overcurrent", "solar_counter_rose", "solar_battery_worn", "solar_battery_fault", "solar_cells_balancing_long"};
   for (const char* code : codes) {
     CHECK(std::string(notice_key(code)) != "nc_other");
     CHECK(text::known_key(notice_key(code)));

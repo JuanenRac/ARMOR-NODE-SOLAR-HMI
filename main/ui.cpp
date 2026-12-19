@@ -3474,7 +3474,7 @@ void page_alarms() {
     if (noticed.list.empty()) paragraph(g_content, 112, y + 10, 800, word("notices_none"), Size::kSmall, kSoft);
     for (const Notice& notice : noticed.list) {
       if (y > 40 * 92) break;
-      const bool loud = notice.quiet == NoticeQuiet::kNew && !notice.acknowledged;
+      const bool loud = notice_loud(notice);
       lv_obj_t* line = box(g_content, 12, y, 1000, 66, kPanel, 8);
       const bool order = may_silence() && !silence::id_of(notice.equipment, notice.module).empty();
       label(line, 16, 18, 160, notice_mark(notice, language), Size::kSmall, loud ? kWarn : kSoft);
