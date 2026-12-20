@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - Wi-Fi as a station through the ESP32-C6. The cable network keeps the default route while it has one.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <stddef.h>
 #include <stdint.h>

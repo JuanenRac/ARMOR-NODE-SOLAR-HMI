@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the update of the radio chip (ESP32-C6) from the screen: when it is warned about and offered, the proof of the image before anything is sent, and every
 // step of the update against a double of the link, with cuts at each of them.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <string>
 #include <vector>

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the start of the firmware: it says what the board is, starts screen, touch and cable network, and shows the board check screen. Set up from the serial console
 // (core/panel_console.hpp), the solar pages show what ARMOR-SERVER says; everything starts off, and an order to a battery is sent only while a person has turned that on at the screen. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <algorithm>
 #include <atomic>
 #include <cstdio>

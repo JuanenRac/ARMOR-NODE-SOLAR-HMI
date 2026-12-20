@@ -7,7 +7,7 @@ Usage:  python tools/make_radio_card.py manifest <image.bin>
 `manifest` prints the text that the maintainer signs with the private key of the A.R.M.O.R. firmware releases (the same manifest a release signs: project, board, version and SHA-256).
 The key never goes through this tool. `card` takes the 128 hexadecimal digits of that signature and writes, in <folder>, a copy of the image and `radio-c6.json`, the card that the
 screen reads from /armor-radio on the card. The screen verifies the signature again, and offers the update only when the version is newer than the one the C6 runs.
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import hashlib
 import json

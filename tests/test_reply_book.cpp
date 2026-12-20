@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the book of what the equipment answered about itself: a new answer, a repeated one, a changed one that moves the rest, the printable-only rule, the
 // limits of the book and the JSON of the copy the owner exports.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "../core/reply_book.hpp"

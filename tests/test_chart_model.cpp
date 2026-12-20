@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the arithmetic of the history charts: the seven charts and their colours (the same as Studio's), the nice scale, the levels in view, the touch zoom, the
 // ticks of the time axis, the grid of points handed to the chart with its gaps, and what a finger on the chart reads.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <string>
 #include <vector>

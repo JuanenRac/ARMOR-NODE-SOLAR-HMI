@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - everything the server tells of one device becomes rows of its detail page, and nothing it does not tell does.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "../core/screen_text.hpp"

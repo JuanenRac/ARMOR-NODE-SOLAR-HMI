@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the two things main/tls_cert.cpp (shared with the field nodes) asks of the flash: one named blob each. Written in main/store.cpp, where the private key is sealed.
 // NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

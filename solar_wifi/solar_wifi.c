@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - Wi-Fi through the ESP32-C6 (see include/solar_wifi.h).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "solar_wifi.h"
 
 #include <stdio.h>

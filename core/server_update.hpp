@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the newer firmware of the screen held by ARMOR-SERVER: the paths that are asked and how the answer is read. No hardware: main/server_firmware.cpp does the
 // download. Nothing of the answer is trusted: the image is installed only through the checks of core/update_policy.hpp (signed with the key of the releases for this program and this
 // board, and newer than the one that runs).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

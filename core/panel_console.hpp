@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the lines of the serial console, and the same settings as the keyboard of the screen writes them. Whoever reaches the console
 // holds the board and could write any firmware on it, so it asks for nothing; what it must never do is write a password or a PIN back. This file reads a line and changes the settings;
 // what it asks of the board (save, restart, a PIN, an update) is answered as an action.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

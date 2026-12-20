@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The spoken messages of the screen: one WAV file for each event and language, for the microSD card.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 
 The screen plays /armor-audio/<language>/<event>.wav (16 kHz, one channel, 16 bits, at most 512 KB) when "spoken messages" is on, and beeps when there is no file
 (core/audio_plan.hpp). This writes those files with a text-to-speech program installed on the computer that runs it: the program takes the sentence on its standard input,

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the file manager over the microSD card (see web_files.hpp). Files are only listed, copied, renamed and deleted: nothing on the card is ever run or served as
 // a page. A folder with something inside is deleted only with the confirmation that says so, an upload never replaces a file, and a piece is written only where the one before ended. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "web_files.hpp"
 
 #include <dirent.h>

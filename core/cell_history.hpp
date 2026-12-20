@@ -4,7 +4,7 @@
 // The values are kept as 32-bit numbers in two flat lists (one value for every cell of every sample, NaN where the server did not say it), so that the biggest answer (32 cells over the
 // most points the server gives) takes about 25 kB, which the firmware keeps in the external RAM (an allocation of that size never goes to the internal one).
 // A value that is missing, of another type or out of the range of the contract is simply not there: it is never drawn as a zero.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstddef>

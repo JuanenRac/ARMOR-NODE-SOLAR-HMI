@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the web access: off until switched on, its paths and answers, the allowed networks and what the settings keep.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <string>
 

@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the board code of the Guition JC1060P470C. NOT VERIFIED ON A BOARD: it follows the maker's documents and the interfaces of the components of Espressif.
 // The start-up commands of the NEW panel (V2) are the table of main/panel_init_new.h (register values of the maker's example for that panel);
 // the OLD panel uses the default table of the component esp_lcd_jd9165.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "board.h"
 
 #include <stdio.h>

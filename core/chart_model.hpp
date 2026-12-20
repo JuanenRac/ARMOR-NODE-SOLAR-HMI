@@ -2,7 +2,7 @@
 // colours, as the Batteries menu of ARMOR-STUDIO), the time ranges, the nice scale of the vertical axis, the levels worth drawing, the window of a touch zoom, and the values on a fixed
 // grid of points that the drawing hands to the chart. Nothing here draws.
 // A gap in the readings is a gap in the line: a value is only worked out between two real samples that are close in time, never beyond the first or the last one.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <array>

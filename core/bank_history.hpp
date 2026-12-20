@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the history of the whole battery bank, from the histories of its stacks, by the same rule as ARMOR-STUDIO (mergeBank and bankBucketMs of src/solarTotals.ts):
 // a step is given only when every stack that has a history said something in it (a sum with a stack missing would look like a drop); currents and powers add up (only when every stack
 // tells them), the voltage and the charge are the mean, the temperature and the cells are the extremes and the spread is worked out from those.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cmath>

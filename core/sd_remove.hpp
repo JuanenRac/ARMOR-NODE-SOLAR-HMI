@@ -2,7 +2,7 @@
 // operations on a path of the card, so that the walk is tried on the computer.
 //   bool list(const std::string& folder, std::vector<std::pair<std::string, bool>>& entries);   // name, is a folder; false when the folder cannot be read
 //   bool remove_file(const std::string& path);   bool remove_folder(const std::string& path);   // an empty folder
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

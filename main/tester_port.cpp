@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the ports of the board for the battery and inverter checker (ESP-IDF, ESP32-P4).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "tester_port.hpp"
 
 #include "driver/uart.h"

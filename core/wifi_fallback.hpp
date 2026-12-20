@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the backup Wi-Fi network: when the screen changes from the main network to the backup one and back. No hardware: main/wifi_watch.cpp applies it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The main network is always tried first. When it has not been joined for a while the backup one is tried, and while it cannot be joined either the two are tried in turn with a wait
 // that doubles (up to five minutes). While the screen is on the backup network it looks every so often whether the main one is on the air, without leaving the backup one, and only then

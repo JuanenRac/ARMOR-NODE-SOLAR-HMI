@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the speaker says and when: the beeps of an alarm, of a question and of a cut in the chain of batteries, the recorded messages kept on the microSD card,
 // and the level of the microphone test. No hardware: main/audio.cpp plays. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstddef>

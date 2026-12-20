@@ -10,7 +10,7 @@
 //
 // Pure: no hardware, no clock of its own (the caller gives milliseconds from a fixed start; the monotonic clock, so a change of the wall clock cannot move a session), tested on a
 // computer (tests/test_service_session.cpp). The screen is main/service_ui.cpp.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <array>

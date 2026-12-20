@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the reading link to ARMOR-SERVER: the list of GET /api/v1/panel/solar and then each battery with its modules and cells, one device at a time.
 // The transport is given by the caller (the account of the wall panel and its session are its business): it answers a GET of a path with a status and a text. Nothing here writes to
 // the server, and the firmware does not use it yet: it is tried on a computer against the made-up installation of the simulator.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

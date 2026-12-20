@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the texts of a Pylontech console that the stack reader takes apart: the table of cells with its temperature, charge and balancing columns, the
 // counters of `stat`, the entry of the event log, the table of `pwr` with the transistor column, the figures that are left out for being impossible, and the hexadecimal reader.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 #include <vector>
 

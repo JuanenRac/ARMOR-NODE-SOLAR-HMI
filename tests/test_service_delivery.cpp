@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the hand-over of the kept service orders to the server: what each answer means and that one order at a time is sent.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "check.hpp"
 #include "service_delivery.hpp"
 

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen reads of the solar equipment: the devices and the sums that ARMOR-SERVER answers with (the same names as GET /api/v1/solar).
 // The screen reads no battery by wire. A value that is missing, of another type or out of the range of the contract is simply not there: it is never drawn as a zero.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <initializer_list>

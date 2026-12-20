@@ -2,7 +2,7 @@
 // passwords go in only when a passphrase is typed, and then only encrypted: PBKDF2-HMAC-SHA256 with a random salt, ChaCha20-Poly1305 (core/secret_seal.hpp) with a random nonce, and the
 // header and the plain settings authenticated with them. The passphrase is never kept or written. What a file would change is applied as a whole or not at all; a setting an older or newer version wrote and this one does not know or take is left out and named, never a reason to refuse the file. The PIN, the web account, the certificate,
 // the switch of the battery orders, `web.edit` and the demonstration mode are never in the file. No hardware: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the history of the cells of one battery as the screen reads it from the server (GET /api/v1/panel/solar/history with `module`): the shape of the answer,
 // the values that are missing or out of range, the cuts and answers that cannot be read, the path and the reading of the link, and the arithmetic of the small chart of each cell.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <map>
 #include <string>

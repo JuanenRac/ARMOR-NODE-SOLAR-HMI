@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - what is done with the contents of the core dump partition.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "check.hpp"
 #include "crash_store.hpp"
 

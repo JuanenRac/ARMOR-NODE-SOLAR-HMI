@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the screen, 1024 x 600 (LVGL 9). A header with the state of the link, five pages chosen at the bottom, and an overlay for the PIN pad and the question before an
 // operation. An alarm is said with an icon and a word as well as with colour, and only its icon blinks (core/solar_view.hpp keeps it at two blinks a second or fewer).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "ui.hpp"
 
 #include "emblem.hpp"

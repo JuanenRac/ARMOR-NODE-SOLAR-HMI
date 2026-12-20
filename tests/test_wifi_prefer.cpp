@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests: the choice of the Wi-Fi network by hand (wifi.prefer), the refresh icon (the state of a try), the steady signal of the coverage icon and the words they use.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

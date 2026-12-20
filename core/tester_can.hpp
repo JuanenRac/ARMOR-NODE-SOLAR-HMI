@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the frames of a battery on a CAN bus that talks the Pylontech protocol (also spoken by many low-voltage packs of other makers).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // LISTEN ONLY: the checker never queues a frame to send (the controller of the board is started in listen-only mode, so it does not even acknowledge a frame, and with no transmit queue; the
 // setting can.ack, off by default, starts it in normal mode only to acknowledge what it hears). The frames a battery broadcasts, 11-bit

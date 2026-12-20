@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the PIN of the screen: kept only as a salted, iterated hash (PBKDF2-HMAC-SHA256), with a growing lock after wrong tries and a short session that also
 // ends when nobody touches the screen. The digits are never stored, shown or logged.
 // A hash of a few digits does not resist somebody who can read the flash: the board has to encrypt it, and the server still decides every order.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

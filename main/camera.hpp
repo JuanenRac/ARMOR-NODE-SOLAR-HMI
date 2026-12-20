@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the front camera of the Guition JC1060P470C (OV02C10 on MIPI-CSI, its SCCB on the I2C bus of the touch panel), used only to read the QR of a battery label.
 // At the start the sensor is only asked who it is; the camera is on only while the scan view is open, in a task of its own that makes a grey picture of each frame, gives the
 // view a preview and decodes the QR codes in it (quirc). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

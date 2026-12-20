@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the HTTPS server of the web access and, while `web.http` is on, the plain HTTP one with the very same handlers (see web_panel.hpp). Two connections at most on each, for the
 // allowed networks only; the buffers of TLS live in the external memory.
 // NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "web_files.hpp"
 #include "web_panel.hpp"
 

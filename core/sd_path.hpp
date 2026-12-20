@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the paths of the file manager of the microSD card: what a browser asks for is taken only when it cannot leave the card and FAT can hold it. Nothing is
 // repaired: a path that is not clean is refused as a whole. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

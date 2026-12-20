@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the settings in flash (see store.hpp). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "store.hpp"
 
 #include <mutex>

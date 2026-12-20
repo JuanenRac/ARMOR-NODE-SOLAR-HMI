@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the newer firmware of the screen taken from ARMOR-SERVER, asked by a person: looked for, and installed through the same checks and the same two slots as any
 // other update (core/update_policy.hpp: signed with the key of the releases, this program, this board, newer). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

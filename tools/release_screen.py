@@ -7,7 +7,7 @@ DOWNLOADED_DIR holds the artifacts of the firmware workflow (any depth): armor-s
 armor_solar_hmi-jc1060-<name>.bin (what the screen downloads) with its .sha256 and its .sig2 (the signature of `armor-fw/1|armor_solar_hmi|jc1060-<name>|<version>|<sha256>`),
 the complete image for the cable with its .sha256, and NOTICE.md. The signer and the checks are the ones of ARMOR-COMMON's tools/release_firmware.py; the key is never read here
 and nothing is published.
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 from __future__ import annotations
 

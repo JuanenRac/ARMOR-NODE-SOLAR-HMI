@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the gate of a firmware image pushed from ARMOR Studio (core/push_gate.hpp): closed by default, the order of the refusals, the form of the signature and
 // the size of the image, the route, and that the switch is never one a browser or an exported file can turn on.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

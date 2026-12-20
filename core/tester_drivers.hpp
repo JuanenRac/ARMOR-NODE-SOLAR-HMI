@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the readers of each protocol, as drivers that take bytes and say what to ask next, and what each one read.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Most readers are the ones of the solar node, copied as they are (core/driver_*.hpp, core/pylontech.hpp, core/voltronic*.hpp). Three are written here because the node's poller does
 // the work in its own code: the Pylontech console (a short list of reading commands), the Voltronic text protocols (three reading commands) and a Modbus inverter read from a

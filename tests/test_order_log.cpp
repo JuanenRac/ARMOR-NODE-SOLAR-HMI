@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the history of the orders (what is kept, that no PIN nor whole serial number is), the orders that end into it, and the figures of the PIN session
 // that come from the settings file.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "battery_order.hpp"

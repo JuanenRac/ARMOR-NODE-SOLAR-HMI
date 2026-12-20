@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - what the checker keeps in flash: the thresholds file (checker.json) and the last report of each kind. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Both live in the settings partition under their own namespace ("checker"), as text. The thresholds file is written with the defaults the first time it is asked for, so that it can be
 // read, edited and put back (by the serial console or the web access); a file that does not pass core/tester_eval.hpp's load_thresholds is told to the person and the defaults are used.

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - how long the reading link waits before its next turn: the usual wait while the server answers and, after turns that got no answer, a wait that doubles up to a
 // limit (a setting), so that a weak network is not asked again and again with new connections. The first answer brings the usual wait back. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 

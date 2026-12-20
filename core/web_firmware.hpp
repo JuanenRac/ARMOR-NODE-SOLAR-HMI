@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - preparing a firmware update from the web access: the page of the screen (core/fw_prepare.hpp) with the same words and the same one-folder-at-a-time view of the card.
 // A browser may choose a file of the card and write the line of the record; there is no order that sends a file to a battery, an inverter, a node or the server, here or anywhere else.
 // No hardware: the card is given.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <functional>
 #include <string>

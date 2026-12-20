@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - which application slot may be started by hand: never one that is not proved.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "../core/panel_console.hpp"

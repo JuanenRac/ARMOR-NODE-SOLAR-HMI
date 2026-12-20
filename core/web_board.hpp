@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the web pages say about the board itself: the chips and their firmware, the memory, the application slots and the network. Only what was read: a figure that
 // could not be read is left out or told as null. No hardware: main/board_info.cpp fills it in.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <optional>

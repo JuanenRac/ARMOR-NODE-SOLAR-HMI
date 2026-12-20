@@ -2,7 +2,7 @@
 """The web pages of the solar screen: every word in the eight languages, every word the program asks for exists, nothing is written as HTML and the scripts parse.
 
 Usage:  python tests/check_panel.py
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 from __future__ import annotations
 

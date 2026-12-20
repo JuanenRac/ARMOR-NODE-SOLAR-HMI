@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the code in the QR of a battery label (core/battery_code.hpp): the vectors of tests/battery_code_vectors.json, which tests/test_labels.js checks the
 // encoder of the web page against too, the round trip of every byte, and the codes it refuses.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <fstream>
 #include <sstream>
 #include <string>

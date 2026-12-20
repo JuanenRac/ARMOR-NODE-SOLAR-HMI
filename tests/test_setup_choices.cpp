@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the drop-down lists of the settings: every value offered is one the setting takes, and a value set by hand is kept.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "../core/panel_console.hpp"

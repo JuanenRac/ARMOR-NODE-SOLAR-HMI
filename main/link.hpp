@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the reading link of the screen to ARMOR-SERVER, in a task of its own: it signs in with the panel account (core/panel_session.hpp) and reads the solar equipment
 // every few seconds (core/server_link.hpp). It only starts when the option "link" is on and the server is set up; it writes only the order to a battery a person typed, while the switch of the screen is on, and the orders of the battery service mode the screen kept. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

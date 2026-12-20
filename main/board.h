@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the board: screen, backlight, touch, bus and cable network. Every step answers with an error instead of stopping the program, so that a wrong guess about the
 // board still leaves a log and whatever else works.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>

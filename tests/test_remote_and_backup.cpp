@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests: the backup Wi-Fi network, the public address of the server and its password, and the firmware asked from the server.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

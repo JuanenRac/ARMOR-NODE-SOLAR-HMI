@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - taking back a settings file exported to the microSD card (core/config_backup.hpp), at the screen or from a signed-in browser: which folders of the card
 // are exports, what the file would change (each plain setting before and after, only the NAMES of the passwords), whether a restart is needed and a token that ties what was shown
 // to what is applied. Nothing is applied here: the caller saves `next` as a whole, or nothing. No hardware: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cstddef>

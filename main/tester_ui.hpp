@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the screen of the battery and inverter checker: the warning, the choice of port and protocol, the reading, the verdict and the report. READ ONLY.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // It touches no board: the port is a `tester::Line` (the board's, or a simulated one in the screen simulator), the clock and the place where a report is kept are given, so the simulator
 // draws it too. NOT VERIFIED ON A BOARD.

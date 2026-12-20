@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI radio firmware - the ESP32-C6 of the board starts its settings store and its event loop; the esp_hosted component starts the SDIO link to the screen and
 // serves the radio to it (Wi-Fi as a station and as a rescue access point, the search of networks, its version and the update of this very image). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "esp_err.h"
 #include "esp_event.h"
 #include "esp_log.h"

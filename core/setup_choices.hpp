@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the settings of the screen that have known values: what the drop-down list of each one offers. The values are the same texts the serial console takes, so a
 // choice is applied like a typed one and nothing changes in what is stored. A value set by hand (console, web) that is not in the list is offered as it is and stays selected.
 // Names, passwords and addresses are not here: they are typed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

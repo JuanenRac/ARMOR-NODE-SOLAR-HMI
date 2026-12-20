@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - whether a downloaded image may be installed. Next to the image its server keeps `<image>.sha256` and `<image>.sig2`, the signature of the manifest of the image
 // (project, board, version and hash) with the key of the A.R.M.O.R. releases (core/fw_trust.hpp). The image must be of this program, for this board, newer than the one that runs, hash to
 // the published hash and carry that signature. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

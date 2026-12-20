@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the common model of what a reading says, the catalogue of protocols and ports, and the catalogue of faults with their meaning.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Every protocol, whatever its port, ends in one BatteryReading or one InverterReading, so that the evaluation (tester_eval.hpp), the report (tester_report.hpp) and the screen know
 // nothing of any maker. READ ONLY: nothing in the checker builds a request that writes (tester_gate.hpp holds the closed lists).

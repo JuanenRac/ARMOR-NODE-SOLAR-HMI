@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI simulator - prints what a made-up installation would make ARMOR-SERVER answer.
 //   solar_sim                     every scenario, one answer per line
 //   solar_sim cell-high [step]    one scenario
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>

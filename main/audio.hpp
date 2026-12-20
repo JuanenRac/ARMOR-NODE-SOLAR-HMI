@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the sound of the board: the codec ES8311 with the amplifier NS4150 and its one microphone, on one I2S port (core/audio_plan.hpp says what is played).
 // Nothing of it is set up until the first sound or the first look at the microphone. The microphone is only read while its test is on the screen: nothing is kept or sent.
 // NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <functional>

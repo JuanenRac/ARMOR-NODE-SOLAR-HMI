@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI simulator - a made-up installation (one stack of four modules of fifteen cells and one inverter) that answers as ARMOR-SERVER would, in a few scenarios.
 // The same scenario and step give the same text on every computer. No real equipment is behind any of these figures.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cmath>

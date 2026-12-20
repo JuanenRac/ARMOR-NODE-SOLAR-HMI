@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the report of a check, as plain text in the language of the screen and as JSON for the file and the web access.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The text takes the words from a function (the table of core/screen_text.hpp on the screen, anything in a test); the numbers are always the measured ones with their limits.
 #pragma once

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - reading a battery label with the camera: a code against the batteries of the screen, the steps and the time limit of the view, the grey picture,
 // the exposure and the hand-over between the camera task and the drawing task.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <algorithm>
 #include <atomic>
 #include <cstdint>

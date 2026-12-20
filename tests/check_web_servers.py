@@ -7,7 +7,7 @@ Reads main/web_panel.cpp and core/web_api.hpp as text, because the server itself
   * the TLS handshake offers the list kAlpnProtocols, and that list holds "http/1.1" and never "h2";
   * the plain server is only started while `web.http` is on, and the Secure attribute of the cookie depends on the scheme.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import re
 import sys

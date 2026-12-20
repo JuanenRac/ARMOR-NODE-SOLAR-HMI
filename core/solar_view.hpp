@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the decisions behind what is drawn: when the data is old, how worried a cell, a module or a battery looks, and how a mark blinks.
 // Nothing here draws. An alarm is never said with colour or blinking alone: every level has an icon and a word.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cmath>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The release files of the screen, from made-up images and a stand-in signer (ARMOR-NODE-SOLAR-HMI). Skipped without ARMOR-COMMON next to this repository.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import struct
 import sys

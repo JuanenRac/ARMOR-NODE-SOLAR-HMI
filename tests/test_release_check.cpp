@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // The look for a newer release on GitHub: the tag, the address built for this board and the redirects a download may follow.
 #include <string>
 

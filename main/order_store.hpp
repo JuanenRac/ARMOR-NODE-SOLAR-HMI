@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen keeps in flash of the history of its orders (core/order_log.hpp, as JSON). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

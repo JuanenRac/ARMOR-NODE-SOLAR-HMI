@@ -2,7 +2,7 @@
 // time limit), the grey picture made from the camera's raw frame, the exposure that follows the light, and the hand-over of pictures and codes from the camera task to the drawing task.
 // The code itself (ARMOR-BAT:<brand>:<serial>) is read by core/battery_code.hpp, the same one that writes the labels; nothing here parses it again.
 // Pure: tested on a computer (tests/test_scan_model.cpp). main/camera.cpp drives the sensor, main/scan_ui.cpp draws the view.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cstddef>

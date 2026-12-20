@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - when the microSD card is touched (core/sd_plan.hpp). The card shares its controller with the SDIO link to the radio chip: an empty slot switched
 // on must not be looked at in a loop (a board restarted every few minutes when it was tried every ten seconds), and a card that stops answering is let go once, not chased.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 
 #include "check.hpp"

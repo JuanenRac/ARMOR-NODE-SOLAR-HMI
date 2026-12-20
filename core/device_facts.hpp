@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - everything the server tells of one piece of equipment besides the figures the pages draw, as rows "name: value" in the order a detail page shows them: who made
 // it, its versions and limits, what the stack says of itself, an inverter with its ratings and parallel units. A field that is not there, or is not of its type, has no row. A serial number
 // has a row whenever the server sends it. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstddef>

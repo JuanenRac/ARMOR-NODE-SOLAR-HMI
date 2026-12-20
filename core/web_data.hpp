@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the pages of the web access are told: the figures the screen draws, the network, the settings and what image this is. A secret is never written, only
 // whether it is set. No hardware: main/web_panel.cpp sends these.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <string_view>

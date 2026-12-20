@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the history of the orders the screen sent to the server: one line for every order that ended (or was dropped before it left), kept in flash across restarts.
 // A line holds what was asked (the operation, the node, the port, the last characters of the serial number), how it ended and the short reason the server or the node gave. It never holds
 // a PIN, a password, a token nor a whole serial number. The newest lines replace the oldest ones; nothing is erased from the screen. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

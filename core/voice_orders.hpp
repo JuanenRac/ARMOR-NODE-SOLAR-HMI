@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the spoken orders of the screen and its spoken alarms, as far as they need no hardware: the fixed list of orders read from main/voice_config.json (never written
 // in code), the CLOSED grammar of the speech recogniser (the engine may only answer with one of its phrases), the match of what was heard against that list, and the repeats of a
 // spoken alarm. Nothing here records, recognises or plays: main/audio.cpp and the voice engine of the server do. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

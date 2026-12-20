@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - looking for a newer release on GitHub: the tag of the latest release, the address of the image of THIS board in it, and which redirects a download may follow.
 // Pure: tested on a computer. Nothing is trusted from the answer but the tag (plain digits and dots); the address is built here, never taken from the answer, and the image is installed only if
 // core/update_policy.hpp accepts it (signed, this board, newer).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>
