@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the checker: the five lists a person chooses from (make, model, protocol, port, speed), each one narrowing the next, and the choice that is remembered.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The usual value is always the first of its list. Protocol: the one of the model, then the other readers of the same make, then those of the same family. Port and speed: what the reader
 // admits, and nothing else; a choice that is not admitted (an old one that was kept, for example) goes back to the usual value. Nothing here sends anything. No LVGL: tested on a computer.

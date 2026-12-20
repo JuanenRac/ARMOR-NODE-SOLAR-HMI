@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - every scenario of the simulator is read by the screen and looks the way its name says.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

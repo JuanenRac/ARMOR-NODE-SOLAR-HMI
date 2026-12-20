@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the Modbus RTU driver: the CRC, the three register maps, the questions it asks one after the other, the layout guard of the SMG II family, the
 // frames that are spoiled (CRC, refusal, wrong length, noise, silence) and a fuzz run with a fixed seed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <string>
 #include <vector>

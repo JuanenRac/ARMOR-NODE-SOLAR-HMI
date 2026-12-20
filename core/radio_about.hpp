@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the facts of the radio chip (ESP32-C6) on the About page of the screen and of the web pages: its firmware, the esp_hosted of the screen, whether they get on,
 // the signed update found on the microSD card, the link between them, its Wi-Fi address and whether it joined a network. Only what was already read: nothing here asks the chip, so the page that
 // draws them never waits. A value not known (or a build without the radio) is a dash. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <vector>

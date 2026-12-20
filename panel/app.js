@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the pages of the web access: the same menu as the field nodes (Summary, Network, Configuration, Update, Checker, System, Diagnostics, About) and the battery
 // labels (drawn by labels.js, which the build joins in front of this file). Changes are sent only
 // while the screen allows them (the board checks it, not this page); everything is written with textContent, so that no name sent by an equipment can become part of the page. The words are in text.js.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 'use strict';
 
 const PAGES = ['summary', 'clock', 'batteries', 'inverters', 'files', 'checker', 'firmware', 'labels', 'network', 'config', 'system', 'update', 'diagnostics', 'help', 'about'];

@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - whether the screen may even offer an operation on a battery. Only three exist from a wall: checking it (reading it again), resetting its counters and clearing its stored errors; every other
 // operation of the server's catalogue stays with an administrator elsewhere. It only answers; it sends nothing. The order (core/battery_order.hpp) goes through ARMOR-SERVER,
 // which checks the PIN, decides on its own and keeps the record. Everything starts closed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 
 #include "solar_view.hpp"

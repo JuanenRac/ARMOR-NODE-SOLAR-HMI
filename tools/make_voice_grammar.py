@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The closed grammar of the spoken orders of the screen, one file for each language, for a Vosk recogniser.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 
 The orders the screen understands are listed in main/voice_config.json, not in code. A Vosk recogniser started with one of these files as its grammar can only answer with one of the
 phrases of the list (or the unknown word), and the screen accepts nothing that is not exactly one of them (core/voice_orders.hpp). Nothing is recorded or sent anywhere.

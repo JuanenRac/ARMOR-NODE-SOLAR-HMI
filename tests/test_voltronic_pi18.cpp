@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the PI18 and PI17 dialects of the Voltronic inverters: the questions that may be built, the replies with their CRC, the framer, the general status, the
 // mode, the faults and warnings, the PI17 power sheet and the fuzz of the readers with a fixed seed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <string>
 #include <vector>

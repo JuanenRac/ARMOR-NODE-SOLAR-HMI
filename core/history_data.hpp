@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen reads of the history of one battery stack (or of an inverter: its panels, load, grid and the battery side): the answer of GET /api/v1/panel/solar/history (a few points, evenly spread, the newest always among
 // them), with the two figures Studio derives from it: the power (voltage times current) and the spread of the cells (highest minus lowest, in millivolts).
 // A value that is missing, of another type or out of the range of the contract is simply not there: it is never drawn as a zero, and a point is never moved to make a line look whole.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cmath>

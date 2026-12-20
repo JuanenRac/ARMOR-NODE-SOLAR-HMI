@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the first screen of a new board: what it found (chip, memory, screen, touch, bus, network), colour bars in a known order and a mark in each corner to check
 // the touch. It calls nothing of the board: the figures come as texts, so the simulator draws it too.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <functional>
 #include <string>

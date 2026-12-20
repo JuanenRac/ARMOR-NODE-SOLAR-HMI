@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the VE.Direct driver: the text blocks of a battery monitor, a solar charger and a Phoenix inverter (with their checksum), the blocks that are
 // heard from their middle, the hexadecimal frames that arrive in between, the hexadecimal driver of a monitor and a fuzz run with a fixed seed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <string>
 #include <utility>

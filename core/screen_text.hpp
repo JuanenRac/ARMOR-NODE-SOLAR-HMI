@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the words of the screen, in the eight languages of the ecosystem.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // One table: a key and its eight texts (en, es, de, fr, it, ja, zh, pt). A key without a row is drawn as the key itself, and the tests fail when a row has an empty text, so a text
 // can never reach the screen in only some of the languages. The Latin languages are drawn with the Latin font; Japanese and Chinese have a font of their own with only the glyphs

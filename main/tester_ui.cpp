@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the screen of the battery and inverter checker (LVGL 9, 1024 x 600). READ ONLY: it asks a unit what it says of itself and judges the answer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "tester_ui.hpp"
 
 #include <algorithm>

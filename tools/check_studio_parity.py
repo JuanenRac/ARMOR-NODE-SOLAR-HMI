@@ -4,7 +4,7 @@
 Usage:  python tools/check_studio_parity.py [--tree FILE]
 
 Without --tree the list of files of ARMOR-STUDIO (branch main) is read with `gh api`, which needs no secret for a public repository. A file of that scope that no row lists is a failure:
-add the row (HECHO, PARCIAL, PENDIENTE or NO-HACER, with the reason) in the same change that wants to ignore it, or port the function to the screen. Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+add the row (HECHO, PARCIAL, PENDIENTE or NO-HACER, with the reason) in the same change that wants to ignore it, or port the function to the screen. Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import json
 import re

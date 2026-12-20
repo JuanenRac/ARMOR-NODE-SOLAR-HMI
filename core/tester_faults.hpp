@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the fault, alarm and protection words of the units, put in the catalogue of tester_model.hpp.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The drivers copied from the solar node keep a fault word of a unit only as "something is wrong"; the checker wants to say what. These functions read the bytes a unit sent (kept by
 // the session) once more for the fault words, and map the words of the others. The bit layouts are those of the makers' public documents (Daly UART/RS485 protocol, the JBD

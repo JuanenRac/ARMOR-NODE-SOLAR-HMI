@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - small helpers to feed a protocol driver the bytes of a frame the way the poller does.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstdint>

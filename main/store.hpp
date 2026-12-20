@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen keeps in flash (core/panel_config.hpp), in the settings partition. Its passwords and the salt and hash of the PIN are sealed with a key kept in
 // another partition of the same chip: that keeps them out of a copy of the settings, not from somebody who holds the board and reads the whole flash. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

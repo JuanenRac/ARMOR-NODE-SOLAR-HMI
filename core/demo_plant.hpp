@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the demonstration mode (setting `demo`, off by default): a made-up installation that changes with time, so that the pages can be looked at with no server and no
 // Wi-Fi. No equipment is behind any figure; it is read by the same reader as the answer of a server, it is never stored and never sent anywhere, and while the mode is on the link to the
 // server is not started, so it never mixes with real readings. The screen and the web pages say DEMO all the time.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cmath>

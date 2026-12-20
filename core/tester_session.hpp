@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: one check from start to verdict, over any port that can be asked for bytes.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The session owns the rules that make the checker safe: it does nothing until it is ARMED (the person has read the electrical warning), it sends only what the gate lets through, a
 // request is waited for a bounded time and repeated a bounded number of times, and the whole check has a time limit. It touches no hardware: the port is a `Line` (the board's UARTs and

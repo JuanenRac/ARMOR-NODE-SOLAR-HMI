@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the order that resets the counters of a battery: the two steps, every refusal, every answer that does not come, and that nothing is sent twice.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "battery_order.hpp"

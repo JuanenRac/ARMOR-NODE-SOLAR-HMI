@@ -2,7 +2,7 @@
 // session step by step (the group off, the battery out or in, the cables, the group on), shows what the group says afterwards, asks when it differs from what was expected and reads the
 // stickers (the battery's and the slot's) with the camera. All the decisions are core/service_session.hpp; this file only draws, touches and keeps the book while the screen is on.
 // It gives no order to any battery and does not need the server: everything it does is kept in an outbox for a server that takes it later. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <functional>

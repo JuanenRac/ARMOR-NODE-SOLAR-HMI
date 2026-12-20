@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the summary, the batteries and the inverters of the web access: everything the screen holds of each equipment, already named in the language asked with the
 // words of the screen (core/screen_text.hpp), so that the browser and the screen say the same. A figure the server did not give is "--" or has no row: nothing is made up.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <string_view>

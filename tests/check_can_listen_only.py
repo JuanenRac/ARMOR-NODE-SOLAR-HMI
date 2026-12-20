@@ -3,7 +3,7 @@
 #   - it is started in listen-only mode; the normal mode (which acknowledges the frames it hears, a dominant bit on the bus) only when the setting can.ack, off by default, asks for it;
 #   - its transmit queue has zero frames;
 #   - nothing in the program sends a frame with the CAN driver.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

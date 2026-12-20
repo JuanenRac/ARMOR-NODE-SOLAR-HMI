@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the battery notices of the server: reading the answer, what is left out, the counting of what calls for a look, and the words in the eight languages.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

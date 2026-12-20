@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests: the spoken orders of the screen against the real file main/voice_config.json - its closed grammar, the match of what was heard, the sentences of
 // the spoken alarms in the eight languages and the repeats. No recording, no recogniser, no loudspeaker: what the board would hear is fed in as text.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <cstdio>
 #include <fstream>

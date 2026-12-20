@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen reads of the battery notices the server keeps: the answer of GET /api/v1/panel/solar/notices (the battery alarms whose cause has not ended, the most
 // serious first, at most 32, with how many there are and how many are not listed), and the words that tell one. Read only: nothing here acknowledges or silences a notice. Nothing here draws.
 // A notice the server says is `silenced` or `known` is shown quietly (no colour of alarm); one that is `new` is the one a person should look at.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

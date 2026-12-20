@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - what a battery says of itself: the total of its coulomb counter, the console of its bootloader, its serial number and the chip those tell.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "check.hpp"
 #include "battery_info.hpp"
 

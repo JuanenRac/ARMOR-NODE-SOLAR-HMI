@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - a simulated port with simulated batteries and inverters at the end of it, for the tests and the screen simulator of the checker.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // SimLine is a `tester::Line` that answers what is written to it as the document of each protocol says, from a scenario (a battery that is good, one with a cell out, one with a fault
 // word ...), and can have the faults of a real line switched on: silence, noise before the reply, a bit flipped in the checksum, a reply cut short, bytes handed over a few at a time.

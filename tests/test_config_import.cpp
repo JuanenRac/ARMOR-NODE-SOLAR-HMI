@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - settings exported to the card taken back: which folders are offered, what a file would change (values before and after, only the names of the
 // passwords), when a restart is needed, the token that ties a preview to its apply, and what a browser may send.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <algorithm>
 #include <cstdio>
 #include <iterator>

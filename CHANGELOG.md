@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+- The name and e-mail of the author are now in the file headers and at the start of the README.
+
 - **The serial numbers of the batteries are always shown** on the detail page of each battery (ARMOR-SERVER always sends them).
 
 - **A fault of a battery's electronics stays loud on the screen** when its battery is silenced, as in ARMOR-STUDIO and the phones.

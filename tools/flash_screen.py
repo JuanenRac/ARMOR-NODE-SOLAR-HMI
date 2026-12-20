@@ -8,7 +8,7 @@ v3.x is rev3), and writes only the application image at 0x20000: the settings of
 (the first flash of a board, or a change from another firmware).
 The build is the one of the panel of the screen (--panel, new by default) and, with --wifi, the one that carries Wi-Fi.
 Nothing is built here. Needs `gh` (signed in) and esptool 5 (`python -m esptool`). The downloaded files are removed at the end.
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 from __future__ import annotations
 

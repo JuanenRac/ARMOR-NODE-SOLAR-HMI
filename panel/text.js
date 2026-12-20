@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the words of the web pages, in the eight languages of the ecosystem, in the order of LANGUAGES. tests/check_panel.py checks that none is missing.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 'use strict';
 
 const LANGUAGES = ['en', 'es', 'de', 'fr', 'it', 'ja', 'zh', 'pt'];

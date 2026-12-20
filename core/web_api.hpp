@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the web access of the screen: what the paths are, what the answers say and when there is memory enough to serve. No hardware: main/web_panel.cpp applies it.
 // The access is off until it is switched on at the screen or on the serial console, and a browser only changes settings while `web.edit` is on too. It is served over HTTPS (a certificate the screen makes for itself) and, while `web.http` is on, also over plain
 // HTTP with the very same paths, pages and rules; only for the networks of the house or the ones listed (core/admin_sources.hpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

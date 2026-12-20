@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen writes to and takes from the microSD card for itself: its settings and its log exported to a folder of the card, those settings read back
 // (core/config_import.hpp), and an update of the screen from an image kept on the card (with the same signature, board and version checks as an update from GitHub or from a browser).
 // NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

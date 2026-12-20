@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the thresholds (a settings file, never the code) and the evaluation that gives a verdict, a mark and the list of reasons.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // Verdict: GOOD, DOUBTFUL or BAD. Every reason carries the value measured and the limit it was held against. The marks are an engineering aid, not a guarantee: the same figures
 // say different things for different chemistries and loads, so the thresholds are a file that a person can change (`checker.json`, written with the defaults the first time).

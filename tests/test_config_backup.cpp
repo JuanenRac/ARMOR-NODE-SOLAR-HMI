@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the settings saved to a file and read back: round trip, no secret in clear, wrong passphrase, a changed file, and a file without secrets.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

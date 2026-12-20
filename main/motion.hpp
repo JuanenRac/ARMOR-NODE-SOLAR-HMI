@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - what moves on the pages: marks along a line of power, the rays of the sun, the bars and icons of the batteries. One timer moves all of them, from the clock and
 // not from when the page was drawn, so that a page drawn again with a new answer does not make them jump. Only what is on the page is held, only what is on the glass is moved, and
 // nothing runs while the picture is dark. What may move, and how fast, is core/flow_model.hpp.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 

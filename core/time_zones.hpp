@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the time zones the screen can be set to: the name the setup page shows and the rule the clock follows (a POSIX TZ string, with its own change to summer time).
 // A short list of the common ones, the same in every language (the names are the cities). Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

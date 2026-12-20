@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the session of the panel account in ARMOR-SERVER, the same one the other panel and the apps use: POST /api/v1/studio/session with the user and the password gives a
 // cookie that goes with every later request. A session that ended is opened again once. A sign-in the server refuses is not tried again at once: the wait doubles up to fifteen minutes, so
 // that a wrong password never locks the account by insisting. The HTTP itself is given by the caller.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <functional>

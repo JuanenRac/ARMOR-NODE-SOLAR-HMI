@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the words of the screen: every key in the eight languages, no key twice.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <set>
 #include <string>
 

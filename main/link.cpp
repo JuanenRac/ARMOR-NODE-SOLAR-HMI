@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the HTTP side of the reading link (see link.hpp). The one thing it writes is the order to a battery a person typed at the screen. Over https:// the server's certificate must be the one whose fingerprint was set, or be vouched for by the usual
 // certificate authorities (core/server_pin.hpp): it is never accepted unchecked. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "link.hpp"
 
 #include <algorithm>

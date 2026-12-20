@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the Wi-Fi coverage icon of the header and the figures of the Wi-Fi link on the About page: how many bars a signal is worth (the thresholds are a setting, not
 // code), which of the five states the icon is in, and the lines of the About page with the network, the address, the signal, the channel, the cuts and the last answer of the
 // server. Pure: nothing here asks the radio; the firmware samples it in a task of its own and hands the figures over. Tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

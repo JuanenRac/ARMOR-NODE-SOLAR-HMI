@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - an alarm told in full: what it is on (equipment, battery, cell), the value and the limit it passed, which node sends it and for how long the
 // screen has been seeing it. Nothing here draws.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <map>

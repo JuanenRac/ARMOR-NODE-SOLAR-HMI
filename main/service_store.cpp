@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - what the battery service mode keeps in flash (ESP-IDF, NVS). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "service_store.hpp"
 
 #include <vector>

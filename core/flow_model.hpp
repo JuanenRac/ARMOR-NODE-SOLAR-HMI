@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what may move on the screen, and how fast, worked out from one answer of the server. An animation never says more than the data: a power that is missing, a
 // reading that is old or a server that does not answer give no movement at all. Nothing here draws; tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstdint>

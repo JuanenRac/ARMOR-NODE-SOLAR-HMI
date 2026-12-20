@@ -1,3 +1,5 @@
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+// GPL-3.0-or-later - see LICENSE
 // The Wi-Fi coverage icon (the bars from the thresholds of the settings, its five states), the lines of the Wi-Fi link on the About page, the wait of the reading link after turns with no
 // answer, the wait of the radio before it joins again, and the settings that drive all of that (power save, 20 MHz, thresholds, the longest wait).
 #include <cstdint>

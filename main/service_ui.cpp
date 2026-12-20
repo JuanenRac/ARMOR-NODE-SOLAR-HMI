@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery service mode on the glass (LVGL 9, 1024 x 600). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "service_ui.hpp"
 
 #include <algorithm>

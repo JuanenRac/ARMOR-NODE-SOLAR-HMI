@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the look for a newer release on GitHub, once a day, and the installation a person asks for by a touch. The look only says that there is one (the settings page shows
 // it); nothing is installed without the touch, and an image is installed only if core/update_policy.hpp accepts it (signed with the key of the releases, for this board, newer).
 // NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

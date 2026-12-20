@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what a signed-in browser may change: the same settings as the screen and the console, with the same checks (core/panel_console.hpp). A secret is never given
 // back, only whether it is set. Nothing changes while `web.edit` is off, and a change is taken as a whole or not at all. No hardware: main/web_panel.cpp sends and receives these.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

@@ -2,7 +2,7 @@
 // vertical scale (so that a cell that drifts away is seen against the others, as in ARMOR-STUDIO), each with its latest, lowest and highest voltage, and one more for the temperature of the
 // battery (the server records no temperature for each cell). A cell whose latest voltage is outside the limits of the screen is a fault of that cell. Nothing here draws.
 // A gap in the readings is a gap in the line: a value is only worked out between two real samples that are close in time, never beyond the first or the last one.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <array>

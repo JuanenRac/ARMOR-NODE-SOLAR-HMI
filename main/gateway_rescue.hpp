@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - opens a temporary rescue Wi-Fi network when a fixed address leaves the screen with no gateway, and closes it when the gateway answers again. The rules are
 // core/gateway_rescue.hpp's, tested on a computer. Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

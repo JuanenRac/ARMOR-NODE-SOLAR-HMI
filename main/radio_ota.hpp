@@ -2,7 +2,7 @@
 // the microSD card (folder /armor-radio) and the signed card that names it (core/radio_update.hpp). The screen carries no image of the C6. Nothing is offered unless the signature of the card
 // verifies with the key of the A.R.M.O.R. firmware releases and its version is newer than the one the C6 runs; the image is proved again before the link is used. When the C6 has it set to
 // start, the screen restarts (which resets the C6). Only in the Wi-Fi build; elsewhere start() says "not_available". NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

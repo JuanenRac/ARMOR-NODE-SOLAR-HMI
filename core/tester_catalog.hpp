@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the checker: the makes and models a person can choose, the protocol each one speaks and where that protocol comes from.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A table of constants: it stays in flash and costs no RAM. NO entry has been read from a real unit by the checker; the source says what the reader was written from. A model that
 // is not here may still answer to the protocol of its family.

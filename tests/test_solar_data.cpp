@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - reading the server's answer: what is there, what is missing, what is refused.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 
 #include "check.hpp"

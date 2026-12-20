@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the last kilobytes of the log, so that the web pages can show what the serial console would. A password that a line carries (the one of the rescue network is
 // written on the console on purpose) is never given to a browser. Pure: tested on a computer; main/log_buffer.cpp feeds it.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

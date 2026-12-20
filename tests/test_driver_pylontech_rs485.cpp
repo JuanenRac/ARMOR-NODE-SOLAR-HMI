@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the Pylontech RS485 driver against a simulated stack: the analogue values of a master and of batteries at their own addresses, the limits, the
 // parameters, the maker, the serial numbers and the alarms of every module, the answers that are spoiled, refused or missing, the questions given up on and a fuzz run with a fixed seed.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 #include <functional>
 #include <string>

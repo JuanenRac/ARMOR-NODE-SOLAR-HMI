@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - handing the orders of the battery service mode kept by the screen to ARMOR-SERVER (POST /api/v1/panel/solar/service), one at a time and in their order. What each answer means: taken,
 // to be tried again later (no answer, not signed in, too many, the server has a fault, the option off) or refused; an order that is still refused after many tries is let go so that it cannot hold the
 // rest for ever. Pure: tested on a computer (tests/test_service_delivery.cpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

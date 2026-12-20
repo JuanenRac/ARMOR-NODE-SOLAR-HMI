@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what to do at start with what the core dump partition holds. A board can come with other data there (its first firmware used that part of the flash), which is
 // reported as a core dump of an impossible size at every start. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <cstdio>

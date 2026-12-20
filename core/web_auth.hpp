@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - signing in to the web access: one account, written at the screen or on the serial console (never over the web, and there is no account to start with), sessions
 // that end when idle, and a growing wait after wrong passwords. The rules are those of the field nodes (core/auth.hpp). No hardware: the password hash and the random token are given.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstdint>
 #include <string>

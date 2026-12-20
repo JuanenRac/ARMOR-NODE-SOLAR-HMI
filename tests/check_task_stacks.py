@@ -3,7 +3,7 @@
 #   - every task the firmware creates is in TASKS below, in the memory said there (a new task is a decision, not an accident);
 #   - a task with its stack in the external RAM is in a file that never touches the flash;
 #   - the settings that send the big allocations to the external RAM are still set.
-# Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 from __future__ import annotations
 
 import re

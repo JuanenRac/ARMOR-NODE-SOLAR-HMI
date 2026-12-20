@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the clock view and the moving marks of the web access are drawn from: the same rules as the screen (core/flow_model.hpp), so a mark
 // moves in a browser only when it would move on the glass. A period of 0 is a mark that stands still. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 #include <string_view>

@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the battery and inverter checker: the closed lists of what it may send, per protocol. Everything that goes out of a port passes this gate first.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // READ ONLY, strictly. A request is let through only when it is exactly one of the reading requests of its protocol; a command that writes, controls, resets, logs in ("login debug"
 // of a Pylontech console included) or is not on the list is refused, and the session stops. CAN and VE.Direct send nothing at all.

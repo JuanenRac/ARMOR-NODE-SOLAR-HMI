@@ -3,7 +3,7 @@
 // every guard (its two switches, the account, the PIN, the closed list, the signature of the order and the audit); this only follows it and says honestly what is known.
 // A request that may have changed the battery is never repeated, and an answer that did not come after the second step is "unknown", never "done" nor "not done".
 // No hardware and no network here: main/link.cpp makes the requests this asks for. Not thread safe: the caller holds its own lock.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

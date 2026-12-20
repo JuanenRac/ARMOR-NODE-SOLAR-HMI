@@ -3,7 +3,7 @@
 // and the arithmetic of the bar charts of that page. Nothing here draws.
 // A figure the server says is `null` (nobody reported it) is not there: it is never a zero and never a bar. The grid import is the server's ESTIMATE (the inverters do not measure the
 // grid), and the page says so.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <array>

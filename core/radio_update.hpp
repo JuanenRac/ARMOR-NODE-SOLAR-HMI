@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - the update of the firmware of the radio chip (ESP32-C6) from the screen, over the same SDIO link it uses for the Wi-Fi: whether the screen warns and offers it,
 // the proof of the image before a single byte is sent, and the steps of the update itself against a link that can be a double in the tests. Nothing here starts by itself: a person asks
 // for it, on the glass or in the web pages, and confirms it. Pure: tested on a computer.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // The screen carries no image of the C6. A newer one is put on the microSD card by the person who looks after the screen: the folder /armor-radio holds the image and its card
 // (radio-c6.json), which names the image, its size, its SHA-256 and its version and carries the Ed25519 signature, with the key of the A.R.M.O.R. firmware releases (core/fw_trust.hpp),

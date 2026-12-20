@@ -4,7 +4,7 @@
 The build calls it at configure time (main/CMakeLists.txt): `pack_panel.py <out-dir> <file>...` writes <out-dir>/<file name>.gz for each file. The web server sends them as they are with
 `Content-Encoding: gzip`. `--check` packs the files of panel/ into a temporary place and fails when one does not unpack to its original or the bytes change from one run to the next.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 from __future__ import annotations
 

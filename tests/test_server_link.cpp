@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the reading link to the server, against the made-up installation: the list and each battery, cuts, refusals and answers that cannot be read.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <map>
 #include <string>
 #include <vector>

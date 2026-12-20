@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - what is read of the board for the web pages (core/web_board.hpp) and the core dump of the last crash. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 

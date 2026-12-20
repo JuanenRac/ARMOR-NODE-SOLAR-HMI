@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - preparing a firmware update: the description is taken whole or not at all, "unknown" never passes, and the code has no way to send anything.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <fstream>
 #include <iterator>
 #include <string>

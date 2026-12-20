@@ -2,7 +2,7 @@
 // correction M, no library: the panel works with no Internet and its policy loads nothing from elsewhere) and the drawing of the sheets for a 203 dpi thermal printer: 150 x 100 mm,
 // six labels of 50 x 50 mm, every length a whole number of printer dots. Pure: it builds descriptions of SVG elements that app.js turns into nodes; tests/test_labels.js runs it with node.
 // The build joins text.js, this file and app.js into the one script the page loads (main/CMakeLists.txt).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 'use strict';
 
 const LABELS = (() => {

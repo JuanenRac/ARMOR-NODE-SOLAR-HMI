@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the settings and the log exported to the microSD card, and an update of the screen from the card (see sd_tools.hpp). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "sd_tools.hpp"
 
 #include <dirent.h>

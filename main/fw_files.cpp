@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the firmware files of the microSD card (see fw_files.hpp). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "fw_files.hpp"
 
 #include <dirent.h>

@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the battery labels of the web access (panel/labels.js), run with node by tests/check_labels.py: the code of the QR against the vectors core/battery_code.hpp
 // is tested with, the parts of the QR encoder against published values, every symbol it makes read back by a reader written here on its own (format, version, unmasking, the
 // Reed-Solomon syndromes of every block, the data), the symbols of tests/qr_vectors.json module by module, and the sheets in whole printer dots.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 'use strict';
 
 const fs = require('fs');

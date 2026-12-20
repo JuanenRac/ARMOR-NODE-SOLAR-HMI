@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the history of one battery stack or inverter for the web access: the same answer the screen draws its charts from (core/history_data.hpp), written as
 // points of numbers, with null where a value is missing (a gap stays a gap in the browser too). It only writes; asking the server is the link's job.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

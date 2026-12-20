@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - what the pages of the screen list, worked out from one answer of the server: the alarms to show and how numbers are written. Nothing here draws.
 // A value that is missing is written "--", never as a zero.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the history of a stack as the screen reads it from the server: the shape of GET /api/v1/panel/solar/history, the figures Studio derives from it, the
 // cuts and answers that cannot be read, and the path and the reading of the link.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <map>
 #include <string>

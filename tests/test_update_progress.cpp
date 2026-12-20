@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - how far an update has gone: the percentage only when the size is known.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "check.hpp"
 #include "update_progress.hpp"
 

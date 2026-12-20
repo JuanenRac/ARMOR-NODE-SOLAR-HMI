@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the task that moves the radio to the backup network and back (core/wifi_fallback.hpp). Only in the images with Wi-Fi. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

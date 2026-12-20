@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the file manager of the web access over the microSD card (main/web_files.cpp). The caller has already asked for a signed-in browser with changes from the web
 // switched on, also to read. NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <string>
 

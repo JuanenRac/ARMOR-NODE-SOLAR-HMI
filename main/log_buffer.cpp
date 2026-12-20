@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the last kilobytes of the log (see log_buffer.hpp). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "log_buffer.hpp"
 
 #include <cstdarg>

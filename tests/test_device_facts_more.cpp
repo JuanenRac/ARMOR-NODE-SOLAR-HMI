@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the rows of a device's detail page for what the server tells besides the figures: the event a module last logged, the lists, the system a stack
 // says of itself, the second panel input, the energy, the ratings and defaults, the battery management system of an inverter and its parallel units, and the limit of rows.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <string>
 #include <string_view>
 

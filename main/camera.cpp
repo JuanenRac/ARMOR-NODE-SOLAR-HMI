@@ -2,7 +2,7 @@
 // exposure kept by this code (the ISP's own control loop and its colour pipeline are not used: a QR needs neither), quirc to read the codes. NOT VERIFIED ON A BOARD.
 // The sensor's SCCB is the I2C bus the touch panel already uses (pins 7 and 8): the handle of that bus is shared, no second driver is made on the same pins. The board has no
 // reset or power-down pin for the sensor. The register values are those of the maker's examples (main/ov02c10_tables.h, Apache-2.0).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "camera.hpp"
 
 #include <atomic>

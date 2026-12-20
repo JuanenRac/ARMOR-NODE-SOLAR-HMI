@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen keeps in flash: the server and the account it reads with, the language, the Wi-Fi network, the two switches (reading the server, updating) and the
 // record of the PIN. Everything starts empty and off. Written as one JSON document; its passwords and the salt and hash of the PIN are sealed by the board (core/secret_seal.hpp) before it
 // is stored. A document that cannot be read gives the empty settings, never half of them.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <array>
 #include <cstddef>

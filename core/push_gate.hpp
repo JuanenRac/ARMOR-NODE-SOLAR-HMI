@@ -4,7 +4,7 @@
 // sign-in, as the factory reset). The image is then installed by the very path of an image sent by a browser (main/ota.cpp install_upload): the signature of the manifest by the key of the
 // releases (Ed25519), the SHA-256 of what was written, this program, this board and a newer version; it goes to the OTHER application slot, nothing is set to start unless all of them hold, and
 // the new image is on probation until the screen is up (core/update_confirm.hpp), going back to the previous slot when it is not. Pure: tested on a computer (tests/test_push_gate.cpp).
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

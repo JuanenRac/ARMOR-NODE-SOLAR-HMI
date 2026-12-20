@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - silencing a battery notice from the screen, or letting it alert again (POST /api/v1/panel/solar/notices/silence of ARMOR-SERVER). Only the announcements of the
 // server change: the alarm is still raised, kept and shown. The screen offers it only with its setting `alerts.silence` on (off by default), asks first, and takes the PIN of the panel
 // account each time; the server checks that PIN and its own switch. The order is sent once and the PIN is wiped as soon as it has left. Pure: tests/test_notice_silence.cpp.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <string>

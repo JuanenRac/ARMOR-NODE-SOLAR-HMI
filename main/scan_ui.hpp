@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - the view that reads the QR of a battery label with the front camera (LVGL 9, 1024 x 600): the picture of the camera turned left to right (it looks at the
 // person), the lines to aim, the time left, what the last code was, and Cancel. A label of a battery the screen shows closes the view and opens the page of that battery.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // It touches no board: the camera comes as functions (main/camera.cpp on the board, a made-up one in the screen simulator), and what a code means is core/scan_model.hpp.
 // The camera is asked to stop, and the memory of the view is given back, whenever the view is left. NOT VERIFIED ON A BOARD.

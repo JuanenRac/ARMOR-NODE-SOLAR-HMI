@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The list of spoken orders and spoken alarms (main/voice_config.json) against the screen: the grammar covers every order, the spoken phrases exist in the eight languages.
 
-Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 """
 import copy
 import json

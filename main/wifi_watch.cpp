@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the backup Wi-Fi network (see wifi_watch.hpp; the rules are core/wifi_fallback.hpp's, tested on a computer). NOT VERIFIED ON A BOARD.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "wifi_watch.hpp"
 
 #include <atomic>

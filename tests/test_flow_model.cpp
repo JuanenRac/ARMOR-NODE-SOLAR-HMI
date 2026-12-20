@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI host tests - what may move on the screen: nothing without a fresh figure, the direction and the speed of the real power, and the setting of the animations.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cmath>
 #include <limits>
 

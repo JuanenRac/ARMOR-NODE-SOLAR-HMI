@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - what the screen reads of the installation of the energy accounting (GET /api/v1/energy/topology, the answer Studio reads): which inverters are heard by which
 // paths, which battery sources make up each group and with which inverters it works, what is heard and belongs to nothing, and what a person should look at. Read only: declaring it
 // stays in Studio. The serial numbers the answer carries are never kept.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
 #include <cstdint>

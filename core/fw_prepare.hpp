@@ -1,7 +1,7 @@
 // ARMOR-NODE-SOLAR-HMI - preparing a firmware update of a battery or an inverter WITHOUT SENDING ANYTHING: the description that comes with a file (<name>.armor-fw.json), what is
 // installed, whether the file fits the equipment and the line of the record. The same format and the same checks as ARMOR-STUDIO. There is nothing here, and nothing in the screen,
 // that sends a firmware file to a battery, an inverter, a node or the server. No hardware.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cmath>
 #include <cstddef>

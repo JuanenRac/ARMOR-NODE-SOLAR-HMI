@@ -1,6 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI - a fixed address that is wrong: the rules by which the screen opens a temporary rescue Wi-Fi network so that the address can be corrected, and closes it again.
 // No hardware. Nothing here has run on a board.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 //
 // A fixed address counts as an address whether or not it is any good, so a screen whose gateway moved or whose address was mistyped can only be reached again by cable or by erasing it. With
 // rescue.on (off by default), a fixed address on the cable or on the Wi-Fi, and the image with the radio, the screen looks every few seconds whether anything on its network answers it: a ping to

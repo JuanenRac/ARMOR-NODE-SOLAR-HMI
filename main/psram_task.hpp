@@ -6,7 +6,7 @@
 //     cannot be read, and a task that did it from such a stack would stop the chip), and
 //   - hands no buffer of its stack to DMA or to an interrupt handler.
 // Without external RAM, or with it full, the task is made the usual way on an internal stack and the log says so.
-// Copyright (C) 2026 JuanenRac (Electro Hobby 3D). GPL-3.0-or-later.
+// Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <atomic>
 #include <cstdint>
