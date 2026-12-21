@@ -19,11 +19,13 @@
 #include "esp_partition.h"
 #include "esp_heap_caps.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mbedtls/sha256.h"
 #include "sdkconfig.h"
+#include "ota_pacing.hpp"
 #include "release_check.hpp"
 #include "server_pin.hpp"
 #include "slot_trust.hpp"
@@ -68,6 +70,31 @@ RTC_NOINIT_ATTR std::uint32_t g_stalled_mark;   // kept over the restart the wat
 std::uint32_t now_ms() { return static_cast<std::uint32_t>(esp_timer_get_time() / 1000); }
 void moved() { g_moved_ms.store(now_ms()); }
 
+// ---- the breadcrumb and the pace of the writing (core/ota_pacing.hpp) ----
+// The last step and byte of an install, in memory that a restart without power loss keeps: when the chip is reset by a hardware watchdog nothing else is left to say where it was.
+RTC_NOINIT_ATTR ota_pacing::Crumb g_crumb;
+std::string g_trace;   // what the crumb of the run before said, read once at the start
+std::atomic<std::uint32_t> g_install_began_ms{0};
+
+struct ChipHooks : ota_pacing::Hooks {
+  void delay_ticks(std::uint32_t ticks) override { vTaskDelay(ticks); }
+  void feed() override {
+    // the watchdog of the task, when this task is watched; the one of the chip is served by the idle tasks, which the delay above lets run
+    if (esp_task_wdt_status(nullptr) == ESP_OK) esp_task_wdt_reset();
+  }
+  void mark(ota_pacing::Step step, std::uint32_t bytes, std::uint32_t blocks) override {
+    g_crumb = ota_pacing::make_crumb(step, bytes, blocks, static_cast<std::uint32_t>(now_ms() - g_install_began_ms.load()));
+  }
+};
+
+ota_pacing::Settings pace_settings() {
+  ota_pacing::Settings settings;
+  settings.block_bytes = ota_pacing::clamp_block(CONFIG_SOLAR_OTA_BLOCK_BYTES);
+  settings.pause_ms = static_cast<std::uint32_t>(CONFIG_SOLAR_OTA_PAUSE_MS);
+  settings.tick_hz = static_cast<std::uint32_t>(configTICK_RATE_HZ);
+  return settings;
+}
+
 // Where an install is and what memory is left, in the log: what a serial capture of a failed update needs.
 void note(const char* where) {
   ESP_LOGI(TAG, "update: %s | %u bytes | internal free %u, largest %u, largest DMA %u | stack left %u", where, static_cast<unsigned>(g_done.load()),
@@ -109,6 +136,7 @@ struct Tracked {
     g_total.store(0);
     g_phase.store(static_cast<int>(update_progress::Phase::kDownload));
     g_started_ms.store(now_ms());
+    g_install_began_ms.store(now_ms());
     moved();
     if (g_watch == nullptr) {
       esp_timer_create_args_t args{};
@@ -119,7 +147,8 @@ struct Tracked {
     if (g_watch != nullptr) esp_timer_start_periodic(g_watch, 1000 * 1000);
   }
   ~Tracked() {
-    if (g_given_up.load()) return;   // the watch goes on to the restart
+    if (g_given_up.load()) return;   // the watch goes on to the restart; its crumb stays
+    g_crumb = ota_pacing::Crumb{};   // the install ended by itself (well or with a reason): nothing to tell at the next start
     if (g_watch != nullptr) esp_timer_stop(g_watch);
     g_phase.store(static_cast<int>(update_progress::Phase::kIdle));
   }
@@ -363,29 +392,31 @@ std::string install(const std::string& url) {
     esp_http_client_cleanup(client);
     return "ota_begin";
   }
-  std::unique_ptr<char[]> chunk(new char[kChunk]);
+  ChipHooks hooks;
+  ota_pacing::Pacer pacer(hooks, pace_settings());
+  std::unique_ptr<char[]> chunk(new char[pacer.block()]);
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
-  std::size_t total = 0;
-  std::string error;
-  while (true) {
-    const int got = esp_http_client_read(client, chunk.get(), static_cast<int>(kChunk));
-    if (got < 0) { error = "cut"; break; }
-    if (got == 0) {
-      if (!esp_http_client_is_complete_data_received(client)) error = "cut";
-      break;
-    }
-    total += static_cast<std::size_t>(got);
-    if (total > target->size) { error = "too_big"; break; }
-    mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(chunk.get()), static_cast<std::size_t>(got));
-    if (esp_ota_write(handle, chunk.get(), static_cast<std::size_t>(got)) != ESP_OK) { error = "ota_write"; break; }
-    g_done.store(static_cast<std::uint32_t>(total));
-    moved();
-    if (total / (256u * 1024u) != (total - static_cast<std::size_t>(got)) / (256u * 1024u)) note("download");
-    if (g_given_up.load()) { error = "stalled"; break; }
-    vTaskDelay(1);   // the screen and the touch get their turn between two pieces
-  }
+  std::size_t written = 0;
+  // Each block: read, hash, write, then the pause and the feed of the pacer (a processor given away for CONFIG_SOLAR_OTA_PAUSE_MS, so that the flash, which stops the caches while it
+  // erases and writes, is not worked back to back with the radio and the screen).
+  const ota_pacing::Outcome outcome = ota_pacing::pump(
+      pacer, chunk.get(), target->size,
+      [&](char* at, std::size_t size) { return esp_http_client_read(client, at, static_cast<int>(size)); },
+      [&](const char* at, std::size_t size) {
+        mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(at), size);
+        if (esp_ota_write(handle, at, size) != ESP_OK) return false;
+        const std::size_t before = written;
+        written += size;
+        g_done.store(static_cast<std::uint32_t>(written));
+        moved();
+        if (written / (256u * 1024u) != before / (256u * 1024u)) note("download");
+        return true;
+      },
+      [&] { return g_given_up.load(); }, [&] { return esp_http_client_is_complete_data_received(client); });
+  std::string error = outcome.error;
+  if (error.empty()) pacer.verifying(outcome.total);
   unsigned char digest[32];
   mbedtls_sha256_finish(&sha, digest);
   mbedtls_sha256_free(&sha);
@@ -395,7 +426,9 @@ std::string install(const std::string& url) {
     spoil(target);
     return error;
   }
-  return accept(target, handle, digest, facts, false);
+  const std::string verdict = accept(target, handle, digest, facts, false);
+  if (verdict.empty()) pacer.done(outcome.total);
+  return verdict;
 }
 
 std::string install_upload(std::size_t length, const std::string& signature, const Receive& receive) {
@@ -415,14 +448,19 @@ std::string install_upload(std::size_t length, const std::string& signature, con
   g_total.store(static_cast<std::uint32_t>(length));
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
-  std::unique_ptr<char[]> chunk(new char[kChunk]);
+  ChipHooks hooks;
+  ota_pacing::Pacer pacer(hooks, pace_settings());
+  const std::size_t block = pacer.block();
+  std::unique_ptr<char[]> chunk(new char[block]);
   mbedtls_sha256_context sha;
   mbedtls_sha256_init(&sha);
   mbedtls_sha256_starts(&sha, 0);
   std::size_t total = 0;
   std::string error;
+  pacer.begin();
   while (total < length) {
-    const int got = receive(chunk.get(), std::min(kChunk, length - total));
+    pacer.reading(total);
+    const int got = receive(chunk.get(), std::min(block, length - total));
     if (got < 0) { error = got == kSlow ? "stalled" : "cut"; break; }
     if (got == 0) {
       if (g_given_up.load()) { error = "stalled"; break; }
@@ -430,13 +468,15 @@ std::string install_upload(std::size_t length, const std::string& signature, con
     }
     if (total == 0 && static_cast<unsigned char>(chunk[0]) != 0xE9) { error = "image_invalid"; break; }   // the first byte of an image of this chip
     mbedtls_sha256_update(&sha, reinterpret_cast<const unsigned char*>(chunk.get()), static_cast<std::size_t>(got));
+    pacer.writing(total + static_cast<std::size_t>(got));
     if (esp_ota_write(handle, chunk.get(), static_cast<std::size_t>(got)) != ESP_OK) { error = "ota_write"; break; }
     total += static_cast<std::size_t>(got);
     g_done.store(static_cast<std::uint32_t>(total));
     moved();
     if (g_given_up.load()) { error = "stalled"; break; }
-    vTaskDelay(1);
+    pacer.written(total);
   }
+  if (error.empty()) pacer.verifying(total);
   unsigned char digest[32];
   mbedtls_sha256_finish(&sha, digest);
   mbedtls_sha256_free(&sha);
@@ -445,7 +485,9 @@ std::string install_upload(std::size_t length, const std::string& signature, con
     spoil(target);
     return error;
   }
-  return accept(target, handle, digest, facts, true);
+  const std::string verdict = accept(target, handle, digest, facts, true);
+  if (verdict.empty()) pacer.done(total);
+  return verdict;
 }
 
 update_progress::Progress progress() {
@@ -457,6 +499,17 @@ bool last_install_stalled() {
   g_stalled_mark = 0;
   return stalled;
 }
+
+void report_install_trace() {
+  const ota_pacing::Crumb crumb = g_crumb;
+  g_crumb = ota_pacing::Crumb{};
+  const esp_reset_reason_t reason = esp_reset_reason();
+  if (reason == ESP_RST_POWERON || !ota_pacing::interrupted(crumb)) return;
+  g_trace = ota_pacing::describe(crumb);
+  ESP_LOGE(TAG, "the run before: %s (reset reason %d)", g_trace.c_str(), static_cast<int>(reason));
+}
+
+std::string install_trace() { return g_trace; }
 
 std::string board() { return board_name(kRevision3, kOldPanel, kWifi); }
 
