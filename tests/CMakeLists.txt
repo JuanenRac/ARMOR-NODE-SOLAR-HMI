@@ -256,3 +256,11 @@ endforeach()
 add_executable(test_zones_faults test_zones_faults.cpp)
 target_include_directories(test_zones_faults PRIVATE "${CORE}")
 add_test(NAME test_zones_faults COMMAND test_zones_faults)
+# the networks that may use the web panel: the reading of an address and of a list, the default of the house, the edges of every private range and the lists that cannot be read
+add_executable(test_admin_sources test_admin_sources.cpp)
+target_include_directories(test_admin_sources PRIVATE "${CORE}")
+add_test(NAME test_admin_sources COMMAND test_admin_sources)
+# the sealing of the secrets kept in flash: the cipher against the vectors of RFC 8439, the refusal of every change of a sealed value, the secrets of a JSON document and the record of the key
+add_executable(test_secret_seal test_secret_seal.cpp)
+target_include_directories(test_secret_seal PRIVATE "${CORE}")
+add_test(NAME test_secret_seal COMMAND test_secret_seal)
