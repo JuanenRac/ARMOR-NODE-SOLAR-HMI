@@ -2649,6 +2649,10 @@ void page_batteries() {
     button(g_content, y > 8 ? 596 : 812, 8, 200, 48, word("bank_button"), kPanelHigh, on_open_bank, 0, Size::kSmall);
     y = 66;
   }
+  if (!g_state.snapshot.batteries.empty()) {   // the sockets the server lists, and how many answer now (as the top of the Batteries menu of Studio)
+    label(g_content, 16, 20, 560, word("sockets") + ": " + sockets_text(socket_count(g_state.snapshot.batteries)), Size::kSmall, kSoft);
+    y = std::max(y, 66);
+  }
   bool any = false;
   for (std::size_t b = 0; b < g_state.snapshot.batteries.size(); ++b) {
     const Battery& battery = g_state.snapshot.batteries[b];
