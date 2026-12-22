@@ -35,9 +35,9 @@
     {
       "id": "P01",
       "what": "Bank figures: sockets, batteries, cells, charge, capacity, energy, current, power, lowest and highest cell, spread, temperatures",
-      "status": "PARCIAL",
+      "status": "HECHO",
       "route": "GET /api/v1/panel/solar",
-      "reason": "The battery card shows charge, voltage, current, power, temperature, cells and spread; the time to full or empty (same rule as Studio) and, when the spread is above the limit, where the lowest and highest cell are; the sockets count is still missing.",
+      "reason": "The battery card shows charge, voltage, current, power, temperature, cells and spread; the time to full or empty (same rule as Studio) and, when the spread is above the limit, where the lowest and highest cell are; the sockets the server lists are counted at the top of the page (all live say one number, an old one says live / sockets); proven in host tests, not tried on the board.",
       "studio_files": [
         "src/BatteryBank.tsx",
         "src/solarTotals.ts",

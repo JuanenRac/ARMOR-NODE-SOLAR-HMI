@@ -14,6 +14,7 @@ All notable changes to this project are documented here.
 ### Changed
 
 - The name and e-mail of the author are now in the file headers and at the start of the README.
+- **The Batteries page says how many sockets the server lists,** and how many of them answer now ("3", or "2 / 3" when one is old), as the top of the Batteries menu of Studio does. The words are in the eight languages and the count is covered by host tests. Not tried on the board.
 
 - **The serial numbers of the batteries are always shown** on the detail page of each battery (ARMOR-SERVER always sends them).
 
