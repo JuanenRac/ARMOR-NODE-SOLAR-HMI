@@ -252,3 +252,7 @@ foreach(name test_driver_modbus test_driver_vedirect test_driver_pylontech_rs485
   target_include_directories(${name} PRIVATE "${CORE}")
   add_test(NAME ${name} COMMAND ${name})
 endforeach()
+# limits and failures of the time zones of the setup page (the table, the lookup of an unknown or spoiled id) and of the fault bits of a DALY battery management system (every bit, the level two that wins, the unassigned bits)
+add_executable(test_zones_faults test_zones_faults.cpp)
+target_include_directories(test_zones_faults PRIVATE "${CORE}")
+add_test(NAME test_zones_faults COMMAND test_zones_faults)
