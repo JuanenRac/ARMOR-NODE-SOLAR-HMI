@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.5] - Paced network update with a breadcrumb, fixes of the checker dates and many new host tests
+
 - **The date the inverter tells (QT) must be a day that exists:** 31 February, 31 April, 29 February of a year that is not a leap year and the like were taken as good dates and would have given the counters of the day, month and year a wrong key; they are refused now, leap years included. A host test covers the last day of each kind of month, leap years and the refused dates. Not tried on a board.
 
 - **The CI workflow tries a failed clone of the sibling repositories again:** the step that fetches the repositories the tests compare against retries each `git clone` and `git fetch` up to three times, with a longer pause each time, before the job fails, as the shared workflow template of ARMOR-COMMON now does. The workflow file is the one the template generates. No change to the firmware or the tests; nothing tried on a board.
