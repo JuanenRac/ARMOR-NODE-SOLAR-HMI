@@ -6,6 +6,10 @@ All notable changes to this project are documented here.
 
 - **The README tells the paced network update and the breadcrumb of its last step,** in the eight languages, and the sockets of the Batteries page, with the number of host tests (54). Not tried on a board.
 
+### Added
+
+- **More host checks of the screen words, the version comparison and the trust in the server, with no change of the firmware:** `tests/check_font_glyphs.py` now also checks that every row of the table of screen texts has its eight texts and that every key a screen asks for with `word("key")` (including the keys built from a prefix and a suffix) has a row, so a new text cannot reach the glass as a bare key. `test_release_check` covers `core/semver.hpp` directly (three and four numbers, the leading `v`, every kind of text that is not a plain release, the limit of six digits, which version is newer). `test_server_link` covers `core/server_pin.hpp` (the fingerprint made the stored way, compared in full, which trust each setting gives, and the scope that puts the context back to its safe state). The count of the test programs does not change.
+
 ### Fixed
 
 - **An update over Wi-Fi no longer works the flash back to back.** The download loop wrote 4 KB blocks with a single one-tick pause, and the chip was reset by its hardware watchdog about 1.3 MB into an update. After every block the loop now hands the processor over for a pause set in the build configuration (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms by default; the block size is `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 by default) and feeds the watchdog of its task. The same pace applies to an image uploaded from the web page. Not tried on a board: the cause is the most likely one from the code, not a proven one.

@@ -5,6 +5,7 @@
 
 #include "check.hpp"
 #include "release_check.hpp"
+#include "semver.hpp"
 #include "update_policy.hpp"
 
 using namespace armor::solarhmi;
@@ -159,5 +160,16 @@ int main() {
   CHECK(release_check::look_line(-1, "no_answer") == release_check::LookLine::kNever);
   CHECK(release_check::look_line(30, "") == release_check::LookLine::kOk);
   CHECK(release_check::look_line(30, "low_memory") == release_check::LookLine::kFailed);
+  // comparing versions: three or four numbers, an optional v, nothing else
+  {
+    namespace sv = armor::semver;
+    CHECK(sv::parse("0.8.1").ok && sv::parse("0.8.1").build == 0 && sv::parse("v0.8.1.7").ok && sv::parse("v0.8.1.7").build == 7 && sv::parse("v0.8.1.7").patch == 1);
+    for (const char* bad : {"", "v", "1", "1.2", "1.2.", "1.2.3.", ".1.2", "1..2", "1.2.3.4.5", "1.2.3-rc1", "1.2.3+b5", "a.b.c", "1.2.x", " 1.2.3", "1.2.3 ", "vv1.2.3", "1234567.0.0"}) CHECK(!sv::parse(bad).ok);
+    CHECK(sv::parse("999999.999999.999999.999999").ok);        // six digits are the most a number may have
+    CHECK(sv::is_newer("0.8.2", "0.8.1") && sv::is_newer("0.8.1.1", "0.8.1") && sv::is_newer("0.10.0", "0.9.9") && sv::is_newer("v1.0.0", "0.9.9.9"));
+    CHECK(!sv::is_newer("0.8.1", "0.8.1") && !sv::is_newer("0.8.1.0", "0.8.1") && !sv::is_newer("0.8.0", "0.8.1") && !sv::is_newer("0.7.9.9", "0.8.0"));
+    CHECK(!sv::is_newer("0.9.0-rc1", "0.8.0") && !sv::is_newer("0.9.0", "garbage") && !sv::is_newer("", ""));   // a pre-release or a version that is not one is never an update
+    CHECK(sv::less(sv::parse("0.8.1.9"), sv::parse("0.8.2")) && !sv::less(sv::parse("0.8.2"), sv::parse("0.8.2.0")));
+  }
   FINISH("release_check");
 }
