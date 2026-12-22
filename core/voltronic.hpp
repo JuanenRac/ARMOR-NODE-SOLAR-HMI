@@ -539,10 +539,16 @@ inline bool parse_qpiri(const std::string& text, Ratings& out) {
 
 // ---- QID, QVFW, QET: the serial number, the firmware and the energy the panels have made in all -------------------------------------------
 
-// QID answers the serial number: 8 to 20 digits (some units use letters too).
+// QID answers the serial number: 8 to 20 digits (some units use letters too, and some mask all but the last digits with asterisks: "**********0024").
 inline bool parse_qid(const std::string& text, std::string& serial) {
   if (text.size() < 8 || text.size() > 20) return false;
-  for (const char c : text) if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+  bool real_character = false;
+  for (const char c : text) {
+    if (c == '*') continue;
+    if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'))) return false;
+    real_character = true;
+  }
+  if (!real_character) return false;
   serial = text;
   return true;
 }
@@ -555,6 +561,14 @@ inline bool parse_qvfw(const std::string& text, std::string& firmware) {
   if (value.empty() || value.size() > 24) return false;
   for (const char c : value) if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '-' || c == '_')) return false;
   firmware = value;
+  return true;
+}
+
+// QMN answers the model name of the inverter, "VMIII-3000": 1 to 24 letters, digits, dashes, dots or underscores. The refusal "NAK" is not a name.
+inline bool parse_qmn(const std::string& text, std::string& model) {
+  if (text.empty() || text.size() > 24 || text == "NAK") return false;
+  for (const char c : text) if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '-' || c == '_')) return false;
+  model = text;
   return true;
 }
 
@@ -582,6 +596,7 @@ struct Bms {
 struct Extended {
   std::string day;                                  // the inverter's own date (QT), "20261128": the counters of the day, month and year are those of this date
   std::array<double, 7> energy_wh{-1, -1, -1, -1, -1, -1, -1};   // -1: not told
+  std::string model_name;                           // QMN: the model name the inverter gives, "" until it has said it
   bool has_flags = false, has_defaults = false, has_bms = false;
   std::vector<const char*> on, off;                 // the flags that are switched on and off (QFLAG)
   Ratings defaults;                                 // QDI: only the members a default has
