@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（53 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
+**诚实性检查 - 今天真正能运行的部分：** 屏幕已在真实电路板上运行（Guition JC1060P470C，ESP32-P4 搭配 ESP32-C6）：通过网线或 Wi-Fi 登录 ARMOR-SERVER，显示总量、带电芯的电池组和逆变器，设置、时钟、PIN 和更新检查都在屏幕上完成。逻辑和界面也在电脑上测试（54 个主机程序）。**已知限制：Wi-Fi 无线不稳定，尚未在电路板上安装过更新，对电池的唯一指令（清零计数器，默认关闭）只在测试替身上运行过，从未在电路板、服务器或电池上运行。**
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | 成熟度 | 可用 |
 | 角色 | A.R.M.O.R. 的太阳能触摸屏（家族：Clients，上级：ARMOR-SERVER） |
 | 技术栈 | C++17 核心与模拟器、CMake；Python 检查 |
-| 测试 | 53 个主机程序 |
+| 测试 | 54 个主机程序 |
 | 电路板 | Guition JC1060P470C（ESP32-P4 搭配 ESP32-C6，7 英寸 1024 x 600）；已在板上运行，Wi-Fi 有已知限制 |
 | 运行环境 | 装有 CMake、C++17 编译器和 Python 3.11+ 的电脑 |
 | 真实硬件上 | 已运行：界面、服务器连接、设置和更新检查 |
@@ -199,6 +199,8 @@ GPL-3.0-or-later - see LICENSE
 * 系统构成页（`view.topology`，默认关闭）：从能量流页面查看能源系统中各部分的归属关系，只读。未在电路板上试过。
 * 检测器的 RS-485 读数会说明电池有多少个电芯（`cell_count`，15 或 16 个均可），并且绝不编造电池没有给出的内容（型号、厂商、序列号、芯片）。仅用模拟设备做主机测试。
 * 电池页显示每组电池还需多长时间（充电时到充满，放电时到放空，按当前电流，规则与 ARMOR-STUDIO 相同）；电芯差异较大时还会指出电压最低和最高的模块与电芯。仅限主机测试。
+* 通过 Wi-Fi 更新时按节奏写入：每写完一个块，循环会暂停一段时间把处理器让给其他任务，并喂看门狗（构建配置中的 `CONFIG_SOLAR_OTA_PAUSE_MS`，默认 20 毫秒，以及 `CONFIG_SOLAR_OTA_BLOCK_BYTES`，默认 4096），从网页上传映像时也一样；最后一步、字节数和块数保存在不掉电重启时不会被清除的内存中，重启后显示在“关于”页和网页状态中。仅限使用缓慢或中断传输的主机测试；未在电路板上试过，它所应对的复位原因是根据代码得出的最可能原因，并未得到证实。
+* 电池页显示服务器列出的接口数量以及现在有多少在应答（“3”，有一个数据过旧时为“2 / 3”），与 ARMOR-STUDIO 电池菜单顶部一致。主机测试；未在电路板上试过。
 
 ## 🔒 安全与防护
 
@@ -258,6 +260,7 @@ python -I tools/armor_ci_validate.py
 | `test_service_delivery.cpp` | 交给服务器的服务模式指令 |
 | `test_screen_extras.cpp` | 语音指令、静音通知、电池组图表和系统构成页 |
 | `test_voice_orders.cpp` | 语音指令：语法、匹配和重复 |
+| `test_ota_pacing.cpp` | 写入闪存的更新节奏及其最后一步的记录 |
 
 ## 🏗️ 构建与发布
 

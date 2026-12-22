@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (53 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (54 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | Maturity | Functional |
 | Role | Solar touch screen of A.R.M.O.R. (family: Clients, parent: ARMOR-SERVER) |
 | Stack | C++17 core and simulator, CMake; Python checks |
-| Tests | 53 host programs |
+| Tests | 54 host programs |
 | Board | Guition JC1060P470C (ESP32-P4 with ESP32-C6, 7-inch 1024 x 600); runs on it, Wi-Fi with known limits |
 | Runs on | A computer with CMake, a C++17 compiler and Python 3.11+ |
 | On real hardware | It runs: the screens, the server link, the setup and the update check |
@@ -199,6 +199,8 @@ Captured on a test bench with made-up sample data and no real installation behin
 * Installation page (`view.topology`, off by default): what belongs to what in the energy installation, read only, from the energy flow page. Not tried on a board.
 * The RS-485 reading of the checker tells how many cells the battery has (`cell_count`, 15 or 16 alike) and makes up nothing the battery does not say (model, maker, serial number, chip). Host tests against simulated units only.
 * The batteries page says how long each bank lasts (to full while charging, to empty while discharging, at the current of now, with the rule of ARMOR-STUDIO) and, when the cells are far apart, which module and cell are the lowest and the highest. Host tests only.
+* An update over Wi-Fi writes at a pace: after every block the loop gives the processor to the other tasks for a pause and feeds the watchdog (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms by default, and `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 by default, both in the build configuration), the same for an image uploaded from the web page; and the last step, the bytes and the block count are kept in memory that a restart without power loss does not erase and are shown in About and in the web status after the restart. Host tests with a slow or cut transport only; not tried on a board, and the cause of the reset it answers is the most likely one from the code, not a proven one.
+* The batteries page says how many sockets the server lists and how many of them answer now ("3", or "2 / 3" when one is old), as the top of the Batteries menu of ARMOR-STUDIO does. Host tests; not tried on a board.
 
 ## 🔒 Security & Safety
 
@@ -258,6 +260,7 @@ python -I tools/armor_ci_validate.py
 | `test_service_delivery.cpp` | the orders of the service mode handed to the server |
 | `test_screen_extras.cpp` | the spoken order, silencing a notice, the charts of the bank and the installation page |
 | `test_voice_orders.cpp` | the spoken orders: grammar, match and repeats |
+| `test_ota_pacing.cpp` | the pace of an update written to the flash and the breadcrumb of its last step |
 
 ## 🏗️ Build & Release
 

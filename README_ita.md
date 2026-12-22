@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o successiva">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Linguaggio">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Test">
+  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Test">
   <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Versione">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturità">
 </p>
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (53 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (54 programmi host). **Limiti noti: la radio Wi-Fi è irregolare, non è ancora stato installato un aggiornamento sulla scheda e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | Maturità | Funzionale |
 | Ruolo | Schermo touch solare di A.R.M.O.R. (famiglia: Clients, genitore: ARMOR-SERVER) |
 | Tecnologia | Nucleo e simulatore in C++17, CMake; controlli in Python |
-| Test | 53 programmi host |
+| Test | 54 programmi host |
 | Scheda | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pollici, 1024 x 600); ci gira, Wi-Fi con limiti noti |
 | Gira su | Un computer con CMake, un compilatore C++17 e Python 3.11+ |
 | Su hardware reale | Funziona: schermate, collegamento al server, impostazioni e ricerca di aggiornamenti |
@@ -199,6 +199,8 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Pagina dell'impianto (`view.topology`, spenta di default): che cosa appartiene a che cosa nell'impianto di energia, in sola lettura, dalla pagina del flusso di energia. Non provato su una scheda.
 * La lettura RS-485 del verificatore dice quante celle ha la batteria (`cell_count`, 15 o 16 indifferentemente) e non inventa nulla di ciò che la batteria non dice (modello, produttore, numero di serie, chip). Solo test host con unità simulate.
 * La pagina delle batterie dice quanto manca a ogni banco (alla carica completa o allo scaricamento, con la corrente di adesso e la regola di ARMOR-STUDIO) e, quando le celle sono molto distanti, quali modulo e cella sono la più bassa e la più alta. Solo test host.
+* Un aggiornamento via Wi-Fi scrive con un ritmo: dopo ogni blocco il ciclo cede il processore alle altre attività con una pausa e alimenta il watchdog (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms per impostazione predefinita, e `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 per impostazione predefinita, entrambi nella configurazione di compilazione), lo stesso per un'immagine caricata dalla pagina web; e l'ultimo passo, i byte e il numero di blocchi restano in una memoria che un riavvio senza perdita di alimentazione non cancella e compaiono in Informazioni e nello stato web dopo il riavvio. Solo test host con un trasporto lento o interrotto; non provato su una scheda, e la causa del reset a cui risponde è la più probabile secondo il codice, non una provata.
+* La pagina delle batterie dice quante prese elenca il server e quante rispondono ora («3», o «2 / 3» quando una è vecchia), come la parte alta del menu Batterie di ARMOR-STUDIO. Test host; non provato su una scheda.
 
 ## 🔒 Sicurezza e protezione
 
@@ -258,6 +260,7 @@ python -I tools/armor_ci_validate.py
 | `test_service_delivery.cpp` | gli ordini della modalità di servizio consegnati al server |
 | `test_screen_extras.cpp` | l'ordine parlato, il silenziamento di un avviso, i grafici del banco e la pagina dell'impianto |
 | `test_voice_orders.cpp` | gli ordini parlati: grammatica, corrispondenza e ripetizioni |
+| `test_ota_pacing.cpp` | il ritmo di un aggiornamento scritto nella flash e la traccia del suo ultimo passo |
 
 ## 🏗️ Compilazione e rilascio
 
