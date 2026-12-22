@@ -200,6 +200,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 * A leitura RS-485 do verificador diz quantas células tem a bateria (`cell_count`, 15 ou 16 por igual) e não inventa nada que a bateria não diga (modelo, fabricante, número de série, chip). Apenas testes de host com unidades simuladas.
 * A página das baterias diz quanto falta a cada banco (até cheia ao carregar, até vazia ao descarregar, com a corrente de agora e a regra do ARMOR-STUDIO) e, quando as células estão muito afastadas, que módulo e célula são a mais baixa e a mais alta. Apenas testes de host.
 * Uma atualização por Wi-Fi escreve a um ritmo: depois de cada bloco o ciclo cede o processador às outras tarefas com uma pausa e alimenta o cão de guarda (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms por omissão, e `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 por omissão, ambos na configuração de compilação), o mesmo para uma imagem enviada pela página web; e o último passo, os bytes e o número de blocos ficam guardados numa memória que um reinício sem corte de energia não apaga e aparecem em Acerca de e no estado web depois do reinício. Apenas testes de host com um transporte lento ou cortado; não testado numa placa, e a causa do reinício a que responde é a mais provável segundo o código, não uma causa comprovada.
+* A página das baterias diz quantas tomadas o servidor lista e quantas respondem agora («3», ou «2 / 3» quando uma está desatualizada), como a parte de cima do menu Baterias do ARMOR-STUDIO. Testes de host; não testado numa placa.
 
 ## 🔒 Segurança e proteção
 

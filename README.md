@@ -200,6 +200,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 * The RS-485 reading of the checker tells how many cells the battery has (`cell_count`, 15 or 16 alike) and makes up nothing the battery does not say (model, maker, serial number, chip). Host tests against simulated units only.
 * The batteries page says how long each bank lasts (to full while charging, to empty while discharging, at the current of now, with the rule of ARMOR-STUDIO) and, when the cells are far apart, which module and cell are the lowest and the highest. Host tests only.
 * An update over Wi-Fi writes at a pace: after every block the loop gives the processor to the other tasks for a pause and feeds the watchdog (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms by default, and `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 by default, both in the build configuration), the same for an image uploaded from the web page; and the last step, the bytes and the block count are kept in memory that a restart without power loss does not erase and are shown in About and in the web status after the restart. Host tests with a slow or cut transport only; not tried on a board, and the cause of the reset it answers is the most likely one from the code, not a proven one.
+* The batteries page says how many sockets the server lists and how many of them answer now ("3", or "2 / 3" when one is old), as the top of the Batteries menu of ARMOR-STUDIO does. Host tests; not tried on a board.
 
 ## 🔒 Security & Safety
 
