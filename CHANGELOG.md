@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- **A host test for the limits and failures of the time zone table and of the fault bits of a DALY battery management system, with no change of the firmware:** the zone table has no id or label twice and every rule has an offset and both ends of a summer time change, an unknown, empty, spoiled or too long id falls back to the default zone, and every fault bit of the seven bytes tells its own name once (the level two of a pair wins over its level one, the spare bits tell nothing, a frame of all ones tells 34 protections). Host test only, not tried on a board.
+
 - **More host checks of the screen words, the version comparison and the trust in the server, with no change of the firmware:** `tests/check_font_glyphs.py` now also checks that every row of the table of screen texts has its eight texts and that every key a screen asks for with `word("key")` (including the keys built from a prefix and a suffix) has a row, so a new text cannot reach the glass as a bare key. `test_release_check` covers `core/semver.hpp` directly (three and four numbers, the leading `v`, every kind of text that is not a plain release, the limit of six digits, which version is newer). `test_server_link` covers `core/server_pin.hpp` (the fingerprint made the stored way, compared in full, which trust each setting gives, and the scope that puts the context back to its safe state). The count of the test programs does not change.
 
 ### Fixed
