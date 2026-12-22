@@ -274,5 +274,14 @@ int main() {
   CHECK(!parse_qid("**************", serial) && !parse_qid("*******", serial) && !parse_qid("*****-0024", serial) && serial == "92931701100510");
   CHECK(parse_qmn("VMIII-3000", model) && model == "VMIII-3000" && parse_qmn("MAX_6.2-kW", model) && model == "MAX_6.2-kW");
   CHECK(!parse_qmn("", model) && !parse_qmn("NAK", model) && !parse_qmn(std::string(25, 'x'), model) && !parse_qmn("VM III", model) && model == "MAX_6.2-kW");
+  // the date of QT: only a day that exists is taken (the last day of each month, leap years, February that has no 30th)
+  std::string day;
+  CHECK(parse_qt("20261128122606", day) && day == "20261128");
+  CHECK(parse_qt("20240229000000", day) && day == "20240229" && parse_qt("20000229000000", day) && day == "20000229");
+  CHECK(parse_qt("20261231235959", day) && day == "20261231" && parse_qt("20260430000000", day) && day == "20260430");
+  CHECK(!parse_qt("20260231000000", day) && !parse_qt("20260229000000", day) && !parse_qt("20240230000000", day) && !parse_qt("20260431000000", day));
+  CHECK(!parse_qt("20260631000000", day) && !parse_qt("20260931000000", day) && !parse_qt("20261131000000", day) && !parse_qt("20261232000000", day));
+  CHECK(!parse_qt("20260100000000", day) && !parse_qt("20260001000000", day) && !parse_qt("20261301000000", day) && !parse_qt("19991231000000", day));
+  CHECK(!parse_qt("2026112812260", day) && !parse_qt("2026112812260x", day) && day == "20260430");
   FINISH("test_voltronic_pi18");
 }
