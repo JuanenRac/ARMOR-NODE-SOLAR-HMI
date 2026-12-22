@@ -4363,11 +4363,11 @@ void draw_header() {
     const Reading charge = static_cast<double>(g_state.board_battery.percent);
     const std::uint32_t colour = g_state.board_battery.low ? kWarn : kOk;
     lv_obj_t* icon = lv_label_create(g_header);
-    lv_obj_set_pos(icon, 230, 16);
+    lv_obj_set_pos(icon, 224, 16);
     lv_obj_set_style_text_font(icon, &lv_font_montserrat_24, 0);
     lv_obj_set_style_text_color(icon, lv_color_hex(colour), 0);
     lv_label_set_text(icon, battery_symbol(charge));
-    label(g_header, 262, 17, 46, std::to_string(g_state.board_battery.percent) + "%", Size::kSmall, colour);
+    label(g_header, 254, 17, 56, std::to_string(g_state.board_battery.percent) + "%", Size::kSmall, colour);   // wide enough for "100%"
   }
   const bool online = g_state.link == Link::kOnline;
   // with the refresh icon the state of the link moves 44 pixels to the left, and the banner of old data gets that much narrower, so that nothing overlaps the coverage icon or the time
