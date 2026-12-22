@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The CI workflow tries a failed clone of the sibling repositories again:** the step that fetches the repositories the tests compare against retries each `git clone` and `git fetch` up to three times, with a longer pause each time, before the job fails, as the shared workflow template of ARMOR-COMMON now does. The workflow file is the one the template generates. No change to the firmware or the tests; nothing tried on a board.
+
 - The standard `build-test` launchers (`build-test.sh` and `build-test.bat`) are added, as in the other A.R.M.O.R. projects; they run the shared non-mutating workflow and leave the version, manifest and CHANGELOG unchanged.
 
 - **The README tells the paced network update and the breadcrumb of its last step,** in the eight languages, and the sockets of the Batteries page, with the number of host tests (54). Not tried on a board.
