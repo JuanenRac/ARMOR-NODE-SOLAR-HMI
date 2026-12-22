@@ -169,7 +169,10 @@ std::string uptime_text() {
 // The time running and, when the run before did not end as asked, how it ended.
 std::string uptime_and_end_text() {
   const std::string end = armor::solarhmi::crash::last_end();
-  return end.empty() ? uptime_text() : uptime_text() + ", last end: " + end;
+  const std::string trace = armor::solarhmi::ota::install_trace();
+  std::string text = end.empty() ? uptime_text() : uptime_text() + ", last end: " + end;
+  if (!trace.empty()) text += "; " + trace;
+  return text;
 }
 
 std::string memory_text() {
@@ -1033,7 +1036,8 @@ void start_screen() {
     std::vector<std::pair<std::string, std::string>> figures;
     figures.emplace_back("figure_uptime", uptime_text());
     const std::string end = armor::solarhmi::crash::last_end();
-    figures.emplace_back("figure_reset", end.empty() ? board.reset : end);
+    const std::string trace = armor::solarhmi::ota::install_trace();
+    figures.emplace_back("figure_reset", (end.empty() ? board.reset : end) + (trace.empty() ? std::string() : "; " + trace));
     figures.emplace_back("figure_internal", kib(board.internal_free) + " (min " + kib(board.internal_min) + ")");
     figures.emplace_back("figure_psram", kib(board.psram_free) + " / " + kib(board.psram_total));
     figures.emplace_back("figure_chip", board.chip);
@@ -1213,6 +1217,7 @@ extern "C" void app_main(void) {
   ESP_LOGI(TAG, "%s", g_chip.c_str());
   ESP_LOGI(TAG, "%s", memory_text().c_str());
   armor::solarhmi::crash::report_at_start();
+  armor::solarhmi::ota::report_install_trace();
   armor::solarhmi::ota::report_probation();
   if (!esp_psram_is_initialized()) ESP_LOGE(TAG, "no external RAM: the screen will not start");
 

@@ -35,6 +35,12 @@ std::string install_upload(std::size_t length, const std::string& signature, con
 // How far the install that is under way has gone (idle when none is). May be asked from any task: the screen draws it from its own.
 update_progress::Progress progress();
 
+// Reads, once at the start, the breadcrumb that an install left in the kept memory: when the run before ended inside an install (a restart without power loss) the last step and byte are
+// written to the log and kept for install_trace(). Call it early at the start, before any install.
+void report_install_trace();
+// "" or, after an install that ended in a restart, where it was ("update stopped at step write, 1310720 bytes, block 320, ..."): for the About page and the web status.
+std::string install_trace();
+
 // True once after a start that followed an install given up by the watch (core/update_progress.hpp).
 bool last_install_stalled();
 

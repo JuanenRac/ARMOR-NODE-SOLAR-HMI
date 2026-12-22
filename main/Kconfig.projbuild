@@ -246,6 +246,26 @@ menu "Solar screen: front camera (not verified on a board)"
 
 endmenu
 
+menu "Solar screen: writing an update to the flash (not verified on a board)"
+
+    config SOLAR_OTA_BLOCK_BYTES
+        int "Bytes written to the flash at a time while an update is downloaded or uploaded"
+        range 1024 16384
+        default 4096
+        help
+            A whole number of KiB (1024 to 16384; any other value falls back to 4096, one sector). Smaller blocks keep the flash from being busy for long in one go; larger ones are quicker.
+
+    config SOLAR_OTA_PAUSE_MS
+        int "Milliseconds of pause after each block of an update written to the flash"
+        range 0 200
+        default 20
+        help
+            Each erase and write of the flash stops the caches for a moment. Worked back to back with the Wi-Fi link to the ESP32-C6 and the drawing of the screen they left the chip
+            reset by its hardware watchdog about 1.3 MB into a download. The pause hands the processor to the other tasks and the watchdog is fed after every block. 0: one tick
+            only. A 2 MB image takes about ten seconds more with 20 ms.
+
+endmenu
+
 menu "Solar screen: copying a firmware slot (not verified on a board)"
 
     config SOLAR_SLOT_COPY_PAUSE_MS
