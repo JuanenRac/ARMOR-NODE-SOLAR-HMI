@@ -268,5 +268,11 @@ int main() {
   faults_and_warnings();
   pi17_dialect();
   fuzz_with_a_fixed_seed();
+  // the serial number that some units mask with asterisks, and the model name of QMN
+  std::string serial, model;
+  CHECK(parse_qid("**********0024", serial) && serial == "**********0024" && parse_qid("92931701100510", serial) && serial == "92931701100510");
+  CHECK(!parse_qid("**************", serial) && !parse_qid("*******", serial) && !parse_qid("*****-0024", serial) && serial == "92931701100510");
+  CHECK(parse_qmn("VMIII-3000", model) && model == "VMIII-3000" && parse_qmn("MAX_6.2-kW", model) && model == "MAX_6.2-kW");
+  CHECK(!parse_qmn("", model) && !parse_qmn("NAK", model) && !parse_qmn(std::string(25, 'x'), model) && !parse_qmn("VM III", model) && model == "MAX_6.2-kW");
   FINISH("test_voltronic_pi18");
 }
