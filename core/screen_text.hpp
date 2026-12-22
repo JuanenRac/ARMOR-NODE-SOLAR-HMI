@@ -377,7 +377,7 @@ constexpr Row kRows[] = {
     {"balancing_unknown", {"not reported by this battery", "esta batería no lo informa", "diese Batterie meldet es nicht", "cette batterie ne l'indique pas", "questa batteria non lo indica", "この電池は通知しません", "该电池未提供", "esta bateria não o indica"}},
     {"balancing_which", {"the BMS says how many, not which", "el BMS dice cuántas, no cuáles", "das BMS nennt die Anzahl, nicht welche", "le BMS donne le nombre, pas lesquelles", "il BMS dice quante, non quali", "BMS は数のみを通知します", "BMS 只给出数量，不说明是哪几节", "o BMS indica quantas, não quais"}},
     {"capacity", {"Capacity", "Capacidad", "Kapazität", "Capacité", "Capacità", "容量", "容量", "Capacidade"}},
-    {"sockets", {"Sockets (stacks)", "Tomas (packs)", "Anschlüsse (Stacks)", "Prises (packs)", "Prese (pacchi)", "接続口（スタック）", "接口（电池组）", "Tomadas (packs)"}},
+    {"sockets", {"Sockets (stacks)", "Tomas (packs)", "Anschlüsse (Stacks)", "Prises (packs)", "Prese (pacchi)", "スタック数", "接口（电池组）", "Tomadas (packs)"}},
     {"modules", {"Modules", "Módulos", "Module", "Modules", "Moduli", "モジュール", "模块", "Módulos"}},
     {"pv1", {"PV 1", "PV 1", "PV 1", "PV 1", "PV 1", "PV 1", "PV 1", "PV 1"}},
     {"pv2", {"PV 2", "PV 2", "PV 2", "PV 2", "PV 2", "PV 2", "PV 2", "PV 2"}},
