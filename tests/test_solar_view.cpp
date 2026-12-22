@@ -132,5 +132,14 @@ int main() {
   CHECK(ends && ends->lowest.module == 2 && ends->lowest.cell == 1);
   CHECK(ends && ends->highest.module == 1 && ends->highest.cell == 1);
 
+  // the sockets of the bank: all of them live say one number, an old one says "live / sockets"
+  std::vector<Battery> sockets(3);
+  CHECK(socket_count({}).sockets == 0 && sockets_text(socket_count({})) == "0");
+  CHECK(socket_count(sockets).sockets == 3 && socket_count(sockets).live == 3 && sockets_text(socket_count(sockets)) == "3");
+  sockets[1].stale = true;
+  CHECK(socket_count(sockets).live == 2 && sockets_text(socket_count(sockets)) == "2 / 3");
+  sockets[0].stale = sockets[2].stale = true;
+  CHECK(socket_count(sockets).live == 0 && sockets_text(socket_count(sockets)) == "0 / 3");
+
   FINISH("solar_view");
 }

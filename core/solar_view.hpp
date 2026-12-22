@@ -152,6 +152,24 @@ inline std::optional<BankEnds> bank_ends(const Battery& battery) {
   return ends;
 }
 
+// ---- the sockets of the bank ----
+// A socket is a stack the server lists; it is live while its answer is not old. Studio says "3" when all answer and "2 / 3" when one is old (BatteryBank.tsx).
+struct SocketCount {
+  int sockets = 0, live = 0;
+};
+
+inline SocketCount socket_count(const std::vector<Battery>& batteries) {
+  SocketCount count;
+  count.sockets = static_cast<int>(batteries.size());
+  for (const Battery& battery : batteries)
+    if (!battery.stale) ++count.live;
+  return count;
+}
+
+inline std::string sockets_text(const SocketCount& count) {
+  return count.live == count.sockets ? std::to_string(count.sockets) : std::to_string(count.live) + " / " + std::to_string(count.sockets);
+}
+
 // ---- marks and blinking ----
 struct Mark {
   const char* icon;   // name of a symbol of the screen
