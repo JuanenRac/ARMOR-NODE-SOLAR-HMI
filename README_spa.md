@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 o posterior">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Lenguaje">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Pruebas">
+  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Pruebas">
   <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Versión">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Madurez">
 </p>
 
 ---
 
-**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (53 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
+**Comprobación de honestidad - qué funciona hoy:** La pantalla funciona en la placa real (Guition JC1060P470C, ESP32-P4 con ESP32-C6): inicia sesión en ARMOR-SERVER por el cable o por Wi-Fi y muestra los totales, las baterías con sus celdas y los inversores, con los ajustes, el reloj, un PIN y la búsqueda de actualizaciones configurados en el cristal. La lógica y las pantallas también se prueban en un ordenador (54 programas de host). **Límites conocidos: la radio Wi-Fi es irregular, todavía no se ha instalado una actualización en la placa y la única orden a una batería (borrar sus contadores, apagada por defecto) solo se ha ejecutado con dobles de prueba, nunca con una placa, un servidor ni una batería.**
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | Madurez | Funcional |
 | Función | Pantalla táctil solar de A.R.M.O.R. (familia: Clients, padre: ARMOR-SERVER) |
 | Tecnología | Núcleo y simulador en C++17, CMake; comprobaciones en Python |
-| Pruebas | 53 programas de host |
+| Pruebas | 54 programas de host |
 | Placa | Guition JC1060P470C (ESP32-P4 con ESP32-C6, 7 pulgadas, 1024 x 600); funciona en ella, Wi-Fi con límites conocidos |
 | Funciona en | Un ordenador con CMake, un compilador C++17 y Python 3.11+ |
 | En hardware real | Funciona: las pantallas, el enlace con el servidor, los ajustes y la búsqueda de actualizaciones |
@@ -199,6 +199,7 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 * Página de la instalación (`view.topology`, apagado por defecto): qué pertenece a qué en la instalación de energía, solo lectura, desde la página del flujo de energía. Sin probar en una placa.
 * La lectura RS-485 del comprobador dice cuántas celdas tiene la batería (`cell_count`, 15 o 16 por igual) y no inventa nada que la batería no diga (modelo, fabricante, número de serie, chip). Solo pruebas de host con unidades simuladas.
 * La página de baterías dice cuánto le queda a cada banco (hasta lleno al cargar, hasta vacío al descargar, con la corriente de ahora y la regla de ARMOR-STUDIO) y, cuando las celdas están muy separadas, qué módulo y celda son la más baja y la más alta. Solo pruebas de host.
+* Una actualización por Wi-Fi escribe con ritmo: tras cada bloque el bucle cede el procesador a las otras tareas con una pausa y alimenta el perro guardián (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms por defecto, y `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 por defecto, ambos en la configuración de compilación), igual para una imagen subida desde la página web; y el último paso, los bytes y el número de bloques se guardan en una memoria que un reinicio sin corte de corriente no borra y se muestran en Acerca de y en el estado web tras el reinicio. Solo pruebas de host con un transporte lento o cortado; no probado en una placa, y la causa del reinicio que atiende es la más probable según el código, no una demostrada.
 
 ## 🔒 Seguridad y protección
 
@@ -258,6 +259,7 @@ python -I tools/armor_ci_validate.py
 | `test_service_delivery.cpp` | las órdenes del modo de servicio entregadas al servidor |
 | `test_screen_extras.cpp` | la orden hablada, silenciar un aviso, las gráficas del banco y la página de la instalación |
 | `test_voice_orders.cpp` | las órdenes habladas: gramática, coincidencia y repeticiones |
+| `test_ota_pacing.cpp` | el ritmo de una actualización escrita en la flash y la miga de pan de su último paso |
 
 ## 🏗️ Compilación y publicación
 

@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 ou ultérieure">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Langage">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturité">
 </p>
 
 ---
 
-**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (53 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
+**Vérification d'honnêteté - ce qui fonctionne aujourd'hui :** L'écran fonctionne sur la vraie carte (Guition JC1060P470C, ESP32-P4 avec ESP32-C6) : il se connecte à ARMOR-SERVER par le câble ou le Wi-Fi et montre les totaux, les batteries avec leurs cellules et les onduleurs, avec les réglages, l'horloge, un PIN et la recherche de mises à jour configurés sur la vitre. La logique et les écrans sont aussi testés sur ordinateur (54 programmes hôte). **Limites connues : la radio Wi-Fi est irrégulière, aucune mise à jour n'a encore été installée sur la carte et le seul ordre à une batterie (effacer ses compteurs, désactivé par défaut) n'a tourné qu'avec des doublures de test, jamais avec une carte, un serveur ou une batterie.**
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | Maturité | Fonctionnel |
 | Rôle | Écran tactile solaire d'A.R.M.O.R. (famille : Clients, parent : ARMOR-SERVER) |
 | Technologie | Cœur et simulateur en C++17, CMake ; contrôles en Python |
-| Tests | 53 programmes hôte |
+| Tests | 54 programmes hôte |
 | Carte | Guition JC1060P470C (ESP32-P4 avec ESP32-C6, 7 pouces, 1024 x 600) ; fonctionne dessus, Wi-Fi avec limites connues |
 | Fonctionne sur | Un ordinateur avec CMake, un compilateur C++17 et Python 3.11+ |
 | Sur matériel réel | Fonctionne : les écrans, le lien avec le serveur, les réglages et la recherche de mises à jour |
@@ -199,6 +199,7 @@ Capturées sur un banc d'essai avec des données d'exemple fictives et sans inst
 * Page de l'installation (`view.topology`, éteinte par défaut) : ce qui appartient à quoi dans l'installation d'énergie, en lecture seule, depuis la page du flux d'énergie. Non essayé sur une carte.
 * La lecture RS-485 du testeur dit combien de cellules a la batterie (`cell_count`, 15 ou 16 indifféremment) et n'invente rien de ce que la batterie ne dit pas (modèle, fabricant, numéro de série, puce). Tests hôte sur des appareils simulés seulement.
 * La page des batteries dit combien de temps il reste à chaque banc (jusqu'à plein en charge, jusqu'à vide en décharge, au courant actuel, avec la règle d'ARMOR-STUDIO) et, quand les cellules sont très écartées, quels module et cellule sont la plus basse et la plus haute. Tests hôte seulement.
+* Une mise à jour par Wi-Fi écrit à un rythme réglé : après chaque bloc, la boucle cède le processeur aux autres tâches avec une pause et nourrit le chien de garde (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms par défaut, et `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 par défaut, tous deux dans la configuration de compilation), de même pour une image envoyée depuis la page web ; et la dernière étape, les octets et le nombre de blocs sont gardés dans une mémoire qu'un redémarrage sans coupure de courant n'efface pas, et s'affichent dans À propos et dans l'état web après le redémarrage. Tests hôte seulement, avec un transport lent ou coupé ; non essayé sur une carte, et la cause de la réinitialisation visée est la plus probable d'après le code, pas une cause prouvée.
 
 ## 🔒 Sécurité et protection
 
@@ -258,6 +259,7 @@ python -I tools/armor_ci_validate.py
 | `test_service_delivery.cpp` | les ordres du mode service remis au serveur |
 | `test_screen_extras.cpp` | l'ordre parlé, la mise en sourdine d'un avis, les courbes du banc et la page de l'installation |
 | `test_voice_orders.cpp` | les ordres parlés : grammaire, correspondance et répétitions |
+| `test_ota_pacing.cpp` | le rythme d'une mise à jour écrite en flash et la trace de sa dernière étape |
 
 ## 🏗️ Compilation et publication
 

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The README tells the paced network update and the breadcrumb of its last step,** in the eight languages, with the number of host tests (54). Not tried on a board.
+
 ### Fixed
 
 - **An update over Wi-Fi no longer works the flash back to back.** The download loop wrote 4 KB blocks with a single one-tick pause, and the chip was reset by its hardware watchdog about 1.3 MB into an update. After every block the loop now hands the processor over for a pause set in the build configuration (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms by default; the block size is `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 by default) and feeds the watchdog of its task. The same pace applies to an image uploaded from the web page. Not tried on a board: the cause is the most likely one from the code, not a proven one.

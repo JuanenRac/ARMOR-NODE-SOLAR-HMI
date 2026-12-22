@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 oder neuer">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Sprache">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-53%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Tests">
   <img src="https://img.shields.io/badge/Version-0.3.4-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Reifegrad">
 </p>
 
 ---
 
-**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (53 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
+**Ehrlichkeitsprüfung - was heute läuft:** Der Bildschirm läuft auf der echten Platine (Guition JC1060P470C, ESP32-P4 mit ESP32-C6): Er meldet sich über Kabel oder WLAN bei ARMOR-SERVER an und zeigt die Summen, die Batterien mit ihren Zellen und die Wechselrichter, mit Einstellungen, Uhr, PIN und Update-Suche, die auf dem Glas eingerichtet werden. Die Logik und die Bildschirme werden zusätzlich auf einem Computer getestet (54 Host-Programme). **Bekannte Grenzen: Das WLAN-Funkmodul ist unregelmäßig, ein Update wurde noch nicht auf der Platine installiert und der einzige Befehl an eine Batterie (Zähler löschen, standardmäßig aus) lief nur gegen Testattrappen, nie mit Platine, Server oder Batterie.**
 
 ---
 
@@ -46,7 +46,7 @@ GPL-3.0-or-later - see LICENSE
 | Reifegrad | Funktionsfähig |
 | Rolle | Solar-Touchscreen von A.R.M.O.R. (Familie: Clients, übergeordnet: ARMOR-SERVER) |
 | Technik | Kern und Simulator in C++17, CMake; Prüfungen in Python |
-| Tests | 53 Host-Programme |
+| Tests | 54 Host-Programme |
 | Platine | Guition JC1060P470C (ESP32-P4 mit ESP32-C6, 7 Zoll, 1024 x 600); läuft darauf, WLAN mit bekannten Grenzen |
 | Läuft auf | Ein Computer mit CMake, C++17-Compiler und Python 3.11+ |
 | Auf echter Hardware | Läuft: Bildschirme, Serveranbindung, Einstellungen und Update-Suche |
@@ -199,6 +199,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Seite der Anlage (`view.topology`, standardmäßig aus): was in der Energieanlage wozu gehört, nur Lesen, von der Seite des Energieflusses aus. Nicht auf einer Platine erprobt.
 * Die RS-485-Messung des Prüfers sagt, wie viele Zellen die Batterie hat (`cell_count`, 15 oder 16 gleichermaßen), und erfindet nichts, was die Batterie nicht meldet (Modell, Hersteller, Seriennummer, Chip). Nur Host-Tests mit simulierten Geräten.
 * Die Batterieseite sagt, wie lange jede Bank noch braucht (bis voll beim Laden, bis leer beim Entladen, beim jetzigen Strom, nach der Regel von ARMOR-STUDIO), und bei weit auseinander liegenden Zellen, welches Modul und welche Zelle die niedrigste und die höchste ist. Nur Host-Tests.
+* Ein Update über WLAN schreibt mit Takt: Nach jedem Block gibt die Schleife dem Prozessor mit einer Pause an die anderen Aufgaben ab und füttert den Watchdog (`CONFIG_SOLAR_OTA_PAUSE_MS`, standardmäßig 20 ms, und `CONFIG_SOLAR_OTA_BLOCK_BYTES`, standardmäßig 4096, beide in der Build-Konfiguration), ebenso bei einem von der Webseite hochgeladenen Abbild; und der letzte Schritt, die Bytes und die Blockanzahl bleiben in einem Speicher, den ein Neustart ohne Stromausfall nicht löscht, und erscheinen nach dem Neustart in Info und im Web-Status. Nur Host-Tests mit langsamem oder unterbrochenem Transport; nicht auf einer Platine erprobt, und die Ursache des Resets, auf den es antwortet, ist die wahrscheinlichste aus dem Code, nicht eine bewiesene.
 
 ## 🔒 Sicherheit und Schutz
 
@@ -258,6 +259,7 @@ python -I tools/armor_ci_validate.py
 | `test_service_delivery.cpp` | die an den Server übergebenen Befehle des Servicemodus |
 | `test_screen_extras.cpp` | der gesprochene Befehl, das Stummschalten eines Hinweises, die Bankdiagramme und die Anlagenseite |
 | `test_voice_orders.cpp` | die gesprochenen Befehle: Grammatik, Treffer und Wiederholungen |
+| `test_ota_pacing.cpp` | der Takt eines in den Flash geschriebenen Updates und die Spur seines letzten Schritts |
 
 ## 🏗️ Build und Veröffentlichung
 
