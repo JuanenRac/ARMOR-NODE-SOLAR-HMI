@@ -1,5 +1,6 @@
 // ARMOR-NODE-SOLAR-HMI host tests - the reading link to the server, against the made-up installation: the list and each battery, cuts, refusals and answers that cannot be read.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -7,6 +8,7 @@
 #include "check.hpp"
 #include "plant.hpp"
 #include "server_link.hpp"
+#include "server_pin.hpp"
 
 using namespace armor::solarhmi;
 
@@ -118,6 +120,41 @@ int main() {
     // a session that ended in the middle of a turn is a sign-in, as for the equipment
     noted.answers[kPanelNoticesPath] = {401, ""};
     CHECK(with.poll(7000) == LinkResult::kSignIn);
+  }
+  // how the screen trusts the server over HTTPS: the fingerprint is made the stored way, compared in full, and https is never accepted unchecked
+  {
+    namespace pin = armor::server_pin;
+    const std::string hex = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    CHECK(pin::normalize(hex) == hex);
+    CHECK(pin::normalize("00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF") == hex);
+    CHECK(pin::normalize("  00112233 44556677 8899AABB CCDDEEFF 00112233 44556677 8899AABB CCDDEEFF\n") == hex);
+    CHECK(pin::normalize("").empty() && pin::normalize(hex.substr(0, 62)).empty() && pin::normalize(hex + "00").empty() && pin::normalize(std::string(64, 'g')).empty());
+    CHECK(pin::is_valid(hex) && !pin::is_valid("ABCD") && !pin::is_valid(std::string(64, 'A')));
+    std::uint8_t digest[32];
+    for (int i = 0; i < 16; ++i) digest[i] = static_cast<std::uint8_t>(i * 0x11);
+    for (int i = 16; i < 32; ++i) digest[i] = static_cast<std::uint8_t>((i - 16) * 0x11);
+    CHECK(pin::to_hex(digest, 32) == hex && pin::matches(digest, hex));
+    digest[31] ^= 1;
+    CHECK(!pin::matches(digest, hex));                       // the last byte counts
+    digest[31] ^= 1;
+    digest[0] ^= 0x80;
+    CHECK(!pin::matches(digest, hex));                       // so does the first
+    digest[0] ^= 0x80;
+    CHECK(!pin::matches(digest, "") && !pin::matches(digest, "00112233") && !pin::matches(nullptr, hex));   // nothing stored, a short text and no digest never match
+    using pin::Trust;
+    CHECK(pin::trust_for(false, "", "") == Trust::kNone && pin::trust_for(false, hex, "") == Trust::kNone);
+    CHECK(pin::trust_for(true, hex, "") == Trust::kFingerprint && pin::trust_for(true, hex, "-----BEGIN CERTIFICATE-----") == Trust::kFingerprint);
+    CHECK(pin::trust_for(true, "", "-----BEGIN CERTIFICATE-----") == Trust::kChain && pin::trust_for(true, "", "") == Trust::kAuthorities);
+    CHECK(pin::verifies(Trust::kFingerprint) && pin::verifies(Trust::kChain) && pin::verifies(Trust::kAuthorities) && !pin::verifies(Trust::kNone));
+    // the scope puts the context back to the safe state on the way out, so the "only read it" mode is never left on
+    pin::PinContext context;
+    {
+      pin::PinContext::Scope scope(context, hex, true);
+      CHECK(context.want == hex && context.capture && scope.seen().empty());
+      context.seen = hex;
+      CHECK(scope.seen() == hex);
+    }
+    CHECK(context.want.empty() && !context.capture && context.seen.empty());
   }
   FINISH("test_server_link");
 }
