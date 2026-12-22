@@ -659,6 +659,8 @@ esp_err_t on_get(httpd_req_t* request) {
       {
         const std::string end = crash::last_end();
         if (!end.empty()) status.reset += " (" + end + ")";
+        const std::string trace = ota::install_trace();
+        if (!trace.empty()) status.reset += "; " + trace;
       }
       status.memory = crash::memory_line();
       status.internal_free = static_cast<std::uint32_t>(heap_caps_get_free_size(kInternal));
