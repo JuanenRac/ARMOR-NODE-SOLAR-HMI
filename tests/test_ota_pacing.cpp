@@ -114,7 +114,7 @@ int main() {
     CHECK(board.feeds == 2 * 512);       // fed before and after each pause
     CHECK(board.min_delay_ticks == 20);  // the configured 20 ms at 1000 Hz
     CHECK(board.max_gap_ms <= 40 + 20 + 1);   // the longest the watchdog went unfed: one flash write and one pause
-    CHECK(board.crumb.step == static_cast<std::uint32_t>(Step::kPause));
+    CHECK(board.crumb.step == static_cast<std::uint32_t>(Step::kRead));   // the last mark is the read that found the end
     CHECK(board.crumb.bytes == 2u * 1024 * 1024);
     CHECK(board.steps.front() == Step::kBegin);
   }
@@ -159,7 +159,7 @@ int main() {
   // a chip that stops inside the write: the last mark is the write step with the byte it was about to reach
   {
     SimBoard board;
-    SimTransport net{1 << 20, 4096, ~static_cast<std::size_t>(0), 0, 0};
+    SimTransport net{4 << 20, 4096, ~static_cast<std::size_t>(0), 0, 0};
     Settings settings;
     Pacer pacer(board, settings);
     std::vector<char> buffer(pacer.block());
