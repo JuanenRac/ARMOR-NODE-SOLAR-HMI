@@ -21,6 +21,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The inverter, Modbus and Pylontech RS-485 readers of the battery and inverter checker are refreshed from the solar node,** byte for byte (`voltronic.hpp`, `equipment_driver.hpp`, `driver_modbus.hpp`, `driver_pylontech_rs485.hpp`, `reply_book.hpp`), so the checker also has the masked serial number of the inverter. `tests/check_base_copies.py` passes for all 13 copies. Host tests of the masked serial number, the model name and the room of an answer in the book of replies are added (`test_voltronic_pi18`, `test_reply_book`; the count of test programs does not change). Host tests only, not tried on a board.
 - The name and e-mail of the author are now in the file headers and at the start of the README.
 - **The Batteries page says how many sockets the server lists,** and how many of them answer now ("3", or "2 / 3" when one is old), as the top of the Batteries menu of Studio does. The words are in the eight languages and the count is covered by host tests. Not tried on the board.
 

@@ -56,5 +56,12 @@ int main() {
   CHECK(full.size() == ReplyBook::kMost && full.version() == before && !has(full.json(), "late"));
   full.put("ask0", "changed");
   CHECK(full.version() == before + 1 && has(full.json(), "{\"ask\":\"ask0\",\"answer\":\"changed\"}") && has(full.json(), "{\"ask\":\"ask31\",\"answer\":\"answer 31\"}"));
+  // an answer may be given more room than the usual one, never more than kMostLong, and has() tells whether a question was answered
+  ReplyBook room;
+  room.put("pwrsys", std::string(ReplyBook::kMostLong + 200, 'q'), ReplyBook::kMostLong + 200);
+  CHECK(has(room.json(), std::string(ReplyBook::kMostLong, 'q')) && !has(room.json(), std::string(ReplyBook::kMostLong + 1, 'q')));
+  room.put("short", std::string(ReplyBook::kMostText + 50, 'r'), 10);
+  CHECK(has(room.json(), std::string("\"answer\":\"") + std::string(10, 'r') + "\"") && !has(room.json(), std::string(11, 'r')));
+  CHECK(room.has("pwrsys") && room.has("short") && !room.has("other") && !ReplyBook().has("pwrsys"));
   FINISH("test_reply_book");
 }
