@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **The pictures of the README are taken again:** they showed earlier screens; they are drawn by the screen simulator with made-up data.
 - **The battery of the screen reads 100% in the header:** the box of the percentage was 46 pixels wide, enough for 99% but not for 100%, which was cut to "1...". It is 56 pixels wide now and the icon moved 6 pixels to the left. Not tried on a board.
 
 ## [0.3.5] - Paced network update with a breadcrumb, fixes of the checker dates and many new host tests
