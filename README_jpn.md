@@ -27,14 +27,14 @@ GPL-3.0-or-later - see LICENSE
   <img src="https://img.shields.io/badge/License-GPL%203.0--or--later-blue.svg" alt="GPL 3.0 or later">
   <img src="https://img.shields.io/badge/Language-C%2B%2B17-00599c.svg" alt="Language">
   <img src="https://img.shields.io/badge/Board-ESP32--P4%207%20inch-e7352c.svg" alt="Board">
-  <img src="https://img.shields.io/badge/Tests-54%20host%20programs-2ea44f.svg" alt="Tests">
-  <img src="https://img.shields.io/badge/Version-0.3.5-0f6cbd.svg" alt="Version">
+  <img src="https://img.shields.io/badge/Tests-57%20host%20programs-2ea44f.svg" alt="Tests">
+  <img src="https://img.shields.io/badge/Version-0.3.6-0f6cbd.svg" alt="Version">
   <img src="https://img.shields.io/badge/Maturity-functional-00E5FF.svg" alt="Maturity">
 </p>
 
 ---
 
-**正直さのチェック - 今日動いているもの:** 画面は実機（Guition JC1060P470C、ESP32-P4 と ESP32-C6）で動作します。ケーブルまたは Wi-Fi で ARMOR-SERVER にサインインし、合計、セル付きのバッテリー、インバーターを表示します。設定、時計、PIN、更新確認は画面上で行います。ロジックと画面はコンピュータでもテストしています（ホストプログラム 54 本）。**既知の制限：Wi-Fi の無線は不安定で、更新はまだ基板に導入しておらず、バッテリーへの唯一の命令（カウンタ消去、初期設定はオフ）はテスト用の代役でのみ実行しており、基板・サーバー・電池では一度も実行していません。**
+**正直さのチェック - 今日動いているもの:** 画面は実機（Guition JC1060P470C、ESP32-P4 と ESP32-C6）で動作します。ケーブルまたは Wi-Fi で ARMOR-SERVER にサインインし、合計、セル付きのバッテリー、インバーターを表示します。設定、時計、PIN、更新確認は画面上で行います。ロジックと画面はコンピュータでもテストしています（ホストプログラム 57 本）。**既知の制限：Wi-Fi の無線は不安定で、更新はまだ基板に導入しておらず、バッテリーへの唯一の命令（カウンタ消去、初期設定はオフ）はテスト用の代役でのみ実行しており、基板・サーバー・電池では一度も実行していません。**
 
 ---
 
@@ -42,11 +42,11 @@ GPL-3.0-or-later - see LICENSE
 
 | | |
 |---|---|
-| バージョン | `0.3.5` |
+| バージョン | `0.3.6` |
 | 成熟度 | 機能する |
 | 役割 | A.R.M.O.R. の太陽光タッチ画面（ファミリー：Clients、親：ARMOR-SERVER） |
 | 技術 | C++17 のコアとシミュレータ、CMake、Python の検査 |
-| テスト | ホストプログラム 54 本 |
+| テスト | ホストプログラム 57 本 |
 | 基板 | Guition JC1060P470C（ESP32-P4 と ESP32-C6、7 インチ 1024 x 600）。基板上で動作、Wi-Fi には既知の制限あり |
 | 動作環境 | CMake、C++17 コンパイラ、Python 3.11+ を備えた PC |
 | 実機で | 動作中：画面、サーバー接続、設定、更新確認 |

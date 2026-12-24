@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.3.6] - The battery percentage of the screen reads 100% in the header
+
+- **The README states the current number of host tests (57),** in the eight languages.
 - **The pictures of the README are taken again:** they showed earlier screens; they are drawn by the screen simulator with made-up data.
 - **The battery of the screen reads 100% in the header:** the box of the percentage was 46 pixels wide, enough for 99% but not for 100%, which was cut to "1...". It is 56 pixels wide now and the icon moved 6 pixels to the left. Not tried on a board.
 
