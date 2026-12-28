@@ -34,7 +34,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (57 host programs). **Known limits: the Wi-Fi radio is irregular, an update has not been installed on the board yet, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (57 host programs). **On the board the update over the network, the new pages and the voice have worked. The one order to a battery (reset its counters, off by default) has worked from the screen on the bench. Known limits: the Wi-Fi radio is irregular.**
 
 ---
 
@@ -64,10 +64,10 @@ Each line is one part of this repository and the light says how far it is today.
 |---|---|---|
 | Software | 🟡 | The screens, the server link, the setup, the clock, the PIN and the update check run on the board; Wi-Fi has known limits. |
 | Tests | 🟡 | Host programs and two checks against ARMOR-COMMON; the board is tried by hand. |
-| Interface | 🟡 | The screens are drawn on the panel and by a simulator on a computer; the look follows the phone app. The alarm detail, the energy page and the cell charts are drawn by the simulator and tested on a computer, not tried on a board. |
+| Interface | 🟡 | The screens are drawn on the panel and by a simulator on a computer; the look follows the phone app. The alarm detail, the energy page and the cell charts have been seen working on the board. |
 | Hardware | 🟡 | Runs on the Guition JC1060P470C (chip revision 3.2, new panel); the Wi-Fi radio is irregular. |
 | Security | 🟠 | PIN and sealed settings are used on the board; signed updates are tested on a computer only; no independent review. |
-| Updates | 🟠 | The daily look for a newer release and the install by a touch are written; signed images are published, but an update has not been installed on the board yet. A failed download says why (no connection, no answer, redirect refused or an HTTP status); the first update over the network on the board failed and its cause is not confirmed. |
+| Updates | 🟡 | The daily look for a newer release and the install by a touch are written; signed images are published, and an update over the network has worked on the board. A failed download says why (no connection, no answer, redirect refused or an HTTP status). |
 | Integration | 🟡 | Signs in to ARMOR-SERVER from the board and reads the solar equipment, over the cable or Wi-Fi. |
 | Documentation | 🟡 | README in eight languages and the design note. |
 
@@ -164,14 +164,14 @@ Captured on a test bench with made-up sample data and no real installation behin
 * A board check screen for the first day: chip, memory, panel, touch, I2C, cable network, colour bars and corners.
 * A web page for the screen (off by default): it shows the same figures and, with a second switch, configures the screen from a browser; the screen shows the address or why it does not answer.
 * The two firmware slots by hand (screen, web access and console): the other one is started only when its image is proved, and a start that fails is rolled back. Tested on a computer, not on a board.
-* A maintenance page behind the PIN: board figures, crash report, log with passwords hidden and factory reset. Drawn by the simulator, not tried on a board.
+* A maintenance page behind the PIN: board figures, crash report, log with passwords hidden and factory reset.
 * The power is seen moving on the summary and on a power flow page; the setting `screen.animations` stops all movement.
 * One emblem, drawn with shapes, for the start-up picture, the About page and the web access.
 * Each inverter shows its grid and output voltage and frequency, each panel input (one or two) with the total and the energy of the day, whether the house is fed from the grid, the sun or the battery, and the configured output priority. Display only. Drawn by the simulator.
 * A demonstration mode with made-up readings, marked DEMO on every page.
 * A file manager for the microSD card on the web pages, off by default. Not tried on a board.
 * Equipment firmware can be prepared from a file of the microSD card (size, SHA-256, description and checks per battery or inverter), with nothing sent to any equipment. An inverter with two panel inputs has a chart of each one. Simulator and host tests only.
-* Settings in six sections (Network, Screen, Equipment, microSD, Updates, System), none more than two touches deep, with a card of the state of the screen on top. Drawn by the simulator, not tried on a board.
+* Settings in six sections (Network, Screen, Equipment, microSD, Updates, System), none more than two touches deep, with a card of the state of the screen on top.
 * The radio chip (ESP32-C6) is shown on About, on the screen and on the web access (chip, firmware, `esp_hosted` version, link, Wi-Fi), and it can be updated from the screen or the web access: a newer image is put on the microSD card with a card signed with the firmware key, nothing is offered unless the signature is right and its version is newer than the one the chip runs, and nothing is sent before its size, hash, chip and version are proved. The radio chip of the board runs `esp_hosted` 3.1.0, as About confirms; the update from the screen is tested on a computer only.
 * Settings exported to the microSD card can be taken back, from the screen or from the web access: each setting is shown before and after, and everything is applied only after a second touch. Tested on a computer, not on a board.
 * Battery labels from the web access: a Labels page lists the batteries the screen knows and prints sheets of 150 x 100 mm with six labels of 50 x 50 mm for a 203 dpi thermal label printer, each with a QR `ARMOR-BAT:<brand>:<serial>` that the page draws itself, with no library. Tested on a computer; not printed on a label printer yet.
@@ -186,17 +186,17 @@ Captured on a test bench with made-up sample data and no real installation behin
 * The web access has a Clock view page to read from across a room: the time of the screen, the charge of the batteries, the mode of the inverter (it says bypass when the inverter does) and the power of the panels and of the house. Tested on a computer, not tried on a board or in a browser against one.
 * The marks of the Summary, Batteries and Inverters pages of the web access move as they do on the screen: two dots that turn while an inverter feeds the house, a halo for a fault or a bypass, a light for each panel input that gives current, and a bar that fills while a battery charges and empties while it discharges. A mark stands still for an old reading, with `screen.animations` off and when the browser asks for less motion. Simulator and host tests only, not tried on a board.
 * The web access can prepare an equipment firmware from the microSD card: a page (signed in, changes from the web on) chooses a file one folder at a time, shows its size, SHA-256 and description and what each battery or inverter says of it, and notes a line on the card. No order sends anything to a battery, an inverter, a node or the server, and nothing is noted in the demonstration. Simulator and host tests only, not tried on a board.
-* Alarms told in full: each line of the Alarms page says the equipment, the battery, the cell, what is wrong with its value and the limit it passed, the node and for how long the screen has seen it, and a touch opens a detail page with one line for each of those. The levels are settings (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; console and settings file only) with the old values as defaults, and `alarm.forget` says how long an alarm may be away before its time starts again. Drawn by the simulator and tested on a computer, not tried on a board.
-* Battery notices of the server on the Alarms page (read only, `GET /api/v1/panel/solar/notices`): a title with the server's own count and one quiet line for each (battery and module, what is wrong, new, known or silenced). A server without the route leaves them unknown and nothing is said; nothing can be acknowledged from the screen, and silencing from it is a setting of its own (below). Simulator and host tests only.
-* An energy page and charts of the cells: from the power flow page, Energy opens what the server counted for the inverters over a day, a week or a month (six totals and bars in kWh, the grid import told as an estimate); the cells page of a battery opens one chart for each cell on one common scale, with its lowest, highest and latest voltage, a red mark for a cell outside the limits and a last chart for the temperature, over 1 h to 30 d. Both read the server through the same link and session and ask again every 30 s while open. Simulator and host tests only.
+* Alarms told in full: each line of the Alarms page says the equipment, the battery, the cell, what is wrong with its value and the limit it passed, the node and for how long the screen has seen it, and a touch opens a detail page with one line for each of those. The levels are settings (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; console and settings file only) with the old values as defaults, and `alarm.forget` says how long an alarm may be away before its time starts again.
+* Battery notices of the server on the Alarms page (read only, `GET /api/v1/panel/solar/notices`): a title with the server's own count and one quiet line for each (battery and module, what is wrong, new, known or silenced). A server without the route leaves them unknown and nothing is said; nothing can be acknowledged from the screen, and silencing from it is a setting of its own (below). Seen working on the board.
+* An energy page and charts of the cells: from the power flow page, Energy opens what the server counted for the inverters over a day, a week or a month (six totals and bars in kWh, the grid import told as an estimate); the cells page of a battery opens one chart for each cell on one common scale, with its lowest, highest and latest voltage, a red mark for a cell outside the limits and a last chart for the temperature, over 1 h to 30 d. Both read the server through the same link and session and ask again every 30 s while open.
 * Wi-Fi: a coverage icon in the header (four bars, a cross, a warning triangle or a LAN plug) that opens About; a refresh icon that reads the server again now; the setting `wifi.prefer` (`auto`, `main` or `backup`) to choose the network by hand; a steadier link (no radio sleep, a 20 MHz channel, the strongest access point of the name, growing waits after a cut and one open connection with keep-alive); and the figures of the link on About and on the web access. Host tests; the radio is still irregular on the board and these changes are not verified there.
-* A failed update download says why: four reasons of the network in the eight languages (could not connect, no answer, redirect refused, an HTTP status) instead of one, a busy server (5xx) is tried again, and the log has a line for each step (`update: step N, host: ...`) that never carries the signed address. Host tests; the first update over the network on the board failed and its cause is not confirmed.
+* A failed update download says why: four reasons of the network in the eight languages (could not connect, no answer, redirect refused, an HTTP status) instead of one, a busy server (5xx) is tried again, and the log has a line for each step (`update: step N, host: ...`) that never carries the signed address. Host tests.
 * The PIN is asked once, on the way into Settings, and stays open for 1, 5 (the default) or 60 minutes; the export to the microSD card can carry the passwords, always encrypted with a passphrase (`sd.passwords`, off by default, HTTPS needed on the web access); a setting Confirm CAN frames (off by default) lets the CAN controller acknowledge what it hears, and no frame is ever sent. Host tests, not tried on a board.
-* Spoken orders (`voice.orders`, off by default): a button in the header records one order, ARMOR-SERVER has it written down (it needs `ARMOR_PANEL_VOICE=1`) and the screen acts only on an exact phrase of a closed list of ten orders in the eight languages, kept in `main/voice_config.json`. Orders show pages, read the alarms or stop the sound; none changes anything. There is no wake word: the microphone records only after the touch. Simulator and host tests only, not tried on a board.
-* Repeated spoken alarms (`sound.repeat`, off by default): while an alarm for a battery or an inverter lasts it is said again as `main/voice_config.json` sets it (`speak.repeat`, 2 by default and at most 5), and the order to be quiet stops it. Spoken messages are off by default. Not tried on a board.
+* Spoken orders (`voice.orders`, off by default): a button in the header records one order, ARMOR-SERVER has it written down (it needs `ARMOR_PANEL_VOICE=1`) and the screen acts only on an exact phrase of a closed list of ten orders in the eight languages, kept in `main/voice_config.json`. Orders show pages, read the alarms or stop the sound; none changes anything. There is no wake word: the microphone records only after the touch.
+* Repeated spoken alarms (`sound.repeat`, off by default): while an alarm for a battery or an inverter lasts it is said again as `main/voice_config.json` sets it (`speak.repeat`, 2 by default and at most 5), and the order to be quiet stops it. Spoken messages are off by default.
 * Silencing a battery notice from the screen (`alerts.silence`, off by default): a button on each notice, a question and then the PIN of the panel account. The order is sent once, never over the public address, and the server applies its own switch (`ARMOR_PANEL_SILENCE=1`) and its account, origin and PIN checks; the alarm is still raised and kept. Not tried on a board.
-* Charts of the whole bank (`view.bank`, off by default): the histories of the stacks merged on the screen with the rule of ARMOR-STUDIO. Not tried on a board.
-* Installation page (`view.topology`, off by default): what belongs to what in the energy installation, read only, from the energy flow page. Not tried on a board.
+* Charts of the whole bank (`view.bank`, off by default): the histories of the stacks merged on the screen with the rule of ARMOR-STUDIO.
+* Installation page (`view.topology`, off by default): what belongs to what in the energy installation, read only, from the energy flow page.
 * The RS-485 reading of the checker tells how many cells the battery has (`cell_count`, 15 or 16 alike) and makes up nothing the battery does not say (model, maker, serial number, chip). Host tests against simulated units only.
 * The batteries page says how long each bank lasts (to full while charging, to empty while discharging, at the current of now, with the rule of ARMOR-STUDIO) and, when the cells are far apart, which module and cell are the lowest and the highest. Host tests only.
 * An update over Wi-Fi writes at a pace: after every block the loop gives the processor to the other tasks for a pause and feeds the watchdog (`CONFIG_SOLAR_OTA_PAUSE_MS`, 20 ms by default, and `CONFIG_SOLAR_OTA_BLOCK_BYTES`, 4096 by default, both in the build configuration), the same for an image uploaded from the web page; and the last step, the bytes and the block count are kept in memory that a restart without power loss does not erase and are shown in About and in the web status after the restart. Host tests with a slow or cut transport only; not tried on a board, and the cause of the reset it answers is the most likely one from the code, not a proven one.
@@ -349,22 +349,20 @@ ARMOR-NODE-SOLAR-HMI/
 **Known limits today**
 
 * **What it does**: Shows the totals, the batteries with their cells and the inverters from ARMOR-SERVER on the board, with the look of the phone app; keeps its settings in flash, joins Wi-Fi (it looks for the networks around), takes a fixed address, shows the time in the chosen zone, goes dark after a time, asks for a PIN, and looks once a day for a signed update that a person installs by a touch. A checker of batteries and inverters (read only, off until its warning is read) gives a verdict with the reasons and the faults the unit lists, over the RS485 of the board and, with an adapter board, RS232, a TTL UART and CAN; so far tested only against simulated units.
-* **What it does not do**: Send any other order to a battery than resetting its counters (and that one has never run against real equipment), solve the problems of the Wi-Fi radio yet, or install an update by itself.
+* **What it does not do**: Send any other order to a battery than resetting its counters, solve the problems of the Wi-Fi radio yet, or install an update by itself.
 
 **Next**
 
-* Try an update installed over the network on the board.
 * Try the setup with the keyboard on the screen on the board.
-* Try the order that resets the counters on the board, with a server and a battery.
 * The board layer shared with ARMOR-NODE-HMI.
 * Try the checker on real batteries and inverters with the adapter board.
 * Try the battery label scanner with the front camera on the board.
 * Print the battery labels on the label printer and measure them.
-* Try the sections of the settings, the import of the settings and the update of the radio chip on the board.
-* Try the firmware slots and the maintenance page on the board.
+* Try the import of the settings and the update of the radio chip on the board.
+* Try the firmware slots on the board.
 * Try on the board the battery maintenance assistant with a real group of batteries, the printed sheet of slot labels and an image pushed from a computer.
-* Try on the board the alarm detail, the energy page, the cell charts, the choice of the Wi-Fi network and the refresh icon, and an update over the network again now that its failures are told.
-* Try on the board the spoken orders, the repeated alarms, silencing a notice, the bank charts and the installation page.
+* Try on the board the choice of the Wi-Fi network and the refresh icon.
+* Try on the board silencing a notice.
 
 ## 🌍 Languages
 
@@ -380,7 +378,7 @@ README and texts exist in English, Spanish, French, Italian, German, Chinese, Ja
 * **[ARMOR-NODE-ELECTRICAL](https://github.com/JuanenRac/ARMOR-NODE-ELECTRICAL)** - Electrical node: meters, the message of the network's readings and the rules for switching
 * **[ARMOR-NODE-ALARM](https://github.com/JuanenRac/ARMOR-NODE-ALARM)** - Alarm node and panel: zones, arming, delays, siren and PIN, with the server or without it
 * **[ARMOR-NODE-HMI](https://github.com/JuanenRac/ARMOR-NODE-HMI)** - Touch panel: the state of the system on a wall screen, arming and acknowledging, and the home of the voice assistant
-* **ARMOR-NODE-SOLAR-HMI** (this repository) - Solar touch screen: the batteries and the inverters as ARMOR-SERVER knows them (runs on its real board; updates over the network not tried there)
+* **ARMOR-NODE-SOLAR-HMI** (this repository) - Solar touch screen: the batteries and the inverters as ARMOR-SERVER knows them (runs on its real board)
 * **[ARMOR-NETWORK](https://github.com/JuanenRac/ARMOR-NETWORK)** - The local network: its devices, the internet and what changes
 * **[ARMOR-SERVER](https://github.com/JuanenRac/ARMOR-SERVER)** - Central coordinator: telemetry, alarms, devices, solar readings and cameras
 * **[ARMOR-STUDIO](https://github.com/JuanenRac/ARMOR-STUDIO)** - Web console: cameras, radar, alarms, solar energy and the 2D/3D site designer

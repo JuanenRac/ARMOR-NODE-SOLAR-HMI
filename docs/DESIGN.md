@@ -26,7 +26,7 @@ From the cells page of a battery, "Cell charts" opens one small chart for each o
 
 ## The energy page
 
-From the energy flow page, "Energy" opens what the server counted for the inverters (`GET /api/v1/energy/history?kind=inverter&subject=total`, read through the same link and session as the other pages; the panel account may read it while the solar panel is on): six totals (solar, consumption, into the battery, out of the battery, grid import and self-sufficiency) and, under five tabs, one figure at a time as bars in kWh from zero over 24 h by hours, 7 d by six hours or 30 d by days. The grid import is the one the server estimates and is told so; a period the server has no figure for is a gap, never a zero. Nothing is added up on the screen: the totals, the estimate and the self-sufficiency are the server's. The page asks when it opens and again every 30 s while it stays open. `core/energy_data.hpp` reads the answer and works out the bars; the periods live in the external RAM. Not tried on a board.
+From the energy flow page, "Energy" opens what the server counted for the inverters (`GET /api/v1/energy/history?kind=inverter&subject=total`, read through the same link and session as the other pages; the panel account may read it while the solar panel is on): six totals (solar, consumption, into the battery, out of the battery, grid import and self-sufficiency) and, under five tabs, one figure at a time as bars in kWh from zero over 24 h by hours, 7 d by six hours or 30 d by days. The grid import is the one the server estimates and is told so; a period the server has no figure for is a gap, never a zero. Nothing is added up on the screen: the totals, the estimate and the self-sufficiency are the server's. The page asks when it opens and again every 30 s while it stays open. `core/energy_data.hpp` reads the answer and works out the bars; the periods live in the external RAM. Seen working on the board.
 
 ## Alarms told in full
 
@@ -36,7 +36,7 @@ The server does not keep a list of alarms: the screen works them out from each a
 - **The detail** (`alarm_rows`): the level, the node, the equipment, the battery, the cell, the problem, the value, the limit and for how long it has been seen, one line each; a line with nothing to say (a whole device has no cell) is left out. If the alarm clears while the detail is open the last figures stay, marked as cleared; Back returns to the list.
 - **Since when:** the time is counted by the screen from the first reading that showed the alarm (`AlarmClock`), because the server gives no onset. An alarm away for less than the forget time (`alarm.forget`, 60 s by default, 10 to 3600; console and settings file) keeps its time, so a missed reading is not a new alarm; a restart of the screen starts the count again. PENDING: the real onset time from the server when it gives one.
 - **Sound:** the beeps and the spoken message of an alarm are the ones of `core/audio_plan.hpp`, played once when an alarm begins or when there are more of them than before, and the sign of the level is the same icon and word everywhere (list, detail, batteries, cells).
-- **Not tried on a board:** the touch on the list and the detail page are drawn and checked by the simulator and the host tests only.
+- The list and the detail page are also checked by the simulator and the host tests; the alarm detail has been seen working on the board.
 
 ## The levels of the alarms are settings
 
@@ -261,7 +261,7 @@ is asked of the server that it did not already offer.
 5. The screen says what it knows: sent, accepted, done as the node reports it, partly, failed, refused, not sent (the battery was not changed) or unknown. A step is sent once; when nothing
    comes back after the second step the screen only reads the state of the operation, and ends as unknown.
 
-Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). It has never run on a board, against a server or on a battery.
+Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). On the bench, the reset of a battery's counters has worked from the screen; no other order has been tried on a battery.
 
 ## The battery service mode
 
