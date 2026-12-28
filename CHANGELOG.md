@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **What has been proven on real hardware:** the README and manifest state that the network update, the new pages and the voice have worked on the board.
+
 ## [0.3.6] - The battery percentage of the screen reads 100% in the header
 
 - **The README states the current number of host tests (57),** in the eight languages.
