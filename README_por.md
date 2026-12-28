@@ -34,7 +34,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (57 programas de host). **Na placa funcionaram a atualização pela rede, as páginas novas e a voz. Limites conhecidos: a rádio Wi-Fi é irregular, e a única ordem a uma bateria (apagar os contadores, desligada por omissão) só correu com duplos de teste, nunca com uma placa, um servidor ou uma bateria.**
+**Verificação de honestidade - o que funciona hoje:** O ecrã funciona na placa real (Guition JC1060P470C, ESP32-P4 com ESP32-C6): inicia sessão no ARMOR-SERVER pelo cabo ou por Wi-Fi e mostra os totais, as baterias com as suas células e os inversores, com as definições, o relógio, um PIN e a procura de atualizações configurados no vidro. A lógica e os ecrãs também são testados num computador (57 programas de host). **Na placa funcionaram a atualização pela rede, as páginas novas e a voz. A única ordem a uma bateria (apagar os contadores, desligada por omissão) funcionou a partir do ecrã na bancada. Limites conhecidos: a rádio Wi-Fi é irregular.**
 
 ---
 
@@ -187,7 +187,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 * As marcas das páginas Resumo, Baterias e Inversores do acesso web movem-se como no ecrã: dois pontos que giram enquanto um inversor alimenta a casa, um halo para uma falha ou um bypass, uma luz por cada entrada de painéis que dá corrente e uma barra que enche enquanto uma bateria carrega e esvazia enquanto descarrega. Uma marca fica parada com uma leitura antiga, com `screen.animations` desligado e quando o navegador pede menos movimento. Apenas simulador e testes de host, não experimentado numa placa.
 * O acesso web pode preparar um firmware de equipamento a partir do cartão microSD: uma página (com sessão iniciada e alterações pela web ligadas) escolhe um ficheiro pasta a pasta, mostra o seu tamanho, SHA-256 e descrição e o que cada bateria ou inversor diz dele, e anota uma linha no cartão. Nenhuma ordem envia seja o que for a uma bateria, um inversor, um nó ou ao servidor, e na demonstração não se anota nada. Apenas simulador e testes de host, não experimentado numa placa.
 * Alarmes contados por inteiro: cada linha da página de Alarmes diz o equipamento, a bateria, a célula, o que está mal com o seu valor e o limite que passou, o nó e há quanto tempo o ecrã a vê, e um toque abre uma página de detalhe com uma linha para cada coisa. Os níveis são definições (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; só consola e ficheiro de definições) com os valores de antes por omissão, e `alarm.forget` diz quanto tempo um alarme pode faltar antes de o seu tempo recomeçar.
-* Avisos de bateria do servidor na página de Alarmes (só leitura, `GET /api/v1/panel/solar/notices`): um título com a contagem do próprio servidor e uma linha discreta para cada um (bateria e módulo, o que está mal, novo, conhecido ou silenciado). Um servidor sem a rota deixa-os desconhecidos e nada é dito; a partir do ecrã não se pode confirmar nada, e silenciar a partir dele é uma definição à parte (abaixo). Apenas simulador e testes de host.
+* Avisos de bateria do servidor na página de Alarmes (só leitura, `GET /api/v1/panel/solar/notices`): um título com a contagem do próprio servidor e uma linha discreta para cada um (bateria e módulo, o que está mal, novo, conhecido ou silenciado). Um servidor sem a rota deixa-os desconhecidos e nada é dito; a partir do ecrã não se pode confirmar nada, e silenciar a partir dele é uma definição à parte (abaixo). Visto a funcionar na placa.
 * Uma página de energia e gráficos das células: a partir da página do fluxo de energia, Energia abre o que o servidor contou para os inversores num dia, numa semana ou num mês (seis totais e barras em kWh, com a importação da rede dita como estimativa); a página das células de uma bateria abre um gráfico por célula numa escala comum, com a tensão mínima, máxima e última, uma marca vermelha para uma célula fora dos limites e um último gráfico da temperatura, de 1 h a 30 d. Ambos leem o servidor pela mesma ligação e sessão e voltam a perguntar a cada 30 s enquanto estão abertos.
 * Wi-Fi: um ícone de cobertura no cabeçalho (quatro barras, uma cruz, um triângulo de aviso ou uma ficha de rede) que abre Acerca de; um ícone de atualização que volta a ler o servidor já; a definição `wifi.prefer` (`auto`, `main` ou `backup`) para escolher a rede à mão; uma ligação mais estável (sem sono da rádio, canal de 20 MHz, o ponto de acesso mais forte do nome, esperas crescentes após um corte e uma ligação aberta com keep-alive); e os valores da ligação em Acerca de e no acesso web. Testes de host; a rádio continua irregular na placa e estas alterações não estão lá verificadas.
 * Uma transferência de atualização que falha diz porquê: quatro motivos da rede nas oito línguas (não conseguiu ligar, sem resposta, redirecionamento recusado, um estado HTTP) em vez de um, um servidor ocupado (5xx) é tentado de novo, e o registo tem uma linha por passo (`update: step N, host: ...`) que nunca leva o endereço assinado. Testes de host.
@@ -349,19 +349,17 @@ ARMOR-NODE-SOLAR-HMI/
 **Limites conhecidos hoje**
 
 * **O que faz**: Mostra os totais, as baterias com as suas células e os inversores do ARMOR-SERVER na placa, com o aspeto da app do telemóvel; guarda as definições na flash, liga-se ao Wi-Fi (procura as redes à volta), aceita um endereço fixo, mostra a hora no fuso escolhido, apaga-se passado um tempo, pede um PIN e procura uma vez por dia uma atualização assinada que uma pessoa instala com um toque. Um verificador de baterias e inversores (só leitura, desligado até ler o aviso) dá um veredicto com os motivos e as falhas que a unidade lista, pelo RS485 da placa e, com uma placa de adaptação, RS232, um UART TTL e CAN; até agora testado só com unidades simuladas.
-* **O que não faz**: Enviar a uma bateria outra ordem que não seja apagar os contadores (e essa nunca foi testada com equipamento real), resolver já os problemas da rádio Wi-Fi nem instalar uma atualização sozinho.
+* **O que não faz**: Enviar a uma bateria outra ordem que não seja apagar os contadores, resolver já os problemas da rádio Wi-Fi nem instalar uma atualização sozinho.
 
 **A seguir**
 
-* Experimentar na placa uma atualização instalada pela rede.
 * Experimentar na placa a configuração com o teclado no ecrã.
-* Experimentar na placa a ordem de apagar contadores, com um servidor e uma bateria.
 * A camada de placa partilhada com o ARMOR-NODE-HMI.
 * Experimentar o verificador com baterias e inversores reais e a placa de adaptação.
 * Testar na placa o leitor de etiquetas de bateria com a câmara frontal.
 * Imprimir as etiquetas de bateria na impressora de etiquetas e medi-las.
-* Testar na placa as secções das definições, a importação das definições e a atualização do chip de rádio.
-* Experimentar na placa as ranhuras de firmware e a página de manutenção.
+* Testar na placa a importação das definições e a atualização do chip de rádio.
+* Experimentar na placa as ranhuras de firmware.
 * Experimentar na placa o assistente de manutenção com um grupo de baterias real, a folha impressa das etiquetas das ranhuras e uma imagem enviada de um computador.
 * Testar na placa a escolha da rede Wi-Fi e o ícone de atualização.
 * Testar na placa o silenciamento de um aviso.

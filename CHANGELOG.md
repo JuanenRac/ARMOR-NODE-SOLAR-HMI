@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **Tried on the bench:** the reset of a battery's counters from the screen and the new pages; the README, the manifest and the design page say so.
 - Docs: the design page says that the energy page and the alarm detail have been seen working on the board.
 
 - **What has been proven on real hardware:** the README and manifest state that the network update, the new pages and the voice have worked on the board.

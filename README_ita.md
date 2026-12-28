@@ -34,7 +34,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (57 programmi host). **Sulla scheda hanno funzionato l'aggiornamento via rete, le pagine nuove e la voce. Limiti noti: la radio Wi-Fi è irregolare, e l'unico ordine a una batteria (azzerare i contatori, spento di default) è girato solo contro controfigure di test, mai con una scheda, un server o una batteria.**
+**Controllo di onestà - cosa funziona oggi:** Lo schermo funziona sulla scheda reale (Guition JC1060P470C, ESP32-P4 con ESP32-C6): accede ad ARMOR-SERVER via cavo o Wi-Fi e mostra i totali, le batterie con le loro celle e gli inverter, con impostazioni, orologio, PIN e ricerca di aggiornamenti configurati sul vetro. La logica e le schermate sono provate anche su un computer (57 programmi host). **Sulla scheda hanno funzionato l'aggiornamento via rete, le pagine nuove e la voce. L'unico ordine a una batteria (azzerare i contatori, spento di default) ha funzionato dallo schermo al banco. Limiti noti: la radio Wi-Fi è irregolare.**
 
 ---
 
@@ -187,7 +187,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * I segni delle pagine Riepilogo, Batterie e Inverter dell'accesso web si muovono come sullo schermo: due punti che girano mentre un inverter alimenta la casa, un alone per un guasto o un bypass, una luce per ogni ingresso di pannelli che dà corrente e una barra che si riempie mentre una batteria si carica e si svuota mentre si scarica. Un segno resta fermo con una lettura vecchia, con `screen.animations` spento e quando il browser chiede meno movimento. Solo simulatore e test host, non provato su una scheda.
 * L'accesso web può preparare un firmware di apparecchio dalla scheda microSD: una pagina (con accesso eseguito e modifiche dal web attive) sceglie un file una cartella alla volta, mostra dimensione, SHA-256 e descrizione e ciò che ne dice ogni batteria o inverter, e annota una riga sulla scheda. Nessun ordine invia qualcosa a una batteria, un inverter, un nodo o al server, e nella dimostrazione non si annota nulla. Solo simulatore e test host, non provato su una scheda.
 * Allarmi raccontati per intero: ogni riga della pagina Allarmi dice l'apparecchio, la batteria, la cella, cosa non va nel suo valore e il limite superato, il nodo e da quanto tempo lo schermo la vede, e un tocco apre una pagina di dettaglio con una riga per ciascuno. I livelli sono impostazioni (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; solo console e file delle impostazioni) con i vecchi valori come predefiniti, e `alarm.forget` dice per quanto un allarme può mancare prima che il suo tempo ricominci.
-* Avvisi delle batterie dal server nella pagina Allarmi (sola lettura, `GET /api/v1/panel/solar/notices`): un titolo con il conteggio del server e una riga discreta per ciascuno (batteria e modulo, cosa non va, nuovo, noto o silenziato). Un server senza la rotta li lascia sconosciuti e non si dice nulla; dallo schermo non si può confermare nulla, e silenziare da esso è un'impostazione a parte (sotto). Solo simulatore e test host.
+* Avvisi delle batterie dal server nella pagina Allarmi (sola lettura, `GET /api/v1/panel/solar/notices`): un titolo con il conteggio del server e una riga discreta per ciascuno (batteria e modulo, cosa non va, nuovo, noto o silenziato). Un server senza la rotta li lascia sconosciuti e non si dice nulla; dallo schermo non si può confermare nulla, e silenziare da esso è un'impostazione a parte (sotto). Visto funzionare sulla scheda.
 * Una pagina dell'energia e i grafici delle celle: dalla pagina del flusso di energia, Energia apre ciò che il server ha contato per gli inverter in un giorno, una settimana o un mese (sei totali e barre in kWh, con l'importazione dalla rete indicata come stima); la pagina delle celle di una batteria apre un grafico per cella su una scala comune, con tensione minima, massima e ultima, un segno rosso per una cella fuori dai limiti e un ultimo grafico per la temperatura, da 1 h a 30 g. Entrambe leggono il server con lo stesso collegamento e la stessa sessione e chiedono di nuovo ogni 30 s finché sono aperte.
 * Wi-Fi: un'icona di copertura nell'intestazione (quattro barre, una croce, un triangolo di avviso o una presa di rete) che apre Informazioni; un'icona di aggiornamento che rilegge subito il server; l'impostazione `wifi.prefer` (`auto`, `main` o `backup`) per scegliere la rete a mano; un collegamento più stabile (senza sospensione della radio, canale da 20 MHz, il punto di accesso più forte del nome, attese crescenti dopo un'interruzione e una connessione aperta con keep-alive); e le cifre del collegamento in Informazioni e nell'accesso web. Test host; la radio resta irregolare sulla scheda e queste modifiche non vi sono verificate.
 * Un download di aggiornamento che fallisce dice perché: quattro motivi della rete nelle otto lingue (connessione impossibile, nessuna risposta, reindirizzamento rifiutato, uno stato HTTP) invece di uno, un server occupato (5xx) viene ritentato, e il registro ha una riga per ogni passo (`update: step N, host: ...`) che non porta mai l'indirizzo firmato. Test host.
@@ -349,19 +349,17 @@ ARMOR-NODE-SOLAR-HMI/
 **Limiti noti oggi**
 
 * **Cosa fa**: Mostra sulla scheda i totali, le batterie con le loro celle e gli inverter di ARMOR-SERVER, con l'aspetto dell'app mobile; conserva le impostazioni in flash, si collega al Wi-Fi (cerca le reti intorno), accetta un indirizzo fisso, mostra l'ora nel fuso scelto, si spegne dopo un po', chiede un PIN e cerca una volta al giorno un aggiornamento firmato che una persona installa con un tocco. Un verificatore di batterie e inverter (sola lettura, spento finché non si legge l'avviso) dà un verdetto con i motivi e i guasti elencati dall'unità, tramite l'RS485 della scheda e, con una scheda di adattamento, RS232, un UART TTL e CAN; finora provato solo su unità simulate.
-* **Cosa non fa**: Inviare a una batteria un ordine diverso dall'azzerare i contatori (e quello non è mai stato provato su apparecchi veri), risolvere già i problemi della radio Wi-Fi né installare un aggiornamento da solo.
+* **Cosa non fa**: Inviare a una batteria un ordine diverso dall'azzerare i contatori, risolvere già i problemi della radio Wi-Fi né installare un aggiornamento da solo.
 
 **Prossimi passi**
 
-* Provare sulla scheda un aggiornamento installato dalla rete.
 * Provare sulla scheda la configurazione con la tastiera sullo schermo.
-* Provare sulla scheda l'ordine che azzera i contatori, con un server e una batteria.
 * Lo strato di scheda condiviso con ARMOR-NODE-HMI.
 * Provare il verificatore con batterie e inverter reali e la scheda di adattamento.
 * Provare sulla scheda il lettore di etichette delle batterie con la fotocamera frontale.
 * Stampare le etichette delle batterie sulla stampante di etichette e misurarle.
-* Provare sulla scheda le sezioni delle impostazioni, l'importazione delle impostazioni e l'aggiornamento del chip radio.
-* Provare sulla scheda gli slot del firmware e la pagina di manutenzione.
+* Provare sulla scheda l'importazione delle impostazioni e l'aggiornamento del chip radio.
+* Provare sulla scheda gli slot del firmware.
 * Provare sulla scheda l'assistente di manutenzione con un vero gruppo di batterie, il foglio stampato delle etichette degli slot e un'immagine inviata da un computer.
 * Provare sulla scheda la scelta della rete Wi-Fi e l'icona di aggiornamento.
 * Provare sulla scheda il silenziamento di un avviso.

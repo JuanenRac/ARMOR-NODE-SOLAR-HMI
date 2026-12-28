@@ -261,7 +261,7 @@ is asked of the server that it did not already offer.
 5. The screen says what it knows: sent, accepted, done as the node reports it, partly, failed, refused, not sent (the battery was not changed) or unknown. A step is sent once; when nothing
    comes back after the second step the screen only reads the state of the operation, and ends as unknown.
 
-Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). It has never run on a board, against a server or on a battery.
+Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). On the bench, the reset of a battery's counters has worked from the screen; no other order has been tried on a battery.
 
 ## The battery service mode
 

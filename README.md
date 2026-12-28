@@ -34,7 +34,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (57 host programs). **On the board the update over the network, the new pages and the voice have worked. Known limits: the Wi-Fi radio is irregular, and the one order to a battery (reset its counters, off by default) has only run against test doubles, never against a board, a server or a battery.**
+**Honesty check - what runs today:** The screen runs on the real board (Guition JC1060P470C, ESP32-P4 with ESP32-C6): it signs in to ARMOR-SERVER over the cable or Wi-Fi and shows the totals, the batteries and their cells and the inverters, with the settings, the clock, a PIN and an update check set up on the glass. The logic and the screens are also tested on a computer (57 host programs). **On the board the update over the network, the new pages and the voice have worked. The one order to a battery (reset its counters, off by default) has worked from the screen on the bench. Known limits: the Wi-Fi radio is irregular.**
 
 ---
 
@@ -187,7 +187,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 * The marks of the Summary, Batteries and Inverters pages of the web access move as they do on the screen: two dots that turn while an inverter feeds the house, a halo for a fault or a bypass, a light for each panel input that gives current, and a bar that fills while a battery charges and empties while it discharges. A mark stands still for an old reading, with `screen.animations` off and when the browser asks for less motion. Simulator and host tests only, not tried on a board.
 * The web access can prepare an equipment firmware from the microSD card: a page (signed in, changes from the web on) chooses a file one folder at a time, shows its size, SHA-256 and description and what each battery or inverter says of it, and notes a line on the card. No order sends anything to a battery, an inverter, a node or the server, and nothing is noted in the demonstration. Simulator and host tests only, not tried on a board.
 * Alarms told in full: each line of the Alarms page says the equipment, the battery, the cell, what is wrong with its value and the limit it passed, the node and for how long the screen has seen it, and a touch opens a detail page with one line for each of those. The levels are settings (`alarm.cell_high`, `alarm.cell_low`, `alarm.spread`, `alarm.temp_high`, `alarm.temp_low`, `alarm.soc_low`; console and settings file only) with the old values as defaults, and `alarm.forget` says how long an alarm may be away before its time starts again.
-* Battery notices of the server on the Alarms page (read only, `GET /api/v1/panel/solar/notices`): a title with the server's own count and one quiet line for each (battery and module, what is wrong, new, known or silenced). A server without the route leaves them unknown and nothing is said; nothing can be acknowledged from the screen, and silencing from it is a setting of its own (below). Simulator and host tests only.
+* Battery notices of the server on the Alarms page (read only, `GET /api/v1/panel/solar/notices`): a title with the server's own count and one quiet line for each (battery and module, what is wrong, new, known or silenced). A server without the route leaves them unknown and nothing is said; nothing can be acknowledged from the screen, and silencing from it is a setting of its own (below). Seen working on the board.
 * An energy page and charts of the cells: from the power flow page, Energy opens what the server counted for the inverters over a day, a week or a month (six totals and bars in kWh, the grid import told as an estimate); the cells page of a battery opens one chart for each cell on one common scale, with its lowest, highest and latest voltage, a red mark for a cell outside the limits and a last chart for the temperature, over 1 h to 30 d. Both read the server through the same link and session and ask again every 30 s while open.
 * Wi-Fi: a coverage icon in the header (four bars, a cross, a warning triangle or a LAN plug) that opens About; a refresh icon that reads the server again now; the setting `wifi.prefer` (`auto`, `main` or `backup`) to choose the network by hand; a steadier link (no radio sleep, a 20 MHz channel, the strongest access point of the name, growing waits after a cut and one open connection with keep-alive); and the figures of the link on About and on the web access. Host tests; the radio is still irregular on the board and these changes are not verified there.
 * A failed update download says why: four reasons of the network in the eight languages (could not connect, no answer, redirect refused, an HTTP status) instead of one, a busy server (5xx) is tried again, and the log has a line for each step (`update: step N, host: ...`) that never carries the signed address. Host tests.
@@ -349,19 +349,17 @@ ARMOR-NODE-SOLAR-HMI/
 **Known limits today**
 
 * **What it does**: Shows the totals, the batteries with their cells and the inverters from ARMOR-SERVER on the board, with the look of the phone app; keeps its settings in flash, joins Wi-Fi (it looks for the networks around), takes a fixed address, shows the time in the chosen zone, goes dark after a time, asks for a PIN, and looks once a day for a signed update that a person installs by a touch. A checker of batteries and inverters (read only, off until its warning is read) gives a verdict with the reasons and the faults the unit lists, over the RS485 of the board and, with an adapter board, RS232, a TTL UART and CAN; so far tested only against simulated units.
-* **What it does not do**: Send any other order to a battery than resetting its counters (and that one has never run against real equipment), solve the problems of the Wi-Fi radio yet, or install an update by itself.
+* **What it does not do**: Send any other order to a battery than resetting its counters, solve the problems of the Wi-Fi radio yet, or install an update by itself.
 
 **Next**
 
-* Try an update installed over the network on the board.
 * Try the setup with the keyboard on the screen on the board.
-* Try the order that resets the counters on the board, with a server and a battery.
 * The board layer shared with ARMOR-NODE-HMI.
 * Try the checker on real batteries and inverters with the adapter board.
 * Try the battery label scanner with the front camera on the board.
 * Print the battery labels on the label printer and measure them.
-* Try the sections of the settings, the import of the settings and the update of the radio chip on the board.
-* Try the firmware slots and the maintenance page on the board.
+* Try the import of the settings and the update of the radio chip on the board.
+* Try the firmware slots on the board.
 * Try on the board the battery maintenance assistant with a real group of batteries, the printed sheet of slot labels and an image pushed from a computer.
 * Try on the board the choice of the Wi-Fi network and the refresh icon.
 * Try on the board silencing a notice.
