@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- Docs: the design page says that the energy page and the alarm detail have been seen working on the board.
+
 - **What has been proven on real hardware:** the README and manifest state that the network update, the new pages and the voice have worked on the board.
 
 ## [0.3.6] - The battery percentage of the screen reads 100% in the header
