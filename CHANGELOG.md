@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Changed
+
+
+
 - **Tried on the bench:** the reset of a battery's counters from the screen and the new pages; the README, the manifest and the design page say so.
 - Docs: the design page says that the energy page and the alarm detail have been seen working on the board.
 
