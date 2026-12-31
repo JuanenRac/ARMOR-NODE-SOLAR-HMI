@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- README: 63 host test programs, counting each one registered in a CMake loop.
+
 ### Changed
 
 
