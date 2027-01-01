@@ -15,6 +15,7 @@
 #include "order_log.hpp"
 #include "panel_config.hpp"
 #include "server_link.hpp"
+#include "service_delivery.hpp"
 #include "server_update.hpp"
 #include "solar_data.hpp"
 #include "solar_view.hpp"
