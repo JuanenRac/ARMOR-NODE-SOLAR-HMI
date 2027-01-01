@@ -25,6 +25,8 @@ Status status();
 void ask();
 // Held while files are read or written, so that the card is not unmounted under them.
 std::unique_lock<std::mutex> lock();
+// The same for the screen, which must not stop: it waits a fifth of a second at most. The lock is not held (owns_lock) while a download, a copy or a delete has the card.
+std::unique_lock<std::mutex> lock_soon();
 bool ready();           // only meaningful while lock() is held
 void refresh_space();   // after a change of the files; with lock() held (it also counts as a use of the card)
 

@@ -557,6 +557,16 @@ int main() {
     partial.start(thin, config("modbus-table"), 0);
     run(partial);
     CHECK(partial.state() == State::kDone && partial.inverter().grid_v > 230 && !known(partial.inverter().pv_w));
+    // what the map does not name is unknown, and a fault word that did not answer is not "no faults"
+    CHECK(!known(r.out_hz) && !known(r.load_percent) && !known(r.bus_v) && !known(r.out_va) && r.faults_read);
+    for (std::uint16_t word : {103, 104, 105, 106}) regs.erase(word);
+    Session blind;
+    blind.arm(true);
+    SimLine without;
+    without.responder = sim::modbus(regs);
+    blind.start(without, config("modbus-table"), 0);
+    run(blind);
+    CHECK(blind.state() == State::kDone && !blind.inverter().faults_read);
     // nothing answers
     Session dead;
     dead.arm(true);

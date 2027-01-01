@@ -79,9 +79,6 @@ constexpr std::array<int, 5> kRangeMinutes = {60, 360, 1440, 10080, 43200};
 // The text of a range button: hours up to a day, days beyond.
 inline bool range_in_days(int minutes) { return minutes > 1440; }
 
-// A cell of lithium iron phosphate below or above these is a fault, as Studio judges it (it draws these two lines on the chart of the cells).
-constexpr double kCellLowV = 2.8, kCellHighV = 3.65;
-
 // A level worth drawing as a dashed line: red when crossing it is a fault, amber when it is a warning.
 struct LevelLine {
   double value = 0;
@@ -93,7 +90,7 @@ inline std::vector<LevelLine> level_lines(ChartId id, const Thresholds& limits) 
   switch (id) {
     case ChartId::kSoc: return {{limits.soc_low_percent, false}};
     case ChartId::kTemperature: return {{limits.temp_high_c, true}, {limits.temp_low_c, false}};
-    case ChartId::kCells: return {{kCellHighV, true}, {kCellLowV, true}};
+    case ChartId::kCells: return {{limits.cell_high_v, true}, {limits.cell_low_v, true}};   // the levels the alarm uses
     case ChartId::kSpread: return {{static_cast<double>(limits.spread_warn_mv), false}};
     default: return {};
   }

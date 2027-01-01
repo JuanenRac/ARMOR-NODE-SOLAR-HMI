@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "admin_sources.hpp"
 #include "json.hpp"
@@ -23,7 +24,11 @@ constexpr const char* kPlainKeys[] = {
     // added later, at the end: the first tables stay the start of this one
     "server.public", "server.public.host", "server.public.port", "server.public.fingerprint", "wifi2.ssid",
     "battery", "battery.capacity", "battery.low", "battery.calibration", "battery.curve", "sound", "sound.voice", "sound.volume", "can.ack",
-    "wifi.prefer"};
+    "wifi.prefer",
+    // the levels of the alarms, the rest of the radio and the link, what the pages and the sound add, and the times of the battery service mode. Not here: the PIN and its rules, and
+    // the switches that let the screen act (battery orders and service mode, silencing a notice, spoken orders), which are turned on at the screen or on the console.
+    "alarm.cell_high", "alarm.cell_low", "alarm.spread", "alarm.temp_high", "alarm.temp_low", "alarm.soc_low", "alarm.forget", "wifi.powersave", "wifi.ht20", "wifi.bars",
+    "wifi.hysteresis", "link.backoff", "sound.repeat", "view.bank", "view.topology", "service.voltage", "service.reminder", "service.minutes"};
 constexpr const char* kSecretKeys[] = {"server.password", "wifi.password", "wifi2.password", "server.public.password"};
 
 // The secret itself (screen_value only says whether one is set).
@@ -79,8 +84,30 @@ inline Change apply_change(PanelConfig& config, std::string_view body, std::uint
   if (values == nullptr || !values->is_object()) return {400, "invalid", "", false};
   PanelConfig next = config;
   bool restart = false;
+  // two limits that are checked against each other (the low and the high one) may only be taken in one order: a plain setting refused once is tried again after the others
+  std::vector<std::size_t> waiting;
+  const auto retry = [&]() -> std::string {
+    for (bool moved = true; moved && !waiting.empty();) {
+      moved = false;
+      for (std::size_t w = 0; w < waiting.size();) {
+        const std::string& key = values->names[waiting[w]];
+        if (!screen_set(next, key, values->items[waiting[w]].text)) {
+          ++w;
+          continue;
+        }
+        if (!applies_at_once(key)) restart = true;
+        waiting.erase(waiting.begin() + static_cast<std::ptrdiff_t>(w));
+        moved = true;
+      }
+    }
+    return waiting.empty() ? std::string() : values->names[waiting.front()];
+  };
   // the plain settings first and the passwords after them, so that a password sent together with a new destination is the one of that destination
-  for (int pass = 0; pass < 2; ++pass)
+  for (int pass = 0; pass < 2; ++pass) {
+  if (pass == 1) {
+    const std::string refused = retry();
+    if (!refused.empty()) return {400, "refused", refused, false};
+  }
   for (std::size_t i = 0; i < values->names.size(); ++i) {
     const std::string& key = values->names[i];
     const json::Value& value = values->items[i];
@@ -90,9 +117,14 @@ inline Change apply_change(PanelConfig& config, std::string_view body, std::uint
     if (secret && value.text.empty()) continue;
     const std::string before = screen_value(next, key);
     const std::string held = secret ? secret_of(next, key) : std::string();
-    if (!screen_set(next, key, value.text)) return {400, "refused", key, false};
+    if (!screen_set(next, key, value.text)) {
+      if (secret) return {400, "refused", key, false};
+      waiting.push_back(i);
+      continue;
+    }
     const bool changed = secret ? held != secret_of(next, key) : before != screen_value(next, key);
     if (changed && !applies_at_once(key)) restart = true;
+  }
   }
   if (next.web_sources != config.web_sources && !adminsrc::allowed(source, next.web_sources)) return {400, "would_lock_out", "web.sources", false};
   // another server or account is somebody else to send an order to: the switch goes off and a person at the screen turns it on again

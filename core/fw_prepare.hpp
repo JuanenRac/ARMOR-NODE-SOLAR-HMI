@@ -100,6 +100,7 @@ struct File {
 };
 struct Listing {
   int state = 0;
+  bool busy = false;                  // the card is taken by a download, a copy or a delete: nothing was looked at
   std::string folder;                 // the folder shown: "" for the card itself, "/firmware", "/firmware/US5000"
   std::vector<std::string> folders;   // the names of its folders, to go into
   std::vector<File> files;

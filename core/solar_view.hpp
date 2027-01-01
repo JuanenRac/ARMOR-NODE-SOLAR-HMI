@@ -81,6 +81,33 @@ inline Level cell_level(double volts, const Thresholds& limits) {
   return volts >= limits.cell_high_v || volts <= limits.cell_low_v ? Level::kAlarm : Level::kOk;
 }
 
+// The hottest and the coldest figure of the cells of a module: the overall temperature (an average on some batteries), the module's own lowest and highest, and the sensors that sit on cells.
+// Sensors of the electronics, the MOSFETs and the room are not cells.
+struct ModuleTemperatures {
+  std::optional<double> coldest, hottest;
+};
+inline ModuleTemperatures cell_temperatures(const Module& module) {
+  ModuleTemperatures out;
+  const auto take = [&out](const Reading& c) {
+    if (!c) return;
+    if (!out.coldest || *c < *out.coldest) out.coldest = *c;
+    if (!out.hottest || *c > *out.hottest) out.hottest = *c;
+  };
+  take(module.temperature_c);
+  take(module.temperature_low_c);
+  take(module.temperature_high_c);
+  for (const TemperatureSensor& s : module.sensors)
+    if (s.kind == "cells" || s.kind == "probe") take(Reading(s.c));
+  return out;
+}
+// The figure that breaks a limit (the hot one first); empty when none does.
+inline std::optional<double> temperature_out(const Module& module, const Thresholds& limits) {
+  const ModuleTemperatures t = cell_temperatures(module);
+  if (t.hottest && *t.hottest >= limits.temp_high_c) return t.hottest;
+  if (t.coldest && *t.coldest <= limits.temp_low_c) return t.coldest;
+  return std::nullopt;
+}
+
 inline Level module_level(const Module& module, const Thresholds& limits) {
   if (!module.present) return Level::kWarn;
   Level level = module.cells_unread.empty() ? Level::kOk : Level::kFault;
@@ -88,7 +115,7 @@ inline Level module_level(const Module& module, const Thresholds& limits) {
     if (!is_unread(module.cells_unread, i)) level = worst(level, cell_level(module.cells_v[i], limits));
   for (const BatteryState& state : module.states) level = worst(level, state_level(state));
   if (!module.left_out.empty()) level = worst(level, Level::kWarn);
-  if (module.temperature_c && (*module.temperature_c >= limits.temp_high_c || *module.temperature_c <= limits.temp_low_c)) level = worst(level, Level::kAlarm);
+  if (temperature_out(module, limits)) level = worst(level, Level::kAlarm);
   const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
   if (stats && stats->delta_mv >= limits.spread_warn_mv) level = worst(level, Level::kWarn);
   if (module.soc_percent && *module.soc_percent <= limits.soc_low_percent) level = worst(level, Level::kWarn);

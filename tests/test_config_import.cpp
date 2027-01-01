@@ -51,6 +51,9 @@ PanelConfig every_setting() {
       {"server.public.fingerprint", "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"}, {"wifi2.ssid", "spare"}, {"battery", "on"}, {"battery.capacity", "3000"}, {"battery.low", "10"}, {"battery.calibration", "1050"}, {"battery.curve", "3300:0,4200:100"},
       {"sound", "off"}, {"sound.voice", "on"}, {"sound.volume", "30"}, {"can.ack", "on"},
       {"wifi.prefer", "backup"},
+      {"alarm.cell_high", "3500"}, {"alarm.cell_low", "3000"}, {"alarm.spread", "120"}, {"alarm.temp_high", "50"}, {"alarm.temp_low", "5"}, {"alarm.soc_low", "25"}, {"alarm.forget", "120"},
+      {"wifi.powersave", "on"}, {"wifi.ht20", "off"}, {"wifi.bars", "-90,-80,-70,-60"}, {"wifi.hysteresis", "4"}, {"link.backoff", "30"}, {"sound.repeat", "on"}, {"view.bank", "on"},
+      {"view.topology", "on"}, {"service.voltage", "800"}, {"service.reminder", "30"}, {"service.minutes", "90"},
       {"server.password", "server-secret-1"}, {"wifi.password", "radio-secret-2"}, {"wifi2.password", "spare-secret-3"}, {"server.public.password", "outside-secret-4"}};
   for (const auto& pair : pairs) {
     const bool taken = screen_set(c, pair[0], pair[1]);
@@ -113,6 +116,16 @@ void compatibility() {
   CHECK(now_table.size() >= old_table.size());
   for (std::size_t i = 0; i < old_table.size(); ++i) CHECK(i < now_table.size() && now_table[i] == old_table[i]);
   CHECK(backup::save(every, "", kSalt, kNonce) == file_of(every, now_table));
+  {   // limits that are checked against each other are taken whatever order they come in
+    PanelConfig low = PanelConfig{};
+    CHECK(screen_set(low, "alarm.temp_low", "10"));
+    CHECK(screen_set(low, "alarm.temp_high", "20"));
+    PanelConfig high = PanelConfig{};
+    CHECK(screen_set(high, "alarm.temp_high", "70"));
+    CHECK(screen_set(high, "alarm.temp_low", "20"));
+    const restore::Preview up = restore::preview(low, file_of(high, now_table), "");
+    CHECK(up.error.empty() && up.refused.empty() && up.next.alarm_temp_high_c == 70 && up.next.alarm_temp_low_c == 20);
+  }
 
   // a file of 0.1.7 to 0.1.9 into a screen of today, both ways: from every setting to the defaults and back; nothing refused, nothing left out
   for (const bool from_defaults : {false, true}) {

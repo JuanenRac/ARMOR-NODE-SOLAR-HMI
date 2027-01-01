@@ -203,6 +203,9 @@ inline bool valid_host(std::string_view host) {
   return true;
 }
 
+// What one stored text may take in the settings flash, its terminator included: the most NVS keeps in one string.
+constexpr std::size_t kMaxStoredText = 4000;
+
 inline std::string config_json(const PanelConfig& config) {
   json::Writer w;
   w.begin_object()

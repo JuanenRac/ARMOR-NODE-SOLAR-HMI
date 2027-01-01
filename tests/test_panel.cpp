@@ -9,6 +9,7 @@
 #include "panel_config.hpp"
 #include "panel_console.hpp"
 #include "panel_session.hpp"
+#include "secret_seal.hpp"
 #include "screen_text.hpp"
 #include "update_policy.hpp"
 
@@ -330,6 +331,50 @@ int main() {
     CHECK(read_config(config_json(orders)).battery_orders);
     CHECK(config_summary(orders, true).find("battery orders on") != std::string::npos);
     CHECK(set_battery_orders(orders, false, false, false) && !orders.battery_orders);   // turning it off asks for nothing
+  }
+
+  // the longest configuration that can be typed, sealed as the flash keeps it, fits in one stored value
+  {
+    PanelConfig full;
+    const std::string host(kMaxHost, 'h'), quoted(kMaxPassword, '"');
+    full.host = full.public_host = full.ntp = host;
+    full.port = full.public_port = 65535;
+    full.fingerprint = full.public_fingerprint = std::string(64, 'f');
+    full.user = std::string(kMaxUser, 'u');
+    full.password = full.public_password = quoted;
+    full.ssid = full.ssid2 = std::string(kMaxSsid, 's');
+    full.wifi_password = full.wifi_password2 = std::string(kMaxWifiPassword, '"');
+    full.web_sources = std::string(120, '1');
+    full.battery_curve = std::string(160, '1');
+    full.ethernet = full.wifi_net = IpSettings{false, "255.255.255.255", "255.255.255.255", "255.255.255.255", "255.255.255.255"};
+    const armor::seal::Key key{};
+    const std::string stored = armor::seal::seal_json(key, config_json(full), [](std::uint8_t* nonce) {
+      for (std::size_t i = 0; i < armor::seal::kNonceBytes; ++i) nonce[i] = static_cast<std::uint8_t>(i);
+    });
+    CHECK(stored.size() > 2048);   // what the former limit refused
+    CHECK(stored.size() < kMaxStoredText);
+  }
+  // a value that cannot be saved does not stay set
+  {
+    PanelConfig config;
+    config.host = "armor.local";
+    CHECK(apply_setting(config, "server.host", "other.local", [](const PanelConfig&) { return false; }) == Applied::kNotSaved && config.host == "armor.local");
+    CHECK(apply_setting(config, "server.port", "x", [](const PanelConfig&) { return true; }) == Applied::kRefused && config.port == 18080);
+    CHECK(apply_setting(config, "server.host", "other.local", [](const PanelConfig&) { return true; }) == Applied::kApplied && config.host == "other.local");
+  }
+
+  // turning the battery orders off holds even when it cannot be saved; turning them on does not
+  {
+    PanelConfig config;
+    config.battery_orders = true;
+    int stopped = 0;
+    const auto fails = [](const PanelConfig&) { return false; };
+    CHECK(keep_battery_orders(config, false, false, false, fails, [&] { ++stopped; }) == Applied::kNotSaved && !config.battery_orders && stopped == 1);
+    CHECK(keep_battery_orders(config, true, true, true, fails, [&] { ++stopped; }) == Applied::kNotSaved && !config.battery_orders);
+    CHECK(keep_battery_orders(config, true, true, false, fails, [&] { ++stopped; }) == Applied::kRefused);
+    const auto saves = [](const PanelConfig&) { return true; };
+    CHECK(keep_battery_orders(config, true, true, true, saves, [&] { ++stopped; }) == Applied::kApplied);
+    CHECK(config.battery_orders && stopped == 1);
   }
 
   FINISH("test_panel");

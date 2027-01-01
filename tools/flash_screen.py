@@ -4,7 +4,8 @@
     python tools/flash_screen.py --port COM4 [--ref BRANCH_OR_RUN] [--wifi] [--panel old|new] [--complete]
 
 By default it takes the artifact of the last green firmware-check run of `main` (or of the branch or run number of --ref), reads the revision of the chip (v1.x is rev1,
-v3.x is rev3), and writes only the application image at 0x20000: the settings of the screen stay. --complete writes the complete image at 0x0 and ERASES the settings
+v3.x is rev3), and writes only the application image at 0x20000, the first slot, after erasing the record of which slot starts (otadata), so that the written one is what
+boots even when an update over the network had left the screen on the second slot: the settings of the screen stay. --complete writes the complete image at 0x0 and ERASES the settings
 (the first flash of a board, or a change from another firmware).
 The build is the one of the panel of the screen (--panel, new by default) and, with --wifi, the one that carries Wi-Fi.
 Nothing is built here. Needs `gh` (signed in) and esptool 5 (`python -m esptool`). The downloaded files are removed at the end.
@@ -22,6 +23,8 @@ from pathlib import Path
 
 REPOSITORY = "JuanenRac/ARMOR-NODE-SOLAR-HMI"
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+# where partitions.csv keeps the record of the slot that starts
+OTADATA = ("0x1D000", "0x2000")
 
 
 def run(command: list[str], check: bool = True) -> str:
@@ -77,7 +80,10 @@ def main() -> int:
             raise SystemExit("the artifact has no *" + suffix + " file")
         address = "0x0" if arguments.complete else "0x20000"
         print(f"writing {files[0].name} at {address}" + (" (the settings are ERASED)" if arguments.complete else " (the settings stay)"))
-        print(run([sys.executable, "-m", "esptool", "--chip", "esp32p4", "-p", arguments.port, "-b", "460800", "--after", "hard-reset", "write-flash", address, str(files[0])])[-400:])
+        esptool = [sys.executable, "-m", "esptool", "--chip", "esp32p4", "-p", arguments.port, "-b", "460800"]
+        if not arguments.complete:   # the complete image writes that record itself
+            run(esptool + ["--after", "no-reset", "erase-region", *OTADATA])
+        print(run(esptool + ["--after", "hard-reset", "write-flash", address, str(files[0])])[-400:])
     finally:
         shutil.rmtree(work, ignore_errors=True)
     return 0

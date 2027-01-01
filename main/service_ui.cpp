@@ -135,7 +135,11 @@ void engine() {
     if (!service::is_final(session.phase)) open.emplace_back(session.node, session.device);
   for (const auto& [node, device] : open) g_machine.observe(node, device, view_of(node, device), s, t, wall());
   g_machine.tick(t);
-  if (g_ctx.deliver && g_machine.pending() > 0 && g_ctx.deliver(g_machine.outbox().front())) g_machine.outbox_sent(1);
+  if (g_ctx.deliver && g_machine.pending() > 0) {
+    const service_delivery::Handover gone = g_ctx.deliver(g_machine.outbox().front());
+    if (gone == service_delivery::Handover::kTaken) g_machine.outbox_sent(1);
+    else if (gone == service_delivery::Handover::kLetGo) g_machine.outbox_refused();
+  }
   for (const auto& [node, device] : open)
     if (g_machine.take_reminder(node, device, s, t) && g_ctx.reminder) g_ctx.reminder(fill("sv_reminder", node + " / " + device));
   if (t - g_checkpoint_ms >= kSaveEveryMs) {
@@ -369,9 +373,9 @@ void build_home(lv_obj_t* root) {
   footer_back(root, Page::kClosed);
   std::string note;
   if (g_machine.pending() > 0) note = text::fill(word("sv_pending"), std::to_string(g_machine.pending())) + "  ";
-  if (g_machine.outbox_full()) note += word("sv_full") + "  ";
+  if (g_machine.orders_lost()) note += word("sv_full") + "  ";
   if (!g_ctx.linked || !g_ctx.linked()) note += word("sv_no_server");
-  paragraph(root, 214, kFooter, kWidth - 214 - kMargin, 2, note, small_font(), g_machine.outbox_full() ? kWarn : kSoft);
+  paragraph(root, 214, kFooter, kWidth - 214 - kMargin, 2, note, small_font(), g_machine.orders_lost() ? kWarn : kSoft);
   if (!g_message.empty()) label(root, kMargin, kFooter - 30, kBody, g_message, small_font(), g_message_good ? kOk : kWarn);
 }
 
@@ -448,6 +452,7 @@ void build_start(lv_obj_t* root) {
     }
   }
   if (!g_message.empty()) label(root, kMargin, kFooter - 30, kBody, g_message, small_font(), g_message_good ? kOk : kWarn);
+  else if (service::detail::admin_case(g_case)) label(root, kMargin, kFooter - 30, kBody, word("sv_note_studio"), small_font(), kWarn);
   footer_back(root, Page::kHome);
   if (g_ctx.camera_start) {
     button(root, 204, kFooter, 300, kFooterH, word("sv_read_sticker"), kPanelHigh, kInk, [] {

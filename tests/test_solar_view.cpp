@@ -43,6 +43,18 @@ int main() {
   CHECK(module_level(module, limits) == Level::kAlarm);
   module.temperature_c = 0;
   CHECK(module_level(module, limits) == Level::kAlarm);
+  module.temperature_c = 35;   // a normal average with one hot cell, then a frozen one
+  module.temperature_high_c = 60;
+  CHECK(module_level(module, limits) == Level::kAlarm && *temperature_out(module, limits) == 60);
+  module.temperature_high_c.reset();
+  module.sensors = {{"cells", "1-5", "", 61}};
+  CHECK(module_level(module, limits) == Level::kAlarm);
+  module.sensors = {{"mos", "MOS", "", 70}};   // the MOSFETs are not the cells
+  CHECK(module_level(module, limits) == Level::kOk);
+  module.sensors.clear();
+  module.temperature_low_c = -10;
+  CHECK(module_level(module, limits) == Level::kAlarm);
+  module.temperature_low_c.reset();
   module.temperature_c = 20;
   module.soc_percent = 20;
   CHECK(module_level(module, limits) == Level::kWarn);

@@ -46,11 +46,14 @@ int main() {
   CHECK(level_lines(ChartId::kVoltage, limits).empty() && level_lines(ChartId::kCurrent, limits).empty() && level_lines(ChartId::kPower, limits).empty());
   CHECK(level_lines(ChartId::kSoc, limits).size() == 1 && same(level_lines(ChartId::kSoc, limits)[0].value, limits.soc_low_percent) && !level_lines(ChartId::kSoc, limits)[0].bad);
   CHECK(level_lines(ChartId::kTemperature, limits).size() == 2 && level_lines(ChartId::kTemperature, limits)[0].bad && !level_lines(ChartId::kTemperature, limits)[1].bad);
-  CHECK(level_lines(ChartId::kCells, limits).size() == 2 && same(level_lines(ChartId::kCells, limits)[0].value, 3.65) && same(level_lines(ChartId::kCells, limits)[1].value, 2.8));
+  CHECK(level_lines(ChartId::kCells, limits).size() == 2 && same(level_lines(ChartId::kCells, limits)[0].value, limits.cell_high_v) && same(level_lines(ChartId::kCells, limits)[1].value, limits.cell_low_v));
   CHECK(level_lines(ChartId::kSpread, limits).size() == 1 && same(level_lines(ChartId::kSpread, limits)[0].value, limits.spread_warn_mv));
   Thresholds changed;
   changed.soc_low_percent = 35;
   CHECK(same(level_lines(ChartId::kSoc, changed)[0].value, 35));   // the levels follow the settings of the screen
+  changed.cell_high_v = 3.4;
+  changed.cell_low_v = 3.1;
+  CHECK(same(level_lines(ChartId::kCells, changed)[0].value, 3.4) && same(level_lines(ChartId::kCells, changed)[1].value, 3.1));   // the chart of the whole bank too
 
   // ---- the nice scale ----
   {
@@ -79,7 +82,7 @@ int main() {
   {
     const std::vector<LevelLine> cells = level_lines(ChartId::kCells, limits);
     const std::vector<LevelLine> near_high = levels_in_view({3.30, 3.35}, cells);
-    CHECK(near_high.size() == 1 && same(near_high[0].value, 3.65));
+    CHECK(near_high.size() == 1 && same(near_high[0].value, limits.cell_high_v));
     CHECK(levels_in_view({3.30, 3.35}, level_lines(ChartId::kTemperature, limits)).empty());   // 55 and 0 degrees are far from 3 volts
     CHECK(levels_in_view({}, cells).empty());
     CHECK(levels_in_view({3.0, 3.7}, cells).size() == 2);
@@ -151,8 +154,8 @@ int main() {
     // two series and the levels of the cells that are near enough to count
     const Plot cells = make_plot(hour, ChartId::kCells, 60, {}, limits);
     CHECK(cells.bins[0].size() == kBins && cells.bins[1].size() == kBins && cells.stats[0].any && cells.stats[1].any);
-    CHECK(cells.lines.size() == 1 && cells.lines[0].bad && same(cells.lines[0].value, 3.65));
-    CHECK(cells.scale.high >= 3.65);                                 // a level in view reaches into the scale
+    CHECK(cells.lines.size() == 1 && cells.lines[0].bad && same(cells.lines[0].value, limits.cell_high_v));
+    CHECK(cells.scale.high >= limits.cell_high_v);                                 // a level in view reaches into the scale
     for (std::size_t i = 0; i < kBins; ++i) CHECK(*cells.bins[0][i] >= *cells.bins[1][i]);
   }
   {

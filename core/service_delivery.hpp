@@ -14,10 +14,20 @@ constexpr int kTries = 30;                 // refusals before an order is let go
 
 enum class Verdict { kTaken, kLater, kRefused };
 
-inline Verdict verdict(int status, const std::string& body) {
+// What the screen does with the order it offered: keeps it, drops it as taken, or drops it because the server would not have it (and says so).
+enum class Handover { kKeep, kTaken, kLetGo };
+
+inline bool says(const std::string& body, const char* code) { return body.find(std::string("\"") + code + "\"") != std::string::npos; }
+
+inline Verdict verdict(int status, const std::string& body, const std::string& order = std::string()) {
   if (status == 200 || status == 202) return Verdict::kTaken;
   if (status <= 0 || status == 401 || status == 429 || status >= 500) return Verdict::kLater;
-  if (status == 403 && body.find("\"service_disabled\"") != std::string::npos) return Verdict::kLater;   // the option may be turned on later
+  if (status == 403 && says(body, "service_disabled")) return Verdict::kLater;   // the option may be turned on later
+  if (status == 409 && !order.empty() && order.find("\"op\":\"start\"") == std::string::npos) {
+    if (says(body, "busy")) return Verdict::kLater;   // the server still waits for the node to answer the order before
+    // the node goes to "verifying" by itself: a step there that the server can no longer take is done
+    if (says(body, "wrong_phase") && order.find("\"to\":\"verifying\"") != std::string::npos) return Verdict::kTaken;
+  }
   return Verdict::kRefused;
 }
 
@@ -37,14 +47,16 @@ class Sender {
   // The answer to an order that was sent; one that is no longer the offered one is ignored.
   void answered(const std::string& sent, int status, const std::string& body, std::int64_t now_ms) {
     if (sent != order_ || done_) return;
-    const Verdict v = verdict(status, body);
+    const Verdict v = verdict(status, body, sent);
     next_ms_ = now_ms + kRetryMs;
     if (v == Verdict::kTaken) done_ = true;
+    else if (v == Verdict::kRefused && status == 403 && says(body, "administrator_needed")) done_ = refused_ = true;   // the screen is never an administrator there: no use asking again
     else if (v == Verdict::kRefused && ++tries_ >= kTries) done_ = refused_ = true;
   }
   // Whether this order has been dealt with (the screen takes it out of its outbox), and whether it was let go without the server taking it.
   bool done(const std::string& order) const { return done_ && order == order_; }
   bool refused() const { return refused_; }
+  Handover handover(const std::string& order) const { return !done(order) ? Handover::kKeep : refused_ ? Handover::kLetGo : Handover::kTaken; }
 
  private:
   std::string order_;

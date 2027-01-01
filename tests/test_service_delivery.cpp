@@ -10,6 +10,16 @@ int main() {
   for (int status : {0, -1, 401, 429, 500, 503}) CHECK(verdict(status, "") == Verdict::kLater);
   CHECK(verdict(403, "{\"code\":\"service_disabled\"}") == Verdict::kLater);
   CHECK(verdict(403, "{\"code\":\"administrator_needed\"}") == Verdict::kRefused && verdict(409, "{\"code\":\"busy\"}") == Verdict::kRefused && verdict(400, "") == Verdict::kRefused);
+  // a step or an answer that finds the node still busy waits; a step to "verifying" the node already took is done; a start on a group that has a session stays refused
+  const std::string step = R"({"op":"step","to":"verifying"})", other = R"({"op":"step","to":"removed"})", start = R"({"op":"start"})";
+  CHECK(verdict(409, "{\"code\":\"busy\"}", step) == Verdict::kLater && verdict(409, "{\"code\":\"busy\"}", start) == Verdict::kRefused);
+  CHECK(verdict(409, "{\"code\":\"wrong_phase\"}", step) == Verdict::kTaken && verdict(409, "{\"code\":\"wrong_phase\"}", other) == Verdict::kRefused);
+  {
+    Sender sender;
+    sender.offer(start);
+    sender.answered(start, 403, "{\"code\":\"administrator_needed\"}", 0);   // let go at once
+    CHECK(sender.done(start) && sender.refused() && sender.handover(start) == Handover::kLetGo && sender.handover(step) == Handover::kKeep);
+  }
 
   Sender s;
   CHECK(s.due(0).empty());

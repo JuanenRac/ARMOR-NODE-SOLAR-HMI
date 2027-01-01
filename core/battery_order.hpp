@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI - the one order a wall screen sends: reset the counters of a battery, through the routes ARMOR-SERVER offers a panel (/api/v1/panel/solar/battery-ops).
+// ARMOR-NODE-SOLAR-HMI - the two orders a wall screen sends: reset the counters of a battery or clear its stored errors, through the routes ARMOR-SERVER offers a panel (/api/v1/panel/solar/battery-ops).
 // Two steps, each typed by the person with the serial number and the PIN of the panel account: arm, wait for the node to accept, execute, wait for what the node says. The server keeps
 // every guard (its two switches, the account, the PIN, the closed list, the signature of the order and the audit); this only follows it and says honestly what is known.
 // A request that may have changed the battery is never repeated, and an answer that did not come after the second step is "unknown", never "done" nor "not done".

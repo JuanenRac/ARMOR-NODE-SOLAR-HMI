@@ -366,6 +366,8 @@ class TableInverterDriver final : public drivers::Driver {
     at_ = 0;
     got_ = 0;
     length_ = 0;
+    taken_.clear();
+    fault_words_ = 0;
     return ask();
   }
 
@@ -408,8 +410,17 @@ class TableInverterDriver final : public drivers::Driver {
   Rx advance(std::vector<std::uint8_t>& next) {
     if (++at_ >= blocks_.size()) {
       if (got_ == 0) return bad("timeout");
-      // a table with no fault word reads no fault list: that is told, never "no faults"
-      for (std::size_t i = 0; i < count_; ++i) if (std::string_view(fields_[i].name) == "fault_word") out_.warnings_known = true;
+      // the fault list is read only when the table has fault words and every one of them was answered: else that is told, never "no faults"
+      std::size_t words = 0;
+      for (std::size_t i = 0; i < count_; ++i) if (std::string_view(fields_[i].name) == "fault_word") ++words;
+      out_.warnings_known = words > 0 && fault_words_ == words;
+      // a figure the table has not, or whose registers did not answer, is not reported: never a zero
+      static const char* const kFigures[] = {"grid_v", "grid_hz", "out_v", "out_hz", "out_w", "out_va", "load_percent", "pv_v", "pv_w", "battery_v", "battery_percent", "battery_a", "heatsink_c"};
+      for (const char* figure : kFigures) {
+        bool read = false;
+        for (const std::string& name : taken_) read = read || name == figure || (name == "temp_c" && std::string_view(figure) == "heatsink_c") || (name == "battery_a_charge" && std::string_view(figure) == "battery_a");
+        if (!read) out_.status.not_reported.push_back(figure);
+      }
       return Rx::kDone;
     }
     next = ask();
@@ -417,6 +428,8 @@ class TableInverterDriver final : public drivers::Driver {
   }
   void take(const InverterField& f, double value) {
     const std::string_view name = f.name;
+    taken_.emplace_back(name);
+    if (name == "fault_word") ++fault_words_;
     voltronic::Status& s = out_.status;
     if (name == "grid_v") s.grid_v = value;
     else if (name == "grid_hz") s.grid_hz = value;
@@ -441,7 +454,8 @@ class TableInverterDriver final : public drivers::Driver {
   std::size_t count_;
   std::uint8_t function_, address_;
   std::vector<drivers::TableBlock> blocks_;
-  std::size_t at_ = 0, length_ = 0, got_ = 0;
+  std::size_t at_ = 0, length_ = 0, got_ = 0, fault_words_ = 0;
+  std::vector<std::string> taken_;
   std::array<std::uint8_t, 5 + 2 * 16> frame_{};
 };
 
@@ -647,8 +661,24 @@ inline InverterReading inverter_from(const drivers::Out& out, const char* protoc
   if (out.mode == 'F') add_fault(r.faults, "inverter_fault", Severity::kFault, "mode: fault");
   r.faults_read = out.warnings_known;
   // what a protocol does not give stays unknown, never a zero
+  for (const char* name : s.not_reported) {
+    const std::string_view figure = name;
+    if (figure == "grid_v") r.grid_v = kUnknown;
+    else if (figure == "grid_hz") r.grid_hz = kUnknown;
+    else if (figure == "out_v") r.out_v = kUnknown;
+    else if (figure == "out_hz") r.out_hz = kUnknown;
+    else if (figure == "out_w") r.out_w = kUnknown;
+    else if (figure == "out_va") r.out_va = kUnknown;
+    else if (figure == "load_percent") r.load_percent = kUnknown;
+    else if (figure == "pv_v") r.pv_v = kUnknown;
+    else if (figure == "pv_w") r.pv_w = kUnknown;
+    else if (figure == "battery_v") r.battery_v = kUnknown;
+    else if (figure == "battery_a") r.battery_a = kUnknown;
+    else if (figure == "battery_percent") r.battery_percent = -1;
+    else if (figure == "heatsink_c") r.temp_c = kUnknown;
+  }
   const std::string_view key = protocol_key;
-  if (key == "voltronic-pi17") r.bus_v = kUnknown;
+  if (key == "voltronic-pi17" || key == "modbus-table" || key == "voltronic-pi34") r.bus_v = kUnknown;
   if (key == "modbus-growatt") {
     r.out_v = r.out_hz = r.out_va = r.load_percent = r.bus_v = r.battery_v = r.battery_a = kUnknown;
     r.battery_percent = -1;

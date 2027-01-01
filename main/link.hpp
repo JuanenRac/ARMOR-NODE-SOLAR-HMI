@@ -69,7 +69,7 @@ void order_dismiss();
 order::View order_view();
 // The orders of the battery service mode the screen keeps (core/service_delivery.hpp). The screen offers the oldest one every turn; the link task sends it, from the house or the VPN only. True when
 // it has been dealt with (taken by the server, or let go after being refused for minutes) and can leave the outbox.
-bool service_deliver(const std::string& order);
+service_delivery::Handover service_deliver(const std::string& order);
 // The history of the orders that ended (core/order_log.hpp), kept in flash: loaded once at the start, newest first. Every order that ends is in it, with how it ended and why; no PIN.
 void order_history_load();
 std::vector<order::LogEntry> order_history();

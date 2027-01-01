@@ -153,6 +153,7 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
     out.next = std::move(trial);
     return true;
   };
+  std::vector<std::size_t> waiting;   // refused once: two limits checked against each other may only be taken in one order
   for (std::size_t i = 0; i < values->names.size(); ++i) {
     const std::string& name = values->names[i];
     const json::Value& value = values->items[i];
@@ -162,11 +163,25 @@ inline Loaded load(const PanelConfig& current, std::string_view text, std::strin
     }
     if (screen_value(out.next, name) == value.text) continue;
     if (!take(name, value.text)) {
-      out.refused.push_back(name);
+      waiting.push_back(i);
       continue;
     }
     out.changed.push_back(name);
   }
+  for (bool moved = true; moved;) {
+    moved = false;
+    for (std::size_t w = 0; w < waiting.size();) {
+      const std::string& name = values->names[waiting[w]];
+      if (!take(name, values->items[waiting[w]].text)) {
+        ++w;
+        continue;
+      }
+      out.changed.push_back(name);
+      waiting.erase(waiting.begin() + static_cast<std::ptrdiff_t>(w));
+      moved = true;
+    }
+  }
+  for (const std::size_t i : waiting) out.refused.push_back(values->names[i]);
   for (const char* key : web::kPlainKeys)
     if (values->get(key) == nullptr) out.missing.emplace_back(key);
   if (out.has_secrets) {

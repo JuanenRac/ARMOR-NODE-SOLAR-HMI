@@ -495,11 +495,39 @@ inline bool set_battery_orders(PanelConfig& config, bool on, bool pin_set, bool 
   return true;
 }
 
+// How a change made at the screen ended.
+enum class Applied { kApplied, kRefused, kNotSaved };
+
+// The switch of the battery orders turned from the screen, and kept. Turning it off holds from this moment on, whether it can be saved or not; turning it on only counts once it is saved.
+// `stop` is called at once when it is turned off.
+template <class Save, class Stop>
+inline Applied keep_battery_orders(PanelConfig& config, bool on, bool pin_set, bool pin_session, Save&& save, Stop&& stop) {
+  PanelConfig next = config;
+  if (!set_battery_orders(next, on, pin_set, pin_session)) return Applied::kRefused;
+  if (!on) {
+    config.battery_orders = false;
+    stop();
+  }
+  if (!save(next)) return Applied::kNotSaved;
+  config = next;
+  return Applied::kApplied;
+}
+
 // A value typed or touched on the screen, checked like a line of the console. An empty text clears a text field. The switch of the updates stays on the console, where the
 // address of an update is typed.
 inline bool screen_set(PanelConfig& config, std::string_view key, std::string_view value) {
   if (key == "update" || value.size() > kMaxLine) return false;
   return detail::set_value(config, key, value.empty() ? std::string_view("-") : value);
+}
+
+// One value set and kept: it is changed in a copy, saved, and only then does the configuration in use change. A value that could not be saved is not left looking set.
+template <class Save>
+inline Applied apply_setting(PanelConfig& config, std::string_view key, std::string_view value, Save&& save) {
+  PanelConfig next = config;
+  if (!screen_set(next, key, value)) return Applied::kRefused;
+  if (!save(next)) return Applied::kNotSaved;
+  config = next;
+  return Applied::kApplied;
 }
 
 // One line. A line that is not understood changes nothing.

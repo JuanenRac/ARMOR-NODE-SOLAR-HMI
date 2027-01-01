@@ -150,11 +150,13 @@ struct Session {
   bool missing_accepted = false;   // a person said the battery that does not answer is gone
   bool slot_checked = false, battery_checked = false;   // the two stickers were read and fit
   bool overdue = false;
-  bool reconciled = true;          // nothing waits in the outbox for this session
+  bool reconciled = true;          // nothing waits in the outbox for this session, and the server got all of its orders
+  bool lost = false;               // an order of it never reached the server (no room for it, or the server refused it)
   std::string link_session_id;     // move_out and move_in name each other
   std::string reason;
   std::string by = "screen";
   std::vector<std::string> expected;   // the serials the group had when the session opened
+  int unnamed = 0;                     // and how many batteries it had that tell no serial
   std::vector<Seen> seen;              // what it said at the last look
   std::vector<Warning> warnings;
   int voltage_delta_mv = 0;
@@ -238,9 +240,10 @@ inline Verdict evaluate(const Session& s, const std::vector<Seen>& seen, std::in
   // what the group should hold
   std::vector<std::string> target = s.expected;
   if ((detail::ends_without_it(s.kase) || s.kase == Case::kSwap) && !s.battery.empty()) detail::erase_value(target, s.battery);
-  std::size_t target_count = s.expected.size();   // short: all of them back; swap: one out, one in
-  if (detail::ends_without_it(s.kase)) target_count = s.expected.empty() ? 0 : s.expected.size() - 1;
-  if (s.kase == Case::kAdd || s.kase == Case::kMoveIn) target_count = s.expected.size() + 1;
+  const std::size_t had = s.expected.size() + static_cast<std::size_t>(s.unnamed);   // batteries the group had, with or without a serial
+  std::size_t target_count = had;   // short: all of them back; swap: one out, one in
+  if (detail::ends_without_it(s.kase)) target_count = had == 0 ? 0 : had - 1;
+  if (s.kase == Case::kAdd || s.kase == Case::kMoveIn) target_count = had + 1;
   // the batteries seen that nobody expected, and the ones expected that are not seen
   std::vector<std::string> fresh;
   for (const std::string& serial : serials) {
@@ -252,7 +255,7 @@ inline Verdict evaluate(const Session& s, const std::vector<Seen>& seen, std::in
     if (!detail::has(serials, serial)) missing.push_back(serial);
   const std::size_t seen_count = seen.size();
   const bool old_back = !s.battery.empty() && detail::has(serials, s.battery);
-  if (old_back && detail::ends_without_it(s.kase)) target_count = s.expected.size();   // it was put back
+  if (old_back && detail::ends_without_it(s.kase)) target_count = had;   // it was put back
 
   // the battery that rejoined or arrived, for the voltage and for the outcome
   std::string subject;
@@ -399,7 +402,8 @@ class Machine {
   const std::vector<Session>& sessions() const { return sessions_; }
   const std::vector<Transit>& transit() const { return transit_; }
   const std::vector<std::string>& outbox() const { return outbox_; }
-  bool outbox_full() const { return outbox_full_; }
+  // Whether some order never reached the server. It stays so until the sessions concerned are dismissed.
+  bool orders_lost() const { return std::any_of(sessions_.begin(), sessions_.end(), [](const Session& s) { return s.lost; }); }
   std::size_t pending() const { return outbox_.size(); }
 
   // The session of a group, or null.
@@ -450,6 +454,7 @@ class Machine {
     s.expected_ms = static_cast<std::int64_t>(std::clamp(r.minutes, 1, 43200)) * 60000;
     for (const Seen& m : view.seen) {
       if (!m.serial.empty()) s.expected.push_back(m.serial);
+      else ++s.unnamed;
       if (m.n == s.position && detail::removes(r.kase)) {
         if (!s.battery.empty() && !m.serial.empty() && m.serial != s.battery) return "battery_not_in_slot";   // the QR of another battery than the one the group has there
         if (s.battery.empty()) s.battery = m.serial;   // the one the group has in that slot
@@ -527,7 +532,7 @@ class Machine {
     }
     // a cut in the chain: addresses after the gap are not read
     if (s->phase == Phase::kGroupOn || s->phase == Phase::kVerifying || s->phase == Phase::kAwaitingAnswer) {
-      std::size_t want = s->expected.size();
+      std::size_t want = s->expected.size() + static_cast<std::size_t>(s->unnamed);
       if (detail::ends_without_it(s->kase) && want > 0) --want;
       if (s->kase == Case::kAdd || s->kase == Case::kMoveIn) ++want;
       if (view.seen.size() < want) {
@@ -548,6 +553,8 @@ class Machine {
     if (s->question == Question::kNone || !answer_fits(s->question, a)) return "bad_answer";
     if (a == Answer::kNewBattery && !(s->kase == Case::kSwap || s->kase == Case::kAdd || s->kase == Case::kMoveIn)) return "bad_answer";
     if (a == Answer::kLeaveRetired && !admin) return "administrator_needed";
+    // saying a battery is gone ends a stop as a retirement: that is the administrator's too
+    if (a == Answer::kMissingBattery && !admin && ends_as(*s) == Outcome::kRetired) return "administrator_needed";
     if (a == Answer::kNewBattery) {
       const std::optional<battery_code::BatteryCode> code = battery_code::decode(qr_text);
       if (!code) return "qr_required";
@@ -652,8 +659,15 @@ class Machine {
   void outbox_sent(std::size_t count) {
     count = std::min(count, outbox_.size());
     outbox_.erase(outbox_.begin(), outbox_.begin() + static_cast<std::ptrdiff_t>(count));
-    outbox_full_ = false;
-    for (Session& s : sessions_) s.reconciled = outbox_.empty();
+    for (Session& s : sessions_) s.reconciled = outbox_.empty() && !s.lost;
+  }
+  // The server refused the oldest order for good: it leaves the outbox and its session is marked as not known to the server.
+  void outbox_refused() {
+    if (outbox_.empty()) return;
+    json::Value order;
+    const std::string id = json::parse(outbox_.front(), order) ? order.string_or("session_id", "") : std::string();
+    for (Session& s : sessions_) if (s.id == id) s.lost = true;
+    outbox_sent(1);
   }
   // Takes a closed or cancelled session out of the list (the screen has shown it).
   void dismiss(const std::string& id) {
@@ -681,7 +695,7 @@ class Machine {
     for (const Transit& t : transit_) w.begin_object().field("serial", t.serial).field("link", t.link_session_id).field("node", t.from_node).field("device", t.from_device).end_object();
     w.end_array().key("outbox").begin_array();
     for (const std::string& o : outbox_) w.string(o);
-    w.end_array().field("full", outbox_full_).end_object();
+    w.end_array().end_object();
     return w.str();
   }
   bool from_json(std::string_view text) {
@@ -700,7 +714,6 @@ class Machine {
     if (const json::Value* list = d.get("outbox"); list != nullptr && list->is_array())
       for (const json::Value& item : list->items)
         if (item.is_string() && next.outbox_.size() < kMaxOutbox) next.outbox_.push_back(item.text);
-    next.outbox_full_ = d.bool_or("full", false);
     *this = std::move(next);
     return true;
   }
@@ -709,7 +722,6 @@ class Machine {
   std::vector<Session> sessions_;
   std::vector<Transit> transit_;
   std::vector<std::string> outbox_;
-  bool outbox_full_ = false;
   std::uint64_t counter_ = 0;
 
   void enter(Session& s, Phase to, std::int64_t now) {
@@ -771,6 +783,13 @@ class Machine {
     return Outcome::kRetired;
   }
 
+  // The id of an order: of its session (chosen at random when it opened) and of its place, so that two screens, or one that lost its book, never give the server the id of another order.
+  static std::uint64_t command_id_of(const std::string& session_id, std::uint64_t counter) {
+    std::uint64_t x = 0xcbf29ce484222325ULL;
+    for (const char c : session_id) x = (x ^ static_cast<unsigned char>(c)) * 0x100000001b3ULL;
+    return x + (counter + 1) * 0x9E3779B97F4A7C15ULL;
+  }
+
   // One order of the outbox: the command a server would be given (solar_service_command), built now, taken whenever a server is there.
   void emit(Session& s, const char* op, std::int64_t wall_ms, std::int64_t, const char* answer = nullptr) {
     if (std::string(op) == "state") {   // nothing to say to a server: the node would tell it; a question is the screen's own
@@ -779,7 +798,7 @@ class Machine {
     }
     json::Writer w;
     w.begin_object().field("kind", "solar_service_command").field("node_id", s.node).field("timestamp_ms", static_cast<long long>(std::max<std::int64_t>(0, wall_ms)));
-    w.field("command_id", detail::hex16(counter_ * 0x9E3779B97F4A7C15ULL + 0x1234567ULL)).field("session_id", s.id).field("device", s.device);
+    w.field("command_id", detail::hex16(command_id_of(s.id, counter_))).field("session_id", s.id).field("device", s.device);
     ++counter_;
     const std::string kind = op;
     w.field("op", op).field("by", s.by).field("origin", "screen");
@@ -800,7 +819,7 @@ class Machine {
     }
     w.end_object();
     if (outbox_.size() >= kMaxOutbox) {
-      outbox_full_ = true;   // the newest are not kept: the screen says that the server must be asked from the start
+      s.lost = true;   // the newest are not kept: the screen says that this session must be noted in the server by hand
       s.reconciled = false;
       return;
     }
@@ -816,6 +835,7 @@ class Machine {
     w.field("missing_accepted", s.missing_accepted).field("voltage_delta_mv", s.voltage_delta_mv);
     w.field("expected_ms", static_cast<long long>(s.expected_ms)).field("acc_ms", static_cast<long long>(s.acc_ms)).field("phase_ms", static_cast<long long>(s.phase_ms));
     w.field("reminded_ms", static_cast<long long>(s.reminded_ms));
+    w.field("unnamed", s.unnamed).field("lost", s.lost);
     w.key("expected").begin_array();
     for (const std::string& e : s.expected) w.string(e);
     w.end_array().key("seen").begin_array();
@@ -857,11 +877,13 @@ class Machine {
     s.reason = d.string_or("reason", "");
     s.by = d.string_or("by", "screen");
     s.missing_accepted = d.bool_or("missing_accepted", false);
+    s.lost = d.bool_or("lost", false);
     s.voltage_delta_mv = static_cast<int>(d.integer_or("voltage_delta_mv", 0, 0, 100000));
     s.expected_ms = d.integer_or("expected_ms", 3600000, 60000, 2592000000LL);
     s.acc_ms = d.integer_or("acc_ms", 0, 0, 1LL << 50);
     s.phase_ms = d.integer_or("phase_ms", 0, 0, 1LL << 50);
     s.reminded_ms = d.integer_or("reminded_ms", -1, -1, 1LL << 50);
+    s.unnamed = static_cast<int>(d.integer_or("unnamed", 0, 0, kMaxModules));
     if (const json::Value* list = d.get("expected"); list != nullptr && list->is_array())
       for (const json::Value& e : list->items)
         if (e.is_string() && s.expected.size() < kMaxModules) s.expected.push_back(e.text);

@@ -127,9 +127,8 @@ inline void add_module_alarms(std::vector<AlarmItem>& out, const std::string& de
   }
   const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
   if (stats && stats->delta_mv >= limits.spread_warn_mv) out.push_back({Level::kWarn, "spread_high", device, module.n, 0, format_number(stats->delta_mv, 0) + " mV", format_number(limits.spread_warn_mv, 0) + " mV"});
-  if (module.temperature_c && (*module.temperature_c >= limits.temp_high_c || *module.temperature_c <= limits.temp_low_c))
-    out.push_back({Level::kAlarm, "temp_out", device, module.n, 0, format_number(*module.temperature_c, 1) + " °C",
-                   format_number(*module.temperature_c >= limits.temp_high_c ? limits.temp_high_c : limits.temp_low_c, 0) + " °C"});
+  if (const std::optional<double> out_of = temperature_out(module, limits))
+    out.push_back({Level::kAlarm, "temp_out", device, module.n, 0, format_number(*out_of, 1) + " °C", format_number(*out_of >= limits.temp_high_c ? limits.temp_high_c : limits.temp_low_c, 0) + " °C"});
 }
 
 }  // namespace detail
@@ -141,6 +140,8 @@ inline std::vector<AlarmItem> alarms_of(const Snapshot& snapshot, const Threshol
     const std::string device = battery.node + "/" + battery.device;
     if (battery.stale) {
       out.push_back({Level::kWarn, "device_old", device, 0, 0, ""});
+      // the alarm or protection the list (or the last reading) told is not dropped because the figures are old
+      if (battery.alarm || battery.protecting) out.push_back({Level::kAlarm, "battery_alarm", device, 0, 0, ""});
       continue;
     }
     const std::size_t before = out.size();
