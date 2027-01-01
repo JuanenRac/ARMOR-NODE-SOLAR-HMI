@@ -4,6 +4,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
 #include <cstddef>
+#include <functional>
 #include <string>
 #include <string_view>
 
@@ -500,8 +501,7 @@ enum class Applied { kApplied, kRefused, kNotSaved };
 
 // The switch of the battery orders turned from the screen, and kept. Turning it off holds from this moment on, whether it can be saved or not; turning it on only counts once it is saved.
 // `stop` is called at once when it is turned off.
-template <class Save, class Stop>
-inline Applied keep_battery_orders(PanelConfig& config, bool on, bool pin_set, bool pin_session, Save&& save, Stop&& stop) {
+inline Applied keep_battery_orders(PanelConfig& config, bool on, bool pin_set, bool pin_session, const std::function<bool(const PanelConfig&)>& save, const std::function<void()>& stop) {
   PanelConfig next = config;
   if (!set_battery_orders(next, on, pin_set, pin_session)) return Applied::kRefused;
   if (!on) {
@@ -521,8 +521,7 @@ inline bool screen_set(PanelConfig& config, std::string_view key, std::string_vi
 }
 
 // One value set and kept: it is changed in a copy, saved, and only then does the configuration in use change. A value that could not be saved is not left looking set.
-template <class Save>
-inline Applied apply_setting(PanelConfig& config, std::string_view key, std::string_view value, Save&& save) {
+inline Applied apply_setting(PanelConfig& config, std::string_view key, std::string_view value, const std::function<bool(const PanelConfig&)>& save) {
   PanelConfig next = config;
   if (!screen_set(next, key, value)) return Applied::kRefused;
   if (!save(next)) return Applied::kNotSaved;
