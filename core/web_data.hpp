@@ -46,7 +46,7 @@ inline void reading(json::Writer& w, std::string_view name, const Reading& value
 
 // The totals, each battery and each inverter, and in "view" everything held of each of them, named in `language` (core/web_solar.hpp). In "energy" what moves and the clock view are
 // drawn from (core/web_energy.hpp); `animate` is the setting `screen.animations`.
-inline std::string solar_json(const Snapshot& snapshot, Link link, std::string_view language = "en", bool animate = true) {
+inline std::string solar_json(const Snapshot& snapshot, Link link, std::string_view language = "en", bool animate = true, const Thresholds& limits = Thresholds{}) {
   json::Writer w;
   w.begin_object().field("link", link == Link::kOnline ? "online" : link == Link::kStale ? "stale" : "never");
   const Totals& totals = snapshot.totals;
@@ -81,8 +81,8 @@ inline std::string solar_json(const Snapshot& snapshot, Link link, std::string_v
   }
   w.end_array();
   w.field("not_shown", static_cast<int>(snapshot.skipped));
-  energy_view(w, snapshot, link, language, Thresholds{}, animate);
-  solar_view(w, snapshot, language);
+  energy_view(w, snapshot, link, language, limits, animate);
+  solar_view(w, snapshot, language, limits);
   w.end_object();
   return w.str();
 }

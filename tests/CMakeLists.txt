@@ -180,6 +180,9 @@ add_test(NAME screen_fonts_hold_every_character COMMAND ${Python3_EXECUTABLE} "$
 # the answers of the simulator against the message schemas of ARMOR-COMMON, and the files copied from its firmware base against their source
 add_test(NAME simulator_follows_the_contract COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_simulator.py" $<TARGET_FILE:solar_sim>)
 add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_base_copies.py")
+add_test(NAME card_lock_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_card_lock.py")
+add_test(NAME install_from_the_card_asks_the_pin COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_install_pin.py")
+add_test(NAME the_usb_writer_boots_what_it_writes COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_flash_screen.py")
 # where the stack of every task is, and the settings that keep the internal memory free
 add_test(NAME internal_memory_is_kept_free COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_task_stacks.py")
 # the web pages: every word in the eight languages and the scripts parse

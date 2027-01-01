@@ -237,6 +237,15 @@ void ask() { g_asked.store(true); }
 
 std::unique_lock<std::mutex> lock() { return std::unique_lock<std::mutex>(g_files); }
 
+std::unique_lock<std::mutex> lock_soon() {
+  std::unique_lock<std::mutex> held(g_files, std::try_to_lock);
+  for (int tried = 0; tried < 20 && !held.owns_lock(); ++tried) {
+    vTaskDelay(pdMS_TO_TICKS(10));
+    held.try_lock();
+  }
+  return held;
+}
+
 bool ready() { return g_card != nullptr; }
 
 void refresh_space() {

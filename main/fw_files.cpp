@@ -158,7 +158,12 @@ fw::Listing list(const std::string& wanted) {
     ESP_LOGI(TAG, "firmware list: card %s%s", state_name(card.state), busy() ? ", a file is being read" : "");
     return out;
   }
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) {
+    out.state = 1;
+    out.busy = true;
+    return out;
+  }
   if (!sd::ready()) {
     ESP_LOGI(TAG, "firmware list: card %s, none mounted", state_name(card.state));
     return out;
@@ -204,7 +209,8 @@ fw::Reading reading() {
 
 bool record(const std::string& line) {
   if (busy()) return false;
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return false;
   if (!sd::ready()) return false;
   const std::string path = full(std::string("/") + fw::kRecordName);
   struct stat info {};

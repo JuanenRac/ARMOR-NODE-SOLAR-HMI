@@ -123,10 +123,10 @@ drawn again while it tries (blue arrows and a small bar that runs under them), t
 The export (firmware page of the screen, Files page of the web access) writes a new folder `/armor-export/<date-time>` (or `/armor-export/up-<seconds since the start>` while the
 clock is not set, with `-2`, `-3`... when the name exists) holding `settings.json` and `log.txt` (all of the log kept in memory, without passwords). Each file is written under a
 `.part` name, flushed, synced and closed, and only then renamed, so a cut never leaves a half settings file under its real name. The file (`core/config_backup.hpp`, format
-`armor-solar-hmi-settings` version 1, unchanged since the first version with the export) holds every setting a browser may change (`web::kPlainKeys`); the screen exports it
+`armor-solar-hmi-settings` version 1, unchanged since the first version with the export) holds every setting a browser may change (`web::kPlainKeys`, the levels of the alarms among them); the screen exports it
 without any password. The passwords travel only when a passphrase is given, encrypted (PBKDF2-HMAC-SHA256, ChaCha20-Poly1305, the plain settings authenticated with them in
 the order of the file). An export with them is off by default (`sd.passwords`, switched only at the screen with the PIN or on the console): the screen then asks the passphrase
-twice, and a browser needs HTTPS, the passphrase and the current password (`backup::export_refusal`). The PIN, the web account, the certificate, the switch of the battery orders, `web.edit` and the demonstration never travel.
+twice, and a browser needs HTTPS, the passphrase and the current password (`backup::export_refusal`). The PIN and its rules, the web account, the certificate, the switch of the battery orders, `web.edit` and the demonstration never travel, and neither do the other switches that let the screen act (battery service mode, silencing a notice, spoken orders), `web.push`, `sd.passwords`, the microSD card, the console's update switch and `diag.heap`: a replaced screen sets them again.
 
 The import (`core/config_import.hpp`) takes such a folder back. On the screen it is next to the export and needs the PIN session: the exports are listed when the page opens
 or when asked (the card is never read in a loop), the file is read in a task of its own (the rounds of a passphrase run with the SHA of the chip at the lowest priority), the
@@ -234,7 +234,7 @@ The start-up picture, the About page and the web access show one emblem drawn wi
 | Without a fresh answer the data is marked old and nothing can be ordered | `core/solar_view.hpp` |
 | A level is said with an icon and a word; only an alarm blinks, at most twice a second | `core/solar_view.hpp` |
 | The PIN is never stored, shown or logged; wrong tries lock it for a growing time that survives a restart | `core/pin_gate.hpp` |
-| Only two operations exist from the screen: checking a battery and resetting its counters | `core/write_gate.hpp` |
+| Only three operations exist from the screen: checking a battery (reads), resetting its counters and clearing its stored errors | `core/write_gate.hpp` |
 | An operation is offered only when the server allows it, the data is fresh, the PIN session is open and the person confirmed | `core/write_gate.hpp` |
 | The order is sent only while the switch of the screen is on: off by default, turned on only at the screen with the PIN, never from the console or the web | `core/panel_console.hpp`, `main/app_main.cpp` |
 | A step that may have changed a battery is never repeated, and silence after the second step is "unknown" | `core/battery_order.hpp` |
@@ -248,20 +248,20 @@ writing to batteries is off in the server unless an administrator turns it on.
 
 * **Network:** Ethernet when a cable is in, Wi-Fi through the ESP32-C6 as the fallback.
 * **Display:** the newer panel of the board by default; the older one chosen by a build option.
-## The order to a battery
+## The orders to a battery
 
-The screen sends one order, `clear_stats` (reset all the counters of a battery), by `POST /api/v1/panel/solar/battery-ops`, `GET .../{id}` and `POST .../{id}/execute` of ARMOR-SERVER. Nothing
-is asked of the server that it did not already offer.
+The screen sends two orders, and no other: `clear_stats` (reset all the counters of a battery) and `fault_clear` (the button "Clear errors": erase the errors the battery has stored; it repairs nothing, and a fault still
+present comes back). Both go by `POST /api/v1/panel/solar/battery-ops`, `GET .../{id}` and `POST .../{id}/execute` of ARMOR-SERVER. Nothing is asked of the server that it did not already offer.
 
 1. A person turns on "Battery orders" in Settings, Equipment, on the screen. It takes the PIN of the screen. It is off by default; the console and the web access cannot turn it on, and it goes off
    when the web access changes the server or the account, or when the PIN is set or forgotten from the console.
-2. On the cells page, "Reset counters", then the confirmation. The server must say that both of its switches are on and that the account may order, the data must be fresh and the PIN session open.
+2. On the cells page, "Reset counters" or "Clear errors", then the confirmation. The server must say that both of its switches are on and that the account may order, the data must be fresh and the PIN session open.
 3. The person types the port of the battery on its node, its serial number and the PIN of the panel account in the server. The screen keeps neither once the step has left.
 4. When the node accepts, nothing is erased yet: the person types the serial number and the account PIN again to carry it out.
 5. The screen says what it knows: sent, accepted, done as the node reports it, partly, failed, refused, not sent (the battery was not changed) or unknown. A step is sent once; when nothing
    comes back after the second step the screen only reads the state of the operation, and ends as unknown.
 
-Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). On the bench, the reset of a battery's counters has worked from the screen; no other order has been tried on a battery.
+Tested on a computer against made-up server answers (`tests/test_battery_order.cpp`). On the bench, the reset of a battery's counters has worked from the screen, and the notes of version 0.1.9 record the clearing of its errors ending done.
 
 ## The battery service mode
 
@@ -269,6 +269,7 @@ A person takes a battery out of a group, puts one in, or moves one to another gr
 
 - The cases are the short stop, the long retirement, the swap, the addition and the two linked sessions of a move (`move_out` in the group a battery leaves, `move_in` in the group it goes to, joined by the link id). An operator may open and close a short stop and an addition; a retirement, a swap, a move and "leave it retired" ask for the PIN session.
 - The order of a session is always: the group is switched off, the battery is taken out (or put in), the cables are changed when the chain changed, the group is switched on, and the screen compares what the group says with what it expected, by serial and never by place (the addresses are given again when the chain changes). While the group is off, out or half read nothing is a fault: no module absent, no zero charge.
+- An order that did not fit the outbox, or that the server refused for good (an administrator is needed), marks its session: the screen keeps saying so and asks to note it in ARMOR Studio. Declaring a battery missing when that retires it asks for the PIN session.
 - It asks, and never registers by itself: a battery nobody expected (it is registered only from the QR of its label, never from a serial typed by hand, and only the one the group shows), a battery that does not answer, a count that does not fit, a voltage more than `service_voltage_mv` (500) from the group (it only warns) and two batteries with one serial (none is registered). A session past its time asks whether to keep waiting or leave the battery retired, and reminds on the screen every `service_reminder_min` minutes (60), never as an alert.
 - The stickers are the two codes of the family: the battery's `ARMOR-BAT:<brand>:<serial>` and the slot's `ARMOR-SLOT:<node>:<device>:<address>` (the port of the node and the address of the module on its bus); the camera reads both, and the web access prints the slot stickers on sheets of their own.
 - While a session is open on a group, the screen offers no order to a battery of that group.

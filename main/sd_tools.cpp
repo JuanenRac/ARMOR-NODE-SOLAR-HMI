@@ -146,7 +146,8 @@ std::string export_to_card(const PanelConfig& config, std::string_view passphras
   esp_fill_random(nonce, sizeof nonce);
   const std::string settings = backup::save(config, passphrase, salt, nonce, backup::kDefaultIterations, &derive_key);
   const std::string log = logbuf::read_all();                           // all that is kept, without passwords
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return "busy";
   if (!sd::ready()) return "no_card";
   mkdir(full(kExportFolder).c_str(), 0775);
   const std::string where = new_folder();
@@ -162,7 +163,8 @@ std::string export_to_card(const PanelConfig& config, std::string_view passphras
 std::string list_exports(std::vector<std::string>& folders) {
   folders.clear();
   if (sd::status().state == sd::State::kNoCard) sd::ask();   // a person asked: the card is looked for once, never in a loop
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return "busy";
   if (!sd::ready()) return "no_card";
   std::vector<std::string> names;
   if (DIR* directory = opendir(full(kExportFolder).c_str()); directory != nullptr) {
@@ -184,7 +186,8 @@ std::string read_export(const std::string& folder, std::string& text) {
   text.clear();
   if (!restore::folder_ok(folder)) return "bad_name";
   if (sd::status().state == sd::State::kNoCard) sd::ask();
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return "busy";
   if (!sd::ready()) return "no_card";
   const std::string path = full(std::string(kExportFolder) + "/" + folder + "/" + restore::kSettingsFile);
   struct stat info {};
@@ -257,7 +260,8 @@ std::string list_entries(const std::string& folder, std::vector<Entry>& entries,
   more = false;
   if (!folder.empty() && !sdpath::clean(folder)) return "bad_path";
   if (sd::status().state == sd::State::kNoCard) sd::ask();   // a person asked: the card is looked for once
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return "busy";
   if (!sd::ready()) return "no_card";
   CardFiles card;
   std::vector<std::pair<std::string, bool>> all;
@@ -309,7 +313,8 @@ std::string remove_result() {
 
 bool installable(const std::string& path) {
   if (!sdpath::clean(path) || !ends_with(path, ".bin")) return false;
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return false;
   struct stat info {};
   return sd::ready() && stat(full(path + ".sig2").c_str(), &info) == 0 && S_ISREG(info.st_mode);
 }
@@ -317,7 +322,8 @@ bool installable(const std::string& path) {
 std::string list_images(std::vector<std::string>& paths) {
   paths.clear();
   if (sd::status().state == sd::State::kNoCard) sd::ask();   // a person asked: the card is looked for once
-  const std::unique_lock<std::mutex> files = sd::lock();
+  const std::unique_lock<std::mutex> files = sd::lock_soon();
+  if (!files.owns_lock()) return "busy";
   if (!sd::ready()) return "no_card";
   for (const std::string& folder : {std::string(kImageFolder), std::string()}) {
     DIR* directory = opendir(full(folder.empty() ? std::string("/") : folder).c_str());

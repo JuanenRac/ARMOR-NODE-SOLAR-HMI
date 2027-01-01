@@ -7,6 +7,7 @@
 
 #include "check.hpp"
 #include "plant.hpp"
+#include "screen_model.hpp"
 #include "server_link.hpp"
 #include "server_pin.hpp"
 
@@ -68,6 +69,18 @@ int main() {
   CHECK(link.snapshot().batteries[0].stack.empty() && link.snapshot().batteries[0].stale);
   server.answers[battery] = {401, ""};
   CHECK(link.poll(5000) == LinkResult::kSignIn);
+
+  // a battery the list says is in alarm stays listed as such when its own answer fails twice
+  {
+    FakeServer alarmed;
+    alarmed.answers[kPanelSolarPath] = {200, "{\"devices\":[{\"node_id\":\"solar-sim\",\"device\":\"stack-1\",\"kind\":\"battery\",\"stale\":false,\"reading\":{\"alarm\":true}}],\"totals\":{}}"};
+    alarmed.answers[battery] = {500, ""};
+    ServerLink bad(alarmed.transport());
+    CHECK(bad.poll(1000) == LinkResult::kOk && bad.snapshot().batteries.size() == 1 && bad.snapshot().batteries[0].alarm && bad.snapshot().batteries[0].stale);
+    bool listed = false;
+    for (const AlarmItem& item : alarms_of(bad.snapshot(), Thresholds{})) listed = listed || (item.level == Level::kAlarm && std::string(item.key) == "battery_alarm");
+    CHECK(listed);
+  }
 
   // one failed answer of a battery is asked again, and the second one is taken
   {

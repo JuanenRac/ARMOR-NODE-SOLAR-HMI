@@ -483,8 +483,24 @@ int main() {
     Machine m;
     CHECK(m.start(request(Case::kShort, 2), group(4), s, 0).empty());
     for (int i = 0; i < 80; ++i) m.extend("solar-1", "battery-1", 5, i, i);
-    CHECK(m.outbox().size() == kMaxOutbox && m.outbox_full());
+    CHECK(m.outbox().size() == kMaxOutbox && m.orders_lost());
     CHECK(m.outbox()[0].find("\"op\":\"start\"") != std::string::npos);
+    m.outbox_sent(100);   // what was kept gets there, what was dropped never will
+    CHECK(m.pending() == 0 && m.orders_lost() && !get(m)->reconciled);
+    Machine back;
+    CHECK(back.from_json(m.to_json()) && back.orders_lost());
+  }
+  // an order the server refused marks its session; two screens never give the same order id
+  {
+    Machine m, other;
+    StartRequest first = request(Case::kShort, 2), second = request(Case::kShort, 2);
+    first.entropy = 111;
+    second.entropy = 222;
+    CHECK(m.start(first, group(4), s, 0).empty() && other.start(second, group(4), s, 0).empty());
+    const auto id_of = [](const std::string& order) { const std::size_t at = order.find("\"command_id\":\""); return order.substr(at + 14, 16); };
+    CHECK(id_of(m.outbox()[0]) != id_of(other.outbox()[0]));
+    m.outbox_refused();
+    CHECK(m.orders_lost() && !get(m)->reconciled && m.pending() == 0);
   }
 
   // ---- a serial the contract does not take, and the synthetic key ----

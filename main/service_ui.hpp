@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "service_delivery.hpp"
 #include "service_session.hpp"
 #include "solar_data.hpp"
 
@@ -24,7 +25,7 @@ struct Context {
   std::function<void(const std::string&)> save;         // keeps the book across a restart
   std::function<std::uint64_t()> entropy;               // something unpredictable for the id of a session
   std::function<bool()> linked;                         // the screen is linked to the server
-  std::function<bool(const std::string&)> deliver;      // hands the oldest kept order to the server; true when it can leave the outbox
+  std::function<service_delivery::Handover(const std::string&)> deliver;      // hands the oldest kept order to the server; says whether it leaves the outbox
   // the camera, as the scan view takes it; without camera_start the stickers cannot be read and the lists are used
   std::function<bool()> camera_start;
   std::function<void()> camera_stop;

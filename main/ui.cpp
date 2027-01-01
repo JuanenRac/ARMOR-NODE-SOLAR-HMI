@@ -111,6 +111,7 @@ constexpr int kSetupFieldCount = static_cast<int>(sizeof(kSetupFields) / sizeof(
 int g_field = 0;
 lv_obj_t* g_typed = nullptr;
 bool g_refused = false;
+bool g_not_saved = false;   // the last setting changed could not be written to the flash
 Actions g_actions;
 State g_state;
 // The drop-down lists of the page shown and the field each one sets. While one is open the page is not drawn again, or the list would go.
@@ -955,6 +956,17 @@ void on_back(lv_event_t*) {
 bool may_set_up() { return g_actions.value && g_actions.apply && setup_allowed(g_state.pin_set, g_state.pin_session, g_state.configured); }
 
 // A server set up and no PIN: the settings are closed and the first PIN is made on the glass (core/panel_console.hpp offer_new_pin).
+void on_not_saved_seen(lv_event_t*) {
+  g_not_saved = false;
+  later();
+}
+
+// One setting changed from the screen. When it could not be written the page says so.
+bool apply_setting_value(const std::string& key, const std::string& value) {
+  const bool ok = g_actions.apply(key, value);
+  g_not_saved = !ok && g_actions.save_failed && g_actions.save_failed();
+  return ok;
+}
 bool offer_pin() { return g_actions.apply && offer_new_pin(g_state.pin_set, g_state.pin_session, g_state.configured); }
 
 // Asks for the PIN on the way to a page of the settings: the pad when the screen has a PIN, the first PIN (typed twice) when it has none. Once it is right the page opens.
@@ -1087,7 +1099,7 @@ void on_network(lv_event_t* event) {
   const WifiNetwork network = g_networks[static_cast<std::size_t>(index)];
   const char* name = g_search_backup ? "wifi2.ssid" : "wifi.ssid";
   const char* password = g_search_backup ? "wifi2.password" : "wifi.password";
-  if (!g_actions.apply(name, network.ssid)) return;
+  if (!apply_setting_value(name, network.ssid)) return;
   if (!g_search_backup) g_actions.apply("wifi", "on");
   if (network.secure) {
     g_field = field_of(password);
@@ -1123,7 +1135,7 @@ void on_field(lv_event_t* event) {
   if (index < 0 || index >= kSetupFieldCount) {
     return;
   } else if (kSetupFields[index].toggle) {
-    g_actions.apply(kSetupFields[index].key, g_actions.value(kSetupFields[index].key) == "on" ? "off" : "on");
+    apply_setting_value(kSetupFields[index].key, g_actions.value(kSetupFields[index].key) == "on" ? "off" : "on");
   } else {
     g_field = index;
     g_refused = false;
@@ -1158,7 +1170,7 @@ void on_choice(lv_event_t* event) {
     g_overlay = Overlay::kEdit;
   } else if (chosen < offered.items.size() && chosen != offered.selected) {
     const std::string value = offered.items[chosen].value;
-    if (g_actions.apply(key, value) && key == "language") g_state.language = value;
+    if (apply_setting_value(key, value) && key == "language") g_state.language = value;
   }
   later();
 }
@@ -1214,7 +1226,7 @@ void on_typed(lv_event_t* event) {
   if (lv_event_get_code(event) == LV_EVENT_READY && g_typed != nullptr) {
     const std::string value = lv_textarea_get_text(g_typed);
     // an untouched secret is left as it was
-    if (!(kSetupFields[g_field].secret && value.empty()) && !g_actions.apply(kSetupFields[g_field].key, value)) {
+    if (!(kSetupFields[g_field].secret && value.empty()) && !apply_setting_value(kSetupFields[g_field].key, value)) {
       g_refused = true;
       later();
       return;
@@ -1317,7 +1329,7 @@ void on_orders_switch(lv_event_t*) {
   touched();
   if (!g_actions.orders_switch) return;
   if ((!g_state.orders_on && !g_state.pin_session) || !g_actions.orders_switch(!g_state.orders_on)) {
-    g_notice = "orders_need_pin";
+    g_notice = g_actions.save_failed && g_actions.save_failed() ? "not_saved" : "orders_need_pin";
     g_overlay = Overlay::kNotice;
   }
   take_state();
@@ -1367,7 +1379,7 @@ void draw_edit() {
   // the fields of an address say which interface they are for
   const std::string side = key.substr(0, 4) == "eth." ? "Ethernet: " : key.substr(0, 5) == "wifi." && key != "wifi.ssid" && key != "wifi.password" ? "Wi-Fi: " : "";
   const std::string rule = key == "web.password" ? " " + word("web_password_rule") : std::string();
-  label(g_layer, 20, 20, 984, g_refused ? word("value_refused") + rule : side + word(field.name), Size::kNormal, g_refused ? kWarn : kInk);
+  label(g_layer, 20, 20, 984, g_refused ? (g_not_saved ? word("not_saved") : word("value_refused") + rule) : side + word(field.name), Size::kNormal, g_refused ? kWarn : kInk);
   g_typed = lv_textarea_create(g_layer);
   lv_obj_set_pos(g_typed, 20, 70);
   lv_obj_set_size(g_typed, field.secret ? 880 : 984, 60);
@@ -1976,7 +1988,7 @@ void page_files() {
   label(g_content, 12, row, 1000, g_files_note.empty() ? word("cf_folder_warn") : g_files_note, Size::kSmall, g_files_note.empty() ? kWarn : kAccent);
   row += 34;
   if (!g_files_error.empty()) {
-    label(g_content, 12, row, 1000, g_files_error == "no_card" ? word("fwp_card_none") : word("cf_failed") + " " + g_files_error, Size::kNormal, kSoft);
+    label(g_content, 12, row, 1000, g_files_error == "no_card" ? word("fwp_card_none") : g_files_error == "busy" ? word("sd_busy") : word("cf_failed") + " " + g_files_error, Size::kNormal, kSoft);
     return;
   }
   if (g_files_entries.empty()) label(g_content, 12, row, 1000, word("cf_empty"), Size::kNormal, kSoft);
@@ -3645,6 +3657,7 @@ void pick_firmware(const std::string& name) {
 }
 void on_card_install(lv_event_t*) {
   touched();
+  if (!may_set_up()) return;   // installing asks for the PIN session, as on the Updates page
   if (!g_fw_install_armed) {
     g_fw_install_armed = true;
     g_card_note = word("sdi_confirm");
@@ -3663,6 +3676,7 @@ void on_firmware_file(lv_event_t* event) {
 }
 void on_firmware_record(lv_event_t*) {
   touched();
+  if (!may_set_up()) return;   // it writes on the card
   if (g_state.demo) {
     g_fw_note = "fwp_demo_record";   // nothing of the made-up readings is stored
   } else {
@@ -3695,7 +3709,7 @@ void page_firmware() {
   label(g_content, 156, 40, 856, word("fwp_nothing_sent"), Size::kSmall, kWarn);
   if (!g_actions.fw_list || !g_actions.fw_reading) return;
   if (g_fw_listing.state != 2) {
-    const char* why = g_fw_listing.state == 0 ? "fwp_card_off" : "fwp_card_none";
+    const char* why = g_fw_listing.busy ? "sd_busy" : g_fw_listing.state == 0 ? "fwp_card_off" : "fwp_card_none";
     paragraph(g_content, 112, 180, 800, word(why), Size::kNormal, kSoft);
     // no card: it is looked for only when asked (it shares its controller with the radio)
     if (g_fw_listing.state >= 1) button(g_content, 362, 290, 300, 64, word("sd_look"), kPanelHigh, on_firmware_look, 0, Size::kSmall);
@@ -3744,7 +3758,7 @@ void page_firmware() {
   }
   y = firmware_text(y, word("fwp_size") + ": " + std::to_string(file.size) + " B", kInk);
   y = firmware_text(y, "SHA-256: " + file.sha256.substr(0, 32) + "\n" + (file.sha256.size() > 32 ? file.sha256.substr(32) : std::string()), kInk);
-  if (g_fw_installable && g_actions.card_install) {
+  if (g_fw_installable && g_actions.card_install && may_set_up()) {
     // an image of this screen: installed with the same checks as from GitHub (signature, board, newer version), after a second touch
     button(g_content, 372, y + 4, 636, 52, word("sdi_button"), g_fw_install_armed ? kWarn : kAccent, on_card_install, 0, Size::kSmall, kBack);
     y += 64;
@@ -3760,7 +3774,8 @@ void page_firmware() {
   } else {
     y = firmware_text(y, word(file.description == fw::Description::kBad ? "fwp_bad_description" : "fwp_no_description"), kWarn);
   }
-  button(g_content, 372, y + 4, 312, 52, word("fwp_record"), kPanelHigh, on_firmware_record, 0, Size::kSmall);
+  if (may_set_up()) button(g_content, 372, y + 4, 312, 52, word("fwp_record"), kPanelHigh, on_firmware_record, 0, Size::kSmall);
+  else label(g_content, 372, y + 18, 312, word("block_no_pin"), Size::kSmall, kWarn);
   button(g_content, 696, y + 4, 312, 52, word("fwp_simulate"), kPanelHigh, on_firmware_simulate, 0, Size::kSmall);
   y += 64;
   if (g_fw_note[0] != '\0') y = firmware_text(y, word(g_fw_note), kAccent);
@@ -4491,6 +4506,11 @@ void rebuild() {
   if (scroll_to > 0) {
     lv_obj_update_layout(g_content);
     lv_obj_scroll_to_y(g_content, scroll_to, LV_ANIM_OFF);
+  }
+  if (g_not_saved) {   // a switch or a list that did not stick says why; a touch takes the note away
+    lv_obj_t* note = button(g_content, 0, 0, 760, 52, word("not_saved"), kPanelHigh, on_not_saved_seen, 0, Size::kSmall, kWarn);
+    lv_obj_add_flag(note, LV_OBJ_FLAG_FLOATING);
+    lv_obj_align(note, LV_ALIGN_BOTTOM_MID, 0, -4);
   }
   draw_nav();
   draw_overlay();

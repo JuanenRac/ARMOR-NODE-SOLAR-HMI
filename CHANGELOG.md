@@ -6,6 +6,17 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- A battery with an alarm or protection keeps it on the alarm list when its figures are old; the temperature alarm looks at the hottest and coldest cell figure, not only the average; the web page judges levels with the limits set on the screen.
+- A Daly pack whose state contradicts the direction of its current is flagged (`CurrentSignDiff`).
+- Battery checker: figures an inverter does not tell, or whose fault words were not all read, are shown as unknown instead of zero or "no warnings".
+- Battery service mode: a battery without a serial number still counts; declaring one missing in a case that retires it asks for the PIN; order ids cannot repeat between screens or after a lost book; an order the server refuses for good, or one that did not fit the outbox, is marked and the screen says to note it in ARMOR Studio; "busy" and "wrong phase" answers no longer drop a step.
+- microSD card: while a download from the web page keeps the card, the screen says it is busy instead of freezing.
+- Installing the screen's image from the microSD card, and recording a file there, ask for the PIN session.
+- A full configuration fits in the flash again (the limit was 2048 bytes); a setting that cannot be saved is not left looking set and the screen says so; turning the battery orders off holds even when it cannot be saved.
+- `tools/flash_screen.py` erases the record of the starting slot when it writes only the application, so the written version is what boots.
+- The chart of the cells of the whole bank draws the cell limits set for the alarms, not 3.65 V and 2.80 V.
+- The settings exported to the card carry the alarm levels and more of the settings.
+- The design page and the manifest name the two orders to a battery: reset its counters and clear its stored errors.
 - README: 63 host test programs, counting each one registered in a CMake loop.
 
 ### Changed

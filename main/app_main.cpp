@@ -133,6 +133,7 @@ std::string g_web_name;                   // a web user name typed and still wit
 armor::solarhmi::PinGate g_pin;          // under g_pin_lock: the screen and the console both use it
 
 std::int64_t now_ms() { return esp_timer_get_time() / 1000; }
+std::atomic<bool> g_not_saved{false};     // the last setting changed at the screen could not be written to the flash
 std::atomic<bool> g_restart_asked{false};   // by the web access; the main task restarts a second later, when the answer has left
 
 std::string wifi_address() {
@@ -555,12 +556,15 @@ void import_forget() {
   if (!g_import.running) g_import.result = armor::solarhmi::restore::Preview{};   // the passwords it would set go with it
 }
 
+// May the person at the screen change things now: a PIN session, or a screen that has neither a PIN nor a server yet.
+bool screen_may_set_up() {
+  std::lock_guard<std::mutex> guard(g_pin_lock);
+  return armor::solarhmi::setup_allowed(g_pin.record().set, g_pin.unlocked(now_ms()), g_config.demo || g_config.server_ready());
+}
+
 // The second touch of the screen: the PIN session is asked again here, whatever the screen offered.
 std::string import_apply_from_screen() {
-  {
-    std::lock_guard<std::mutex> guard(g_pin_lock);
-    if (!armor::solarhmi::setup_allowed(g_pin.record().set, g_pin.unlocked(now_ms()), g_config.demo || g_config.server_ready())) return "locked";
-  }
+  if (!screen_may_set_up()) return "locked";
   armor::solarhmi::restore::Preview preview;
   {
     std::lock_guard<std::mutex> guard(g_import.lock);
@@ -969,7 +973,9 @@ void start_screen() {
     if (key == "web.password") return std::string(armor::solarhmi::web::account_name().empty() ? "" : "*");   // never given back
     return armor::solarhmi::screen_value(g_edited, key);
   };
+  actions.save_failed = [] { return g_not_saved.load(); };
   actions.apply = [](const std::string& key, const std::string& value) {
+    g_not_saved = false;
     if (key == "pin") return value.empty() || set_pin_from_screen(value);   // empty: left as it was
     std::lock_guard<std::mutex> guard(g_config_lock);
     if (key == "web.user") {   // kept until its password is typed
@@ -984,7 +990,9 @@ void start_screen() {
       g_web_name.clear();
       return true;
     }
-    const bool saved = armor::solarhmi::screen_set(g_edited, key, value) && armor::solarhmi::store::save_config(g_edited);
+    const auto applied = armor::solarhmi::apply_setting(g_edited, key, value, [](const armor::solarhmi::PanelConfig& next) { return armor::solarhmi::store::save_config(next); });
+    g_not_saved = applied == armor::solarhmi::Applied::kNotSaved;
+    const bool saved = applied == armor::solarhmi::Applied::kApplied;
     if (saved && key == "time.zone") apply_time_zone(g_edited.time_zone);   // the clock follows at once
     if (saved && key == "wifi.prefer") armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // so does the network the screen stays on
     if (saved && key == "pin.unlock") {   // the time the settings stay open follows at once, for the open session too
@@ -996,15 +1004,18 @@ void start_screen() {
   actions.restart = [] { esp_restart(); };
   // the orders to a battery: the switch and each step are asked of the PIN session again here, whatever the screen offered
   actions.orders_switch = [](bool on) {
+    g_not_saved = false;
     std::lock_guard<std::mutex> config_guard(g_config_lock);
-    armor::solarhmi::PanelConfig next = g_edited;
+    bool pin_set = false, session = false;
     {
       std::lock_guard<std::mutex> guard(g_pin_lock);
-      if (!armor::solarhmi::set_battery_orders(next, on, g_pin.record().set, g_pin.unlocked(now_ms()))) return false;
+      pin_set = g_pin.record().set;
+      session = g_pin.unlocked(now_ms());
     }
-    if (!on) armor::solarhmi::net::allow_orders(false);   // off at once, saved or not
-    if (!armor::solarhmi::store::save_config(next)) return false;
-    g_edited = next;
+    const auto kept = armor::solarhmi::keep_battery_orders(
+        g_edited, on, pin_set, session, [](const armor::solarhmi::PanelConfig& next) { return armor::solarhmi::store::save_config(next); }, [] { armor::solarhmi::net::allow_orders(false); });
+    g_not_saved = kept == armor::solarhmi::Applied::kNotSaved;
+    if (kept != armor::solarhmi::Applied::kApplied) return false;
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
     return true;
   };
@@ -1105,7 +1116,9 @@ void start_screen() {
   actions.card_remove = [](const std::string& path) { return armor::solarhmi::sdtools::remove_begin(path); };
   actions.card_remove_result = [] { return armor::solarhmi::sdtools::remove_result(); };
   actions.card_installable = [](const std::string& path) { return armor::solarhmi::sdtools::installable(path); };
-  actions.card_install = [](const std::string& path) { return armor::solarhmi::sdtools::install_from_card(path); };
+  actions.card_install = [](const std::string& path) {   // the PIN session is asked again here, whatever the screen offered
+    return screen_may_set_up() ? armor::solarhmi::sdtools::install_from_card(path) : std::string("locked");
+  };
   actions.card_install_result = [] { return armor::solarhmi::sdtools::install_result(); };
   actions.import_list = [](std::vector<std::string>& folders) { return armor::solarhmi::sdtools::list_exports(folders); };
   actions.import_begin = import_begin;
@@ -1120,7 +1133,7 @@ void start_screen() {
   actions.server_fw_install = [] { return armor::solarhmi::serverfw::install(edited_config()); };
 #endif
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
-  actions.fw_record = [](const std::string& line) { return armor::solarhmi::fwfiles::record(line); };
+  actions.fw_record = [](const std::string& line) { return screen_may_set_up() && armor::solarhmi::fwfiles::record(line); };
   actions.clock = clock_text;
   // the charts page reads the history of a stack from the server through the same link (and the same session) as the lists
   actions.history_ask = [](const std::string& node, const std::string& device, int minutes) { armor::solarhmi::net::ask_history(node, device, minutes); };

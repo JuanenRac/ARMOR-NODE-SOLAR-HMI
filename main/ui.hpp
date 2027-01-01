@@ -15,6 +15,7 @@
 #include "battery_order.hpp"
 #include "config_import.hpp"
 #include "fw_prepare.hpp"
+#include "service_delivery.hpp"
 #include "manual_retry.hpp"
 #include "web_api.hpp"
 #include "web_board.hpp"
@@ -118,7 +119,8 @@ struct Actions {
   std::function<std::vector<order::LogEntry>()> order_history;
   // The setup by touch (core/panel_console.hpp: the keys, and that a secret is never given back). Without them the sections of the settings offer no setup.
   std::function<std::string(const std::string& key)> value;
-  std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused
+  std::function<bool(const std::string& key, const std::string& text)> apply;   // false: the value was refused, or it could not be saved
+  std::function<bool()> save_failed;   // true when the last apply was refused because the flash did not take it
   std::function<void()> restart;
   // The networks around, the strongest first; empty when there are none or the radio is not there. It may take a few seconds. Absent: the Network section offers no search.
   std::function<std::vector<WifiNetwork>()> wifi_scan;
@@ -227,7 +229,7 @@ struct Actions {
   std::function<service::Settings()> service_settings;
   std::function<std::string()> service_load;
   std::function<void(const std::string&)> service_save;
-  std::function<bool(const std::string&)> service_deliver;   // the kept orders towards the server (link.hpp)
+  std::function<armor::solarhmi::service_delivery::Handover(const std::string&)> service_deliver;   // the kept orders towards the server (link.hpp)
   std::function<std::int64_t()> service_now;
   std::function<std::int64_t()> service_wall;
   std::function<std::uint64_t()> service_entropy;

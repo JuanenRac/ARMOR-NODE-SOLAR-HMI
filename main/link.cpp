@@ -811,11 +811,11 @@ bool order_execute(const std::string& serial, const std::string& pin) {
   return g_order.execute(serial, pin, now_ms());
 }
 
-bool service_deliver(const std::string& order) {
+service_delivery::Handover service_deliver(const std::string& order) {
   std::lock_guard<std::mutex> guard(g_lock);
-  if (!g_running.load()) return false;
+  if (!g_running.load()) return service_delivery::Handover::kKeep;
   g_service.offer(order);
-  return g_service.done(order);
+  return g_service.handover(order);
 }
 
 void order_dismiss() {

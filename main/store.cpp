@@ -19,7 +19,7 @@ namespace {
 
 constexpr const char* TAG = "solar-store";
 constexpr const char* kSpace = "solarhmi";
-constexpr std::size_t kMaxStored = 2048;
+constexpr std::size_t kMaxStored = kMaxStoredText;   // a full configuration (two networks, a public address) is past 2000 bytes
 constexpr std::size_t kMaxBlob = 3072;
 
 seal::Key g_key{};
@@ -63,7 +63,10 @@ bool read_text(const char* name, std::string& out, bool& bad) {
 bool write_text(const char* name, const std::string& plain) {
   if (!g_ready) return false;
   const std::string stored = seal::seal_json(g_key, plain, [](std::uint8_t* nonce) { random_bytes(nonce, seal::kNonceBytes); });
-  if (stored.size() >= kMaxStored) return false;
+  if (stored.size() >= kMaxStored) {
+    ESP_LOGE(TAG, "%s is %u bytes sealed, more than the flash keeps in one value: not saved", name, static_cast<unsigned>(stored.size()));
+    return false;
+  }
   nvs_handle_t handle = 0;
   if (nvs_open(kSpace, NVS_READWRITE, &handle) != ESP_OK) return false;
   const bool ok = nvs_set_str(handle, name, stored.c_str()) == ESP_OK && nvs_commit(handle) == ESP_OK;

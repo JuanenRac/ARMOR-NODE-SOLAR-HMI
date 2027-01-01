@@ -362,6 +362,16 @@ void http_and_https() {
 // Changes from a browser: off by default, the same checks as the screen, all or nothing, no secret ever given back.
 void changes() {
   const std::uint32_t browser = (192u << 24) | (168u << 16) | (1u << 8) | 20u;
+  {   // the low and the high temperature limits sent in the order that refuses the first one are both taken
+    PanelConfig limits;
+    CHECK(screen_set(limits, "alarm.temp_low", "10"));
+    CHECK(screen_set(limits, "alarm.temp_high", "20"));
+    limits.web_edit = true;
+    const web::Change both = web::apply_change(limits, "{\"values\":{\"alarm.temp_low\":\"20\",\"alarm.temp_high\":\"70\"}}", browser);
+    CHECK(both.error.empty() && both.restart && limits.alarm_temp_low_c == 20 && limits.alarm_temp_high_c == 70);
+    const web::Change never = web::apply_change(limits, "{\"values\":{\"alarm.temp_low\":\"15\",\"alarm.temp_high\":\"500\"}}", browser);
+    CHECK(never.status == 400 && never.key == "alarm.temp_high" && limits.alarm_temp_low_c == 20);
+  }
   PanelConfig config;
   CHECK(!config.web_edit && !read_config("{}").web_edit);
   CHECK(web::apply_change(config, "{\"values\":{\"language\":\"es\"}}", browser).error == "edit_off");
