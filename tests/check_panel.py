@@ -83,6 +83,10 @@ def main() -> int:
     loaded = re.findall(r'<script src="([^"]+)"', (PANEL / "index.html").read_text(encoding="utf-8"))
     if loaded != ["app.js"]:
         problems.append(f"index.html should load app.js alone, it loads {loaded}")
+    # sign-out and the language are only in the foot of the side bar: a narrow screen keeps them
+    narrow = re.search(r"@media \(max-width: 800px\) \{(.*?)\n\}", (PANEL / "style.css").read_text(encoding="utf-8"), re.S)
+    if narrow is None or re.search(r"\.side-foot[^{}]*\{[^{}]*display: none", narrow.group(1)):
+        problems.append("style.css hides the foot of the side bar (sign-out, language) on a narrow screen")
     node = shutil.which("node")
     if node:
         for name in ("text.js", "labels.js", "app.js"):
