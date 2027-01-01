@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- The sign-out button and the language choice of the web panel stay on narrow screens.
 - A battery with an alarm or protection keeps it on the alarm list when its figures are old; the temperature alarm looks at the hottest and coldest cell figure, not only the average; the web page judges levels with the limits set on the screen.
 - A Daly pack whose state contradicts the direction of its current is flagged (`CurrentSignDiff`).
 - Battery checker: figures an inverter does not tell, or whose fault words were not all read, are shown as unknown instead of zero or "no warnings".
