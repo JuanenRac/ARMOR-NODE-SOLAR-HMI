@@ -413,6 +413,7 @@ void take_service(const std::string& directory, const std::string& language) {
   advance(600);
   service_checked(directory, language, "service_question");
   service_touch(language, "answer:check_cable");
+  service_touch(language, "cancel");   // a cancel takes two touches
   service_touch(language, "cancel");
   service_checked(directory, language, "service_cancelled");
   service_touch(language, "done");
