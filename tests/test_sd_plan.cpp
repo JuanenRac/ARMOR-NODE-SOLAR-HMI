@@ -3,7 +3,9 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include <cstdint>
 
+#include <mutex>
 #include "check.hpp"
+#include "sd_stream.hpp"
 #include "sd_plan.hpp"
 
 using namespace armor::solarhmi::sdplan;
@@ -208,6 +210,31 @@ int main() {
     CHECK(board.mounted);
     board.run_s(3600);
     CHECK(board.checks >= 11 && board.checks <= 12);
+  }
+  // a download holds the card to read a piece and lets it go while the piece travels
+  {
+    std::mutex card;
+    std::size_t left = 10, sent = 0;
+    bool free_while_sending = true;
+    const auto read = [&] { const std::size_t got = left < 4 ? left : 4; left -= got; return got; };
+    const bool whole = armor::solarhmi::sdstream::pieces(4, [&] { return std::unique_lock<std::mutex>(card); }, read, [&](std::size_t got) {
+      std::unique_lock<std::mutex> other(card, std::try_to_lock);   // the screen asking for the card meanwhile
+      free_while_sending = free_while_sending && other.owns_lock();
+      sent += got;
+      return true;
+    });
+    CHECK(whole && free_while_sending && sent == 10);
+    left = 10;
+    CHECK(!armor::solarhmi::sdstream::pieces(4, [&] { return std::unique_lock<std::mutex>(card); }, read, [](std::size_t) { return false; }));
+    CHECK(left == 6);   // the other side went away: no more is read
+    armor::solarhmi::sdstream::Users users;
+    CHECK(!users.any());
+    users.enter();
+    users.enter();
+    users.leave();
+    CHECK(users.any());
+    users.leave();
+    CHECK(!users.any());
   }
   FINISH("test_sd_plan");
 }

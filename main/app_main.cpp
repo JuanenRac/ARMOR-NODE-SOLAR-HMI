@@ -131,6 +131,7 @@ std::mutex g_config_lock;
 std::mutex g_pin_lock;
 std::string g_web_name;                   // a web user name typed and still without its password; under g_config_lock
 armor::solarhmi::PinGate g_pin;          // under g_pin_lock: the screen and the console both use it
+void follow_pin_policy();   // the rules of the PIN follow the settings at once, however they were changed (screen, console, web or a file); with g_config_lock held
 
 std::int64_t now_ms() { return esp_timer_get_time() / 1000; }
 std::atomic<bool> g_not_saved{false};     // the last setting changed at the screen could not be written to the flash
@@ -467,6 +468,7 @@ std::string import_apply(const armor::solarhmi::restore::Preview& preview, std::
   if (source != 0 && preview.next.web_sources != g_edited.web_sources && !armor::adminsrc::allowed(source, preview.next.web_sources)) return "would_lock_out";
   if (!armor::solarhmi::store::save_config(preview.next)) return "not_saved";
   g_edited = preview.next;
+  follow_pin_policy();
   armor::solarhmi::net::allow_orders(g_edited.battery_orders);
   apply_time_zone(g_edited.time_zone);
   armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // the choice of the network follows at once
@@ -621,6 +623,7 @@ armor::solarhmi::web::Sources web_sources() {
     if (!change.error.empty()) return change;
     if (!armor::solarhmi::store::save_config(next)) return armor::solarhmi::web::Change{500, "not_saved", "", false};
     g_edited = next;
+    follow_pin_policy();
     armor::solarhmi::net::allow_orders(g_edited.battery_orders);
     apply_time_zone(g_edited.time_zone);
     armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // the choice of the network follows at once
@@ -806,6 +809,11 @@ bool set_pin_from_screen(const std::string& digits) {
   return true;
 }
 
+void follow_pin_policy() {
+  std::lock_guard<std::mutex> pin(g_pin_lock);
+  g_pin.set_policy(armor::solarhmi::pin_policy(g_edited));
+}
+
 // One line of the serial console. It runs in the console's task.
 void on_console(const std::string& line) {
   using armor::solarhmi::ConsoleAction;
@@ -823,6 +831,7 @@ void on_console(const std::string& line) {
   switch (result.action) {
     case ConsoleAction::kSave:
       if (!store::save_config(g_edited)) std::printf("could not be saved\n");
+      follow_pin_policy();
       apply_time_zone(g_edited.time_zone);   // the clock follows a change of the zone at once
       armor::solarhmi::wifiwatch::set_prefer(g_edited.wifi_prefer);   // and the choice of the network
       break;
@@ -1125,12 +1134,12 @@ void start_screen() {
   actions.import_take = import_take;
   actions.import_apply = import_apply_from_screen;
   actions.import_forget = import_forget;
-#if CONFIG_SOLAR_WIFI
-  actions.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
-  actions.radio_look = [] { armor::solarhmi::radio_ota::look_later(); };
   actions.card_images = [](std::vector<std::string>& paths) { return armor::solarhmi::sdtools::list_images(paths); };
   actions.server_fw_look = [] { return armor::solarhmi::serverfw::look(edited_config()); };
   actions.server_fw_install = [] { return armor::solarhmi::serverfw::install(edited_config()); };
+#if CONFIG_SOLAR_WIFI
+  actions.radio_update = [] { return armor::solarhmi::radio_ota::start(); };
+  actions.radio_look = [] { armor::solarhmi::radio_ota::look_later(); };
 #endif
   actions.fw_reading = [] { return armor::solarhmi::fwfiles::reading(); };
   actions.fw_record = [](const std::string& line) { return screen_may_set_up() && armor::solarhmi::fwfiles::record(line); };
@@ -1179,14 +1188,17 @@ void start_screen() {
     std::lock_guard<std::mutex> guard(g_config_lock);
     armor::solarhmi::service::Settings settings;
     settings.local = g_edited.service_local;
+    settings.admin_confirm = g_edited.service_admin;
     settings.max_voltage_delta_mv = g_edited.service_voltage_mv;
     settings.reminder_minutes = g_edited.service_reminder_min;
     settings.default_minutes = g_edited.service_default_min;
     return settings;
   };
   actions.service_load = [] { return armor::solarhmi::service_store::load(); };
-  actions.service_save = [](const std::string& book) { armor::solarhmi::service_store::save(book); };
-  actions.service_deliver = [](const std::string& order) { return armor::solarhmi::net::service_deliver(order); };
+  actions.service_save = [](const std::string& book) { return armor::solarhmi::service_store::save(book); };
+  actions.service_deliver = [](const std::string& order, bool needs_admin) { return armor::solarhmi::net::service_deliver(order, needs_admin); };
+  actions.service_approve = [](const std::string& user, const std::string& pin) { armor::solarhmi::net::service_approve(user, pin); };
+  actions.service_approval = [] { return armor::solarhmi::net::service_approval(); };
   actions.service_now = [] { return now_ms(); };
   actions.service_wall = [] {
     const std::time_t now = std::time(nullptr);

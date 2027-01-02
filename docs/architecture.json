@@ -2,7 +2,7 @@
   "repo": "ARMOR-NODE-SOLAR-HMI",
   "ecosystem": "armor",
   "tagline": "The energy screen of the house: batteries and inverters as ARMOR-SERVER knows them.",
-  "description": "The tested core of ARMOR-NODE-SOLAR-HMI reads the solar devices and totals of ARMOR-SERVER, decides what is old or in alarm, guards a PIN and offers no operation on a battery unless every condition holds. The screens are drawn on a computer by a simulator; the firmware for the board compiles but has never run on it and has no link to a server yet.",
+  "description": "The tested core of ARMOR-NODE-SOLAR-HMI reads the solar devices and totals of ARMOR-SERVER, decides what is old or in alarm, guards a PIN and offers no operation on a battery unless every condition holds. The screens are drawn on a computer by a simulator; the firmware runs on the board and reads the server over the cable or Wi-Fi.",
   "columns": [
     "WHAT FEEDS IT",
     "THIS REPOSITORY",
@@ -16,7 +16,7 @@
       "title": "Simulator",
       "lines": [
         "a made-up installation",
-        "in five scenarios"
+        "in six scenarios"
       ],
       "code": [
         "simulator/plant.hpp",

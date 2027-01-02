@@ -186,5 +186,17 @@ int main() {
     CHECK(pin >= 0 && pin <= 54);
     CHECK(used.insert(pin).second);
   }
+  CHECK(format_number(-0.2, 0) == "0" && format_number(-0.004, 2) == "0.00" && format_number(-1.4, 0) == "-1");
+  {   // a module almost empty is said by name, not only the group
+    Module module;
+    module.n = 2;
+    module.present = true;
+    module.soc_percent = 5;
+    std::vector<AlarmItem> out;
+    detail::add_module_alarms(out, "stack-1", module, Thresholds{});
+    bool low = false;
+    for (const AlarmItem& item : out) low = low || std::string(item.key) == "charge_low";
+    CHECK(low);
+  }
   FINISH("test_screen_model");
 }

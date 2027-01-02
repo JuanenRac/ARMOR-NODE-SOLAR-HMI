@@ -79,5 +79,15 @@ int main() {
     CHECK(!read.sound_on && read.voice_on && read.volume == 0);
     CHECK(read_config("{\"battery_curve\":\"x\"}").battery_curve == battery::kDefaultCurve);
   }
+  {   // one alarm ends as another begins: the count is the same and it is still heard
+    sound::Watch watch;
+    sound::Now now;
+    now.alarms = now.battery_alarms = 1;
+    now.battery_keys = {"stack-1/1/cell_high"};
+    CHECK(!watch.look(now).empty() && watch.look(now).empty());
+    now.battery_keys = {"stack-1/2/temp_out"};
+    const auto heard = watch.look(now);
+    CHECK(heard.size() == 1 && heard[0] == sound::Event::kBatteryAlarm);
+  }
   FINISH("test_board_extras");
 }

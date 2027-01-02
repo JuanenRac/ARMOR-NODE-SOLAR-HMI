@@ -86,6 +86,7 @@ struct PanelConfig {
   bool export_passwords = false;    // an export to the card may also carry the passwords, encrypted with a passphrase (core/config_backup.hpp); off by default, switched only at the screen or on the console
   bool push_on = false;             // ARMOR Studio may push a firmware image to this screen (POST /api/v1/update/push, core/push_gate.hpp); off by default, switched only at the screen or on the console, never from the web
   bool service_local = false;       // the battery service mode may be opened and closed at the screen itself (core/service_session.hpp); off by default, separate from the server's switch
+  bool service_admin = false;       // the screen asks for an ARMOR administrator's name and PIN to hand over the orders that retire or move a battery; off by default
   int service_voltage_mv = 500;     // a battery that rejoins a group with more difference than this to the others is told (it only warns; 50 to 5000)
   int service_reminder_min = 60;    // a session past its time is reminded on the screen every so many minutes, never as an alert (5 to 1440)
   int service_default_min = 60;     // the time a session is opened for, and what "keep waiting" adds (5 to 1440)
@@ -111,6 +112,16 @@ struct PanelConfig {
 
   bool server_ready() const { return !host.empty() && !user.empty() && !password.empty(); }
 };
+
+// Another server or account is somebody else to send an order to: the switch of the orders goes off, and the password kept for the old one is not offered to the new one unless a new one came with the change.
+// The same rule for a change made at the screen or on the console as for one from the web or from a file.
+inline void settle_moved_server(const PanelConfig& before, PanelConfig& after) {
+  const bool pinned_moved = !before.fingerprint.empty() && after.fingerprint != before.fingerprint;
+  const bool moved = after.host != before.host || after.port != before.port || after.user != before.user || (before.tls && !after.tls) || pinned_moved;
+  if (!moved || before.host.empty()) return;   // the first server typed is not a move
+  after.battery_orders = false;
+  if (after.password == before.password) after.password.clear();
+}
 
 // The levels the pages colour and the alarms use, from the settings (the starting values are the ones of a Thresholds made without arguments).
 inline Thresholds thresholds_of(const PanelConfig& config) {
@@ -206,9 +217,15 @@ inline bool valid_host(std::string_view host) {
 // What one stored text may take in the settings flash, its terminator included: the most NVS keeps in one string.
 constexpr std::size_t kMaxStoredText = 4000;
 
+// The version of the saved settings: a future change of the meaning of a field raises it and moves the old value over in `migrated_settings`.
+constexpr int kSettingsVersion = 1;
+// Settings saved by an older version, brought to this one. Version 0 is a text without a version: every field it has means what it means today.
+inline void migrated_settings(int /*from*/, PanelConfig& /*config*/) {}
+
 inline std::string config_json(const PanelConfig& config) {
   json::Writer w;
   w.begin_object()
+      .field("v", kSettingsVersion)
       .field("host", config.host)
       .field("port", config.port)
       .field("tls", config.tls)
@@ -276,6 +293,7 @@ inline std::string config_json(const PanelConfig& config) {
       .field("can_ack", config.can_ack)
       .field("push_on", config.push_on)
       .field("service_local", config.service_local)
+      .field("service_admin", config.service_admin)
       .field("service_voltage_mv", config.service_voltage_mv)
       .field("service_reminder_min", config.service_reminder_min)
       .field("service_default_min", config.service_default_min)
@@ -305,6 +323,7 @@ inline PanelConfig read_config(std::string_view text) {
     if (value.size() > most) value.clear();
     return value;
   };
+  migrated_settings(static_cast<int>(document.integer_or("v", 0, 0, 1000000)), config);
   config.host = bounded("host", kMaxHost);
   if (!config.host.empty() && !valid_host(config.host)) config.host.clear();
   config.port = static_cast<int>(document.integer_or("port", 18080, 1, 65535));
@@ -379,6 +398,7 @@ inline PanelConfig read_config(std::string_view text) {
   config.can_ack = document.bool_or("can_ack", false);
   config.push_on = document.bool_or("push_on", false);
   config.service_local = document.bool_or("service_local", false);
+  config.service_admin = document.bool_or("service_admin", false);
   config.service_voltage_mv = static_cast<int>(document.integer_or("service_voltage_mv", 500, 50, 5000));
   config.service_reminder_min = static_cast<int>(document.integer_or("service_reminder_min", 60, 5, 1440));
   config.service_default_min = static_cast<int>(document.integer_or("service_default_min", 60, 5, 1440));

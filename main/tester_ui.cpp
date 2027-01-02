@@ -53,6 +53,7 @@ std::vector<tester::Evaluation> g_evaluations;
 std::size_t g_module = 0;
 tester::Thresholds g_thresholds;
 std::string g_when, g_report_text, g_saved;
+bool g_saved_ok = true;
 
 void build();
 
@@ -194,7 +195,8 @@ void save_report() {
     const std::size_t at = std::min(g_module, g_session.batteries().size() - 1);
     json = tester::report_json(g_session.batteries()[at], g_evaluations[std::min(g_module, g_evaluations.size() - 1)], g_thresholds, g_when);
   }
-  g_saved = g_context.save(kind, report_for_module(), json) ? word("tester_saved") : word("tester_err_failed");
+  g_saved_ok = g_context.save(kind, report_for_module(), json);
+  g_saved = word(g_saved_ok ? "tester_saved" : "tester_err_failed");
 }
 
 void tick(lv_timer_t*) {
@@ -450,8 +452,10 @@ void page_result() {
   label(g_screen, 36, 156, 276, tester::kProtocols[g_protocol].name, small_font(), 0x0B1220);
   // the modules of a stack, each with its own verdict
   if (g_evaluations.size() > 1) {
-    for (std::size_t i = 0; i < g_evaluations.size() && i < 8; ++i)
-      button(340 + static_cast<int>(i) * 74, 60, 68, 48, std::to_string(i + 1), kModuleBase + static_cast<int>(i), verdict_colour(g_evaluations[i].verdict), 0x0B1220);
+    const std::size_t shown = std::min<std::size_t>(g_evaluations.size(), 16);   // a stack holds sixteen at most
+    const int pitch = std::min(74, 664 / static_cast<int>(shown));
+    for (std::size_t i = 0; i < shown; ++i)
+      button(340 + static_cast<int>(i) * pitch, 60, pitch - 4, 48, std::to_string(i + 1), kModuleBase + static_cast<int>(i), verdict_colour(g_evaluations[i].verdict), 0x0B1220);
     label(g_screen, 340, 116, 600, word("vd_" + std::string(tester::verdict_key(verdict))), small_font(), verdict_colour(verdict));
   }
   const int after_reading = reading_lines(580, 112);
@@ -481,7 +485,7 @@ void page_result() {
       fy += 30;
     }
   }
-  if (!g_saved.empty()) label(g_screen, 340, 490, 400, g_saved, small_font(), 0x22C55E);
+  if (!g_saved.empty()) label(g_screen, 340, 490, 400, g_saved, small_font(), g_saved_ok ? 0x22C55E : 0xEF4444);
   button(24, 530, 300, 56, word("tester_report"), kShowReport);
   button(340, 530, 300, 56, word("tester_start"), kStart, 0x334155, 0xF1F5F9);
   button(700, 530, 300, 56, word("back"), kBackToSetup, 0x334155, 0xF1F5F9);
@@ -512,7 +516,7 @@ void page_report() {
   paragraph(area, 14, 10, 940, g_report_text, small_font(), 0xF1F5F9);
   button(24, 530, 300, 56, word("back"), kBackToSetup, 0x334155, 0xF1F5F9);
   if (g_context.save) button(340, 530, 300, 56, word("tester_save"), kSaveReport);
-  if (!g_saved.empty()) label(g_screen, 660, 544, 340, g_saved, small_font(), 0x22C55E);
+  if (!g_saved.empty()) label(g_screen, 660, 544, 340, g_saved, small_font(), g_saved_ok ? 0x22C55E : 0xEF4444);
 }
 
 void build() {

@@ -130,7 +130,7 @@ void test_values_and_json() {
   const std::size_t start = sealed_doc.find("enc1:");
   CHECK(start != std::string::npos);
   std::string cut = sealed_doc;
-  cut.erase(start + 12, 6);
+  cut.erase(start + 12, 4);   // still the shape of a sealed value, three bytes shorter
   CHECK(seal::open_json(key, cut, opened) == seal::Open::kBad && opened.empty());
   // the names that hold a secret
   CHECK(seal::secret_name("password") && seal::secret_name("zone_feed_key") && seal::secret_name("Token") && seal::secret_name("pin") && seal::secret_name("psk") && seal::secret_name("SALT") && seal::secret_name("pass_hash"));

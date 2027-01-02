@@ -1,5 +1,5 @@
 // ARMOR-NODE-SOLAR-HMI - the HTTP side of the reading link (see link.hpp). The one thing it writes is the order to a battery a person typed at the screen. Over https:// the server's certificate must be the one whose fingerprint was set, or be vouched for by the usual
-// certificate authorities (core/server_pin.hpp): it is never accepted unchecked. NOT VERIFIED ON A BOARD.
+// certificate authorities (core/server_pin.hpp): it is never accepted unchecked.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "link.hpp"
 
@@ -95,6 +95,7 @@ order::BatteryOrder g_order;              // under g_lock
 order::OrderLog g_log;                    // under g_lock: the history of the orders that ended
 std::atomic<bool> g_orders_allowed{false};
 service_delivery::Sender g_service;    // under g_lock: the kept order of the service mode that is being handed over
+bool g_service_admin = false;          // under g_lock: that order needs an administrator
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_remote{false};      // the screen is reading from the public address
 std::atomic<bool> g_demo{false};          // set once by start(); with it the task below never runs
@@ -368,11 +369,17 @@ void run_service(PanelSession& session, Connection& connection) {
   std::string order;
   {
     std::lock_guard<std::mutex> guard(g_lock);
-    order = g_service.due(now_ms());
+    order = g_service.due(now_ms(), g_service_admin);
   }
   if (order.empty()) return;
+  std::string body;
+  {
+    std::lock_guard<std::mutex> guard(g_lock);
+    body = g_service.body(order, g_service_admin, now_ms());
+  }
   connection.close();
-  const HttpAnswer answer = session.post(service_delivery::kPath, order, now_ms());
+  const HttpAnswer answer = session.post(service_delivery::kPath, body, now_ms());
+  std::fill(body.begin(), body.end(), '\0');
   connection.close();
   std::lock_guard<std::mutex> guard(g_lock);
   g_service.answered(order, answer.status, answer.body, now_ms());
@@ -526,12 +533,13 @@ void task(void*) {
       g_view.orders_no_pin = g_view.snapshot.orders_no_pin;
       if (to_outside) g_view.orders_may = false;
       ++g_view.generation;
-      g_last_answer_ms = now_ms();
+      g_last_answer_ms = started;   // dated with the list, not with the end of a slow turn
     }
     // The connection stays open for the next turn (no new handshake every few seconds); one that got no answer is already closed by the request, and so is one that gave something that
     // cannot be read, so that the next turn starts clean.
     if (result == LinkResult::kBadAnswer) connection->close();
-    const unsigned failed = result == LinkResult::kNoServer ? g_failed_turns.load() + 1 : 0;
+    // a turn that lost half of the details does not count as a good one: the count of failed turns is kept
+    const unsigned failed = result == LinkResult::kNoServer ? g_failed_turns.load() + 1 : result == LinkResult::kOk && link.partial() ? g_failed_turns.load() : 0;
     g_failed_turns.store(failed);
     // after turns with no answer the wait grows up to the limit of the settings, so that a weak network is not asked again and again
     const std::int64_t wait = backoff::wait_ms(failed, kTurnMs, static_cast<std::int64_t>(g_config.link_backoff_s) * 1000);
@@ -811,11 +819,25 @@ bool order_execute(const std::string& serial, const std::string& pin) {
   return g_order.execute(serial, pin, now_ms());
 }
 
-service_delivery::Handover service_deliver(const std::string& order) {
+service_delivery::Handover service_deliver(const std::string& order, bool needs_admin) {
   std::lock_guard<std::mutex> guard(g_lock);
   if (!g_running.load()) return service_delivery::Handover::kKeep;
   g_service.offer(order);
+  g_service_admin = needs_admin;
   return g_service.handover(order);
+}
+
+void service_approve(const std::string& user, const std::string& pin) {
+  std::lock_guard<std::mutex> guard(g_lock);
+  g_service.approve(user, pin, now_ms());
+}
+
+service_delivery::ApprovalState service_approval() {
+  std::lock_guard<std::mutex> guard(g_lock);
+  service_delivery::ApprovalState out;
+  out.approved = g_service.approved(now_ms());
+  out.problem = g_service.problem();
+  return out;
 }
 
 void order_dismiss() {

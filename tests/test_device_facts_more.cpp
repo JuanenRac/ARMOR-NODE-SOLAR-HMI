@@ -117,19 +117,21 @@ static void inverter_with_everything() {
   // two panel inputs: the sum apart from the first one's volts and amps
   CHECK(value_of(list, "pv") == "300 V   2.5 A" && value_of(list, "pv_total") == "1150 W" && value_of(list, "x_pv2") == "280 V   1.5 A   400 W");
   CHECK(value_of(list, "x_ac_charging") == "@value_on" && value_of(list, "x_pv_charging") == "@value_off" && value_of(list, "x_parallel_total") == "800 W   900 VA   20 %   10 A");
-  CHECK(value_of(list, "x_clamped") == "out_va" && value_of(list, "x_bus") == "380 V");
+  CHECK(value_of(list, "x_clamped") == "@output" && value_of(list, "x_bus") == "380 V");
+  CHECK(facts::known_value("flooded", {"flooded", "user"}, "@bt_") == "@bt_flooded" && facts::known_value("LiFePO4", {"flooded", "user"}, "@bt_") == "LiFePO4");
+  CHECK(facts::figure_word("load_percent") == "@load_percent" && facts::figure_word("pv2_w") == "@pv" && facts::figure_word("something") == "something");
   // the energy: today and the total are told; a negative month and a year beyond any sense are not
   CHECK(count_of(list, "x_energy") == 1 && count_of(list, "solar_power") == 2 && count_of(list, "load_power") == 1 && value_of(list, "solar_power") == "1.2 kWh" && value_of(list, "x_day") == "2026");
   // the ratings and the defaults, with the priorities that the screen knows by their words
   CHECK(count_of(list, "x_ratings") == 1 && count_of(list, "x_defaults") == 1 && value_of(list, "x_output_priority") == "@opri_sbu" && value_of(list, "x_charger_priority") == "something_new");
-  CHECK(value_of(list, "x_battery_type") == "user" && value_of(list, "x_input_range") == "appliance" && value_of(list, "x_max_ac_charge") == "60 A" && value_of(list, "output") == "230 V   50 Hz   500 VA   400 W");
+  CHECK(value_of(list, "x_battery_type") == "@bt_user" && value_of(list, "x_input_range") == "@ir_appliance" && value_of(list, "x_max_ac_charge") == "60 A" && value_of(list, "output") == "230 V   50 Hz   500 VA   400 W");
   // the options
   CHECK(value_of(list, "value_on") == "a" && value_of(list, "value_off") == "b" && value_of(list, "x_charge_choices") == "10, 20, 30" && value_of(list, "x_ac_charge_choices") == "10");
   // the battery management system the inverter talks to
   CHECK(count_of(list, "x_inverter_bms") == 1 && value_of(list, "x_connected") == "@value_on" && value_of(list, "x_stop_charge") == "@value_on" && value_of(list, "x_force_charge") == "@value_off");
   CHECK(value_of(list, "x_under_v") == "42 V" && value_of(list, "x_max_discharge") == "60 A");
   // the parallel units, each one with its own title; one that says nothing is taken back
-  CHECK(count_of(list, "x_unit") == 1 && value_of(list, "x_mode") == "line" && value_of(list, "x_fault_code") == "0");
+  CHECK(count_of(list, "x_unit") == 1 && value_of(list, "x_mode") == "@mode_line" && value_of(list, "x_fault_code") == "0");
   for (const Fact& fact : list) if (fact.word == "x_unit") CHECK(fact.suffix == "2");
   CHECK(!list.empty() && !list.back().value.empty());
   // blocks that are of the wrong type are not read

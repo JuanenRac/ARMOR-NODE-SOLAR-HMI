@@ -87,5 +87,14 @@ int main() {
     CHECK(!text.empty());
     for (const char* forbidden : {"esp_http", "esp_ota", "esp_partition", "uart_", "twai_", "usb_host", "socket", "esp_tls", "link.hpp", "mqtt"}) CHECK(text.find(forbidden) == std::string::npos);
   }
+  {   // the chip comes from the facts of the node as a word: the description matches it by name or by "newer"
+    CHECK(fw::chip_name({{"x_chip", "@x_chip_newer", ""}}) == "N32G455VEL7" && fw::chip_name({{"x_chip", "@x_chip_older", ""}}) == "STM32F107");
+    CHECK(fw::chip_name({{"x_chip", "GD32F305", ""}}) == "GD32F305" && fw::chip_name({}).empty() && fw::chip_name({{"x_chip", "@value_on", ""}}).empty());
+    fw::Equipment said = row;
+    said.chip = fw::chip_name({{"x_chip", "@x_chip_newer", ""}});
+    bool chip_passes = false;
+    for (const fw::Check& check : fw::compatibility(file, said)) chip_passes = chip_passes || (std::string(check.id) == "chip" && check.result == fw::Result::kPass);
+    CHECK(chip_passes);
+  }
   FINISH("test_fw_prepare");
 }

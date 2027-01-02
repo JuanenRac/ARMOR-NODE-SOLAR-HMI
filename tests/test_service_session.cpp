@@ -2,6 +2,7 @@
 // repository, every case of the owner (a short stop, a long retirement, a swap, an addition, a move in two linked sessions), the master and the chain cut, the questions and who may
 // answer them, the QR a new battery needs, two batteries with one serial, the time and the hourly reminder, what survives a restart and the orders kept for a server.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
+#include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -97,7 +98,13 @@ int main() {
   }
   const std::string shared = std::string(SOURCE_ROOT) + "/../ARMOR-COMMON/src/armor_common/service_phases.json";
   json::Value table;
-  if (json::parse(read_file(shared), table)) {   // skipped when ARMOR-COMMON is not next to this repository
+  const bool beside = json::parse(read_file(shared), table);
+  if (!beside) {   // said, and a failure where every sibling has to be there
+    const char* required = std::getenv("ARMOR_REQUIRE_SIBLINGS");
+    std::printf("SERVICE_PHASES=SKIPPED ARMOR-COMMON is not next to this repository\n");
+    CHECK(required == nullptr || std::string(required).empty() || std::string(required) == "0");
+  }
+  if (beside) {
     const json::Value* transitions = table.get("transitions");
     CHECK(transitions != nullptr);
     if (transitions != nullptr) {
@@ -541,5 +548,32 @@ int main() {
     CHECK(console_line(config, "set service.minutes abc").action != ConsoleAction::kSave && config.service_voltage_mv == 800 && config.service_default_min == 240);
   }
 
+  // ---- the orders that retire or move a battery are marked for the administrator, through a restart, until the server has them ----
+  {
+    Machine m;
+    CHECK(m.start(request(Case::kShort, 4), group(4), s, 0).empty());
+    CHECK(m.pending() > 0 && !m.front_needs_admin());
+    Machine n;
+    CHECK(n.start(request(Case::kLong, 2, true), group(4), s, 0).empty());
+    CHECK(n.pending() > 0 && n.front_needs_admin());
+    Machine back;
+    CHECK(back.from_json(n.to_json()) && back.front_needs_admin());
+    back.outbox_sent(back.pending());
+    CHECK(!back.front_needs_admin() && back.to_json().find("\"admin\":[]") != std::string::npos);
+  }
+  // ---- a swap closed with the battery gone and none in its place ends as retired ----
+  {
+    Machine m;
+    std::int64_t now = 1000;
+    CHECK(m.start(request(Case::kSwap, 2, true), group(4), s, now).empty());
+    to_group_on(m, now);
+    m.observe("solar-1", "battery-1", without(2), s, now);
+    now += 130 * kSecond;
+    m.observe("solar-1", "battery-1", without(2), s, now);
+    CHECK(m.answer("solar-1", "battery-1", Answer::kMissingBattery, "", true, s, now).empty());
+    now += 130 * kSecond;
+    if (get(m)->phase != Phase::kClosed) m.observe("solar-1", "battery-1", without(2), s, now);
+    CHECK(get(m)->phase == Phase::kClosed && get(m)->outcome == Outcome::kRetired);
+  }
   FINISH("test_service_session");
 }

@@ -1,4 +1,4 @@
-// ARMOR-NODE-SOLAR-HMI - the sound of the board (see audio.hpp). NOT VERIFIED ON A BOARD.
+// ARMOR-NODE-SOLAR-HMI - the sound of the board (see audio.hpp).
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "audio.hpp"
 
@@ -111,8 +111,8 @@ std::vector<std::int16_t> clip(const std::string& path) {
   std::vector<std::int16_t> out;
   std::vector<std::uint8_t> file;
   {
-    const std::unique_lock<std::mutex> files = sd::lock();
-    if (!sd::ready()) return out;
+    const std::unique_lock<std::mutex> files = sd::lock_soon();   // a download or a copy keeps the card: the alarm is not made to wait for it
+    if (!files.owns_lock() || !sd::ready()) return out;
     const std::string full = std::string(sd::kRoot) + path;
     struct stat info {};
     if (stat(full.c_str(), &info) != 0 || info.st_size <= 0 || static_cast<std::size_t>(info.st_size) > sound::kMaxClipBytes) return out;
@@ -135,19 +135,21 @@ std::vector<std::int16_t> clip(const std::string& path) {
 
 void sound_out(sound::Event event, const PanelConfig& config) {
   if (!open_codec()) return;
-  std::vector<std::int16_t> samples;
-  if (config.voice_on) samples = clip(sound::clip_path(config.language, event));
-  const std::vector<std::int16_t> beeps = sound::samples_of(sound::tones_of(event));
-  samples.insert(samples.begin(), beeps.begin(), beeps.end());
+  // the beeps are played first and the spoken message is read from the card after them, so that a card in use never delays an alarm
+  std::vector<std::int16_t> samples = sound::samples_of(sound::tones_of(event));
   esp_codec_dev_set_out_vol(g_codec, config.volume);
   gpio_set_level(static_cast<gpio_num_t>(SOLAR_PIN_AUDIO_AMPLIFIER), 1);
   vTaskDelay(pdMS_TO_TICKS(20));
   std::vector<std::int16_t> stereo(kChunk * 2);
   g_hush.store(false);
-  for (std::size_t done = 0; done < samples.size() && !g_hush.load(); done += kChunk) {
-    const std::size_t n = std::min(kChunk, samples.size() - done);
-    for (std::size_t i = 0; i < n; ++i) stereo[2 * i] = stereo[2 * i + 1] = samples[done + i];
-    if (esp_codec_dev_write(g_codec, stereo.data(), static_cast<int>(n * 2 * sizeof(std::int16_t))) != ESP_CODEC_DEV_OK) break;
+  bool failed = false;
+  for (int part = 0; part < 2 && !failed && !g_hush.load(); ++part) {
+    if (part == 1) samples = config.voice_on ? clip(sound::clip_path(config.language, event)) : std::vector<std::int16_t>{};
+    for (std::size_t done = 0; done < samples.size() && !g_hush.load() && !failed; done += kChunk) {
+      const std::size_t n = std::min(kChunk, samples.size() - done);
+      for (std::size_t i = 0; i < n; ++i) stereo[2 * i] = stereo[2 * i + 1] = samples[done + i];
+      failed = esp_codec_dev_write(g_codec, stereo.data(), static_cast<int>(n * 2 * sizeof(std::int16_t))) != ESP_CODEC_DEV_OK;
+    }
   }
   vTaskDelay(pdMS_TO_TICKS(60));   // the last samples are still in the buffers
   gpio_set_level(static_cast<gpio_num_t>(SOLAR_PIN_AUDIO_AMPLIFIER), 0);

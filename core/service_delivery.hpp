@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <string>
 
+#include "json.hpp"
+
 namespace armor::solarhmi::service_delivery {
 
 constexpr const char* kPath = "/api/v1/panel/solar/service";
@@ -13,6 +15,16 @@ constexpr std::int64_t kRetryMs = 10000;   // between two tries of the same orde
 constexpr int kTries = 30;                 // refusals before an order is let go (five minutes)
 
 enum class Verdict { kTaken, kLater, kRefused };
+
+constexpr std::int64_t kApprovalMs = 120000;   // how long a typed administrator name and PIN are kept
+
+enum class Approval { kNone, kWrong, kLocked };
+
+// How the typed name and PIN stand, for the screen.
+struct ApprovalState {
+  bool approved = false;
+  Approval problem = Approval::kNone;
+};
 
 // What the screen does with the order it offered: keeps it, drops it as taken, or drops it because the server would not have it (and says so).
 enum class Handover { kKeep, kTaken, kLetGo };
@@ -42,11 +54,44 @@ class Sender {
     done_ = false;
     refused_ = false;
   }
-  // The order to send now, or "".
-  std::string due(std::int64_t now_ms) const { return !order_.empty() && !done_ && now_ms >= next_ms_ ? order_ : std::string(); }
+  // The name and PIN of an administrator typed on the screen, for the orders that retire or move a battery. Held in memory only, for kApprovalMs at most, and let go at the first answer that does not accept it,
+  // so that a wrong PIN is never offered twice (the server locks an account after a few).
+  void approve(const std::string& user, const std::string& pin, std::int64_t now_ms) {
+    forget_approval();
+    user_ = user;
+    pin_ = pin;
+    until_ms_ = now_ms + kApprovalMs;
+    problem_ = Approval::kNone;
+    next_ms_ = 0;
+  }
+  void forget_approval() {
+    wipe(user_);
+    wipe(pin_);
+    until_ms_ = 0;
+  }
+  bool approved(std::int64_t now_ms) const { return !pin_.empty() && now_ms < until_ms_; }
+  // Why the last name and PIN were let go, until another one is typed.
+  Approval problem() const { return problem_; }
+  // The order to send now, or "". An order that needs an administrator waits for a name and a PIN.
+  std::string due(std::int64_t now_ms, bool needs_admin = false) const {
+    return !order_.empty() && !done_ && now_ms >= next_ms_ && (!needs_admin || approved(now_ms)) ? order_ : std::string();
+  }
+  // What goes to the server for `order`: the order itself, with the name, the PIN and the confirmation when it needs an administrator. The order kept by the screen never holds them.
+  std::string body(const std::string& order, bool needs_admin, std::int64_t now_ms) const {
+    if (!needs_admin || !approved(now_ms) || order.size() < 2 || order.back() != '}') return order;
+    json::Writer w;
+    w.begin_object().field("admin_user", user_).field("admin_pin", pin_).field("confirm", true).end_object();
+    return order.substr(0, order.size() - 1) + "," + w.str().substr(1);
+  }
   // The answer to an order that was sent; one that is no longer the offered one is ignored.
   void answered(const std::string& sent, int status, const std::string& body, std::int64_t now_ms) {
     if (sent != order_ || done_) return;
+    if (!pin_.empty() && (status == 403 || status == 429) && (says(body, "wrong_pin") || says(body, "pin_not_set") || says(body, "pin_locked"))) {
+      problem_ = says(body, "pin_locked") ? Approval::kLocked : Approval::kWrong;
+      forget_approval();
+      next_ms_ = now_ms + kRetryMs;
+      return;   // not counted: the order is fine, what was typed is not
+    }
     const Verdict v = verdict(status, body, sent);
     next_ms_ = now_ms + kRetryMs;
     if (v == Verdict::kTaken) done_ = true;
@@ -59,7 +104,14 @@ class Sender {
   Handover handover(const std::string& order) const { return !done(order) ? Handover::kKeep : refused_ ? Handover::kLetGo : Handover::kTaken; }
 
  private:
-  std::string order_;
+  static void wipe(std::string& secret) {
+    volatile char* bytes = secret.empty() ? nullptr : &secret[0];
+    for (std::size_t i = 0; i < secret.size(); ++i) bytes[i] = 0;
+    secret.clear();
+  }
+  std::string order_, user_, pin_;
+  std::int64_t until_ms_ = 0;
+  Approval problem_ = Approval::kNone;
   std::int64_t next_ms_ = 0;
   int tries_ = 0;
   bool done_ = false, refused_ = false;

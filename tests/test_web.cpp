@@ -316,6 +316,28 @@ void firmware() {
   CHECK(web::firmware_json(off, fw::Reading{}, snapshot, true, "de") != off_page);
 }
 
+// Every route that changes something asks for a session and for the switch, route by route.
+void permissions() {
+  using web::Denial;
+  using web::Route;
+  int guarded = 0;
+  for (int i = 0; i <= static_cast<int>(Route::kNotFound); ++i) {
+    const Route route = static_cast<Route>(i);
+    if (!web::changes_something(route)) {
+      CHECK(web::post_denial(route, true, true) == Denial::kNoSuch);
+      continue;
+    }
+    ++guarded;
+    CHECK(web::post_denial(route, true, true) == Denial::kNone);
+    if (route == Route::kPush) continue;   // its own gate
+    CHECK(web::post_denial(route, false, true) == Denial::kNotSignedIn && web::post_denial(route, false, false) == Denial::kNotSignedIn);
+    CHECK(web::post_denial(route, true, false) == Denial::kEditOff);
+  }
+  CHECK(guarded == 23);
+  for (const char* path : {"/api/v1/password", "/api/v1/restart", "/api/v1/factory-reset"}) CHECK(web::changes_something(web::route_of(path)) || web::route_of(path) == Route::kNotFound);
+  CHECK(!web::changes_something(Route::kSolar) && !web::changes_something(Route::kStatus));
+}
+
 // HTTP and HTTPS give the same access: one table of endpoints for both, the same paths and pages, HTTP/1.1 only in the handshake, and only the cookie differs.
 void http_and_https() {
   // one GET and one POST of "/*": the two servers register exactly this table, so a path exists on both or on neither
@@ -448,6 +470,7 @@ int main() {
   marks();
   firmware();
   states();
+  permissions();
   http_and_https();
   // off by default, also for the settings of an older image
   CHECK(!PanelConfig{}.web_on);

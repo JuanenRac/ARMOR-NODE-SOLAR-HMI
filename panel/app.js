@@ -292,8 +292,10 @@ function chartState(item, kind) {
 
 async function readChart(c, redraw) {
   c.asked = Date.now();
+  const mine = c.turn = (c.turn || 0) + 1;
   for (let tries = 0; tries < 15; tries++) {
     const answer = await api('history?node=' + encodeURIComponent(c.node) + '&device=' + encodeURIComponent(c.device) + '&minutes=' + c.minutes).catch(() => null);
+    if (mine !== c.turn) return;   // another range was asked meanwhile
     if (!answer || answer.status !== 200) { c.data = { state: 'failed', points: [], present: [] }; break; }
     if (answer.data.state !== 'loading') { c.data = answer.data; break; }
     await new Promise((resolve) => window.setTimeout(resolve, 2000));

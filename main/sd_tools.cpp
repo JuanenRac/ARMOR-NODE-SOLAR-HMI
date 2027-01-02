@@ -2,6 +2,7 @@
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #include "sd_tools.hpp"
 
+#include <cerrno>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -24,6 +25,7 @@
 #include "mbedtls/pkcs5.h"
 #include "ota.hpp"
 #include "sd_card.hpp"
+#include "store.hpp"
 #include "sd_path.hpp"
 #include "sd_remove.hpp"
 #include "update_check.hpp"
@@ -52,6 +54,7 @@ bool write_file(const std::string& path, const std::string& text) {
   std::FILE* file = std::fopen(part.c_str(), "wb");
   if (file == nullptr) return false;
   bool good = text.empty() || std::fwrite(text.data(), 1, text.size(), file) == text.size();
+  if (!good && errno != ENOSPC) sd::failed();   // a full card is not a failed card
   good = std::fflush(file) == 0 && good;
   good = fsync(fileno(file)) == 0 && good;
   good = std::fclose(file) == 0 && good;
@@ -142,8 +145,8 @@ std::string export_to_card(const PanelConfig& config, std::string_view passphras
   if (!refused.empty()) return refused;
   std::uint8_t salt[backup::kSaltBytes];
   std::uint8_t nonce[seal::kNonceBytes];
-  esp_fill_random(salt, sizeof salt);
-  esp_fill_random(nonce, sizeof nonce);
+  store::random_bytes(salt, sizeof salt);   // with the noise source on, like every key of the screen
+  store::random_bytes(nonce, sizeof nonce);
   const std::string settings = backup::save(config, passphrase, salt, nonce, backup::kDefaultIterations, &derive_key);
   const std::string log = logbuf::read_all();                           // all that is kept, without passwords
   const std::unique_lock<std::mutex> files = sd::lock_soon();
@@ -199,6 +202,7 @@ std::string read_export(const std::string& folder, std::string& text) {
   const bool good = std::fread(text.data(), 1, text.size(), file) == text.size();
   std::fclose(file);
   if (!good) {
+    sd::failed();
     text.clear();
     return "no_file";
   }
@@ -282,6 +286,7 @@ std::string remove_now(const std::string& path) {
   if (path == "/" || !sdpath::clean(path)) return "bad_path";
   const std::unique_lock<std::mutex> files = sd::lock();
   if (!sd::ready()) return "no_card";
+  if (sd::streaming()) return "busy";   // a file is open for a download
   struct stat info {};
   if (stat(full(path).c_str(), &info) != 0) return "not_found";
   CardFiles card;

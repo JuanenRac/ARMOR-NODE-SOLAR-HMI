@@ -10,6 +10,7 @@
 #include <mutex>
 #include <sys/stat.h>
 
+#include "update_gate.hpp"
 #include "board_info.hpp"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -190,6 +191,7 @@ void run_task(void*) {
   }
   ESP_LOGW(TAG, "the update of the ESP32-C6 did not finish: %s; it keeps the firmware it had", last.reason.c_str());
   g_busy.store(false);
+  update_gate::screen().release();
   vTaskDelete(nullptr);
 }
 #endif
@@ -274,11 +276,16 @@ std::string start() {
   if (!judged(running.coprocessor).ready || running.state == "none") return "radio_no_image";
   bool idle = false;
   if (!g_busy.compare_exchange_strong(idle, true)) return "busy";
+  if (!update_gate::screen().take()) {   // the screen is installing: one update at a time, the end of either restarts the board
+    g_busy.store(false);
+    return "busy";
+  }
   ESP_LOGW(TAG, "update of the ESP32-C6 asked, with the image of the microSD card");
   set(radio::Progress{});
   // the stack holds the steps and the log; the image itself is in PSRAM
   if (xTaskCreate(run_task, "radio-update", 6144, nullptr, 4, nullptr) != pdPASS) {
     g_busy.store(false);
+    update_gate::screen().release();
     return "low_memory";
   }
   return "";

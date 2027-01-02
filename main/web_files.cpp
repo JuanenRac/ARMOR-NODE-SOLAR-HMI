@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -17,6 +18,7 @@
 #include "json.hpp"
 #include "sd_card.hpp"
 #include "sd_path.hpp"
+#include "sd_stream.hpp"
 #include "sd_tools.hpp"
 
 namespace armor::solarhmi::web::files {
@@ -88,7 +90,7 @@ esp_err_t download(httpd_req_t* request, void (*common)(httpd_req_t*)) {
   };
   std::string path;
   if (!asked_path(request->uri, path) || path == "/") return refuse("400 Bad Request", "bad_path");
-  const auto held = sd::lock();
+  auto held = sd::lock();   // let go before the first piece travels
   if (!sd::ready()) return refuse("409 Conflict", "no_card");
   struct stat info {};
   if (!exists(full(path), info) || S_ISDIR(info.st_mode)) return refuse("404 Not Found", "not_found");
@@ -99,14 +101,22 @@ esp_err_t download(httpd_req_t* request, void (*common)(httpd_req_t*)) {
   httpd_resp_set_type(request, "application/octet-stream");
   httpd_resp_set_hdr(request, "Content-Disposition", "attachment");
   httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+  sd::stream_open();
+  held.unlock();
   esp_err_t result = ESP_OK;
-  while (result == ESP_OK) {
-    const std::size_t got = std::fread(piece.get(), 1, kBuffer, file);
-    if (got > 0) result = httpd_resp_send_chunk(request, piece.get(), static_cast<ssize_t>(got));
-    if (got < kBuffer) break;
+  sdstream::pieces(
+      kBuffer, [] { return sd::lock(); }, [&] { return std::fread(piece.get(), 1, kBuffer, file); },
+      [&](std::size_t got) {
+        result = httpd_resp_send_chunk(request, piece.get(), static_cast<ssize_t>(got));
+        return result == ESP_OK;
+      });
+  held.lock();
+  if (std::ferror(file) != 0) {   // a card pulled out: the connection is cut, so that half a file is not taken as whole
+    result = ESP_FAIL;
+    sd::failed();
   }
-  if (std::ferror(file) != 0) result = ESP_FAIL;   // a card pulled out: the connection is cut, so that half a file is not taken as whole
   std::fclose(file);
+  sd::stream_close();
   return result == ESP_OK ? httpd_resp_send_chunk(request, nullptr, 0) : ESP_FAIL;
 }
 
@@ -136,6 +146,7 @@ Answer upload(httpd_req_t* request) {
     if (got <= 0) break;
     pace.got_data(esp_timer_get_time());
     good = std::fwrite(piece.get(), 1, static_cast<std::size_t>(got), file) == static_cast<std::size_t>(got);
+    if (!good && errno != ENOSPC) sd::failed();
     left -= static_cast<std::size_t>(got);
   }
   good = std::fclose(file) == 0 && good;
@@ -159,11 +170,12 @@ Answer change(Route route, const std::string& body) {
   if (route == Route::kSdDelete && confirm == "DELETE_ALL") {
     const std::string error = sdtools::remove_now(path);
     if (error.empty()) return done();
-    return fail(error == "not_found" ? 404 : error == "no_card" ? 409 : 500, error == "not_found" || error == "no_card" || error == "too_many" ? error.c_str() : "write_failed");
+    return fail(error == "not_found" ? 404 : error == "no_card" || error == "busy" ? 409 : 500, error == "not_found" || error == "no_card" || error == "too_many" || error == "busy" ? error.c_str() : "write_failed");
   }
   if (route == Route::kSdRename && (!sdpath::clean(to) || to == "/" || sdpath::inside(path, to))) return fail(400, "bad_path");
   const auto held = sd::lock();
   if (!sd::ready()) return fail(409, "no_card");
+  if (route != Route::kSdMkdir && sd::streaming()) return fail(409, "busy");   // a file is open for a download
   struct stat info {};
   if (route == Route::kSdMkdir) {
     if (exists(full(path), info)) return fail(409, "exists");

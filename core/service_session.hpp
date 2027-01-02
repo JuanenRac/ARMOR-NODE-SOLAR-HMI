@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -115,6 +116,7 @@ struct Settings {
   int max_minutes = 10080;             // after this long a session is reminded once a day instead
   int cable_check_after_s = 120;       // the group is given this long to answer again before the screen asks about the cable
   double current_flowing_a = 2.0;      // the group is said to carry current above this
+  bool admin_confirm = false;          // service.admin: ask for an ARMOR administrator's name and PIN to hand over the orders that retire or move a battery; off by default
 };
 
 // One module of a group as the screen reads it now.
@@ -405,6 +407,8 @@ class Machine {
   // Whether some order never reached the server. It stays so until the sessions concerned are dismissed.
   bool orders_lost() const { return std::any_of(sessions_.begin(), sessions_.end(), [](const Session& s) { return s.lost; }); }
   std::size_t pending() const { return outbox_.size(); }
+  // Whether the oldest order that waits retires or moves a battery: the server takes it only with an administrator.
+  bool front_needs_admin() const { return !outbox_.empty() && admin_.count(command_id_in(outbox_.front())) != 0; }
 
   // The session of a group, or null.
   const Session* find(const std::string& node, const std::string& device) const {
@@ -658,6 +662,7 @@ class Machine {
   // The orders in the outbox are taken by a server; `count` of them are gone (it said it has them).
   void outbox_sent(std::size_t count) {
     count = std::min(count, outbox_.size());
+    for (std::size_t i = 0; i < count; ++i) admin_.erase(command_id_in(outbox_[i]));
     outbox_.erase(outbox_.begin(), outbox_.begin() + static_cast<std::ptrdiff_t>(count));
     for (Session& s : sessions_) s.reconciled = outbox_.empty() && !s.lost;
   }
@@ -695,6 +700,8 @@ class Machine {
     for (const Transit& t : transit_) w.begin_object().field("serial", t.serial).field("link", t.link_session_id).field("node", t.from_node).field("device", t.from_device).end_object();
     w.end_array().key("outbox").begin_array();
     for (const std::string& o : outbox_) w.string(o);
+    w.end_array().key("admin").begin_array();
+    for (const std::string& id : admin_) w.string(id);
     w.end_array().end_object();
     return w.str();
   }
@@ -714,6 +721,9 @@ class Machine {
     if (const json::Value* list = d.get("outbox"); list != nullptr && list->is_array())
       for (const json::Value& item : list->items)
         if (item.is_string() && next.outbox_.size() < kMaxOutbox) next.outbox_.push_back(item.text);
+    if (const json::Value* list = d.get("admin"); list != nullptr && list->is_array())
+      for (const json::Value& item : list->items)
+        if (item.is_string() && next.admin_.size() < kMaxOutbox) next.admin_.insert(item.text);
     *this = std::move(next);
     return true;
   }
@@ -722,7 +732,13 @@ class Machine {
   std::vector<Session> sessions_;
   std::vector<Transit> transit_;
   std::vector<std::string> outbox_;
+  std::set<std::string> admin_;   // the command ids of the kept orders that need an administrator
   std::uint64_t counter_ = 0;
+
+  static std::string command_id_in(const std::string& order) {
+    json::Value d;
+    return json::parse(order, d) ? d.string_or("command_id", "") : std::string();
+  }
 
   void enter(Session& s, Phase to, std::int64_t now) {
     s.acc_ms += std::max<std::int64_t>(0, now - s.mark_ms);
@@ -753,7 +769,8 @@ class Machine {
         enter(s, Phase::kCancelled, now);
         emit(s, "cancel", wall_ms, now);
       } else {
-        close(s, ends_as(s), now, wall_ms);
+        // a swap in which no new battery was registered did not replace anything: the old one is retired
+        close(s, s.kase == Case::kSwap && !s.registered ? Outcome::kRetired : ends_as(s), now, wall_ms);
       }
       return;
     }
@@ -798,7 +815,10 @@ class Machine {
     }
     json::Writer w;
     w.begin_object().field("kind", "solar_service_command").field("node_id", s.node).field("timestamp_ms", static_cast<long long>(std::max<std::int64_t>(0, wall_ms)));
-    w.field("command_id", detail::hex16(command_id_of(s.id, counter_))).field("session_id", s.id).field("device", s.device);
+    const std::string command_id = detail::hex16(command_id_of(s.id, counter_));
+    const std::string said = answer == nullptr ? std::string() : std::string(answer);
+    const bool for_admin = detail::admin_case(s.kase) || said == name(Answer::kLeaveRetired) || said == name(Answer::kMissingBattery);
+    w.field("command_id", command_id).field("session_id", s.id).field("device", s.device);
     ++counter_;
     const std::string kind = op;
     w.field("op", op).field("by", s.by).field("origin", "screen");
@@ -824,6 +844,7 @@ class Machine {
       return;
     }
     outbox_.push_back(w.str());
+    if (for_admin) admin_.insert(command_id);
     for (Session& other : sessions_) other.reconciled = false;
   }
 

@@ -255,7 +255,7 @@ static void fuzz_with_a_fixed_seed() {
       if (rx == Rx::kBad) { ++failed; d.begin(); }
       if (i % 997 == 0) { const Rx t = d.timeout(next); if (t != Rx::kNext) d.begin(); }
     }
-    CHECK(finished + failed >= 0);
+    CHECK(finished == 0 && failed > 0);   // noise is refused, never read as an answer
   }
   // frames of the right size and a good CRC with any register content are read, never refused
   ModbusDriver d(ModbusMap::kSmg2);

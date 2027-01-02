@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sd_plan.hpp"
+#include "sd_stream.hpp"
 #include "sd_pwr_ctrl_interface.h"
 #include "sdkconfig.h"
 #include "sdmmc_cmd.h"
@@ -37,6 +38,7 @@ bool (*g_wanted)() = nullptr;
 std::atomic<bool> g_asked{false};     // ask(), taken by the task
 std::atomic<bool> g_used{false};      // a use of the card went well
 std::atomic<bool> g_use_failed{false};// a use of the card failed: it is let go
+sdstream::Users g_streams;            // downloads with a file open
 
 // The power of the pins: the LDO channel is taken once, at 3.3 V, and kept. The driver of ESP-IDF takes it at 0 V and warns; this one gives the voltage from the start.
 sd_pwr_ctrl_drv_t g_power_driver{};
@@ -217,7 +219,7 @@ void task(void*) {
   while (true) {
     vTaskDelay(pdMS_TO_TICKS(kTurnMs));
     std::unique_lock<std::mutex> files(g_files, std::try_to_lock);
-    if (files.owns_lock()) turn(plan);   // while a file is being moved the card is left alone
+    if (files.owns_lock() && !g_streams.any()) turn(plan);   // while a file is being moved or downloaded the card is left alone
   }
 }
 
@@ -245,6 +247,11 @@ std::unique_lock<std::mutex> lock_soon() {
   }
   return held;
 }
+
+void stream_open() { g_streams.enter(); }
+void stream_close() { g_streams.leave(); }
+bool streaming() { return g_streams.any(); }
+void failed() { g_use_failed.store(true); }
 
 bool ready() { return g_card != nullptr; }
 

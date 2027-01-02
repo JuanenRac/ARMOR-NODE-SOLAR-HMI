@@ -27,6 +27,12 @@ void ask();
 std::unique_lock<std::mutex> lock();
 // The same for the screen, which must not stop: it waits a fifth of a second at most. The lock is not held (owns_lock) while a download, a copy or a delete has the card.
 std::unique_lock<std::mutex> lock_soon();
+// A file stays open while it is downloaded, without the lock: between stream_open and stream_close the card is not unmounted, and deleting or renaming is refused (streaming()).
+void stream_open();
+void stream_close();
+bool streaming();
+// A read or a write of a file went wrong (not a full card): the card is let go at the next turn and looked for again when asked.
+void failed();
 bool ready();           // only meaningful while lock() is held
 void refresh_space();   // after a change of the files; with lock() held (it also counts as a use of the card)
 

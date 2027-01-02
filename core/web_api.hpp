@@ -134,6 +134,26 @@ inline Route route_of(std::string_view uri) {
   return Route::kNotFound;
 }
 
+// Whether a route takes a POST that changes something (or reads a secret): the rest answer "not found" to a POST.
+inline bool changes_something(Route route) {
+  switch (route) {
+    case Route::kConfig: case Route::kPassword: case Route::kRestart: case Route::kInstall: case Route::kThresholds: case Route::kCheckNow: case Route::kUpload: case Route::kPush:
+    case Route::kDumpErase: case Route::kFactoryReset: case Route::kSlotSwitch: case Route::kSlotCopy: case Route::kSdUpload: case Route::kSdMkdir: case Route::kSdRename:
+    case Route::kSdDelete: case Route::kSdExport: case Route::kSdInstall: case Route::kRadioUpdate: case Route::kUpdateServer: case Route::kImportPreview: case Route::kImportApply:
+    case Route::kFirmware: return true;
+    default: return false;
+  }
+}
+
+// What stops a POST before its route is looked at. The push of a firmware image has its own switch and its own order of refusals (core/push_gate.hpp).
+enum class Denial { kNone, kNoSuch, kNotSignedIn, kEditOff };
+inline Denial post_denial(Route route, bool signed_in, bool edit_on) {
+  if (!changes_something(route)) return Denial::kNoSuch;
+  if (route == Route::kPush) return Denial::kNone;
+  if (!signed_in) return Denial::kNotSignedIn;
+  return edit_on ? Denial::kNone : Denial::kEditOff;
+}
+
 // The files of the pages: 0 the page, 1 its program, 2 its words, 3 its look; -1: not a file of the panel.
 inline int asset_of(std::string_view uri) {
   const std::string_view path = uri.substr(0, uri.find('?'));

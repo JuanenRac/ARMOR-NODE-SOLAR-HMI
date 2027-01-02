@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 
+#include "update_gate.hpp"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_crt_bundle.h"
@@ -360,6 +361,8 @@ std::string install(const std::string& url) {
   if (g_given_up.load()) return "stalled";
   const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
   if (!only.owns_lock()) return "busy";
+  const update_gate::Hold turn(update_gate::screen());   // not while the radio chip is being updated
+  if (!turn.owns()) return "busy";
   const Tracked tracked;
   note("start");
   ImageFacts facts;
@@ -386,12 +389,12 @@ std::string install(const std::string& url) {
   g_total.store(update_progress::total_of(length));
   esp_ota_handle_t handle = 0;
   note("image answered");
-  forget_record(target);
   // Each part of the slot is erased just before it is written: erasing all of it at once (6 MB) keeps the flash busy for a long time in one go.
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) {
     esp_http_client_cleanup(client);
     return "ota_begin";
   }
+  forget_record(target);
   ChipHooks hooks;
   ota_pacing::Pacer pacer(hooks, pace_settings());
   std::unique_ptr<char[]> chunk(new char[pacer.block()]);
@@ -435,6 +438,8 @@ std::string install_upload(std::size_t length, const std::string& signature, con
   if (g_given_up.load()) return "stalled";
   const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
   if (!only.owns_lock()) return "busy";
+  const update_gate::Hold turn(update_gate::screen());   // not while the radio chip is being updated
+  if (!turn.owns()) return "busy";
   ImageFacts facts;
   facts.signature = signature;
   if (facts.signature.empty()) return "no_signature";
@@ -444,10 +449,10 @@ std::string install_upload(std::size_t length, const std::string& signature, con
   if (length > target->size) return "too_big";
   const Tracked tracked;
   note("upload");
-  forget_record(target);
   g_total.store(static_cast<std::uint32_t>(length));
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
+  forget_record(target);
   ChipHooks hooks;
   ota_pacing::Pacer pacer(hooks, pace_settings());
   const std::size_t block = pacer.block();
@@ -564,6 +569,8 @@ void copy_said(const std::string& result) {
 std::string copy_now() {
   const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
   if (!only.owns_lock()) return "busy";
+  const update_gate::Hold turn(update_gate::screen());   // not while the radio chip is being updated
+  if (!turn.owns()) return "busy";
   if (on_probation()) return "on_probation";   // the other slot is the way back until this one is confirmed
   const esp_partition_t* running = esp_ota_get_running_partition();
   const esp_partition_t* target = esp_ota_get_next_update_partition(nullptr);
@@ -574,9 +581,9 @@ std::string copy_now() {
   const Tracked tracked;
   note("copy");
   g_total.store(static_cast<std::uint32_t>(length));
-  forget_record(target);
   esp_ota_handle_t handle = 0;
   if (esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return "ota_begin";
+  forget_record(target);
   std::unique_ptr<char[]> chunk(new char[kChunk]);
   std::string error;
   for (std::size_t at = 0; error.empty() && at < length; at += kChunk) {
@@ -634,6 +641,8 @@ std::vector<web::Slot> slots() {
 std::string switch_slot() {
   const std::unique_lock<std::mutex> only(g_one, std::try_to_lock);
   if (!only.owns_lock()) return "busy";
+  const update_gate::Hold turn(update_gate::screen());   // not while the radio chip is being updated
+  if (!turn.owns()) return "busy";
   if (on_probation()) return "on_probation";
   const esp_partition_t* other = esp_ota_get_next_update_partition(nullptr);
   if (other == nullptr) return "no_slot";

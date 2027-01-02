@@ -99,7 +99,7 @@ inline bool serial_ok(std::string_view serial) {
   return true;
 }
 inline bool pin_ok(std::string_view pin) {
-  if (pin.size() < 4 || pin.size() > 12) return false;
+  if (pin.size() < 4 || pin.size() > 10) return false;   // the server takes 4 to 10 digits
   for (const char c : pin)
     if (c < '0' || c > '9') return false;
   return true;

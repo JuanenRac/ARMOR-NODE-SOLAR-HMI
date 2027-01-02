@@ -339,6 +339,7 @@ void take_scan(const std::string& directory, const std::string& language) {
 // ---- the battery service mode: the list, a session from the opening to the end, and the stickers read with the made-up camera ----
 std::int64_t g_service_skip_ms = 0;   // time the pictures let pass without waiting for it
 std::string g_service_book;           // what the screen would keep in flash
+bool g_service_save_fails = false;    // the flash refuses the book, for the picture of that warning
 
 bool service_page(const char* wanted, const std::string& language) {
   if (std::string(service_ui::page_name()) == wanted) return true;
@@ -398,7 +399,10 @@ void take_service(const std::string& directory, const std::string& language) {
   advance(400);
   service_touch(language, "next");   // the group is off
   service_checked(directory, language, "service_out");
+  g_service_save_fails = true;
   service_touch(language, "next");   // the battery is out
+  service_checked(directory, language, "service_unsaved");
+  g_service_save_fails = false;
   service_touch(language, "next");   // the group is on
   g_state.snapshot.batteries[0].stack.pop_back();   // the group answers without it
   ++g_state.generation;
@@ -978,7 +982,11 @@ ui::Actions setup_actions() {
     return settings;
   };
   actions.service_load = [] { return g_service_book; };
-  actions.service_save = [](const std::string& book) { g_service_book = book; };
+  actions.service_save = [](const std::string& book) {
+    if (g_service_save_fails) return false;
+    g_service_book = book;
+    return true;
+  };
   actions.service_now = [] { return static_cast<std::int64_t>(g_tick_ms) + g_service_skip_ms; };
   actions.service_wall = [] { return std::int64_t{0}; };
   actions.service_entropy = [] { static std::uint64_t n = 0x0123456789abcdefULL; return n += 0x1111; };

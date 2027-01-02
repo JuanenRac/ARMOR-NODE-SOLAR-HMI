@@ -377,5 +377,41 @@ int main() {
     CHECK(config.battery_orders && stopped == 1);
   }
 
+  // the saved settings carry their version; a text saved before it had one is read as it was
+  {
+    PanelConfig saved;
+    saved.host = "server.lan";
+    const std::string now = config_json(saved);
+    CHECK(now.find("\"v\":" + std::to_string(kSettingsVersion)) != std::string::npos);
+    CHECK(read_config(now).host == "server.lan");
+    CHECK(read_config("{\"host\":\"old.lan\"}").host == "old.lan");
+  }
+  {   // another server is somebody else: the orders go off and the old password is not offered to it, from the screen and the console too
+    PanelConfig before;
+    before.host = "one.lan";
+    before.password = "secret";
+    before.battery_orders = true;
+    PanelConfig after = before;
+    after.host = "two.lan";
+    settle_moved_server(before, after);
+    CHECK(!after.battery_orders && after.password.empty());
+    PanelConfig console = before;
+    CHECK(console_line(console, "set server.host two.lan").action == ConsoleAction::kSave && !console.battery_orders && console.password.empty());
+    PanelConfig same = before;
+    same.language = "de";
+    settle_moved_server(before, same);
+    CHECK(same.battery_orders && same.password == "secret");
+  }
+  {   // a well signed update is accepted: the signature published beside a release of this screen (public), and the same one over anything else is refused
+    const std::string real = "1f3c4c411ed4a00d894c0e86bcb2af6fa5eb05a1e40c75b47c9b7a1c9bed9f69";
+    const std::string signature = "24c7d9cdc006ce1fb23499a385a99178e4b02b22da64c9970f779f6dfb4223ebe3fb875c223dbd471ef432727db04e2cd63f5c3c228bb19f4fda14d73617f200";
+    ImageFacts good{"armor_solar_hmi", "armor_solar_hmi", "jc1060-rev1-newpanel", "0.3.6", "0.3.5", real, real, signature};
+    CHECK(refusal(good).empty());
+    ImageFacts sent = good;
+    sent.published.clear();
+    CHECK(upload_refusal(sent).empty());
+    good.board = "jc1060-rev3-newpanel";
+    CHECK(refusal(good) == "bad_signature");
+  }
   FINISH("test_panel");
 }
