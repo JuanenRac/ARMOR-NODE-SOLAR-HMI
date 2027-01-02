@@ -24,7 +24,12 @@ if [ -n "${SOLAR_SETTINGS:-}" ]; then
   done
   defaults="$defaults;$build/extra"
 fi
+# the component versions are the ones of the lock kept in the repository: a build that has to change it is refused
+lock="dependencies.lock"
+if [ "${SOLAR_WIFI:-}" = "1" ]; then lock="dependencies.lock.wifi"; fi
+cp "$lock" "$build/lock.before"
 idf.py -B "$build" -D SDKCONFIG="$build/sdkconfig" -D "SDKCONFIG_DEFAULTS=$defaults" build
+cmp "$lock" "$build/lock.before" || { diff "$build/lock.before" "$lock" >&2 || true; echo "COMPONENT_LOCK=CHANGED ($lock): commit the new lock with the change that needs it" >&2; exit 1; }
 version="$(python -c 'import json; print(json.load(open("armor.project.json", encoding="utf-8"))["version"])')"
 out="$PWD/out/armor-solar-hmi-$version-$name-complete.bin"
 (cd "$build" && python -m esptool --chip esp32p4 merge_bin -o "$out" @flash_args)

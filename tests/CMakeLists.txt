@@ -182,6 +182,8 @@ add_test(NAME simulator_follows_the_contract COMMAND ${Python3_EXECUTABLE} "${CM
 add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_base_copies.py")
 add_test(NAME failure_reasons_have_words COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_reason_texts.py")
 add_test(NAME card_lock_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_card_lock.py")
+# the component versions are kept in the repository and agree with the manifests
+add_test(NAME component_locks_of_the_firmware COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_locks.py")
 add_test(NAME install_from_the_card_asks_the_pin COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_install_pin.py")
 add_test(NAME the_usb_writer_boots_what_it_writes COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_flash_screen.py")
 # where the stack of every task is, and the settings that keep the internal memory free

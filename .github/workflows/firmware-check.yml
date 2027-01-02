@@ -11,10 +11,10 @@ name: Firmware check (ESP32-P4)
 
 on:
   pull_request:
-    paths: ["main/**", "core/**", "panel/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
+    paths: ["main/**", "core/**", "panel/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "dependencies.lock*", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
   push:
     branches: [main]
-    paths: ["main/**", "core/**", "panel/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
+    paths: ["main/**", "core/**", "panel/**", "solar_wifi/**", "variants/**", "sdkconfig.defaults", "partitions.csv", "CMakeLists.txt", "dependencies.lock*", "tools/build_firmware.sh", "armor.project.json", ".github/workflows/firmware-check.yml"]
   workflow_dispatch:
     inputs:
       settings:
@@ -65,20 +65,6 @@ jobs:
           set -euo pipefail
           # VARIANTS is empty or one of the fixed words of the matrix above
           docker run --rm -e SOLAR_SETTINGS -v "$PWD:/project" -w /project espressif/idf:v5.5.5 bash tools/build_firmware.sh "$NAME" $VARIANTS
-
-      - name: Write the lock of the radio firmware
-        if: matrix.name == 'rev1-newpanel-wifi'
-        shell: bash
-        run: docker run --rm -v "$PWD:/project" -w /project/solar_wifi/radio_c6 espressif/idf:v5.5.5 bash -c 'idf.py -B /tmp/c6 set-target esp32c6'
-
-      - name: Keep the locks
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: locks-${{ matrix.name }}
-          path: |
-            dependencies.lock*
-            solar_wifi/radio_c6/dependencies.lock
-          if-no-files-found: error
 
       - name: Keep the images
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
