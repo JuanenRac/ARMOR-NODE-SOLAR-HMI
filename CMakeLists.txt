@@ -11,4 +11,8 @@ if("$ENV{SOLAR_WIFI}" STREQUAL "1")
   list(APPEND EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/solar_wifi")
 endif()
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+# the exact version of every downloaded component is kept in the repository; the Wi-Fi build takes more components, so it has a lock of its own
+if("$ENV{SOLAR_WIFI}" STREQUAL "1")
+  idf_build_set_property(DEPENDENCIES_LOCK "${CMAKE_CURRENT_LIST_DIR}/dependencies.lock.wifi")
+endif()
 project(armor_solar_hmi)

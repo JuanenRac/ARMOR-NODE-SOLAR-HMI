@@ -66,6 +66,20 @@ jobs:
           # VARIANTS is empty or one of the fixed words of the matrix above
           docker run --rm -e SOLAR_SETTINGS -v "$PWD:/project" -w /project espressif/idf:v5.5.5 bash tools/build_firmware.sh "$NAME" $VARIANTS
 
+      - name: Write the lock of the radio firmware
+        if: matrix.name == 'rev1-newpanel-wifi'
+        shell: bash
+        run: docker run --rm -v "$PWD:/project" -w /project/solar_wifi/radio_c6 espressif/idf:v5.5.5 bash -c 'idf.py -B /tmp/c6 set-target esp32c6'
+
+      - name: Keep the locks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: locks-${{ matrix.name }}
+          path: |
+            dependencies.lock*
+            solar_wifi/radio_c6/dependencies.lock
+          if-no-files-found: error
+
       - name: Keep the images
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
