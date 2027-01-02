@@ -4810,7 +4810,7 @@ void sound_tick() {
     ++now.alarms;
     const bool of_battery = alarm.module > 0 || alarm.cell > 0;   // a module or a cell is a battery; anything else is the equipment around it
     (of_battery ? now.battery_alarms : now.inverter_alarms) += 1;
-    (of_battery ? now.battery_keys : now.other_keys).insert(alarm.equipment + "|" + std::to_string(alarm.module) + "|" + std::to_string(alarm.cell) + "|" + alarm.code);
+    (of_battery ? now.battery_keys : now.other_keys).insert(alarm.device + "|" + std::to_string(alarm.module) + "|" + std::to_string(alarm.cell) + "|" + alarm.key);
   }
   for (const service::Session& session : service_ui::machine().sessions()) {
     now.question = now.question || session.question != service::Question::kNone;
