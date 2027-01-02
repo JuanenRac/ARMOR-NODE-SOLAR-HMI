@@ -67,6 +67,11 @@ int main() {
   server.answers[battery] = {500, ""};
   CHECK(link.poll(4000) == LinkResult::kOk);
   CHECK(link.snapshot().batteries[0].stack.empty() && link.snapshot().batteries[0].stale);
+  CHECK(link.partial());   // half of the details did not arrive: told apart from a whole turn
+  server.answers[battery] = {200, whole};
+  server.answers[server.asked[2]] = {200, whole};
+  CHECK(link.poll(4500) == LinkResult::kOk && !link.partial());
+  server.answers[battery] = {500, ""};
   server.answers[battery] = {401, ""};
   CHECK(link.poll(5000) == LinkResult::kSignIn);
 

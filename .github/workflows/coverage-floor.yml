@@ -43,6 +43,7 @@ jobs:
       - name: Fetch the repository the tests compare against and install the tools
         run: |
           git clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/ARMOR-COMMON.git" ../ARMOR-COMMON
+          git clone --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY_OWNER/ARMOR-NODE-SOLAR.git" ../ARMOR-NODE-SOLAR
           python -m pip install --quiet gcovr
 
       - name: Build the host tests with coverage counters and run them

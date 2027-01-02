@@ -22,7 +22,7 @@
 #define SOLAR_PIN_ETH_RXD1 30
 #define SOLAR_PIN_ETH_CRS_DV 28
 
-// ESP32-C6 radio on SDIO (not used by this build yet)
+// ESP32-C6 radio on SDIO (used by the Wi-Fi build)
 #define SOLAR_PIN_C6_CLK 18
 #define SOLAR_PIN_C6_CMD 19
 #define SOLAR_PIN_C6_D0 14

@@ -64,5 +64,31 @@ int main() {
   const std::string view = w.str();
   CHECK(view.find("\"flow\":{\"pv_w\":1500,\"load_w\":null,\"battery_w\":-300,\"grid_w\":null,\"soc\":null}") != std::string::npos);
 
+  {   // the glass and the web say the same of the same data and the same limits: every alarm of one is in the other
+    Snapshot snapshot;
+    Battery battery;
+    battery.node = "solar-1";
+    battery.device = "stack-1";
+    Module module;
+    module.n = 1;
+    module.present = true;
+    module.soc_percent = 30;
+    battery.stack.push_back(module);
+    snapshot.batteries.push_back(battery);
+    Thresholds owner;
+    owner.soc_low_percent = 40;
+    for (const Thresholds& limits : {Thresholds{}, owner}) {
+      armor::json::Writer w;
+      w.begin_object();
+      web::solar_view(w, snapshot, "en", limits);
+      w.end_object();
+      armor::json::Value said;
+      CHECK(armor::json::parse(w.str(), said));
+      const armor::json::Value* view = said.get("view");
+      const armor::json::Value* alarms = view != nullptr ? view->get("alarms") : nullptr;
+      CHECK(alarms != nullptr && alarms->items.size() == alarms_of(snapshot, limits).size());
+    }
+    CHECK(alarms_of(snapshot, owner).size() > alarms_of(snapshot, Thresholds{}).size());   // the limit of the owner changes both
+  }
   FINISH("web_history");
 }

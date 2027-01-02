@@ -41,6 +41,26 @@ int main() {
   CHECK(!s.done("two"));
   s.answered("two", 409, "", 99);
   CHECK(s.done("two") && s.refused());
+  {   // an order that needs an administrator waits for a name and a PIN, carries them only on its way and lets them go at the first refusal
+    Sender a;
+    const std::string order = R"({"op":"start","session_id":"1122334455667788"})";
+    a.offer(order);
+    CHECK(a.due(0, true).empty() && a.due(0, false) == order && a.body(order, true, 0) == order);
+    a.approve("boss", "135790", 1000);
+    CHECK(a.approved(1000) && a.due(1000, true) == order);
+    const std::string sent = a.body(order, true, 1000);
+    CHECK(sent.find("\"admin_user\":\"boss\"") != std::string::npos && sent.find("\"admin_pin\":\"135790\"") != std::string::npos && sent.find("\"confirm\":true") != std::string::npos);
+    CHECK(a.body(order, false, 1000) == order && !a.approved(1000 + kApprovalMs) && a.due(1000 + kApprovalMs, true).empty());
+    a.answered(order, 403, "{\"code\":\"wrong_pin\"}", 2000);
+    CHECK(!a.approved(2000) && a.problem() == Approval::kWrong && !a.done(order));
+    a.approve("boss", "135791", 20000);
+    CHECK(a.problem() == Approval::kNone);
+    a.answered(order, 429, "{\"code\":\"pin_locked\"}", 21000);
+    CHECK(!a.approved(21000) && a.problem() == Approval::kLocked);
+    a.approve("boss", "135792", 40000);
+    a.forget_approval();
+    CHECK(!a.approved(40000));
+  }
   if (failures) return 1;
   std::printf("test_service_delivery: %d checks, 0 failed\n", checks);
   return 0;

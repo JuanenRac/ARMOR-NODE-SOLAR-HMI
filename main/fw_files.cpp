@@ -88,6 +88,7 @@ bool hash_file(const std::string& name, fw::Reading& out) {
     good = total <= fw::kMaxFirmware;
     mbedtls_sha256_update(&sha, buffer, got);
   }
+  if (std::ferror(file) != 0) sd::failed();
   good = good && std::ferror(file) == 0 && total == static_cast<std::uint64_t>(info.st_size);
   unsigned char digest[32];
   mbedtls_sha256_finish(&sha, digest);

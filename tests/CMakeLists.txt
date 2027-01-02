@@ -23,7 +23,6 @@ add_executable(test_plant test_plant.cpp)
 add_executable(test_radio_update test_radio_update.cpp)
 target_include_directories(test_radio_update PRIVATE "${CORE}")
 add_test(NAME test_radio_update COMMAND test_radio_update)
-# the order that resets the counters of a battery
 # the gate of a firmware image pushed from ARMOR Studio: closed by default, the order of the refusals, the signature form, the size and the route
 add_executable(test_push_gate test_push_gate.cpp)
 target_include_directories(test_push_gate PRIVATE "${CORE}")
@@ -57,6 +56,7 @@ add_test(NAME test_service_delivery COMMAND test_service_delivery)
 add_executable(test_battery_info test_battery_info.cpp)
 target_include_directories(test_battery_info PRIVATE "${CORE}")
 add_test(NAME test_battery_info COMMAND test_battery_info)
+# the order that resets the counters of a battery
 add_executable(test_battery_order test_battery_order.cpp)
 target_include_directories(test_battery_order PRIVATE "${CORE}")
 add_test(NAME test_battery_order COMMAND test_battery_order)
@@ -180,6 +180,7 @@ add_test(NAME screen_fonts_hold_every_character COMMAND ${Python3_EXECUTABLE} "$
 # the answers of the simulator against the message schemas of ARMOR-COMMON, and the files copied from its firmware base against their source
 add_test(NAME simulator_follows_the_contract COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_simulator.py" $<TARGET_FILE:solar_sim>)
 add_test(NAME shared_files_match_their_source COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_base_copies.py")
+add_test(NAME failure_reasons_have_words COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_reason_texts.py")
 add_test(NAME card_lock_of_the_screen COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_card_lock.py")
 add_test(NAME install_from_the_card_asks_the_pin COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_install_pin.py")
 add_test(NAME the_usb_writer_boots_what_it_writes COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_flash_screen.py")

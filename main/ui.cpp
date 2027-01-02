@@ -811,7 +811,7 @@ void on_order_key(lv_event_t* event) {
   const auto key = static_cast<int>(reinterpret_cast<std::intptr_t>(lv_event_get_user_data(event)));
   const bool port = g_overlay == Overlay::kOrderPort;
   if (key >= 0 && key <= 9) {
-    if (g_digits.size() < (port ? 2u : 12u)) g_digits.push_back(static_cast<char>('0' + key));
+    if (g_digits.size() < (port ? 2u : 10u)) g_digits.push_back(static_cast<char>('0' + key));
   } else if (key == 10) {
     order::wipe(g_digits);
   } else if (key == 12) {
@@ -1258,6 +1258,13 @@ void on_service_switch(lv_event_t*) {
   touched();
   if (!may_set_up() || !g_actions.value || !g_actions.apply) return;
   g_actions.apply("service", g_actions.value("service") == "on" ? "off" : "on");
+  later();
+}
+
+void on_service_admin(lv_event_t*) {
+  touched();
+  if (!may_set_up() || !g_actions.value || !g_actions.apply) return;
+  g_actions.apply("service.admin", g_actions.value("service.admin") == "on" ? "off" : "on");
   later();
 }
 
@@ -1810,6 +1817,10 @@ void page_equipment() {
       group_button(1, word("sv_open"), kPanelHigh, on_service_open, 0, kAccent);
       group_row();
       group_text(word("sv_switch_help"), kSoft);
+      group_row();
+      switch_cell(0, word("sv_admin_switch"), g_actions.value("service.admin") == "on", on_service_admin);
+      group_row();
+      group_text(word("sv_admin_help"), kSoft);
       group_close();
     }
     group_open(word("demo_switch"));   // like the server and the network, it takes effect at the restart
@@ -3664,7 +3675,7 @@ void on_card_install(lv_event_t*) {
   } else {
     g_fw_install_armed = false;
     const std::string error = g_actions.card_install ? g_actions.card_install(g_fw_chosen) : std::string("not_available");
-    g_card_note = error.empty() ? word("sdi_started") : word("sdi_failed") + " " + error;
+    g_card_note = error.empty() ? word("sdi_started") : word("sdi_failed") + " " + reason_word(error);
   }
   later();
 }
@@ -4003,6 +4014,10 @@ void page_import() {
   button(g_content, 12, row, 344, 52, word("sd_look"), kPanelHigh, on_import_look, 0, Size::kSmall);
   // what the file chosen would change, before anything is applied
   int y = 76;
+  if (g_import.folder.empty() && g_import_reading) {   // left while it was being read and came back: the reading goes on
+    firmware_text(y, word("fwp_reading"), kSoft);
+    return;
+  }
   if (g_import.folder.empty()) {
     y = firmware_text(y, word("sdr_pick"), kSoft);
     if (!g_import_note.empty()) firmware_text(y, g_import_note, kAccent);
@@ -4793,7 +4808,9 @@ void sound_tick() {
   for (const AlarmItem& alarm : alarms_of(g_state.snapshot, g_state.limits)) {
     if (alarm.level < Level::kAlarm) continue;
     ++now.alarms;
-    (alarm.module > 0 || alarm.cell > 0 ? now.battery_alarms : now.inverter_alarms) += 1;   // a module or a cell is a battery; anything else is the equipment around it
+    const bool of_battery = alarm.module > 0 || alarm.cell > 0;   // a module or a cell is a battery; anything else is the equipment around it
+    (of_battery ? now.battery_alarms : now.inverter_alarms) += 1;
+    (of_battery ? now.battery_keys : now.other_keys).insert(alarm.device + "|" + std::to_string(alarm.module) + "|" + std::to_string(alarm.cell) + "|" + alarm.key);
   }
   for (const service::Session& session : service_ui::machine().sessions()) {
     now.question = now.question || session.question != service::Question::kNone;
@@ -5010,6 +5027,8 @@ bool start(std::function<State()> state, Actions actions) {
     context.entropy = g_actions.service_entropy;
     context.linked = [] { return g_state.link == Link::kOnline; };
     context.deliver = g_actions.service_deliver;
+    context.approve = g_actions.service_approve;
+    context.approval = g_actions.service_approval;
     context.camera_start = g_actions.camera_start;
     context.camera_stop = g_actions.camera_stop;
     context.camera_state = g_actions.camera_state;

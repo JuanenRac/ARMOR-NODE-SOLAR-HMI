@@ -139,10 +139,17 @@ bool save_slot_record(const std::string& label, const std::string& text) { retur
 
 bool forget() {
   if (!g_ready) return false;
-  nvs_handle_t handle = 0;
-  if (nvs_open(kSpace, NVS_READWRITE, &handle) != ESP_OK) return false;
-  const bool ok = nvs_erase_all(handle) == ESP_OK && nvs_commit(handle) == ESP_OK;
-  nvs_close(handle);
+  // the settings, the history of the orders, the book of the service mode and what the checker keeps
+  bool ok = true;
+  for (const char* space : {static_cast<const char*>(kSpace), "orders", "service", "checker"}) {
+    nvs_handle_t handle = 0;
+    if (nvs_open(space, NVS_READWRITE, &handle) != ESP_OK) {
+      ok = false;
+      continue;
+    }
+    ok = nvs_erase_all(handle) == ESP_OK && nvs_commit(handle) == ESP_OK && ok;
+    nvs_close(handle);
+  }
   return ok;
 }
 

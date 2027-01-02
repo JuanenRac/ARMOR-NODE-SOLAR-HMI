@@ -28,6 +28,8 @@ struct AlarmItem {
 inline std::string format_number(double value, int places) {
   char text[32];
   std::snprintf(text, sizeof text, "%.*f", places, value);
+  // a value that rounds to zero has no sign: "-0 W" says nothing
+  if (text[0] == '-' && std::string_view(text + 1).find_first_not_of("0.") == std::string_view::npos) return text + 1;
   return text;
 }
 
@@ -127,6 +129,7 @@ inline void add_module_alarms(std::vector<AlarmItem>& out, const std::string& de
   }
   const std::optional<CellStats> stats = cell_stats(module.cells_v, module.cells_unread);
   if (stats && stats->delta_mv >= limits.spread_warn_mv) out.push_back({Level::kWarn, "spread_high", device, module.n, 0, format_number(stats->delta_mv, 0) + " mV", format_number(limits.spread_warn_mv, 0) + " mV"});
+  if (module.soc_percent && *module.soc_percent <= limits.soc_low_percent) out.push_back({Level::kWarn, "charge_low", device, module.n, 0, format_percent(module.soc_percent), format_number(limits.soc_low_percent, 0) + " %"});
   if (const std::optional<double> out_of = temperature_out(module, limits))
     out.push_back({Level::kAlarm, "temp_out", device, module.n, 0, format_number(*out_of, 1) + " °C", format_number(*out_of >= limits.temp_high_c ? limits.temp_high_c : limits.temp_low_c, 0) + " °C"});
 }

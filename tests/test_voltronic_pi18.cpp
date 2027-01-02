@@ -250,7 +250,7 @@ static void fuzz_with_a_fixed_seed() {
     std::string payload;
     pi18::parse_reply(frame.data(), frame.size(), kind, payload);
   }
-  CHECK(read_gs >= 0 && read_ps >= 0);
+  CHECK(read_gs > 0 && read_ps > 0 && read_gs < 2000);   // the limits above were exercised, and nearly all of the made-up text is refused   // made-up text is never taken for a reading
   // well made lists with random numbers are always read
   for (int round = 0; round < 500; ++round) {
     std::string text;

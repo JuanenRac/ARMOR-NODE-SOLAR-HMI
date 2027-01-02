@@ -175,6 +175,9 @@ const char* status_line(int status) {
   switch (status) {
     case 200: return "200 OK";
     case 400: return "400 Bad Request";
+    case 502: return "502 Bad Gateway";
+    case 503: return "503 Service Unavailable";
+    case 507: return "507 Insufficient Storage";
     case 401: return "401 Unauthorized";
     case 403: return "403 Forbidden";
     case 404: return "404 Not Found";
@@ -470,17 +473,13 @@ esp_err_t post_answer(httpd_req_t* request) {
   }
   std::string body;
   if (route == Route::kLogin) return read_body(request, kMaxBody, body, answered) ? sign_in(request, body) : answered;
-  if (route != Route::kConfig && route != Route::kPassword && route != Route::kRestart && route != Route::kInstall && route != Route::kThresholds && route != Route::kCheckNow &&
-      route != Route::kUpload && route != Route::kPush && route != Route::kDumpErase && route != Route::kFactoryReset &&
-      route != Route::kSlotSwitch && route != Route::kSlotCopy && route != Route::kSdUpload && route != Route::kSdMkdir && route != Route::kSdRename && route != Route::kSdDelete &&
-      route != Route::kSdExport && route != Route::kSdInstall && route != Route::kRadioUpdate && route != Route::kUpdateServer && route != Route::kImportPreview && route != Route::kImportApply &&
-      route != Route::kFirmware)
-    return send_json(request, status_line(404), error_json("not_found"));
+  if (!changes_something(route)) return send_json(request, status_line(404), error_json("not_found"));
   // every change: signed in, and the switch of the screen (or of the console) on
   const std::string user = signed_in(request);
+  const Denial denial = post_denial(route, !user.empty(), g_pages.settings().web_edit);
+  if (denial == Denial::kNotSignedIn) return send_json(request, status_line(401), error_json("not_signed_in"));
+  if (denial == Denial::kEditOff) return send_json(request, status_line(403), error_json("edit_off"));
   if (route == Route::kPush) return push_image(request, user);   // its own switch and its own order of refusals (core/push_gate.hpp)
-  if (user.empty()) return send_json(request, status_line(401), error_json("not_signed_in"));
-  if (!g_pages.settings().web_edit) return send_json(request, status_line(403), error_json("edit_off"));
   if (route == Route::kUpload) return upload_image(request);   // its body is the image: it is not read into memory
   if (route == Route::kSdUpload) {   // a piece of a file: written to the card as it arrives
     const files::Answer answer = files::upload(request);

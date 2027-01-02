@@ -32,6 +32,7 @@ static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static bool s_radio_ready = false;   // the driver and its handlers exist
 static bool s_started = false;       // esp_wifi_start was called
 static volatile bool s_join = false; // a network was asked for: keep trying to join it
+static volatile bool s_asked_leave;   // the disconnection that solar_wifi_change asked for has not been told yet
 static volatile bool s_scanning = false;
 static esp_netif_t* s_station = NULL;
 static esp_netif_t* s_access_point = NULL;   // made at the first rescue network, kept afterwards
@@ -92,7 +93,11 @@ static void on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     set_address("");
     const wifi_event_sta_disconnected_t* event = (const wifi_event_sta_disconnected_t*)data;
-    if (s_join && !s_scanning) {   // while the networks are searched the radio is left alone
+    const bool ours = s_asked_leave && event != NULL && event->reason == WIFI_REASON_ASSOC_LEAVE;
+    if (ours) s_asked_leave = false;
+    if (ours) {
+      ESP_LOGI(TAG, "left the network that was changed");
+    } else if (s_join && !s_scanning) {   // while the networks are searched the radio is left alone
       s_reconnects = s_reconnects + 1;
       if (event != NULL) s_last_reason = event->reason;
       s_failures = s_failures + 1;
@@ -206,6 +211,7 @@ esp_err_t solar_wifi_change(const char* ssid, const char* password, const solar_
   if (ssid == NULL || ssid[0] == '\0') return ESP_ERR_INVALID_ARG;
   if (!s_started) return ESP_ERR_INVALID_STATE;
   s_join = false;   // the disconnection below must not take up the old network again
+  s_asked_leave = true;   // its notice may arrive after the new join was asked: it is not a cut of that network
   esp_wifi_disconnect();
   set_address("");
   if (fixed == NULL && s_fixed_address[0] != '\0') {
@@ -238,7 +244,7 @@ int solar_wifi_visible(const char* ssid) {
 }
 
 esp_err_t solar_wifi_rescue_open(const char* ssid, const char* password) {
-  if (ssid == NULL || ssid[0] == ' ' || password == NULL || strlen(password) < 8) return ESP_ERR_INVALID_ARG;   // never an open network
+  if (ssid == NULL || ssid[0] == '\0' || password == NULL || strlen(password) < 8) return ESP_ERR_INVALID_ARG;   // never an open network
   ESP_RETURN_ON_ERROR(radio_ready(), TAG, "the radio");
   if (s_access_point == NULL) s_access_point = esp_netif_create_default_wifi_ap();
   if (s_access_point == NULL) return ESP_ERR_NO_MEM;

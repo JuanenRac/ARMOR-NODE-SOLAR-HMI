@@ -12,6 +12,7 @@
 #include "scan_ui.hpp"
 #include "screen_text.hpp"
 
+LV_FONT_DECLARE(lv_font_montserrat_24)
 LV_FONT_DECLARE(solar_font_latin_s)
 LV_FONT_DECLARE(solar_font_latin_m)
 LV_FONT_DECLARE(solar_font_ja_s)
@@ -28,13 +29,14 @@ constexpr int kTop = 100, kFooter = 524, kFooterH = 60;
 constexpr std::uint32_t kTickMs = 500, kEngineMs = 1000;
 constexpr std::int64_t kSaveEveryMs = 60000;
 
-enum class Page { kClosed, kHome, kStart, kSession };
+enum class Page { kClosed, kHome, kStart, kSession, kAdmin };
 
 Context g_ctx;
 bool g_ready = false;
 service::Machine g_machine;
 lv_timer_t* g_engine = nullptr;
 std::string g_saved;
+bool g_save_failed = false;
 std::int64_t g_checkpoint_ms = 0;
 
 lv_obj_t* g_screen = nullptr;
@@ -52,6 +54,10 @@ int g_minutes = 60, g_position = 0;
 std::string g_qr_battery;
 // the session page
 std::string g_snode, g_sdevice;
+// the administrator's page: what was typed (never saved) and the page it returns to
+std::string g_admin_name, g_admin_pin;
+bool g_typing_pin = false, g_cancel_asked = false;
+Page g_admin_back = Page::kHome;
 
 std::vector<std::function<void()>> g_touch;                   // what each button of the page does
 std::vector<std::pair<std::string, std::size_t>> g_named;     // the names the simulator touches them by
@@ -118,11 +124,29 @@ void save_now() {
   if (!g_ready || !g_ctx.save) return;
   const std::string json = g_machine.to_json();
   if (json == g_saved) return;
-  g_saved = json;
-  g_ctx.save(json);
+  if (g_ctx.save(json)) {   // only what was kept counts as saved: a failed write is tried again
+    g_saved = json;
+    g_save_failed = false;
+  } else {
+    g_save_failed = true;
+  }
 }
 
 void dirty() { g_signature.clear(); }
+
+// Whether the oldest order waits for an administrator's name and PIN.
+bool waiting_admin() {
+  if (!settings().admin_confirm || !g_ctx.approve || !g_machine.front_needs_admin()) return false;
+  return !g_ctx.approval || !g_ctx.approval().approved;
+}
+
+void wipe_typed() {
+  for (std::string* secret : {&g_admin_name, &g_admin_pin}) {
+    volatile char* bytes = secret->empty() ? nullptr : &(*secret)[0];
+    for (std::size_t i = 0; i < secret->size(); ++i) bytes[i] = 0;
+    secret->clear();
+  }
+}
 
 // ---- the engine: it runs while the screen is on, whether the view is open or not ---------------------------------------------------------------------------
 
@@ -136,9 +160,12 @@ void engine() {
   for (const auto& [node, device] : open) g_machine.observe(node, device, view_of(node, device), s, t, wall());
   g_machine.tick(t);
   if (g_ctx.deliver && g_machine.pending() > 0) {
-    const service_delivery::Handover gone = g_ctx.deliver(g_machine.outbox().front());
+    const service_delivery::Handover gone = g_ctx.deliver(g_machine.outbox().front(), s.admin_confirm && g_machine.front_needs_admin());
     if (gone == service_delivery::Handover::kTaken) g_machine.outbox_sent(1);
-    else if (gone == service_delivery::Handover::kLetGo) g_machine.outbox_refused();
+    else if (gone == service_delivery::Handover::kLetGo) {
+      g_machine.outbox_refused();
+      if (g_ctx.reminder) g_ctx.reminder(word("sv_full"));   // said on the screen at once, not only on the page of the mode
+    }
   }
   for (const auto& [node, device] : open)
     if (g_machine.take_reminder(node, device, s, t) && g_ctx.reminder) g_ctx.reminder(fill("sv_reminder", node + " / " + device));
@@ -293,12 +320,15 @@ std::string sticker_for_session(const std::string& text_read) {
 // ---- the pages ---------------------------------------------------------------------------------------------------------------------------------------------
 
 void go(Page page) {
+  if (g_page == Page::kAdmin && page != Page::kAdmin) wipe_typed();
+  g_cancel_asked = false;
   g_page = page;
   g_message.clear();
   g_message_good = false;
   dirty();
 }
 
+void admin_button(lv_obj_t* parent, int x, Page from);
 void footer_back(lv_obj_t* parent, Page to) {
   button(parent, kMargin, kFooter, 170, kFooterH, word("back"), kPanel, kInk, [to] {
     if (to == Page::kClosed) close();
@@ -375,7 +405,10 @@ void build_home(lv_obj_t* root) {
   if (g_machine.pending() > 0) note = text::fill(word("sv_pending"), std::to_string(g_machine.pending())) + "  ";
   if (g_machine.orders_lost()) note += word("sv_full") + "  ";
   if (!g_ctx.linked || !g_ctx.linked()) note += word("sv_no_server");
-  paragraph(root, 214, kFooter, kWidth - 214 - kMargin, 2, note, small_font(), g_machine.orders_lost() ? kWarn : kSoft);
+  const bool wait = waiting_admin();
+  if (wait) admin_button(root, 214, Page::kHome);
+  else paragraph(root, 214, kFooter, kWidth - 214 - kMargin, 2, note, small_font(), g_machine.orders_lost() ? kWarn : kSoft);
+  if (wait && !note.empty()) label(root, kMargin, kFooter - 60, kBody, note, small_font(), g_machine.orders_lost() ? kWarn : kSoft);
   if (!g_message.empty()) label(root, kMargin, kFooter - 30, kBody, g_message, small_font(), g_message_good ? kOk : kWarn);
 }
 
@@ -452,7 +485,7 @@ void build_start(lv_obj_t* root) {
     }
   }
   if (!g_message.empty()) label(root, kMargin, kFooter - 30, kBody, g_message, small_font(), g_message_good ? kOk : kWarn);
-  else if (service::detail::admin_case(g_case)) label(root, kMargin, kFooter - 30, kBody, word("sv_note_studio"), small_font(), kWarn);
+  else if (service::detail::admin_case(g_case)) label(root, kMargin, kFooter - 30, kBody, word(settings().admin_confirm ? "sv_note_admin" : "sv_note_studio"), small_font(), kWarn);
   footer_back(root, Page::kHome);
   if (g_ctx.camera_start) {
     button(root, 204, kFooter, 300, kFooterH, word("sv_read_sticker"), kPanelHigh, kInk, [] {
@@ -594,14 +627,22 @@ void build_session(lv_obj_t* root) {
     }, "done");
     return;
   }
-  int x = 204;
-  if (g_ctx.camera_start) {
+  if (waiting_admin()) admin_button(root, 204, Page::kSession);
+  int x = waiting_admin() ? 446 : 204;
+  if (g_ctx.camera_start && !waiting_admin()) {
     button(root, x, kFooter, 230, kFooterH, word("sv_read_sticker"), kPanelHigh, kInk, [] {
       read_stickers(word("sv_scan_title"), [](const std::string& read) { return sticker_for_session(read); });
     }, "sticker", true);
     x += 242;
   }
-  button(root, x, kFooter, 210, kFooterH, word("sv_b_cancel"), kPanel, kAlarm, [] {
+  // a cancel takes two touches: it is beside the buttons that move the session on
+  button(root, x, kFooter, 210, kFooterH, word(g_cancel_asked ? "sv_b_cancel_again" : "sv_b_cancel"), g_cancel_asked ? kAlarm : kPanel, g_cancel_asked ? kBack : kAlarm, [] {
+    if (!g_cancel_asked) {
+      g_cancel_asked = true;
+      dirty();
+      return;
+    }
+    g_cancel_asked = false;
     g_machine.cancel(g_snode, g_sdevice, "cancelled", now(), wall());
     save_now();
     dirty();
@@ -619,9 +660,66 @@ void build_session(lv_obj_t* root) {
   }
 }
 
+// ---- the administrator's name and PIN ------------------------------------------------------------------------------------------------------------------------
+
+void admin_button(lv_obj_t* parent, int x, Page from) {
+  button(parent, x, kFooter, x == 214 ? 420 : 230, kFooterH, word("sv_admin_button"), kWarn, kBack, [from] {
+    g_admin_back = from;
+    wipe_typed();
+    g_typing_pin = false;
+    go(Page::kAdmin);
+  }, "admin", true);
+}
+
+void build_admin(lv_obj_t* root) {
+  paragraph(root, kMargin, kTop - 8, kBody, 2, word("sv_admin_title"), small_font(), kSoft);
+  if (g_ctx.approval) {
+    const service_delivery::Approval problem = g_ctx.approval().problem;
+    if (problem != service_delivery::Approval::kNone)
+      label(root, kMargin, kTop + 44, kBody, word(problem == service_delivery::Approval::kLocked ? "sv_admin_locked" : "sv_admin_wrong"), small_font(), kWarn);
+  }
+  const int half = (kBody - 16) / 2;
+  for (int i = 0; i < 2; ++i) {
+    const bool pin = i == 1;
+    const std::string shown = word(pin ? "sv_admin_pin" : "sv_admin_name") + ": " + (pin ? std::string(g_admin_pin.size(), '*') : g_admin_name);
+    button(root, kMargin + i * (half + 16), kTop + 74, half, 48, shown, g_typing_pin == pin ? kPanelHigh : kPanel, kInk, [pin] {
+      g_typing_pin = pin;
+      dirty();
+    }, pin ? "admin:pin" : "admin:name", true);
+  }
+  lv_obj_t* area = lv_textarea_create(root);
+  lv_obj_set_pos(area, kMargin, kTop + 132);
+  lv_obj_set_size(area, kBody, 48);
+  lv_textarea_set_one_line(area, true);
+  lv_textarea_set_password_mode(area, g_typing_pin);
+  lv_textarea_set_max_length(area, g_typing_pin ? 10 : 40);
+  lv_textarea_set_text(area, (g_typing_pin ? g_admin_pin : g_admin_name).c_str());
+  lv_obj_t* keys = lv_keyboard_create(root);
+  lv_obj_set_size(keys, kBody, 220);
+  lv_obj_align(keys, LV_ALIGN_TOP_LEFT, kMargin, kTop + 190);
+  lv_obj_set_style_text_font(keys, &lv_font_montserrat_24, 0);
+  lv_keyboard_set_textarea(keys, area);
+  if (g_typing_pin) lv_keyboard_set_mode(keys, LV_KEYBOARD_MODE_NUMBER);
+  lv_obj_add_event_cb(area, [](lv_event_t* event) {
+    // the page is not built again while typing: the text is only kept
+    (g_typing_pin ? g_admin_pin : g_admin_name) = lv_textarea_get_text(static_cast<lv_obj_t*>(lv_event_get_target(event)));
+  }, LV_EVENT_VALUE_CHANGED, nullptr);
+  footer_back(root, g_admin_back);
+  button(root, 524, kFooter, kWidth - 524 - kMargin, kFooterH, word("sv_admin_send"), kAccent, kBack, [] {
+    if (g_admin_name.empty() || g_admin_pin.size() < 4 || !g_ctx.approve) return;
+    g_ctx.approve(g_admin_name, g_admin_pin);
+    go(g_admin_back);
+  }, "admin:send");
+}
+
 // What is drawn depends on this text: the page is built again only when it changes.
 std::string signature() {
   std::string sig = std::to_string(static_cast<int>(g_page)) + "|" + g_message + "|" + std::to_string(g_machine.pending()) + "|" + std::to_string(g_machine.sessions().size());
+  sig += waiting_admin() ? "|admin" : "|";
+  sig += g_save_failed ? "|unsaved" : "|";
+  sig += g_cancel_asked ? "|cancel" : "|";
+  if (g_ctx.approval) sig += std::to_string(static_cast<int>(g_ctx.approval().problem));
+  if (g_page == Page::kAdmin) sig += (g_typing_pin ? "|pin" : "|name");
   for (const service::Session& s : g_machine.sessions())
     sig += "|" + s.node + s.device + service::name(s.phase) + service::name(s.question) + service::name(s.group_data) + (s.overdue ? "o" : "-") + std::to_string(s.seen.size()) + s.new_serial +
            std::to_string(minutes_of(s.elapsed(now())));
@@ -634,11 +732,13 @@ void build() {
   g_touch.clear();
   g_named.clear();
   label(g_screen, kMargin, 14, kBody, word("sv_title"), normal_font(), kAccent);
-  if (!g_banner.empty()) paragraph(g_screen, kMargin, 52, kBody, 1, g_banner, small_font(), kWarn);
+  if (g_save_failed) paragraph(g_screen, kMargin, 52, kBody, 1, word("sv_not_saved"), small_font(), kAlarm);
+  else if (!g_banner.empty()) paragraph(g_screen, kMargin, 52, kBody, 1, g_banner, small_font(), kWarn);
   switch (g_page) {
     case Page::kHome: build_home(g_screen); break;
     case Page::kStart: build_start(g_screen); break;
     case Page::kSession: build_session(g_screen); break;
+    case Page::kAdmin: build_admin(g_screen); break;
     case Page::kClosed: break;
   }
   g_signature = signature();
@@ -680,6 +780,7 @@ const char* page_name() {
     case Page::kHome: return "home";
     case Page::kStart: return "start";
     case Page::kSession: return "session";
+    case Page::kAdmin: return "admin";
     case Page::kClosed: break;
   }
   return "closed";
@@ -708,6 +809,8 @@ void close() {
   g_touch.clear();
   g_named.clear();
   g_page = Page::kClosed;
+  wipe_typed();
+  g_cancel_asked = false;
   g_banner.clear();
   g_message.clear();
   save_now();

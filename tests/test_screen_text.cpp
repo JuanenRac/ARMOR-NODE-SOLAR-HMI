@@ -38,7 +38,7 @@ int main() {
     CHECK(text::known_key(std::string("reason_") + code));
     for (const std::string_view language : text::kLanguages) CHECK(text::reason_text(code, language) != code);
   }
-  CHECK(text::reason_text("hash_differs", "es") == "hash_differs");
+  CHECK(text::reason_text("some_new_code", "es") == "some_new_code");   // one with no words is shown as it came, so that it can be searched for
   CHECK(text::reason_text("http_403", "de") == "GitHub antwortete mit HTTP 403");   // a status with no words of its own is told as such, in every language
   CHECK(text::reason_text("http_500", "en") == "GitHub answered HTTP 500" && text::reason_text("http_502", "es") == "GitHub respondió HTTP 502");
   for (const std::string_view language : text::kLanguages) CHECK(text::reason_text("http_503", language).find("503") != std::string::npos && text::reason_text("http_503", language) != "http_503");

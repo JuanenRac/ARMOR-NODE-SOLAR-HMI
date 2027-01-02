@@ -216,8 +216,10 @@ class ServerLink {
     if (listed != LinkResult::kOk) return listed;
     Snapshot next;
     if (read_snapshot(list.body, next) != ReadError::kNone) return LinkResult::kBadAnswer;
+    std::size_t asked = 0, lost = 0;   // the details asked for and those the server did not answer
     for (Battery& battery : next.batteries) {
       if (!safe_name(battery.node) || !safe_name(battery.device)) continue;
+      ++asked;
       const std::string path = device_path(battery.node, battery.device);
       HttpAnswer one = transport_(path);
       if (one.status == 401) return LinkResult::kSignIn;
@@ -225,6 +227,7 @@ class ServerLink {
         one = transport_(path);
         if (one.status == 401) return LinkResult::kSignIn;
       }
+      if (one.status != 200) ++lost;
       Snapshot detail;
       if (one.status == 200 && read_snapshot(one.body, detail) == ReadError::kNone) {
         bool found = false;
@@ -243,7 +246,9 @@ class ServerLink {
     for (Inverter& inverter : next.inverters) {
       if (!safe_name(inverter.node) || !safe_name(inverter.device)) continue;
       const HttpAnswer one = transport_(device_path(inverter.node, inverter.device));
+      ++asked;
       if (one.status == 401) return LinkResult::kSignIn;
+      if (one.status != 200) ++lost;
       Snapshot detail;
       if (one.status != 200 || read_snapshot(one.body, detail) != ReadError::kNone) continue;
       for (Inverter& whole : detail.inverters) {
@@ -262,12 +267,14 @@ class ServerLink {
     }
     snapshot_ = std::move(next);
     notices_ = std::move(notices);
-    last_answer_ms_ = now_ms;
+    last_answer_ms_ = now_ms;   // the moment of the list, the oldest thing kept
+    partial_ = lost > 0 && lost * 2 >= asked;
     return LinkResult::kOk;
   }
 
   const Snapshot& snapshot() const { return snapshot_; }
   const Notices& notices() const { return notices_; }
+  bool partial() const { return partial_; }   // the last good turn lost half of the details or more: the server is not well
   Link link(std::int64_t now_ms) const { return link_of(last_answer_ms_, now_ms, policy_); }
 
  private:
@@ -276,6 +283,7 @@ class ServerLink {
   Snapshot snapshot_;
   Notices notices_;
   std::optional<std::int64_t> last_answer_ms_;
+  bool partial_ = false;
 };
 
 }  // namespace armor::solarhmi

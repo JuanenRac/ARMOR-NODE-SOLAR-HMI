@@ -332,7 +332,7 @@ static void fuzz_with_a_fixed_seed() {
     if (round % 13 == 0 && d.timeout(next) != Rx::kNext) d.begin();
     CHECK(d.error() != nullptr);
   }
-  CHECK(ended >= 0);
+  CHECK(ended == 0);   // a good checksum over made-up content is never taken as an answer
   // good frames with random figures are read and held in the limits
   for (int round = 0; round < 300; ++round) {
     PylontechRs485Driver e;

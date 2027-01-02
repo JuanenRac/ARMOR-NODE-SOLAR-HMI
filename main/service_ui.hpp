@@ -22,10 +22,12 @@ struct Context {
   std::function<service::Settings()> settings;          // the switch (service.local) and the figures of the settings file
   std::function<bool()> admin;                          // the PIN session is open
   std::function<std::string()> load;                    // what was saved last ("" for nothing)
-  std::function<void(const std::string&)> save;         // keeps the book across a restart
+  std::function<bool(const std::string&)> save;         // keeps the book across a restart; false when it could not
   std::function<std::uint64_t()> entropy;               // something unpredictable for the id of a session
   std::function<bool()> linked;                         // the screen is linked to the server
-  std::function<service_delivery::Handover(const std::string&)> deliver;      // hands the oldest kept order to the server; says whether it leaves the outbox
+  std::function<service_delivery::Handover(const std::string&, bool needs_admin)> deliver;      // hands the oldest kept order to the server; says whether it leaves the outbox
+  std::function<void(const std::string& user, const std::string& pin)> approve;   // the typed name and PIN of an administrator
+  std::function<service_delivery::ApprovalState()> approval;
   // the camera, as the scan view takes it; without camera_start the stickers cannot be read and the lists are used
   std::function<bool()> camera_start;
   std::function<void()> camera_stop;
@@ -46,7 +48,8 @@ bool is_open();
 // Whether the screen may give an order to a battery of this group (or change its port settings): not while a session is open there.
 bool blocked(const std::string& node, const std::string& device);
 // The pages and the touches, for the screen simulator: page ("closed", "home", "start", "session"), and a touch by name ("group:node:device", "case:short", "minutes:60",
-// "slot:3", "begin", "session:node:device", "next", "rewired", "answer:keep_waiting" ..., "cancel", "done", "back"); false when there is no such touch on the page shown.
+// "slot:3", "begin", "session:node:device", "next", "rewired", "answer:keep_waiting" ..., "cancel", "done", "back", and "admin", "admin:name", "admin:pin", "admin:send" for the administrator's page);
+// false when there is no such touch on the page shown.
 const char* page_name();
 bool press(const std::string& touch);
 // One second of the engine (the same the timer runs), for the simulator and its fake clock.

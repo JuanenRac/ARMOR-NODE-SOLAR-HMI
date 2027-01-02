@@ -228,8 +228,10 @@ struct Actions {
   // `service_entropy` something unpredictable for the id of a session. Absent (`service_settings`): the screen has no service mode.
   std::function<service::Settings()> service_settings;
   std::function<std::string()> service_load;
-  std::function<void(const std::string&)> service_save;
-  std::function<armor::solarhmi::service_delivery::Handover(const std::string&)> service_deliver;   // the kept orders towards the server (link.hpp)
+  std::function<bool(const std::string&)> service_save;
+  std::function<armor::solarhmi::service_delivery::Handover(const std::string&, bool needs_admin)> service_deliver;   // the kept orders towards the server (link.hpp)
+  std::function<void(const std::string& user, const std::string& pin)> service_approve;   // an administrator's name and PIN for the orders that need one
+  std::function<armor::solarhmi::service_delivery::ApprovalState()> service_approval;
   std::function<std::int64_t()> service_now;
   std::function<std::int64_t()> service_wall;
   std::function<std::uint64_t()> service_entropy;

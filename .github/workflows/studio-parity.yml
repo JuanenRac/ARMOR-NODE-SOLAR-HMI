@@ -4,7 +4,7 @@
 # GPL-3.0-or-later - see LICENSE
 # =============================================================================
 # Fails when ARMOR-STUDIO (branch main) has a file about batteries, energy or solar equipment that docs/parity_studio.json does not list. The list of files is read with the
-# token of the run, which needs no secret for a public repository. It also runs every week, so that a change in Studio shows here without waiting for a change in this repository.
+# token of the run, which needs no secret for a public repository. It runs when its own list changes or by hand, so a change in Studio shows here at that moment and not before.
 
 name: Studio parity
 

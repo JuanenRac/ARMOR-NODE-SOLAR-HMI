@@ -3,6 +3,7 @@
 #include <cstring>
 
 #include "check.hpp"
+#include "update_gate.hpp"
 #include "update_confirm.hpp"
 
 using namespace armor::solarhmi::update_confirm;
@@ -50,5 +51,18 @@ int main() {
   facts.up_s = kMinRunS - 1;
   CHECK(judge(facts, 10) == Verdict::kWait);
 
+  // one update at a time: the screen's own and the radio chip's share one permission
+  {
+    armor::solarhmi::update_gate::Gate gate;
+    {
+      const armor::solarhmi::update_gate::Hold first(gate);
+      CHECK(first.owns());
+      const armor::solarhmi::update_gate::Hold second(gate);
+      CHECK(!second.owns() && !gate.take());   // refused while the first is on its way
+    }
+    CHECK(gate.take());   // the end of the first let it go, the refused one released nothing
+    gate.release();
+    CHECK(&armor::solarhmi::update_gate::screen() == &armor::solarhmi::update_gate::screen());
+  }
   FINISH("test_update_confirm");
 }

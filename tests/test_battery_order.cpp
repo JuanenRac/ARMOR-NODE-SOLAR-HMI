@@ -214,5 +214,25 @@ int main() {
   CHECK(arm.body == "{\"node\":\"solar-1\",\"port\":2,\"op\":\"fault_clear\",\"serial\":\"" + kSerial + "\",\"pin\":\"2468\"}");
   CHECK(order::op_ok("clear_stats") && order::op_ok("fault_clear") && !order::op_ok("set_limits"));
 
+  CHECK(order::pin_ok("1234567890") && !order::pin_ok("12345678901"));   // the server takes 4 to 10 digits
+  {   // the safety of the second step: a PIN badly written, a switch turned off or an order the person left never sends it
+    BatteryOrder armed = at(2);
+    CHECK(!armed.execute("", "2468", 3000) && !armed.execute(kSerial, "12", 3000) && !armed.execute(kSerial, "24a8", 3000));
+    armed.dismiss();
+    CHECK(!armed.execute(kSerial, "2468", 3000) && armed.next(3100, true).kind == Job::Kind::kNone);
+    BatteryOrder lost = at(2);
+    lost.answered(lost.next(lost.view().phase == Phase::kArmed ? 5000000 : 5000, true), {200, shown("lost")}, 5100);
+    lost.next(2100 + order::kArmedForMs + 1, true);
+    CHECK(!lost.execute(kSerial, "2468", 2100 + order::kArmedForMs + 2));
+    BatteryOrder switched = at(2);
+    CHECK(switched.execute(kSerial, "2468", 2500));
+    CHECK(switched.next(2600, false).kind == Job::Kind::kNone && switched.view().result == Result::kNotSent);
+    BatteryOrder other_serial = at(2);   // the serial typed at the second step goes as typed: the server compares it with the one prepared and refuses
+    CHECK(other_serial.execute("OTHERSERIAL00002", "2468", 3000));
+    const Job sent = other_serial.next(3100, true);
+    CHECK(sent.body.find("OTHERSERIAL00002") != std::string::npos);
+    other_serial.answered(sent, {403, "{\"code\":\"serial_mismatch\"}"}, 3200);
+    CHECK(other_serial.view().result == Result::kRefused && other_serial.view().code == "serial_mismatch");
+  }
   FINISH("battery_order");
 }

@@ -161,6 +161,19 @@ struct Equipment {
   bool fresh = false;
 };
 
+// The name a description gives a chip, from the value a node's message became (core/device_facts.hpp: "@x_chip_older"...). "" when it is not one of them.
+inline std::string chip_name(const Facts& facts) {
+  for (const Fact& one : facts) {
+    if (one.word != "x_chip") continue;
+    if (one.value == "@x_chip_older") return "STM32F107";
+    if (one.value == "@x_chip_newer") return "N32G455VEL7";
+    if (one.value == "@x_chip_tm4c123") return "TM4C123BH6PZI7";
+    if (one.value == "@x_chip_unknown") return "unknown";
+    return one.value.empty() || one.value.front() == '@' ? std::string() : one.value;
+  }
+  return "";
+}
+
 inline std::string fact(const Facts& facts, std::string_view word) {
   for (const Fact& one : facts)
     if (one.word == word && !one.value.empty() && one.value.front() != '@') return one.value;
@@ -177,7 +190,7 @@ inline std::vector<Equipment> inventory(const Snapshot& snapshot, bool live) {
       if (!m.present) continue;
       std::string version = fact(m.facts, "x_main_firmware");
       if (version.empty()) version = fact(m.facts, "x_firmware");
-      rows.push_back({"battery", b.node + "/" + b.device + "/" + std::to_string(m.n), m.model.empty() ? fact(b.facts, "x_declared_model") : m.model, version, fact(m.facts, "x_chip"),
+      rows.push_back({"battery", b.node + "/" + b.device + "/" + std::to_string(m.n), m.model.empty() ? fact(b.facts, "x_declared_model") : m.model, version, chip_name(m.facts),
                       live && !b.stale && !b.example && !m.absent});
     }
   return rows;
@@ -205,7 +218,9 @@ inline std::vector<Check> compatibility(const Reading& file, const Equipment& ro
   const auto said = [](bool known, bool good) { return !known ? Result::kUnknown : good ? Result::kPass : Result::kFail; };
   bool model = false, chip = false;
   for (const std::string& one : m.models) model = model || plain(one) == plain(row.model);
-  for (const std::string& one : m.chips) chip = chip || one == row.chip;
+  // a description may name the chip or say it as the node does ("older", "newer")
+  for (const std::string& one : m.chips)
+    chip = chip || plain(one) == plain(row.chip) || (one == "older" && row.chip == "STM32F107") || (one == "newer" && row.chip == "N32G455VEL7") || (one == "tm4c123" && row.chip == "TM4C123BH6PZI7");
   std::vector<Check> checks{{"size", said(have, m.size == file.size)}, {"hash", said(have, m.sha256 == file.sha256)}, {"kind", said(have, m.kind == row.kind)},
                             {"model", said(have && !row.model.empty(), model)}};
   if (have && !m.chips.empty()) checks.push_back({"chip", said(!row.chip.empty() && row.chip != "unknown", chip)});

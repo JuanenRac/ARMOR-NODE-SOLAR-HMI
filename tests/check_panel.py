@@ -93,6 +93,10 @@ def main() -> int:
             done = subprocess.run([node, "--check", str(PANEL / name)], capture_output=True, text=True)
             if done.returncode != 0:
                 problems.append(f"{name} does not parse: {done.stderr.strip()[:300]}")
+    if node:
+        done = subprocess.run([node, str(PANEL.parent / "tests" / "test_chart_turn.js")], capture_output=True, text=True, timeout=60)
+        if done.returncode != 0:
+            problems.append("the charts take a stale answer: " + (done.stdout + done.stderr).strip()[:300])
     if problems:
         print("PANEL=FAIL")
         for problem in problems:

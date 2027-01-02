@@ -45,7 +45,7 @@ int main() {
   check_words(battery.facts);
   const Inverter& inverter = snapshot.inverters[0];
   CHECK(value_of(inverter.facts, "x_firmware") == "00072.40");
-  CHECK(value_of(inverter.facts, "x_battery_type") == "user");
+  CHECK(value_of(inverter.facts, "x_battery_type") == "@bt_user");
   CHECK(value_of(inverter.facts, "x_serial").empty());   // not sent: no row
   CHECK(inverter.out_v && inverter.pv_v && inverter.grid_hz);
   check_words(inverter.facts);

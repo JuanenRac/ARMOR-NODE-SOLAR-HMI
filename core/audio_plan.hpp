@@ -2,9 +2,11 @@
 // and the level of the microphone test. No hardware: main/audio.cpp plays. NOT VERIFIED ON A BOARD.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -99,6 +101,7 @@ struct Now {
   bool battery_low = false;
   int battery_alarms = 0;  // of `alarms`, those about a battery (a module or a cell)
   int inverter_alarms = 0; // of `alarms`, those about anything else (an inverter, a charger); the rest of `alarms` is only counted as an alarm
+  std::set<std::string> battery_keys{}, other_keys{};   // which alarms they are (equipment, module, cell and code), so that one that begins as another ends is still heard
 };
 
 // A sound once when something begins (or when there are more alarms than before), never again while it lasts.
@@ -107,7 +110,11 @@ class Watch {
   std::vector<Event> look(const Now& now) {
     std::vector<Event> out;
     // an alarm about a battery or an inverter says which; any other new alarm says only that there is one
-    const bool battery = now.battery_alarms > before_.battery_alarms, inverter = now.inverter_alarms > before_.inverter_alarms;
+    const auto fresh = [](const std::set<std::string>& is, const std::set<std::string>& was) {
+      return std::any_of(is.begin(), is.end(), [&](const std::string& key) { return was.count(key) == 0; });
+    };
+    const bool battery = now.battery_alarms > before_.battery_alarms || fresh(now.battery_keys, before_.battery_keys);
+    const bool inverter = now.inverter_alarms > before_.inverter_alarms || fresh(now.other_keys, before_.other_keys);
     if (battery) out.push_back(Event::kBatteryAlarm);
     if (inverter) out.push_back(Event::kInverterAlarm);
     if (!battery && !inverter && now.alarms > before_.alarms) out.push_back(Event::kAlarm);

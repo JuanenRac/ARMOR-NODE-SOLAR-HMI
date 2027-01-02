@@ -54,6 +54,7 @@ constexpr const char* kConsoleHelp =
     "set sound.repeat on|off (a spoken alarm is said again while it lasts) | set voice.orders on|off (a button that records one spoken order; all off by default)\n"
     "set view.bank on|off | set view.topology on|off | set alerts.silence on|off (silence battery notices from the screen, with the PIN; off by default)\n"
     "set service on|off (the battery service mode may be opened and closed at the screen; off by default)\n"
+    "set service.admin on|off (ask for an ARMOR administrator's name and PIN to hand over the orders that retire or move a battery; off by default)\n"
     "set service.voltage 50-5000 (mV a returning battery may differ from its group before it is told) | set service.reminder 5-1440 | set service.minutes 5-1440 (minutes)\n"
     "set pin.unlock 1|5|60 (minutes the settings stay open after the PIN) | set pin.attempts 1-10 (wrong PINs before a lock) | set pin.lock 10-3600 (first lock, seconds; used after 'restart')\n"
     "pin set DIGITS | pin forget | update URL\n"
@@ -183,6 +184,7 @@ inline bool set_value(PanelConfig& config, std::string_view key, std::string_vie
   if (key == "demo") return switch_value(value, config.demo);
   if (key == "sdcard") return switch_value(value, config.sd_on);
   if (key == "service") return switch_value(value, config.service_local);
+  if (key == "service.admin") return switch_value(value, config.service_admin);
   if (key == "battery") return switch_value(value, config.battery_on);
   if (key == "sound") return switch_value(value, config.sound_on);
   if (key == "sound.voice") return switch_value(value, config.voice_on);
@@ -382,7 +384,7 @@ inline std::string config_summary(const PanelConfig& config, bool pin_set) {
   out += "time zone " + config.time_zone + " ntp " + config.ntp + "\n";
   out += std::string("web ") + on(config.web_on) + " http " + on(config.web_http) + " sources " + (config.web_sources.empty() ? std::string("private networks") : config.web_sources) + "\n";
   out += "web changes " + std::string(on(config.web_edit)) + " studio push " + on(config.push_on) + " brightness " + std::to_string(config.screen_brightness) + " % animations " + on(config.animations) + "\n";
-  out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + " export passwords " + on(config.export_passwords) + " can ack " + on(config.can_ack) + "\n";
+  out += std::string("demo ") + on(config.demo) + " sdcard " + on(config.sd_on) + " service " + on(config.service_local) + " service admin " + on(config.service_admin) + " export passwords " + on(config.export_passwords) + " can ack " + on(config.can_ack) + "\n";
   out += std::string("battery ") + on(config.battery_on) + " capacity " + std::to_string(config.battery_capacity_mah) + " mAh low " + std::to_string(config.battery_low) + " % calibration " + std::to_string(config.battery_calibration) + "\n";
   out += std::string("sound ") + on(config.sound_on) + " voice " + on(config.voice_on) + " volume " + std::to_string(config.volume) + "\n";
   out += std::string("voice orders ") + on(config.voice_orders) + " spoken repeat " + on(config.sound_repeat) + " bank view " + on(config.view_bank) + " topology view " + on(config.view_topology) +
@@ -457,6 +459,7 @@ inline std::string screen_value(const PanelConfig& config, std::string_view key)
   if (key == "demo") return on(config.demo);
   if (key == "sdcard") return on(config.sd_on);
   if (key == "service") return on(config.service_local);
+  if (key == "service.admin") return on(config.service_admin);
   if (key == "battery") return on(config.battery_on);
   if (key == "battery.capacity") return std::to_string(config.battery_capacity_mah);
   if (key == "battery.low") return std::to_string(config.battery_low);
@@ -524,6 +527,7 @@ inline bool screen_set(PanelConfig& config, std::string_view key, std::string_vi
 inline Applied apply_setting(PanelConfig& config, std::string_view key, std::string_view value, const std::function<bool(const PanelConfig&)>& save) {
   PanelConfig next = config;
   if (!screen_set(next, key, value)) return Applied::kRefused;
+  settle_moved_server(config, next);
   if (!save(next)) return Applied::kNotSaved;
   config = next;
   return Applied::kApplied;
@@ -590,7 +594,9 @@ inline ConsoleResult console_line(PanelConfig& config, std::string_view line) {
   } else if (command == "set") {
     std::string_view value;
     const std::string_view key = detail::first_word(rest, value);
+    const PanelConfig before = config;
     if (detail::set_value(config, key, value)) {
+      settle_moved_server(before, config);
       result.action = ConsoleAction::kSave;
       result.answer = "saved " + std::string(key);
     } else {

@@ -3,6 +3,7 @@
 // has a row whenever the server sends it. Pure: tested on a computer.
 // Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>. GPL-3.0-or-later.
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -81,6 +82,28 @@ inline std::string joined(std::initializer_list<std::string> parts) {
     out += (out.empty() ? "" : "   ") + part;
   }
   return out;
+}
+
+inline std::string list_of(const json::Value& object, std::string_view name);
+
+// A value the server says in English: the word of the screen when it is one of the known ones, else as it came.
+inline std::string known_value(const std::string& said, std::initializer_list<std::string_view> known, std::string_view prefix) {
+  for (const std::string_view one : known)
+    if (said == one) return std::string(prefix) + said;
+  return said;
+}
+
+// The row of the screen a figure of the message belongs to ("out_va": the output), for the list of figures held at a limit; a name that is not known stays as it came.
+inline std::string figure_word(const std::string& name) {
+  const auto starts = [&name](std::string_view head) { return name.compare(0, head.size(), head) == 0; };
+  if (starts("grid_")) return "@grid";
+  if (starts("out_")) return "@output";
+  if (name == "load_percent") return "@load_percent";
+  if (starts("battery_")) return "@battery_power";
+  if (starts("pv")) return "@pv";
+  if (starts("heatsink")) return "@heatsink";
+  if (starts("bus_")) return "@x_bus";
+  return name;
 }
 
 inline std::string list_of(const json::Value& object, std::string_view name) {
@@ -216,8 +239,8 @@ inline void rating_facts(Facts& list, std::string_view title, const json::Value&
   take(list, "x_float_v", *ratings, "battery_float_v", "V");
   take(list, "x_max_charge", *ratings, "max_charge_a", "A");
   take(list, "x_max_ac_charge", *ratings, "max_ac_charge_a", "A");
-  take(list, "x_battery_type", *ratings, "battery_type");
-  take(list, "x_input_range", *ratings, "input_range");
+  add(list, "x_battery_type", known_value(text_of(*ratings, "battery_type"), {"flooded", "user"}, "@bt_"));
+  add(list, "x_input_range", known_value(text_of(*ratings, "input_range"), {"appliance"}, "@ir_"));
   for (const auto& [row, member_name, prefix] : {std::tuple{"x_output_priority", "output_priority", "@opri_"}, std::tuple{"x_charger_priority", "charger_priority", "@cpri_"}}) {
     const std::string said = text_of(*ratings, member_name);
     const bool known = said == "utility_first" || said == "solar_first" || said == "sbu" || said == "solar_and_utility" || said == "solar_only";
@@ -250,7 +273,16 @@ inline Facts inverter_facts(const json::Value& device, const json::Value& readin
   take(list, "x_pv_charging", reading, "pv_charging");
   take(list, "x_load_on", reading, "load_on");
   add(list, "x_parallel_total", joined({text_of(reading, "total_out_w", "W"), text_of(reading, "total_out_va", "VA"), text_of(reading, "total_load_percent", "%"), text_of(reading, "total_charging_a", "A")}));
-  add(list, "x_clamped", list_of(reading, "clamped"));
+  if (const json::Value* clamped = member(reading, "clamped"); clamped != nullptr && clamped->is_array()) {   // one row for each figure held at a limit
+    std::vector<std::string> said;
+    for (const json::Value& item : clamped->items) {
+      if (!item.is_string()) continue;
+      const std::string what = figure_word(item.text);
+      if (std::find(said.begin(), said.end(), what) != said.end()) continue;
+      said.push_back(what);
+      add(list, "x_clamped", what);
+    }
+  }
   close_section(list, at);
 
   if (const json::Value* energy = member(reading, "energy"); energy != nullptr && energy->is_object()) {
@@ -302,7 +334,7 @@ inline Facts inverter_facts(const json::Value& device, const json::Value& readin
       if (at == 0 || list.empty() || list.back().word != "x_unit") break;
       list.back().suffix = text_of(unit, "unit");
       take(list, "x_serial", unit, "serial");
-      take(list, "x_mode", unit, "mode");
+      add(list, "x_mode", known_value(text_of(unit, "mode"), {"power_on", "standby", "line", "battery", "fault", "power_saving", "shutdown", "unknown"}, "@mode_"));
       take(list, "x_fault_code", unit, "fault_code");
       add(list, "grid", text_of(unit, "grid_v", "V"));
       add(list, "output", joined({text_of(unit, "out_v", "V"), text_of(unit, "out_va", "VA"), text_of(unit, "out_w", "W"), text_of(unit, "load_percent", "%")}));
