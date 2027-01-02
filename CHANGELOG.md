@@ -6,6 +6,7 @@ All notable changes to this project are documented here.
 
 ### Added
 
+- The exact version of every downloaded component is kept in the repository (`dependencies.lock` for the Ethernet builds, `dependencies.lock.wifi` for the Wi-Fi builds and one for the radio firmware), and a firmware build that would change one fails.
 - Optional administrator at the screen (`service.admin`, off by default): the name and PIN of an ARMOR administrator are asked before an order that retires or moves a battery is handed to the server; kept in memory only, for two minutes at most.
 - A warning on the service page when the book of the sessions cannot be saved, and words on the screen and in the web page for every reason an update can fail with.
 

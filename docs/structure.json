@@ -778,6 +778,32 @@
           }
         },
         {
+          "name": "dependencies.lock",
+          "desc": {
+            "en": "component versions",
+            "es": "versiones de componentes",
+            "de": "Komponentenversionen",
+            "fr": "versions des composants",
+            "it": "versioni dei componenti",
+            "ja": "部品のバージョン",
+            "zh": "组件版本",
+            "pt": "versões dos componentes"
+          }
+        },
+        {
+          "name": "dependencies.lock.wifi",
+          "desc": {
+            "en": "the same, Wi-Fi builds",
+            "es": "lo mismo, con Wi-Fi",
+            "de": "dasselbe mit WLAN",
+            "fr": "idem avec Wi-Fi",
+            "it": "lo stesso, con Wi-Fi",
+            "ja": "Wi-Fi ビルド用",
+            "zh": "Wi-Fi 版本",
+            "pt": "o mesmo, com Wi-Fi"
+          }
+        },
+        {
           "name": "variants/",
           "desc": {
             "en": "other chip or panel",

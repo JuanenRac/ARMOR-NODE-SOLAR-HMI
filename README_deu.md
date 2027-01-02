@@ -157,7 +157,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Zellen, Module und Stapel haben eine Stufe mit Symbol und Wort; nur ein Alarm blinkt, höchstens zweimal pro Sekunde.
 * PIN als gesalzener Hash, mit wachsenden Sperren und kurzer Sitzung.
 * Eine Batterieaktion wird nur angeboten, wenn der Server es erlaubt, die Daten frisch sind, die PIN offen ist und die Person bestätigt hat.
-* Ein Befehl lässt sich senden: die Zähler einer Batterie löschen. Standardmäßig aus und nur am Bildschirm mit PIN einschaltbar; der Server behält alle Schutzmaßnahmen; Anschluss, Seriennummer und Konto-PIN werden in zwei Schritten eingegeben; der Bildschirm meldet gesendet, angenommen, abgelehnt, nicht gesendet oder unbekannt und wiederholt nie einen Befehl.
+* Zwei Befehle lassen sich senden: die Zähler einer Batterie löschen und ihre gespeicherten Fehler löschen (repariert nichts: ein noch vorhandener Fehler kommt wieder). Standardmäßig aus und nur am Bildschirm mit PIN einschaltbar; der Server behält alle Schutzmaßnahmen; Anschluss, Seriennummer und Konto-PIN werden in zwei Schritten eingegeben; der Bildschirm meldet gesendet, angenommen, abgelehnt, nicht gesendet oder unbekannt und wiederholt nie einen Befehl.
 * Wer das Gerät baute und was die Batterie in drei Stufen meldet: Hinweis, Schutz und Fehler der Elektronik, der rot und ruhig steht.
 * Simulator mit sechs Szenarien, gegen die Nachrichtenschemas geprüft.
 * Bildschirme in 1024 x 600 in acht Sprachen, am Computer mit demselben Code wie die Firmware gezeichnet.
@@ -177,7 +177,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 * Batterie-Etiketten vom Webzugang: Eine Seite Etiketten listet die Batterien, die der Bildschirm kennt, und druckt Bögen von 150 x 100 mm mit sechs Etiketten von 50 x 50 mm für einen Thermo-Etikettendrucker mit 203 dpi, jedes mit einem QR `ARMOR-BAT:<Marke>:<Seriennummer>`, den die Seite selbst zeichnet, ohne Bibliothek. Auf einem Computer getestet; noch nicht auf einem Etikettendrucker gedruckt.
 * Eine Batterie über den QR ihres Etiketts finden: Die Frontkamera (OV02C10) ist aus, solange ein Build sie nicht anfordert (`SOLAR_CAMERA`, standardmäßig aus); wo sie angefordert wird und antwortet, öffnet die Schaltfläche Scannen die Seite der Batterie, deren Etikett gezeigt wird, oder sagt, dass das Etikett zu einer Batterie gehört, die dieser Bildschirm nicht zeigt, oder dass es kein ARMOR-Batterie-Etikett ist. Die Kamera läuft nur, solange die Ansicht offen ist, und schaltet sich nach 60 s ab. Nicht auf einer Platine erprobt.
 * Die Zeile, die sagt, welche Zellen ein Modul ausgleicht, hat eine eigene Reihe unter den Zellwerten und liegt nicht mehr über der niedrigsten und höchsten Zelle.
-* Eine zweite Art Batterie-Etikett für die Steckplätze: ein Bogen mit sechs Etiketten von 50 x 50 mm, jedes mit dem QR `ARMOR-SLOT:<Knoten>:<Gerät>:<Richtung>` und daneben Knoten, Gruppe, Port und Adresse im Klartext, erzeugt von der Etiketten-Seite des Webzugangs. Am Computer getestet, noch nicht auf einem Etikettendrucker gedruckt.
+* Eine zweite Art Batterie-Etikett für die Steckplätze: ein Bogen mit sechs Etiketten von 50 x 50 mm, jedes mit dem QR `ARMOR-SLOT:<Knoten>:<Gerät>:<Adresse>` und daneben Knoten, Gruppe, Port und Adresse im Klartext, erzeugt von der Etiketten-Seite des Webzugangs. Am Computer getestet, noch nicht auf einem Etikettendrucker gedruckt.
 * Der Batterie-Wartungsassistent (Einstellung `service.local`, standardmäßig aus): Er führt Schritt für Schritt durch das zeitweise oder endgültige Entfernen eines Moduls, den Austausch oder das Hinzufügen; er kennt jede Batterie an ihrem Code, warnt nur, wenn eine Spannung um mehr als 500 mV abweicht, erinnert jede Stunde auf dem Bildschirm und kehrt nach einem Neustart zum selben Schritt zurück. Seine Befehle warten in einem Fach mit bis zu 32 Plätzen auf die Route `POST /api/v1/panel/solar/service` von ARMOR-SERVER, die es jetzt gibt; der Bildschirm übergibt sie einzeln und der Reihe nach, nur aus dem Haus oder dem VPN; ein Befehl wartet, wenn es keinen Server oder keine Anmeldung gibt oder die Option `solar.service` aus ist, und einer, den der Server nach fünf Minuten weiter ablehnt, wird fallen gelassen. Die Übergabe ist nur am Computer getestet. Vom Simulator gezeichnet und am Computer getestet, nicht auf einer Platine.
 * Eine geschützte Route `POST /api/v1/update/push` nimmt ein von einem Computer gesendetes neues Firmware-Abbild an: standardmäßig aus (Einstellung `web.push`), verlangt Konto und Passwort, nimmt nur ein mit dem Schlüssel der Versionen signiertes und gegenüber dem laufenden neueres Abbild an und startet den anderen Slot, mit Rücknahme, wenn er nicht startet. Am Computer getestet, nicht auf einer Platine.
 * Ein Ersatz-WLAN; eine optionale öffentliche HTTPS-Adresse des Servers, nur genutzt, wenn die Hausadresse nicht antwortet; Updates des Bildschirms vom ARMOR-Server oder von der microSD-Karte mit denselben Signaturprüfungen; die Batterie des Bildschirms aus der Spannung gelesen, Pieptöne über den Lautsprecher und ein Pegeltest des Mikrofons. Nur am Computer getestet, nicht auf einer Platine.
@@ -206,7 +206,7 @@ Aufgenommen auf einem Prüfstand mit erfundenen Beispieldaten und ohne eine echt
 
 | Bedrohung | Abwehr |
 |---|---|
-| Jemand errät die PIN | Wachsende Sperren, die einen Neustart überdauern; kurze Sitzung, die ohne Berührung endet |
+| Jemand errät die PIN | Wachsende Sperren, die einen Neustart überdauern; kurze Sitzung, die die gewählte Zeit dauert, mit oder ohne Berührung |
 | Handeln nach alten Daten | Ohne frische Antwort liest der Bildschirm nur und bietet keine Aktion an |
 | Der Flash wird ausgelesen | Eine kurze PIN hält dem nicht stand: Die Platine muss ihren Flash verschlüsseln; der Server entscheidet weiterhin jeden Befehl |
 
@@ -328,6 +328,8 @@ ARMOR-NODE-SOLAR-HMI/
 ├── CMakeLists.txt           Firmware-Projekt
 ├── sdkconfig.defaults       Build-Vorgaben
 ├── partitions.csv           Flash-Aufteilung
+├── dependencies.lock        Komponentenversionen
+├── dependencies.lock.wifi   dasselbe mit WLAN
 ├── variants/                anderer Chip, Panel
 ├── panel/                   Webseiten
 ├── tools/                   gemeinsame Prüfungen

@@ -157,7 +157,7 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 * Celdas, módulos y baterías tienen un nivel con icono y palabra; solo parpadea una alarma, como mucho dos veces por segundo.
 * PIN guardado como hash con sal, con bloqueos crecientes y sesión corta.
 * Una operación de batería solo se ofrece si el servidor lo permite, los datos son recientes, el PIN está abierto y la persona ha confirmado.
-* Se puede enviar una orden: borrar los contadores de una batería. Apagada por defecto y solo se activa en la pantalla con el PIN; el servidor conserva todas sus protecciones; puerto, número de serie y PIN de la cuenta se escriben, en dos pasos; la pantalla dice enviada, aceptada, rechazada, no enviada o desconocido, y nunca repite una orden.
+* Se pueden enviar dos órdenes: borrar los contadores de una batería y borrar sus errores guardados (no repara nada: un fallo que siga presente vuelve). Apagada por defecto y solo se activa en la pantalla con el PIN; el servidor conserva todas sus protecciones; puerto, número de serie y PIN de la cuenta se escriben, en dos pasos; la pantalla dice enviada, aceptada, rechazada, no enviada o desconocido, y nunca repite una orden.
 * Quién fabricó el equipo y lo que dice la batería en tres niveles: aviso, protección y fallo de su electrónica, en rojo fijo.
 * Simulador con seis escenarios, comprobado contra los esquemas de los mensajes.
 * Pantallas a 1024 x 600 en ocho idiomas, dibujadas en el ordenador con el mismo código que el firmware.
@@ -206,7 +206,7 @@ Capturadas en un banco de pruebas con datos de ejemplo inventados y sin ninguna 
 
 | Amenaza | Defensa |
 |---|---|
-| Alguien adivina el PIN | Bloqueos crecientes que sobreviven a un reinicio; sesión corta que acaba sin toques |
+| Alguien adivina el PIN | Bloqueos crecientes que sobreviven a un reinicio; sesión corta que dura el tiempo elegido, se toque o no |
 | Se actúa con datos antiguos | Sin respuesta reciente la pantalla solo lee y no ofrece operaciones |
 | Alguien lee la flash | Un PIN corto no resiste eso: la placa tendrá que cifrar su flash; el servidor sigue decidiendo cada orden |
 
@@ -328,6 +328,8 @@ ARMOR-NODE-SOLAR-HMI/
 ├── CMakeLists.txt           proyecto del firmware
 ├── sdkconfig.defaults       ajustes de compilación
 ├── partitions.csv           reparto de la flash
+├── dependencies.lock        versiones de componentes
+├── dependencies.lock.wifi   lo mismo, con Wi-Fi
 ├── variants/                otro chip o panel
 ├── panel/                   páginas web
 ├── tools/                   comprobaciones comunes
