@@ -157,7 +157,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 * Células, módulos e baterias têm um nível com ícone e palavra; só um alarme pisca, no máximo duas vezes por segundo.
 * PIN guardado como hash com sal, com bloqueios crescentes e sessão curta.
 * Uma operação na bateria só é proposta se o servidor permitir, os dados forem recentes, o PIN estiver aberto e a pessoa tiver confirmado.
-* Pode ser enviada uma ordem: apagar os contadores de uma bateria. Desligada por omissão e só se liga no ecrã com o PIN; o servidor mantém todas as proteções; porta, número de série e PIN da conta escrevem-se, em dois passos; o ecrã diz enviada, aceite, recusada, não enviada ou desconhecido, e nunca repete uma ordem.
+* Podem ser enviadas duas ordens: apagar os contadores de uma bateria e apagar os erros guardados (não repara nada: uma avaria ainda presente volta). Desligada por omissão e só se liga no ecrã com o PIN; o servidor mantém todas as proteções; porta, número de série e PIN da conta escrevem-se, em dois passos; o ecrã diz enviada, aceite, recusada, não enviada ou desconhecido, e nunca repete uma ordem.
 * Quem fez o equipamento e o que a bateria diz em três níveis: aviso, proteção e falha da eletrónica, a vermelho fixo.
 * Simulador com seis cenários, verificado face aos esquemas das mensagens.
 * Ecrãs a 1024 x 600 em oito línguas, desenhados no computador com o mesmo código do firmware.
@@ -177,7 +177,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 * Etiquetas de bateria a partir do acesso web: uma página Etiquetas lista as baterias que o ecrã conhece e imprime folhas de 150 x 100 mm com seis etiquetas de 50 x 50 mm para uma impressora térmica de etiquetas de 203 ppp, cada uma com um QR `ARMOR-BAT:<marca>:<série>` que a própria página desenha, sem nenhuma biblioteca. Testado num computador; ainda não impresso numa impressora de etiquetas.
 * Uma bateria encontrada pelo QR da sua etiqueta: a câmara frontal (OV02C10) está desligada, salvo se uma compilação a pedir (`SOLAR_CAMERA`, desligada por omissão); onde é pedida e responde, um botão Ler abre a página da bateria cuja etiqueta é mostrada, ou diz que a etiqueta é de uma bateria que este ecrã não mostra, ou que não é uma etiqueta de bateria ARMOR. A câmara só funciona enquanto a vista está aberta e desliga-se aos 60 s. Não testado numa placa.
 * A linha que diz que células um módulo equilibra tem uma fila própria por baixo dos valores das células, já não por cima da célula mais baixa e da mais alta.
-* Um segundo tipo de etiqueta de bateria para as ranhuras: uma folha de seis etiquetas de 50 x 50 mm, cada uma com o QR `ARMOR-SLOT:<nó>:<dispositivo>:<direção>` e o nó, o grupo, a porta e o endereço escritos ao lado, feita pela página de etiquetas do acesso web. Testado num computador, ainda não impresso numa impressora de etiquetas.
+* Um segundo tipo de etiqueta de bateria para as ranhuras: uma folha de seis etiquetas de 50 x 50 mm, cada uma com o QR `ARMOR-SLOT:<nó>:<dispositivo>:<endereço>` e o nó, o grupo, a porta e o endereço escritos ao lado, feita pela página de etiquetas do acesso web. Testado num computador, ainda não impresso numa impressora de etiquetas.
 * O assistente de manutenção das baterias (definição `service.local`, desligada por omissão): guia a pessoa passo a passo para retirar um módulo por um tempo ou para sempre, substituir um ou acrescentar um; conhece cada bateria pelo seu código, só avisa se uma tensão diferir mais de 500 mV, lembra no ecrã a cada hora e volta ao mesmo passo depois de um reinício. As suas ordens esperam num tabuleiro de até 32 pela rota `POST /api/v1/panel/solar/service` do ARMOR-SERVER, que já existe; o ecrã entrega-as uma a uma e por ordem, só a partir de casa ou da VPN; uma ordem espera se não houver servidor, sessão iniciada ou se a opção `solar.service` estiver desligada, e a que o servidor ainda recusar passados cinco minutos é largada. A entrega só está testada num computador. Desenhado pelo simulador e testado num computador, não numa placa.
 * Uma rota protegida `POST /api/v1/update/push` recebe uma nova imagem de firmware enviada de um computador: desligada por omissão (definição `web.push`), pede a conta e a sua palavra-passe, só aceita uma imagem assinada com a chave das versões e mais recente do que a que está a correr, e arranca a outra ranhura, voltando atrás se não arrancar. Testado num computador, não numa placa.
 * Uma rede Wi-Fi de reserva; um endereço público HTTPS opcional do servidor, usado só se o de casa não responder; atualizações do ecrã a partir do servidor ARMOR ou do cartão microSD com as mesmas verificações de assinatura; a bateria do ecrã lida pela tensão, sinais no altifalante e um teste de nível do microfone. Testado só num computador, não numa placa.
@@ -206,7 +206,7 @@ Capturadas numa bancada de testes com dados de exemplo inventados e sem qualquer
 
 | Ameaça | Defesa |
 |---|---|
-| Alguém adivinha o PIN | Bloqueios crescentes que sobrevivem a um reinício; sessão curta que acaba sem toques |
+| Alguém adivinha o PIN | Bloqueios crescentes que sobrevivem a um reinício; sessão curta que dura o tempo escolhido, com ou sem toques |
 | Agir sobre dados antigos | Sem uma resposta recente o ecrã só lê e não propõe operações |
 | A flash é lida | Um PIN curto não resiste: a placa terá de cifrar a flash; o servidor continua a decidir cada ordem |
 
@@ -328,6 +328,8 @@ ARMOR-NODE-SOLAR-HMI/
 ├── CMakeLists.txt           projeto do firmware
 ├── sdkconfig.defaults       definições de build
 ├── partitions.csv           mapa da flash
+├── dependencies.lock        versões dos componentes
+├── dependencies.lock.wifi   o mesmo, com Wi-Fi
 ├── variants/                outro chip ou painel
 ├── panel/                   páginas web
 ├── tools/                   verificações comuns

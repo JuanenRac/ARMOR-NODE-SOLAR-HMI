@@ -157,7 +157,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 * Cells, modules and stacks have a level with an icon and a word; only an alarm blinks, at most twice a second.
 * A PIN kept as a salted hash, with growing locks and a short session.
 * A battery operation is offered only when the server allows it, the data is fresh, the PIN is open and the person confirmed.
-* One order can be sent: reset the counters of a battery. Off by default and turned on only at the screen with the PIN; the server keeps every guard; port, serial number and account PIN are typed, in two steps; the screen says sent, accepted, refused, not sent or unknown, and never repeats an order.
+* Two orders can be sent: reset the counters of a battery, and clear its stored errors (it repairs nothing: a fault still present comes back). Off by default and turned on only at the screen with the PIN; the server keeps every guard; port, serial number and account PIN are typed, in two steps; the screen says sent, accepted, refused, not sent or unknown, and never repeats an order.
 * Who made the equipment, and what a battery says of itself in three levels: a notice, a protection and a fault of its electronics, which is red and still.
 * A simulator with six scenarios, checked against the message schemas.
 * Screens at 1024 x 600 in eight languages, drawn on a computer by the same code as the firmware.
@@ -177,7 +177,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 * Battery labels from the web access: a Labels page lists the batteries the screen knows and prints sheets of 150 x 100 mm with six labels of 50 x 50 mm for a 203 dpi thermal label printer, each with a QR `ARMOR-BAT:<brand>:<serial>` that the page draws itself, with no library. Tested on a computer; not printed on a label printer yet.
 * A battery found by the QR of its label: the front camera (OV02C10) is off unless a build asks for it (`SOLAR_CAMERA`, off by default); where it is asked for and answers, a Scan button opens the page of the battery whose label is shown, or says that the label is of a battery this screen does not show, or that it is not an ARMOR battery label. The camera runs only while the view is open and is turned off after 60 s. Not tried on a board.
 * The line that says which cells a module balances has a row of its own below the cell figures, no longer over the lowest and highest cell.
-* A second kind of battery label for the slots: a sheet of six labels of 50 x 50 mm, each with the QR `ARMOR-SLOT:<node>:<device>:<direction>` and the node, group, port and address written beside it, made by the page of labels of the web access. Tested on a computer, not printed on a label printer yet.
+* A second kind of battery label for the slots: a sheet of six labels of 50 x 50 mm, each with the QR `ARMOR-SLOT:<node>:<device>:<address>` and the node, group, port and address written beside it, made by the page of labels of the web access. Tested on a computer, not printed on a label printer yet.
 * The battery maintenance assistant (setting `service.local`, off by default): it leads the person step by step through taking a module away for a while or for good, replacing one or adding one; it knows each battery by its code, only warns when a voltage differs by more than 500 mV, reminds on the screen every hour and goes back to the same step after a restart. Its orders wait in a tray of up to 32 for the route `POST /api/v1/panel/solar/service` of ARMOR-SERVER, which exists now; the screen hands them over one at a time and in order, from the house or the VPN only; an order waits when there is no server, no sign-in or the option `solar.service` is off, and one the server still refuses after five minutes is let go. Handing them over is tested on a computer only. Drawn by the simulator and tested on a computer, not on a board.
 * A protected route `POST /api/v1/update/push` takes a new firmware image sent from a computer: off by default (setting `web.push`), it asks for the account and its password, takes only an image signed with the key of the releases that is newer than the running one, and starts the other slot, going back if it does not start. Tested on a computer, not on a board.
 * A backup Wi-Fi network; an optional public HTTPS address of the server, used only when the house one does not answer; updates of the screen from the ARMOR server or the microSD card with the same signature checks; the battery of the screen read from its voltage, beeps through the speaker and a microphone level test. Tested on a computer only, not on a board.
@@ -206,7 +206,7 @@ Captured on a test bench with made-up sample data and no real installation behin
 
 | Threat | Defence |
 |---|---|
-| Somebody guesses the PIN | Growing locks that survive a restart; a short session that ends without touches |
+| Somebody guesses the PIN | Growing locks that survive a restart; a short session that lasts the time chosen, touched or not |
 | Old data is acted on | Without a fresh answer the screen only reads and offers no operation |
 | The flash is read | A short PIN does not resist this: the board will have to encrypt its flash; the server still decides every order |
 
@@ -328,6 +328,8 @@ ARMOR-NODE-SOLAR-HMI/
 ├── CMakeLists.txt           firmware project
 ├── sdkconfig.defaults       build settings
 ├── partitions.csv           flash layout
+├── dependencies.lock        component versions
+├── dependencies.lock.wifi   the same, Wi-Fi builds
 ├── variants/                other chip or panel
 ├── panel/                   web pages
 ├── tools/                   shared checks

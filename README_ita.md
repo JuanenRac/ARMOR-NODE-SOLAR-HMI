@@ -157,7 +157,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Celle, moduli e batterie hanno un livello con icona e parola; lampeggia solo un allarme, al massimo due volte al secondo.
 * PIN conservato come hash con sale, con blocchi crescenti e sessione breve.
 * Un'operazione sulla batteria è proposta solo se il server la consente, i dati sono recenti, il PIN è aperto e la persona ha confermato.
-* Si può inviare un ordine: azzerare i contatori di una batteria. Spento di default e attivabile solo sullo schermo con il PIN; il server mantiene tutte le protezioni; porta, numero di serie e PIN dell'account si digitano, in due passi; lo schermo dice inviato, accettato, rifiutato, non inviato o sconosciuto, e non ripete mai un ordine.
+* Si possono inviare due ordini: azzerare i contatori di una batteria e cancellare i suoi errori memorizzati (non ripara nulla: un guasto ancora presente ritorna). Spento di default e attivabile solo sullo schermo con il PIN; il server mantiene tutte le protezioni; porta, numero di serie e PIN dell'account si digitano, in due passi; lo schermo dice inviato, accettato, rifiutato, non inviato o sconosciuto, e non ripete mai un ordine.
 * Chi ha prodotto l'apparecchio e cosa dice la batteria su tre livelli: avviso, protezione e guasto dell'elettronica, in rosso fisso.
 * Simulatore con sei scenari, verificato con gli schemi dei messaggi.
 * Schermate 1024 x 600 in otto lingue, disegnate al computer dallo stesso codice del firmware.
@@ -177,7 +177,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 * Etichette delle batterie dall'accesso web: una pagina Etichette elenca le batterie che lo schermo conosce e stampa fogli da 150 x 100 mm con sei etichette da 50 x 50 mm per una stampante termica di etichette da 203 dpi, ognuna con un QR `ARMOR-BAT:<marca>:<seriale>` che la pagina disegna da sé, senza librerie. Provato su un computer; non ancora stampato su una stampante di etichette.
 * Una batteria trovata dal QR della sua etichetta: la fotocamera frontale (OV02C10) è spenta salvo che una compilazione la richieda (`SOLAR_CAMERA`, spenta per impostazione predefinita); dove è richiesta e risponde, un pulsante Scansiona apre la pagina della batteria la cui etichetta è mostrata, oppure dice che l'etichetta è di una batteria che questo schermo non mostra, o che non è un'etichetta di batteria ARMOR. La fotocamera funziona solo mentre la vista è aperta e si spegne dopo 60 s. Non provato su una scheda.
 * La riga che dice quali celle un modulo bilancia ha una riga propria sotto le cifre delle celle, non più sopra la cella più bassa e quella più alta.
-* Un secondo tipo di etichetta di batteria per gli slot: un foglio di sei etichette da 50 x 50 mm, ciascuna con il QR `ARMOR-SLOT:<nodo>:<dispositivo>:<direzione>` e nodo, gruppo, porta e indirizzo scritti accanto, prodotto dalla pagina delle etichette dell'accesso web. Provato su computer, non ancora stampato con una stampante di etichette.
+* Un secondo tipo di etichetta di batteria per gli slot: un foglio di sei etichette da 50 x 50 mm, ciascuna con il QR `ARMOR-SLOT:<nodo>:<dispositivo>:<indirizzo>` e nodo, gruppo, porta e indirizzo scritti accanto, prodotto dalla pagina delle etichette dell'accesso web. Provato su computer, non ancora stampato con una stampante di etichette.
 * L'assistente di manutenzione delle batterie (impostazione `service.local`, spenta per impostazione predefinita): guida la persona passo dopo passo a togliere un modulo per un po' o per sempre, a sostituirne uno o ad aggiungerne uno; conosce ogni batteria dal suo codice, avvisa soltanto se una tensione differisce di oltre 500 mV, ricorda sullo schermo ogni ora e dopo un riavvio torna allo stesso passo. I suoi ordini attendono in un vassoio fino a 32 per la rotta `POST /api/v1/panel/solar/service` di ARMOR-SERVER, che ora esiste; lo schermo li consegna uno alla volta e in ordine, solo da casa o dalla VPN; un ordine attende se non c'è il server, l'accesso o se l'opzione `solar.service` è spenta, e quello che il server rifiuta ancora dopo cinque minuti viene lasciato cadere. La consegna è provata solo su computer. Disegnato dal simulatore e provato su computer, non su una scheda.
 * Una rotta protetta `POST /api/v1/update/push` riceve una nuova immagine del firmware inviata da un computer: spenta per impostazione predefinita (impostazione `web.push`), chiede l'account e la sua password, accetta solo un'immagine firmata con la chiave delle versioni e più recente di quella in esecuzione, e avvia l'altro slot, tornando indietro se non parte. Provato su computer, non su una scheda.
 * Una rete Wi-Fi di riserva; un indirizzo pubblico HTTPS facoltativo del server, usato solo se quello di casa non risponde; aggiornamenti dello schermo dal server ARMOR o dalla microSD con le stesse verifiche di firma; la batteria dello schermo letta dalla tensione, segnali dall'altoparlante e una prova di livello del microfono. Provato solo su computer, non su una scheda.
@@ -206,7 +206,7 @@ Catturate su un banco di prova con dati di esempio inventati e senza alcuna inst
 
 | Minaccia | Difesa |
 |---|---|
-| Qualcuno indovina il PIN | Blocchi crescenti che sopravvivono a un riavvio; sessione breve che termina senza tocchi |
+| Qualcuno indovina il PIN | Blocchi crescenti che sopravvivono a un riavvio; sessione breve che dura il tempo scelto, con o senza tocchi |
 | Si agisce su dati vecchi | Senza una risposta recente lo schermo legge soltanto e non propone operazioni |
 | La flash viene letta | Un PIN corto non resiste: la scheda dovrà cifrare la flash; il server decide comunque ogni ordine |
 
@@ -328,6 +328,8 @@ ARMOR-NODE-SOLAR-HMI/
 ├── CMakeLists.txt           progetto firmware
 ├── sdkconfig.defaults       impostazioni build
 ├── partitions.csv           mappa della flash
+├── dependencies.lock        versioni dei componenti
+├── dependencies.lock.wifi   lo stesso, con Wi-Fi
 ├── variants/                altro chip o pannello
 ├── panel/                   pagine web
 ├── tools/                   controlli comuni
